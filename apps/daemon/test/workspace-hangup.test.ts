@@ -15,8 +15,9 @@ import { until } from "./workspace-setup.ts";
 
 /**
  * `mockingbird workspace` whose terminal window is closed in the middle of a render (#961): the
- * hang-up stops it as Ctrl+C does, so the render's engine and what that started end too. ffmpeg
- * and ffprobe are stand-ins that only wait, and the PATH has no agent on it.
+ * hang-up stops it as Ctrl+C does, so the render's engine and what that started end too. One
+ * started with `nohup` stays up. ffmpeg and ffprobe are stand-ins that only wait, and the PATH
+ * has no agent on it.
  */
 const cli = join(import.meta.dir, "../src/cli.ts");
 
@@ -38,6 +39,41 @@ describe.skipIf(process.platform === "win32")("the workspace's terminal window c
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
+  /** The real command, in a home under `dir`, with `first` on its PATH; `by` starts it. */
+  const start = async (first: string, by: string[] = []) => {
+    const workspace = Bun.spawn([...by, process.execPath, cli, "workspace", "--json"], {
+      env: {
+        ...process.env,
+        PATH: `${first}:/usr/bin:/bin`,
+        MOCKINGBIRD_HOME: join(dir, "home"),
+        MOCKINGBIRD_PROJECTS: join(dir, "projects"),
+      },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    pids.push(workspace.pid);
+    const { value } = await workspace.stdout.getReader().read();
+    const { port, token } = JSON.parse(new TextDecoder().decode(value));
+    return { workspace, port, token };
+  };
+
+  test("one started with nohup stays up", async () => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-hangup-")));
+    const { workspace, port, token } = await start(dir, ["nohup"]);
+    for (let n = 0; n < 2; n++) {
+      workspace.kill("SIGHUP");
+      await Bun.sleep(200);
+    }
+    const res = await fetch(`http://127.0.0.1:${port}/api/state`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    workspace.kill("SIGTERM");
+    await workspace.exited;
+    expect(workspace.exitCode).toBe(0);
+  }, 20_000);
+
   for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"] as const) {
     test(`${signal} mid-render ends the render and closes the workspace`, async () => {
       dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-hangup-")));
@@ -57,20 +93,7 @@ describe.skipIf(process.platform === "win32")("the workspace's terminal window c
         { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 4 },
       ]);
 
-      const workspace = Bun.spawn([process.execPath, cli, "workspace", "--json"], {
-        env: {
-          ...process.env,
-          PATH: `${bin}:/usr/bin:/bin`,
-          MOCKINGBIRD_HOME: join(dir, "home"),
-          MOCKINGBIRD_PROJECTS: join(dir, "projects"),
-        },
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "ignore",
-      });
-      pids.push(workspace.pid);
-      const { value } = await workspace.stdout.getReader().read();
-      const { port, token } = JSON.parse(new TextDecoder().decode(value));
+      const { workspace, port, token } = await start(bin);
       const post = async (path: string, body: object) => {
         const res = await fetch(`http://127.0.0.1:${port}${path}`, {
           method: "POST",
