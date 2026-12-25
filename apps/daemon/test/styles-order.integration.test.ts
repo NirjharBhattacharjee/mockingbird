@@ -35,9 +35,19 @@ const NUMBERS = [
   ...["Luna قالت 12 34 Nova", "15 12 2026 قالت", "اتصل 0800 123 456", "قالت 5% 10 $3"],
 ];
 
+/** Numbers with a word or a sign, and the ones that count: what they count to, and what's after it.
+ * Each moment's number is a new one, since a style may keep the picture of one it has drawn. */
+const STATS = ["45 مليون", "٤٥٪", "$3.5 مليون", "45 מיליון"];
+const COUNTS: [number, string][] = [
+  [4600, " مليون"],
+  [1234567, " ألف"],
+  [5800, "٪"],
+  [-2026, "٪ أقل"],
+];
+
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every style", () => {
-  test.each(["title", "label"])(
-    "a %s reads in order, however it's aligned",
+  test.each(["title", "label", "stat"])(
+    "a %s reads in order, however it's aligned or as it counts",
     async (kind) => {
       const html = join(dir, `${kind}.html`);
       writeFileSync(
@@ -69,6 +79,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
             fillText.call(c, s, 40, H / 2);
             return pixels(c);
           };
+          /** A stat reads as the browser sets the same text, in one piece, still and at each moment of its count. */
+          const stats = (m) => {
+            const bad = [];
+            const bare = (s) => s.replace(/[\\u2066-\\u2069]/g, "").replaceAll("\\u00A0", " ");
+            const check = (id, text, t, o) => {
+              said = [];
+              const c = canvas();
+              const l = style(id, c, t, m);
+              l.surface();
+              l.stat(text, 0.5, 0.5, { size: 60, ...o });
+              l.finish();
+              const parts = said.filter(([s]) => /[\\u0590-\\u06FF]/.test(s));
+              if (!parts.length) bad.push(id + " doesn't draw " + text);
+              for (const [s, way] of parts) {
+                const line = bare(s);
+                const whole = o ? /^-?\\d[\\d,]*$/.test(line.slice(0, -text.length)) && line.endsWith(text) : line === text;
+                const rtl = /\\p{L}/u.test(line);
+                if (!whole) bad.push(id + " draws only " + line + " of " + text);
+                else if (plain(s, way).some((p, i) => p !== own(line, rtl ? "rtl" : "ltr")[i]))
+                  bad.push(id + " draws " + text + " out of order at " + t);
+              }
+            };
+            for (const id of Object.keys(STYLES)) {
+              for (const text of ${JSON.stringify(STATS)}) check(id, text, 9);
+              for (const [to, text] of ${JSON.stringify(COUNTS)})
+                for (const t of [0.35, 0.6, 9]) check(id, text, t, { count: [to / 9, to], dur: 1 });
+            }
+            return bad;
+          };
+          const kept = new Map();
+          const own = (s, way) => kept.get(s) ?? (kept.set(s, plain(s, way)), kept.get(s));
           const drawn = (id, m, text, align) => {
             const c = canvas();
             const l = style(id, c, 9, m);
@@ -79,8 +120,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
             return pixels(c);
           };
           page((_, t, m) => {
-            const bad = [];
-            for (const id of Object.keys(STYLES)) {
+            const bad = ${JSON.stringify(kind)} === "stat" ? stats(m) : [];
+            for (const id of ${JSON.stringify(kind)} === "stat" ? [] : Object.keys(STYLES)) {
               const bare = drawn(id, m, " ", "left");
               for (const [text, seen] of ${JSON.stringify(LINES)}) {
                 said = [];

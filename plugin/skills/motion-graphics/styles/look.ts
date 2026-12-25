@@ -77,7 +77,7 @@ export interface Look {
     text: string,
     x: number,
     y: number,
-    o?: Cue & { count?: [number, number]; size?: number; sub?: string },
+    o?: Cue & { count?: Count; size?: number; sub?: string },
   ): void;
   /** A tick or a cross. */
   mark(kind: "check" | "cross", x: number, y: number, o?: Cue & { size?: number }): void;
@@ -184,11 +184,26 @@ export function arrowhead(ctx: any, tip: Pt, angle: number, size: number, open =
   trace(ctx, [a, tip, b], !open);
 }
 
+/**
+ * A number in the pieces a style sets one by one, each `each` wide, and the unit after them.
+ * `n` is the count so far, if it counts. With a right-to-left letter it's all one piece, unit
+ * and all, as wide as it is in the font `ctx` has, with room on both sides.
+ */
+export function pieces(ctx: any, s: string, each: number, n?: string): [string[], string, number] {
+  if (!RTL.test(s)) return [graphemes(n ?? s), n === undefined ? "" : s, each];
+  const line = (n ?? "") + s;
+  return [[line], "", ctx.measureText(line).width / 0.8];
+}
+
+/** From and to. `first` is what goes before the number: the mark that opens a right-to-left line. */
+export type Count = [number, number] & { first?: string };
+
 /** A number counting between two values, eased, written with thousands commas. */
-export function counting(t: number, at: number, dur: number, [from, to]: [number, number]) {
+export function counting(t: number, at: number, dur: number, count: Count) {
+  const [from, to] = count;
   const p = clamp((t - at) / (dur || 1e-6));
   const e = p === 1 ? 1 : 1 - 2 ** (-10 * p);
-  return Math.round(lerp(from, to, e)).toLocaleString("en-US");
+  return (count.first ?? "") + Math.round(lerp(from, to, e)).toLocaleString("en-US");
 }
 
 /** Film grain over the frame: `amount` 0-1, changing every frame. */

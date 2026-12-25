@@ -14,6 +14,7 @@ import {
   len,
   type Pt,
   progress,
+  RTL,
   roughen,
   type Style,
   type Tone,
@@ -271,8 +272,10 @@ function make(ctx: any, t: number, m: any): Look {
       const cw = dot * 6;
       // Every character keeps its place: those without an LED glyph (a unit, a
       // minus sign) are written in amber rather than dropped.
-      const chars = graphemes(value);
-      const total = chars.length * cw;
+      const rtl = RTL.test(s);
+      const chars = rtl ? [] : graphemes(value);
+      if (rtl) script(value, X(x), Y(y), size, "#FFC23A", "center", at, 0.4);
+      const total = rtl ? size * 3 * u : chars.length * cw; // for the ring, which stays put as it counts
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;
       const sweep = clamp((t - at) / 0.4);
@@ -304,27 +307,24 @@ function make(ctx: any, t: number, m: any): Look {
         }
       });
       ctx.restore();
-      if (sub)
-        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
       if (sub) {
+        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
         // A ring traced round it and a burst of sparks.
         const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.7 * u, 40, -Math.PI * 0.6, 1.05);
         const p = trail(ring, at + dur + 0.1, 0.5, LIGHT.accent, 2.5);
-        if (p >= 1) {
-          const b = clamp((t - (at + dur + 0.6)) / 0.6);
-          if (b > 0 && b < 1) {
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            for (let i = 0; i < 18; i++) {
-              const a = (i / 18) * Math.PI * 2;
-              const d = total * 0.7 + b * 50 * u;
-              ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
-              ctx.beginPath();
-              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.restore();
+        const b = clamp((t - (at + dur + 0.6)) / 0.6);
+        if (p >= 1 && b > 0 && b < 1) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2;
+            const d = total * 0.7 + b * 50 * u;
+            ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
+            ctx.beginPath();
+            ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
+            ctx.fill();
           }
+          ctx.restore();
         }
       }
     },
