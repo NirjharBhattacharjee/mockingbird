@@ -98,7 +98,7 @@ The row below sets what they leave open. Pace numbers come from
 | News or commentary | face plus screenshots of the source as `inserts`; highlight the number that matters | 1.2 to 2.5 | title pairing a heavy face with an italic serif; quotes on a card | `electronic.js` low, or none |
 | Listicle (any format) | as its format | as its format | a numbered header that ticks over and stays on screen | as its format |
 
-Every format also gets a grade: **color-grade** fits one to each scene from
+Every format also gets a grade (`guide("color-grade", section: "Grade the project")`): it fits one to each scene from
 its own picture, as a film's colourist would. A format has no colour of its
 own: the footage, the story and the user decide it.
 

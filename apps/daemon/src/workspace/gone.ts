@@ -13,11 +13,12 @@ export function goneFrom(p: Project, file: string): string[] {
   return [...new Set([...files].filter((f) => isThere(f) === false).map((f) => basename(f)))];
 }
 
-/** The library LUTs the grades of `p` name that the library hasn't got (#1191), each once: a render reads no other. */
-export function lutsGoneFrom(p: Project): string[] {
+/** The library LUTs the grades of `p` name, each once: a render reads no other. */
+export function lutsOf(p: Project): string[] {
   const effects = [...p.clips, ...p.inserts, ...(p.adjust ?? [])].flatMap((x) => x.effects ?? []);
   const luts = new Set(effects.flatMap((e) => (e.name === "grade" && e.lut ? [e.lut] : [])));
-  return [...luts].filter(
-    (l): l is string => typeof l === "string" && LUT_NAME.test(l) && isThere(lutPath(l)) === false,
-  );
+  return [...luts].filter((l): l is string => typeof l === "string" && LUT_NAME.test(l));
 }
+
+/** Those the library hasn't got (#1191). */
+export const lutsGoneFrom = (p: Project) => lutsOf(p).filter((l) => isThere(lutPath(l)) === false);
