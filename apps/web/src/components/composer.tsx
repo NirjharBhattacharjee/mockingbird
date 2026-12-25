@@ -223,11 +223,10 @@ export function Composer(props: {
             : "The agent is still working. Wait for it to finish, or stop it, then send."}
         </p>
       )}
-      <label htmlFor={id} className="sr-only">
-        Message
-      </label>
       <textarea
         id={id}
+        // Not a <label htmlFor>: every open side chat's box has the same id (#954).
+        aria-label="Message"
         ref={area}
         rows={1}
         value={draft.text}

@@ -345,4 +345,104 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await server.stop();
     }
   }, 60_000);
+
+  test("what's typed, a double click, two boxes and another project's waiting chat (#954)", async () => {
+    const server = await serve(join(root, "home-954"));
+    const chrome = await launch();
+    try {
+      const page = await chrome.open("about:blank");
+      await page.view({ width: 1440, height: 900 });
+      await page.goto(server.url);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      const project = async (name: string) => {
+        await page.click("New project");
+        await page.type('[role="dialog"] input', name);
+        await page.click("Create", '[role="dialog"] button');
+        await page.until(`document.querySelector("#sidebar section[aria-label='${name}']")`);
+        await page.until(LOADED);
+      };
+      await project("First film");
+
+      // An example goes under what's typed, in the thread and in a side chat.
+      const value = (box: string) => page.eval<string>(`document.querySelector("${box}").value`);
+      await page.type("#message", "My brief");
+      await page.click("Cut the pauses and add captions", "main button");
+      // Clicked again, it isn't there twice.
+      await page.click("Cut the pauses and add captions", "main button");
+      expect(await value("#message")).toBe("My brief\nCut the pauses and add captions");
+
+      // A double click's two clicks on Side chat make one.
+      await page.eval(PLUS);
+      await page.until(`document.querySelector("[data-picker]")`);
+      await page.eval(`(() => {
+        const b = [...document.querySelectorAll("[data-picker] button")].find((b) => b.textContent.includes("Side chat"));
+        for (const detail of [1, 2]) b.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+      })()`);
+      const box = `#review-panel [role='tabpanel']:not([hidden]) #side-message`;
+      await page.until(`document.querySelector("${box}")`);
+      const sides = () =>
+        page.eval<number>(
+          `(async () => (await (await fetch("/api/state")).json()).projects.flatMap((p) => p.threads).filter((t) => t.side).length)()`,
+        );
+      await Bun.sleep(500);
+      expect(await sides()).toBe(1);
+      await page.type(box, "Side brief");
+      await page.click(
+        "Suggest a title",
+        "#review-panel [role='tabpanel']:not([hidden]) section button",
+      );
+      expect(await value(box)).toBe("Side brief\nSuggest a title for this video");
+
+      // Each open chat's box has its own label.
+      await chat(page, "Ask me");
+      await page.until(`${PANEL}.innerText.includes("Go ahead with Ask me?")`);
+      expect(
+        await page.eval<(string | null)[]>(
+          `[...document.querySelectorAll("#review-panel textarea")].map((t) => t.getAttribute("aria-label"))`,
+        ),
+      ).toEqual(["Message", "Message"]);
+
+      // The waiting chat's project is marked only while another project is open.
+      const marked = `document.querySelector("#sidebar section[aria-label='First film']").innerText.includes("needs you")`;
+      expect(await page.eval<boolean>(marked)).toBe(false);
+      // Settled from elsewhere, the open thread has no side panel, so its project is marked.
+      await page.eval(`(async () => {
+        const state = await (await fetch("/api/state")).json();
+        const t = state.projects.flatMap((p) => p.threads).find((t) => !t.side);
+        await fetch("/api/threads/" + t.id, { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: true }) });
+      })()`);
+      await page.until(marked);
+      await project("Second film");
+      await page.until(marked);
+      await shot(page, "project-needs-you");
+      // Answered, the mark goes; asked again, stopped and deleted, it goes too.
+      const api = (path: string, body: object) =>
+        page.eval(`fetch("/api/threads/" + window.asked + "/${path}", { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify(${JSON.stringify(body)}) })
+          .then((r) => r.status)`);
+      // A question's id is the thread's own, sent to whoever watches the chat.
+      const question = await page.eval<string>(`new Promise(async (done) => {
+        const state = await (await fetch("/api/state")).json();
+        window.asked = state.projects.flatMap((p) => p.threads).find((t) => t.side && t.waiting).id;
+        const ws = new WebSocket("ws://" + location.host + "/api/ws");
+        ws.onopen = () => ws.send(JSON.stringify({ type: "watch", thread: window.asked, again: true }));
+        ws.onmessage = (e) => {
+          const m = JSON.parse(e.data);
+          if (m.type === "thread") done(m.items.find((i) => i.kind === "question").id);
+        };
+      })`);
+      await api("answer", { question, answer: { allow: true } });
+      await page.until(`!${marked}`);
+      await api("send", { text: "Ask me" });
+      await page.until(marked);
+      // A waiting chat is stopped before it can be deleted; neither leaves the mark behind.
+      await api("stop", {});
+      expect(await api("delete", {})).toBe(200);
+      await page.until(`!${marked}`);
+    } finally {
+      await chrome.close();
+      await server.stop();
+    }
+  }, 90_000);
 });
