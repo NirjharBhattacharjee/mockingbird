@@ -36,7 +36,9 @@ does not make a landscape demo a vertical social short.
    A freeze of half a second or more
    fails in a short; in long-form, a slide held still is fine.
 4. **Stills.** mockingbird's `frames`: a short every 1 s; long-form every 1 s
-   over the first 30 s and every 15 s after. Read the stills and check:
+   over the first 30 s and every 15 s after. For a transition or a title
+   landing, `sheet: true` with `every: 0.08` over that second. Read them and
+   check:
    - The first frame shows speech or motion: a face mid-word, text, action.
      Not black, not a static slide, not a logo.
    - Captions drawn on the picture (every short, and a long-form edit only

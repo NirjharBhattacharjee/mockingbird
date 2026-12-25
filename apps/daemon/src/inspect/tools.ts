@@ -4,6 +4,7 @@ import { graded } from "@mockingbird/grade/bake";
 import { LOOKS, userLuts } from "../guide.ts";
 import { items, seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
+import { threadOf } from "../project/thread.ts";
 import { requireFile } from "../runtime.ts";
 import { audioStats } from "./audio-stats.ts";
 import { frames } from "./frames.ts";
@@ -31,12 +32,15 @@ export const inspectTools: [
   {
     name: "frames",
     description:
-      "Save stills from a video file, one every `every` seconds (default 60; 0.04 or more, at most 200 a call), and return their paths with [mm:ss] times, to the hundredth between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. `from`/`to` (seconds) take stills from one stretch only.",
+      "Save stills from a video file, one every `every` seconds (default 60; down to one frame of the video; at most 200 a call), and return their paths with [mm:ss] times, finer between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. `sheet: true` returns one picture of them in a grid, the time under each, at most 40: motion in one look, such as a one-second transition with `every: 0.08`. In a workspace thread the stills are in its hidden `.stills` folder, where older calls' are cleared away. `from`/`to` (seconds) take stills from one stretch only.",
     inputSchema: INPUT.frames,
-    run: (a) =>
-      frames(String(a.path), within(a.every, 0.04, 86400, "every", 60), {
+    run: (a, call) =>
+      frames(String(a.path), within(a.every, 0.001, 86400, "every", 60), {
         from: seconds(a.from),
         to: seconds(a.to),
+        sheet: a.sheet === true,
+        thread: threadOf(),
+        show: call?.show,
       }),
   },
   {

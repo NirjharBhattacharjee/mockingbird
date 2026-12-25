@@ -1,8 +1,20 @@
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
 import { clock, fineClock } from "../clock.ts";
+import { contactSheet, GAP, layout, ffmpeg as piped, STRIP } from "../contact-sheet.ts";
 import { requireFile } from "../runtime.ts";
 import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
@@ -21,8 +33,9 @@ import { seekable } from "./stream.ts";
  */
 export const DENSE = 5;
 
-/** The most stills in a call: 0.04 s apart over a long file would write thousands. */
+/** The most stills in a call: a frame apart over a long file would write thousands. A sheet's have to be big enough to read. */
 export const MOST = 200;
+export const ON_SHEET = 40;
 
 /** The widest spacing, in seconds, at which a `WxH` picture is read in one pass. */
 export function denseLimit(size: string): number {
@@ -56,28 +69,96 @@ async function ffmpeg(path: string, args: string[]) {
   }
 }
 
+/** How long the stills of a thread's earlier calls are kept: the newest calls', and the last hour's. */
+const [CALLS, RECENT_MS] = [10, 3_600_000];
+
 /**
- * Stills from a video, one every `every` seconds, as JPEGs in a new temp
- * folder; from `from` to `to` seconds if given.
+ * A new folder for a call's stills: in `thread`'s `.stills/`, a hidden folder that no version
+ * holds and the page never lists, or the system's temp folder outside a thread.
+ */
+function newFolder(thread?: string): string {
+  const top = thread && join(thread, ".stills");
+  // A link there would lead the stills, and what's cleared away, somewhere else.
+  if (!top || !existsSync(thread) || lstatSync(top, { throwIfNoEntry: false })?.isSymbolicLink())
+    return mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
+  mkdirSync(top, { recursive: true });
+  const old = readdirSync(top, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && e.name.startsWith("frames-"))
+    .map((e) => ({
+      path: join(top, e.name),
+      at: statSync(join(top, e.name), { throwIfNoEntry: false })?.mtimeMs ?? 0,
+    }))
+    .sort((a, b) => b.at - a.at);
+  for (const { path, at } of old.slice(CALLS - 1))
+    if (Date.now() - at > RECENT_MS) rmSync(path, { recursive: true, force: true });
+  return mkdtempSync(join(top, "frames-"));
+}
+
+/** The JPEGs `stills` on one sheet, `file`, cells in the shape of a `size` picture; returns how many across. */
+async function onSheet(stills: { at: number; path: string }[], size: string, file: string) {
+  const [vw = 16, vh = 9] = size.split("x").map(Number);
+  const { w, h, columns } = layout(stills.length, 1, vw / vh || 16 / 9, STRIP);
+  const jpegs = Buffer.concat(stills.map((s) => readFileSync(s.path)));
+  const rgb = await piped(
+    [
+      ...["-f", "image2pipe", "-c:v", "mjpeg", "-i", "-", "-fps_mode", "passthrough"],
+      ...["-vf", `scale=${w}:${h}:flags=area,format=rgb24`, "-f", "rawvideo", "-"],
+    ],
+    jpegs,
+  );
+  const cell = w * h * 3;
+  const cells = stills.map(({ at }, i) => ({ at, rgb: rgb.subarray(i * cell, (i + 1) * cell) }));
+  const { width, height, sheet } = contactSheet(cells, columns, w, h, GAP);
+  await piped(
+    [
+      ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "-"],
+      ...["-frames:v", "1", "-q:v", "3", file],
+    ],
+    sheet,
+  );
+  return columns;
+}
+
+/**
+ * Stills from a video, one every `every` seconds, as JPEGs in a new folder (`newFolder`);
+ * from `from` to `to` seconds if given. With `sheet`, one picture of them all too, which
+ * `show` is given.
  */
 export async function frames(
   path: string,
   every: number,
-  { from = 0, to }: { from?: number; to?: number } = {},
+  {
+    from = 0,
+    to,
+    sheet = false,
+    thread,
+    show,
+  }: {
+    from?: number;
+    to?: number;
+    sheet?: boolean;
+    thread?: string;
+    show?: (jpeg: string) => void;
+  } = {},
 ): Promise<string> {
   requireFile(path, "File");
   const file = await seekable(path);
   const source = await probe(file);
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
+  const frame = 1 / source.fps;
+  // A little under a frame is one rounded down, as 0.033 is at 30 a second.
+  if (every < Math.min(0.04, frame * 0.95))
+    throw new Error(`every must be at least one frame of ${path}: ${frame.toFixed(4)} s.`);
+  const most = sheet ? ON_SHEET : MOST;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
   const clear = overGrey(source);
   const stop = Math.min(to ?? source.seconds, source.seconds);
   const times: number[] = [];
-  for (let i = 0; i < MOST && from + i * every < stop; i++) times.push(from + i * every);
-  const end = Math.min(stop, from + MOST * every);
+  for (let i = 0; i < most && from + i * every < stop; i++) times.push(from + i * every);
+  const end = Math.min(stop, from + most * every);
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
+  const dir = newFolder(thread);
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
   const scale = `${clear?.grey ?? ""}${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
   const made: number[] = [];
@@ -128,12 +209,29 @@ export async function frames(
     throw error;
   }
   // Whole seconds where every still is on one; else to the hundredth, or two read the same.
-  const label = Number.isInteger(every) && Number.isInteger(from) ? clock : fineClock;
-  const lines = made.map((i) => `[${label(Math.round((times[i] as number) * 1000))}] ${name(i)}`);
+  const whole = Number.isInteger(every) && Number.isInteger(from);
+  const label = (i: number) => {
+    const ms = Math.round((times[i] as number) * 1000);
+    // A frame or so apart, to the thousandth.
+    if (every < 0.05) return `${clock(ms)}.${String(ms % 1000).padStart(3, "0")}`;
+    return whole ? clock(ms) : fineClock(ms);
+  };
+  let lines = made.map((i) => `[${label(i)}] ${name(i)}`);
+  if (sheet && made.length) {
+    const file = join(dir, "sheet.jpg");
+    const stills = made.map((i) => ({ at: times[i] as number, path: name(i) }));
+    const across = await onSheet(stills, source.size, file);
+    show?.(file);
+    const [first, last] = [made[0] as number, made.at(-1) as number];
+    lines = [
+      `${file}: ${made.length} stills from ${label(first)} to ${label(last)}, ${Number(every.toFixed(4))} s apart, ${across} across, left to right and down, each with its time under it.`,
+      `Each at full size: ${name(first)} to ${basename(name(last))}.`,
+    ];
+  }
   if (end < stop) {
     const rest = Math.round(end * 1000) / 1000;
     lines.push(
-      `${made.length} stills; a call reads at most ${MOST} times, so call again with from: ${rest} for the rest.`,
+      `${made.length} stills; a call reads at most ${most} times, so call again with from: ${rest} for the rest.`,
     );
   }
   if (clear) lines.push("This file can be see-through: any clear part is drawn mid grey here.");
