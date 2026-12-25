@@ -167,7 +167,12 @@ there. On Linux and Windows, WebGL is drawn in software.
   canvas's `fillText` and `strokeText` are seen, on layers too. Text in WebGL isn't,
   nor letters drawn as shapes, as `cross-stitch`, `ascii-render` and `vector-arcade`
   draw theirs, nor a canvas drawn once beside one that moves. The page is looked at
-  five times a second, which doesn't change its picture.
+  five times a second, which doesn't change its picture. No
+  warning isn't a promise that nothing is cut. It says nothing of a text that was
+  whole at rest and is cut later, as when a camera zooms in or it moves half out
+  and stays, nor of a page with more than about a thousand texts at once. It can't
+  see text in WebGL, `::before` or a shadow root, or on a layer passed on as an
+  ImageBitmap or a pattern, and it doesn't know what `clip()` or `clip-path` hides.
 - **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
   as the page loads. Several tabs share a render: each draws every frame and
   keeps the ones it captures.

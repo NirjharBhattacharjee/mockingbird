@@ -97,6 +97,52 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text off the frame (#1124
     ]);
   }, 60_000);
 
+  test("one that was whole and comes back cut isn't named, and a counter is named once", async () => {
+    const back = `if (t < 0.4) x.fillText("Fits", 20, 90); if (t > 0.7) x.fillText("Fits", 290, 90);`;
+    expect(await said(canvas(back))).toEqual([]);
+    const count = await said(
+      canvas(`x.fillText((t < 0.7 ? 95 : 1205).toLocaleString("en") + " people here", 60, 90);`),
+    );
+    expect(count).toEqual([
+      `Text runs off the frame: "95 people here" (right, from 0.0 s). If that's meant, leave it.`,
+    ]);
+  }, 60_000);
+
+  test("marks that turn text around aren't in the answer", async () => {
+    const w = await said(
+      canvas(`x.fillText("\\u202eA very\\u00a0tall title\\u2069 indeed", 20, 90);`),
+    );
+    expect(w[0]).toContain(`"A very tall title indeed" (`);
+  }, 60_000);
+
+  // Counted, not timed: comparing two texts calls Math.abs, and noting one reads the canvas's transform.
+  const COUNTED = `let calls = 0;
+    const { abs } = Math;
+    Math.abs = (v) => (calls++, abs(v));
+    for (const { prototype: P } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+      const { getTransform } = P;
+      P.getTransform = function () { calls++; return getTransform.call(this); };
+    }`;
+  const LAYER = `const l = new OffscreenCanvas(320, 180), y = l.getContext("2d");`;
+  test.each([
+    ["on a layer", 8000, LAYER, "", "x.drawImage(l, 0, 0);"],
+    ["on a layer, fewer", 1500, LAYER, "", "x.drawImage(l, 0, 0);"],
+    ["on a new layer each frame", 1500, "", LAYER, "x.drawImage(l, 0, 0);"],
+    ["straight on the canvas", 8000, "const y = x;", "", ""],
+  ])(
+    "letters by the thousand %s take little work",
+    async (_, letters, once, each, after) => {
+      const rain = `${each} y.font = "8px T"; y.clearRect(0, 0, 320, 180);
+      for (let i = 0; i < ${letters}; i++) y.fillText(i % 10, (i % 100) * 4, i / 40);
+      ${after} if (t > 1.44) throw new Error("calls " + calls);`;
+      const e = await said(canvas(rain, once + COUNTED), { tabs: 1 }).catch(String);
+      const calls = Number(/calls (\d+)/.exec(String(e))?.[1]);
+      expect(calls).toBeGreaterThan(0);
+      expect(calls).toBeLessThan(1_000_000);
+    },
+    60_000,
+  );
+
   test("a page with no script, and one drawn once as it loads, are looked at too", async () => {
     const drawn = `<canvas width="320" height="180"></canvas><script>const x = document.querySelector("canvas").getContext("2d"); x.font = "40px T"; x.fillText("${LONG}", 20, 90);</script>`;
     expect((await said(drawn))[0]).toContain(LONG);

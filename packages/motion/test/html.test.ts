@@ -82,7 +82,10 @@ test("a render that fails reports its own error even when removing its output fa
 });
 
 test("a text cut by the frame is named once, however many tabs and stages saw it (#1124)", () => {
-  const cut = (text: string, at: number, ...sides: string[]) => ({ text, at, sides });
+  const cut = (text: string, at: number, ...sides: string[]) => ({
+    ...{ text, at, sides },
+    key: text,
+  });
   expect(offFrameWarning([])).toBeUndefined();
   const typed = [
     cut("A long", 1, "right"),
@@ -92,6 +95,10 @@ test("a text cut by the frame is named once, however many tabs and stages saw it
   ];
   expect(offFrameWarning(typed)).toBe(
     `Text runs off the frame: "A long title" (right, from 1.8 s). If that's meant, leave it.`,
+  );
+  const counter = { ...cut("Up to 7", 1, "left"), key: "Up to 0" };
+  expect(offFrameWarning([counter, { ...counter, text: "Up to 8" }])).toBe(
+    `Text runs off the frame: "Up to 7" (left, from 1.0 s). If that's meant, leave it.`,
   );
   const many = Array.from({ length: 7 }, (_, i) => cut(`${i}`.repeat(70), i, "left", "right"));
   expect(offFrameWarning(many)).toContain(`"${"0".repeat(59)}…" (left and right, from 0.0 s), `);
