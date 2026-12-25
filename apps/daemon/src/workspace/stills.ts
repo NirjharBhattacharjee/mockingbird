@@ -5,12 +5,12 @@ import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { EARLY, nearestOf } from "../inspect/held.ts";
-import { is601 } from "../inspect/matrix.ts";
+import { is601, to709, toJpeg } from "../inspect/matrix.ts";
 import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
-import { clearly, FORMATS, greyed } from "./see-through.ts";
+import { clearly, FORMATS, greyed, PICTURE } from "./see-through.ts";
 
 /**
  * One frame of a source file as a JPEG, for the page's timeline and its
@@ -46,8 +46,6 @@ export const LIMIT = 100 * 1024 * 1024;
  * the thumbnails out (#579).
  */
 const FRAMES_LIMIT = 40 * 1024 * 1024;
-
-const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
 
 /**
  * In every still's key, so a still made before stills were `SQUARE`d (anamorphic footage, #570)
@@ -85,7 +83,9 @@ async function known(
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
-  const filters = toSdrFor(transferOf(picture?.color_transfer));
+  const hdr = toSdrFor(transferOf(picture?.color_transfer));
+  // A picture with no tag, as a GIF or a BMP, is RGB: a BT.709 label would only turn its JPEG BT.709.
+  const as = hdr ?? (PICTURE.test(real) ? undefined : to709(picture?.color_space ?? "", false));
   const zero = Number(format?.start_time) || 0;
   // Few files start anywhere else, so only those are read twice.
   if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
@@ -93,12 +93,11 @@ async function known(
   const shown = times.filter(Number.isFinite);
   const even = t > 0 && steady(shown, t, picture);
   const held = t > 0 && !even ? await heldFrom(real, t, zero, ONLY) : undefined;
-  // One of evenly spaced frames: the nearest, as a clip cut there opens on (#1152).
   const on = held === undefined ? undefined : onScreen(t, held);
   return {
     seek: on?.seek ?? seek(even ? nearestOf(shown, t, picture?.r_frame_rate) - EARLY : t),
-    first: [on?.filters, filters].flatMap((f) => (f ? [`${f},`] : [])).join(""),
-    ...(!filters && { old: is601(picture?.color_space) }),
+    first: [on?.filters, as].flatMap((f) => (f ? [`${f},`] : [])).join(""),
+    ...(!hdr && { old: is601(picture?.color_space) }),
   };
 }
 
@@ -264,7 +263,8 @@ export async function still(
 async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
   const clear = await clearly(home, real, size, mtimeMs, turn);
-  const by = [...made(real, t), ...greyed(clear)];
+  const exact = grade || !PICTURE.test(real) ? ["exact-601"] : [];
+  const by = [...made(real, t), ...greyed(clear), ...exact];
   const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, clear, key, folder, file: join(folder, `${key}.jpg`) };
@@ -281,10 +281,11 @@ async function stillAt(
   const { size, mtimeMs, clear, key, folder, file } = await place(home, real, t, w, by);
   if (!grade) {
     const read = await opened(home, real, t, file);
+    const to = PICTURE.test(real) ? `scale=${w}:-2` : toJpeg(w);
     const { first, seek } = existsSync(file) ? FOUND : await known(read, t);
     return make(key, folder, LIMIT, file, (part) => [
       ...[...seek, ...(clear?.open ?? []), "-i", read, "-frames:v", "1"],
-      ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},${to}`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;

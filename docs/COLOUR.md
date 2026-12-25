@@ -485,14 +485,14 @@ and both write the same flat `grade`.
   and the shader maps the browser's read to the engine's. BT.2020 isn't
   calibrated; a file decoded another way (HEVC, ProRes, a tiny one) may be off.
 
-On the integration fixtures the page's still is 1.58 in 255 off a full
-render of the matched grade (target under 2), a plain grade's 1.73. Paused
-2 s into the S-Log3 fixture, the live view is 3.05 off the engine's still
-(`colour-live.integration.test.ts`, bound 4), mostly the still's: against
-the exact 16-bit LUT result the live view is 1.09 off, the still 2.71, its
-8-bit YUV and JPEG pulling red and blue down by about 1.8. In
+On the integration fixtures the page's still is 1.72 in 255 off a full
+render of the matched grade (target under 2), a plain grade's 1.83. Paused
+2 s into the S-Log3 fixture, the live view is 2.20 off the engine's still
+(`colour-live.integration.test.ts`, bound 4). Every still but a picture
+file's is made a JPEG with ffmpeg's exact rounding and its matrix named
+(#1213): the usual rounding made it up to 2 levels dark (3.05 off here). In
 `colour-frame-live.integration.test.ts` the two tagged files' live views
-are 5.90 and 3.53 off the still, a `colr`-boxed log file's 0.28 off the
+are 4.96 and 1.93 off the still, a `colr`-boxed log file's 0.28 off the
 plain one's (3.53 before), and in Safari, ungraded, the log file's was 0.42 off
 the engine (8.09 before). A 9:16 draft with a moving focus 10.80 (100.56
-unframed), a split 7.48 (107.07) and its still 7.56 (117.92).
+unframed), a split 7.48 (107.07) and its still 7.80 (117.92).
