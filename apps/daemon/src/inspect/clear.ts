@@ -21,16 +21,26 @@ export function decoderFor(codec: string): string | undefined {
 }
 
 /**
+ * The label a picture `decoder` reads starts with: libvpx hands over VP8 without the file's
+ * `matrix` tag, and ffmpeg took it for BT.601 (#983).
+ */
+export const labelled = (decoder: string | undefined, matrix: string) =>
+  decoder === "libvpx" && matrix && matrix !== "unknown"
+    ? `setparams=colorspace=${matrix}`
+    : undefined;
+
+/**
  * How a still of a file that can be see-through is made (#997): `open`, what ffmpeg needs before
  * its `-i`, and `grey`, the filters that lay it over mid grey, with a comma after. Left out, a
  * still shows the colours hidden under the clear parts. Grey, as black type would vanish on black.
  * Undefined for any other file, and for a WebM this ffmpeg can't see through.
  */
-export function overGrey(file: { pix: string; codec: string; alpha: boolean }) {
+export function overGrey(file: { pix: string; codec: string; alpha: boolean; matrix: string }) {
   const decoder = file.alpha ? decoderFor(file.codec) : undefined;
   if (!decoder && !CLEAR.test(file.pix)) return;
+  const label = labelled(decoder, file.matrix);
   return {
     open: decoder ? ["-c:v", decoder] : [],
-    grey: "split[clear][own];[clear]drawbox=color=0x808080:t=fill:replace=1[grey];[grey][own]overlay=format=auto,",
+    grey: `${label ? `${label},` : ""}split[clear][own];[clear]drawbox=color=0x808080:t=fill:replace=1[grey];[grey][own]overlay=format=auto,`,
   };
 }

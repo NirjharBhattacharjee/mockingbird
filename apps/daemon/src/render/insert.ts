@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { RGB } from "../effects/clear.ts";
-import { CLEAR, decoderFor } from "../inspect/clear.ts";
+import { CLEAR, decoderFor, labelled } from "../inspect/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, to709 } from "../inspect/matrix.ts";
 import { probe } from "../inspect/probe.ts";
@@ -25,10 +25,8 @@ export async function read(insert: Insert, bt709: boolean): Promise<Read> {
   if (still && !fx) return insert;
   const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
   const decoder = alpha ? decoderFor(codec) : undefined;
-  // libvpx hands over VP8 without the file's tag, and ffmpeg took it for BT.601 (#983).
-  const tagged = decoder === "libvpx" && matrix && matrix !== "unknown";
   const sdr = [
-    tagged ? `setparams=colorspace=${matrix}` : undefined,
+    labelled(decoder, matrix),
     (still ? undefined : toSdrFor(transfer)) ??
       (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined),
   ]
