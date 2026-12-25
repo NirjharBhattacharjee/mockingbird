@@ -42,6 +42,13 @@ export function storeDraft(thread: string, text: string, store = session()): voi
 export type Draft = { text: string; files: string[]; uploading: number; sending: boolean };
 export const EMPTY: Draft = { text: "", files: [], uploading: 0, sending: false };
 
+/** `d` with a clicked example in its box, under what's already typed there (#954). */
+export const withExample = (d: Draft, example: string): Draft =>
+  // Already the last line: a double click's second click adds it no more.
+  d.sending || d.text.split("\n").at(-1) === example
+    ? d
+    : { ...d, text: d.text.trim() ? `${d.text}\n${example}` : example };
+
 /**
  * Side chats' boxes, by thread, outside any view (#675): a chat moved between
  * the dock and the side panel while a send fails gets its message back in the

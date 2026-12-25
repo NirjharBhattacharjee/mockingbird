@@ -2,8 +2,8 @@
 
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
 > conversation with an agent, each project's library and the agents view
-> are built, in a desktop window or a browser ([§6](#6-running-it)).
-> Versions in pictures, the preview and the timeline aren't yet. Each phase in
+> are built, in a desktop window or a browser ([§6](#6-running-it)),
+> with versions in pictures, the preview and the timeline. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
@@ -310,12 +310,12 @@ cut holds another clip's words), so a file replaced at the same path gets a new 
 draft, so it needs no yes to the video's graphics (#964). When a picture can't be
 made, the row shows the change's words alone. A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
-video's project file last changed says `stale`, and the page labels it
-"from before the last change" (#403); a video emptied of clips shows that
+video's project file, or a file that plays (footage, a picture, a LUT, an overlay page
+and what it shows), last changed says `stale`, and the page labels it
+"from before the last change" (#403, #1113); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
 restores a version in the thread as a new version, and starts a draft of
-the video it restored, as a change by hand does, when that video has
-clips. Keeping saves the project folder's own work, then
+the video it restored, or whose files it did, when that video has clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. It replaces only the
 videos the thread's own versions changed since its last keep, each folder in `videos/` whole and

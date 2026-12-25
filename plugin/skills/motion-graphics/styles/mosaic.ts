@@ -3,6 +3,7 @@
 // their length; key moments make the gold flash.
 import {
   clamp,
+  counting,
   curve,
   frame,
   hash,
@@ -328,7 +329,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const p = progress(t, at, 0.3);
       if (p <= 0) return;
-      const value = count ? `${countTo(t, at, dur, count)}${s}` : s;
+      const value = count ? counting(t, at, dur, count) + s : s;
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" ? "#2F6B3A" : "#7E1F1A";
       ctx.save();
       ctx.globalAlpha = p;
@@ -389,13 +390,6 @@ function make(ctx: any, t: number, m: any): Look {
       }
     },
   };
-}
-
-/** Counting, re-set like tiles: steps a little instead of rolling smoothly. */
-function countTo(t: number, at: number, dur: number, [a, b]: [number, number]) {
-  const p = clamp((t - at) / (dur || 1e-6));
-  const e = p === 1 ? 1 : 1 - 2 ** (-10 * p);
-  return Math.round(a + (b - a) * e).toLocaleString("en-US");
 }
 
 export default {

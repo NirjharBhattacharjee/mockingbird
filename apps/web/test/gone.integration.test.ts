@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,6 +7,7 @@ import {
   buildPage,
   GIT_WORDS,
   launch,
+  move,
   removeDir,
   sideShows,
   versionsIn,
@@ -73,7 +74,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           // A moved project folder: marked, and pointing at where it went brings it back.
           const was = join(root, "projects", "Gone film");
           const moved = join(root, "projects", "Gone film, moved");
-          renameSync(was, moved);
+          await move(was, moved);
           await page.eval("window.old = true; location.reload()");
           await page.until(
             `!window.old && document.body.innerText.includes("This project's folder can't be found")`,
