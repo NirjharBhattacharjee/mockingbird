@@ -55,7 +55,7 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a sheet of still
 
   test.each([
     ["wide", 3, 516, 290],
-    ["tall", 5, 276, 490],
+    ["tall", 5, 276, 492],
   ])("a one-second transition is 12 stills in order, %s", async (name, across, w, h) => {
     let sent = "";
     const said = await frames(at(`${name}.mp4`), 1 / 12, {

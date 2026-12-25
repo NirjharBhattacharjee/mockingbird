@@ -66,8 +66,7 @@ plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
    beats, at their own volumes. Only sounds marked `duck: true`, like music,
    drop while someone speaks. The first `motion` call asks for Chrome if it isn't
    there: `mockingbird models pull chrome`.
-7. **Review**: `frames` over the result, with `sheet: true` and `every: 0.08`
-   for a move, then the **reviewer** agent.
+7. **Review**: `frames` with `sheet: true`, then the **reviewer** agent.
 
 Without a video, `motion` with `size` and `duration` makes graphics on their
 own: run the explainer template with no footage to make a title sequence or
