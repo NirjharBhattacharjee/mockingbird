@@ -109,6 +109,7 @@ function Grading(props: { picture?: boolean }) {
   const held = useRef(e.time);
   if (!playing) held.current = e.time;
   const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
+  const lutGone = !!g.lut && !!tl.lutsGone?.includes(g.lut);
   // Nothing is asked for while it plays: each clip it crosses would be a request.
   const preview = usePreview(
     playing ? undefined : still,
@@ -117,6 +118,7 @@ function Grading(props: { picture?: boolean }) {
     clip.id,
     e.video,
     e.state.reload,
+    lutGone,
   );
   const [compare, setCompare] = useState(false);
   const [wiping, setWiping] = useState(false);
@@ -260,14 +262,16 @@ function Grading(props: { picture?: boolean }) {
               className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
             >
               <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
-              {hand.error ??
-                (clip.missing || preview.gone
-                  ? e.video.away
-                    ? AWAY
-                    : `${clip.missing ? goneSaid([clip.missing]) : preview.error} Put it back where it was to grade this clip.`
-                  : !clip.still || preview.missing
-                    ? "This clip has no picture to show a grade on, so there is nothing to see here."
-                    : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
+              <span className="min-w-0 wrap-anywhere">
+                {hand.error ??
+                  (clip.missing || preview.gone
+                    ? e.video.away
+                      ? AWAY
+                      : `${clip.missing ? goneSaid([clip.missing]) : preview.error} Put it back where it was to grade this clip.`
+                    : !clip.still || preview.missing
+                      ? "This clip has no picture to show a grade on, so there is nothing to see here."
+                      : `The graded picture didn't come${src ? ", so the last one is showing" : ""}. ${preview.error}`)}
+              </span>
             </p>
           )}
         </div>

@@ -72,7 +72,7 @@ export type Output = {
   bytes: number;
   draft: boolean;
   video?: string;
-  /** True when its video's project file changed after it was made (#403): it's of an earlier edit. */
+  /** True when its video's project file, or a file that plays, changed after it was made (#403, #1113): it's of an earlier edit. */
   stale?: boolean;
   /** A look board from `look` (#420), or a full render of a video; a draft is neither. */
   board?: true;
@@ -108,6 +108,8 @@ export type Timeline = Captioned & {
   length: number;
   /** Frames a second of the finished video (#569): the project's, or its first clip's; absent when unknown. */
   fps?: number;
+  /** The library LUTs its grades name that the library hasn't got (#1191): it can't be rendered until it has. */
+  lutsGone?: string[];
   /** The clips, in order, end to end. */
   clips: Bar[];
   texts: Bar[];
