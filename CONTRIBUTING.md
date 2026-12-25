@@ -141,7 +141,7 @@ These are enforced, not stylistic suggestions:
   TypeScript), and `apps/desktop` (Electron) only opens it.
 - **Respect package boundaries:**
   `packages/*` never imports from `apps/*`
-  ([ARCHITECTURE.md §10](./docs/ARCHITECTURE.md#10-repository-layout)).
+  ([STRUCTURE.md](./docs/STRUCTURE.md#import-rules)).
   Platform-specific code stays inside `packages/*` (`audio`, `captions`,
   `motion`), not scattered through the engine.
 - **Headless-testable.** Point 4 of §2: every tool must run and be

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { onRate } from "../src/inspect/probe.ts";
+import { onRate, steady } from "../src/inspect/probe.ts";
 import { inPieces } from "../src/render/pieces.ts";
 import { place } from "../src/render/place.ts";
 
@@ -84,6 +84,22 @@ test("a picture on a steady rate to the millisecond is on it; one with a frame m
     ),
   ).toBe(false);
   expect(onRate([0], 30)).toBe(false);
+});
+
+test("from any moment on, a steady file is steady but for beside a gap (#1169)", () => {
+  const film = { r_frame_rate: "24000/1001", avg_frame_rate: "24000/1001" };
+  // In milliseconds, as a .mkv's are: the first one read is rounded too.
+  const times = Array.from({ length: 400 }, (_, i) => Math.round((i * 1001) / 24) / 1000);
+  const uneven = (from: number[]) =>
+    from.slice(0, -60).flatMap((t, i) => {
+      const near = from.slice(Math.max(0, i - 24), i + 30);
+      return steady(near, t + 0.01, film) ? [] : [i];
+    });
+  expect(uneven(times)).toEqual([]);
+  // One frame missing: seen in the frame before it, and until it's out of what's read.
+  expect(uneven(times.toSpliced(100, 1))).toEqual(Array.from({ length: 25 }, (_, i) => 99 + i));
+  // The last frame there is, or one before a gap longer than what's read.
+  expect(steady(times.slice(0, 9), 0.34, film)).toBe(false);
 });
 
 test("a clip stays whole where pieces can't have its frames", () => {

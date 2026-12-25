@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,31 +20,47 @@ test("the one-pass cutoff shrinks with the picture's pixel count (#326)", () => 
 });
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("frames (integration)", () => {
-  test("one pass gives the stills a seek to each time gives, gaps included (#326)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-test-"));
-    const run = (args: string[]) =>
-      expect(Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", ...args]).exitCode).toBe(0);
-    try {
-      // A variable-rate recording: no frames from 2 to 4.5 s.
-      const file = join(dir, "vfr.mp4");
-      run([
-        ...["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10", "-t", "8"],
-        ...["-vf", "select='not(between(t,2,4.5))'", "-fps_mode", "vfr", "-c:v", "libx264", file],
-      ]);
-      const every = 0.7;
-      expect(every).toBeLessThanOrEqual(DENSE);
-      const stills = (await frames(file, every, { from: 0.35 })).split("\n");
-      expect(stills).toHaveLength(11);
-      for (const [i, line] of stills.entries()) {
-        const t = 0.35 + i * every;
-        const [, label, got] = line.match(/^\[(.+)\] (.+)$/) ?? [];
-        expect(label).toBe(fineClock(Math.round(t * 1000)));
-        const want = join(dir, `seek-${i}.jpg`);
-        run(["-ss", String(t), "-i", file, "-frames:v", "1", "-q:v", "5", want]);
-        expect(readFileSync(got as string).equals(readFileSync(want))).toBe(true);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+  let dir = "";
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-test-"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const run = (args: string[]) =>
+    expect(Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", ...args]).exitCode).toBe(0);
+  const clip = (name: string, keep: string) => {
+    const file = join(dir, name);
+    run([
+      ...["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10", "-t", "8"],
+      ...["-vf", keep, "-fps_mode", "vfr", "-c:v", "libx264", file],
+    ]);
+    return file;
+  };
+  /** `frames`' stills from 0.35 s on, each against the one a seek to `at` of its time gives. */
+  const same = async (file: string, every: number, at: (t: number) => number) => {
+    const stills = (await frames(file, every, { from: 0.35 })).split("\n");
+    expect(stills).toHaveLength(Math.ceil((8 - 0.35) / every));
+    for (const [i, line] of stills.entries()) {
+      const t = 0.35 + i * every;
+      const [, label, got] = line.match(/^\[(.+)\] (.+)$/) ?? [];
+      expect(label).toBe(fineClock(Math.round(t * 1000)));
+      const want = join(dir, "seek.jpg");
+      run(["-y", "-ss", String(at(t)), "-i", file, "-frames:v", "1", "-q:v", "5", want]);
+      expect([t, readFileSync(got as string).equals(readFileSync(want))]).toEqual([t, true]);
     }
+  };
+
+  test("one pass gives the stills a seek to each time gives (#326)", async () => {
+    expect(0.7).toBeLessThanOrEqual(DENSE);
+    await same(clip("steady.mp4", "null"), 0.7, (t) => t);
+  });
+
+  test("in a recording with gaps each is the frame on screen, in one pass or by seeks (#1169)", async () => {
+    // No frames after 1.9 s until 4.6.
+    const file = clip("gap.mp4", "select='not(between(t,2,4.5))'");
+    const shown = (t: number) => {
+      const last = Math.floor(t * 10 + 1e-6) / 10;
+      return (last >= 2 && last <= 4.5 ? 1.9 : last) - 0.001;
+    };
+    await same(file, 0.7, shown);
   });
 });
