@@ -26,7 +26,7 @@ export function clearly(
       [
         ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
         ...["-select_streams", "v:0", "-show_entries"],
-        ...["stream=codec_name,pix_fmt:stream_tags=alpha_mode", "-of", "json", real],
+        ...["stream=codec_name,pix_fmt,color_space:stream_tags=alpha_mode", "-of", "json", real],
       ],
       { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
     );
@@ -34,7 +34,12 @@ export function clearly(
     if ((await proc.exited) !== 0) return;
     const s = JSON.parse(out).streams?.[0] ?? {};
     const alpha = Object.values(s.tags ?? {}).includes("1");
-    return overGrey({ pix: s.pix_fmt ?? "", codec: s.codec_name ?? "", alpha });
+    return overGrey({
+      pix: s.pix_fmt ?? "",
+      codec: s.codec_name ?? "",
+      alpha,
+      matrix: s.color_space ?? "",
+    });
   });
   known.set(real, { stamp, clear });
   return clear;

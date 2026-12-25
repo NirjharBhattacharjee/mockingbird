@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { GRADE_DEFAULTS } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
+import { overGrey } from "../src/inspect/clear.ts";
 import { frames } from "../src/inspect/frames.ts";
 import { still } from "../src/workspace/stills.ts";
 
@@ -17,6 +18,18 @@ const run = (...args: string[]) => {
 };
 const vpx = (name: string) =>
   new RegExp(` ${name} `).test(Bun.spawnSync(["ffmpeg", "-encoders"]).stdout.toString());
+
+test.skipIf(!vpx("libvpx"))("VP8 gets the colour tag back that libvpx leaves out (#983)", () => {
+  const grey = (codec: string, matrix: string) =>
+    overGrey({ pix: "yuv420p", codec, alpha: true, matrix })?.grey;
+  expect(grey("vp8", "bt709")).toStartWith("setparams=colorspace=bt709,split");
+  for (const [codec, matrix] of [
+    ["vp8", ""],
+    ["vp8", "unknown"],
+    ["vp9", "bt709"],
+  ] as const)
+    expect(grey(codec, matrix)).toStartWith("split");
+});
 
 describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through file", () => {
   let dir = "";
