@@ -37,6 +37,8 @@ test("the default silence level isn't in the word cache's file names (#351)", ()
   expect(heardFile(source, "m.bin", "en", -50)).not.toEndWith(`${kept}.json`);
   // Giving the default level explicitly is the same words, so the same file.
   expect(heardFile(source, "m.bin", "en", -35)).toEndWith(`${kept}.json`);
+  // One whose clock starts again is heard again: its words were at the wrong times (#1170).
+  expect(heardFile(source, "m.bin", "en", undefined, true)).not.toEndWith(`${kept}.json`);
 });
 
 test("a null silence is no silence, and a path call refuses a level it can't keep", () => {

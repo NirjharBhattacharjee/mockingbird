@@ -251,8 +251,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tools (integration)", () 
       // A cut on the first frame looked at counts (#226).
       const onCut = (await tool?.run({ path: file, from: 2, to: 3 })) ?? "";
       expect(onCut).toContain(": 1 cut from 00:02.00 to 00:03.00");
-      // A file whose length ffprobe can't tell is scanned over the range asked for.
-      // Matroska written to a pipe has no duration.
+      // Matroska written to a pipe doesn't say its length: it's where its last packet ends (#883).
       const raw = join(dir, "cuts.mkv");
       const piped = Bun.spawnSync([
         "ffmpeg",
@@ -267,9 +266,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tools (integration)", () 
         "-",
       ]);
       writeFileSync(raw, piped.stdout);
-      const unknown = (await tool?.run({ path: raw, from: 1, to: 5 })) ?? "";
-      expect(unknown).toContain(": 2 cuts from 00:01.00 to 00:05.00");
-      const toEnd = (await tool?.run({ path: raw })) ?? "";
+      const unsaid = (await tool?.run({ path: raw })) ?? "";
+      expect(unsaid).toContain(": 2 cuts from 00:00.00 to 00:06.00, 20.0 a minute, 2.0 s a shot");
+      // A bare H.264 stream has no times to tell it by: the range asked for is scanned, or to the end.
+      const bare = join(dir, "cuts.h264");
+      Bun.spawnSync(["ffmpeg", "-loglevel", "error", "-i", file, "-c", "copy", bare]);
+      const unknown = (await tool?.run({ path: bare, to: 3 })) ?? "";
+      expect(unknown).toContain(": 1 cut from 00:00.00 to 00:03.00");
+      const toEnd = (await tool?.run({ path: bare })) ?? "";
       expect(toEnd).toContain(": 2 cuts from 00:00.00 to the end (its length is unknown)");
     } finally {
       rmSync(dir, { recursive: true, force: true });

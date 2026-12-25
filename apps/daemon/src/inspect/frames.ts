@@ -5,7 +5,8 @@ import { spawn } from "@mockingbird/motion/children";
 import { clock, fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { toSdrFor } from "./hdr.ts";
-import { EARLY, firstOf, heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
+import { EARLY, firstOf } from "./held.ts";
+import { heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
 import { seekable } from "./stream.ts";
 
 /**

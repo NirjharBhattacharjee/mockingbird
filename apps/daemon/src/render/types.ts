@@ -39,6 +39,8 @@ export type Area = { x: number; y: number; w: number; h: number };
 /** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece`: see inPieces (#567). */
 export type Shaped = Clip & {
   silent?: boolean;
+  /** Its source's sound channels, as probe gives them. */
+  sides?: { layout: string; channels: number };
   sdr?: string;
   at?: number;
   frames?: number;

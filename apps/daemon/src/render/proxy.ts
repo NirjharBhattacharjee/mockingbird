@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeFile } from "@mockingbird/motion/children";
-import { EARLY, firstAfter, firstOf, type Grid, heldFrom, probe } from "../inspect/probe.ts";
+import { EARLY, firstOf, heldAt } from "../inspect/held.ts";
+import { type Grid, probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -40,7 +41,7 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     // Render can't tell from the proxy.
     if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
-    const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
+    const held = await heldAt(path, c.from, p);
     const { from: open, to } = opened({ ...c, held });
     // On a grid it opens on a frame, the picture's first or one before it for its sound. An
     // encoder puts frames on its own grid from there, and moved them by part of one (#1152).
