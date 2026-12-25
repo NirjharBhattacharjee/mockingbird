@@ -49,8 +49,7 @@ The editing know-how (hooks, pacing, caption style, motion design) lives in
 [`plugin/`](../plugin/README.md) as skills, a reviewer agent and a motion
 design kit. Claude Code installs it as a plugin; every other agent gets the
 same playbooks from the `guide` tool, which reads each skill's `SKILL.md`
-(`apps/daemon/src/guide.ts`). The server's instructions, sent on connect,
-point the client's model at it.
+(`apps/daemon/src/guide.ts`).
 
 ## 2. Core principles
 
@@ -75,6 +74,8 @@ Constraints, not preferences. Check any proposed change against them.
    stopping everything: no dictionary means names come out as heard, no
    Chrome means captions through ffmpeg's `subtitles` filter or a sidecar
    `.srt`.
+6. **Facts, not direction.** Tools and the text they send give facts, limits
+   and measurements. They don't choose a look, a pace or an order of work (#965).
 
 ## 3. Technology stack
 

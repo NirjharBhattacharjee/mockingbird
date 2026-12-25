@@ -1,6 +1,6 @@
 ---
 name: faceless-tutorial
-description: Edit a tutorial or explainer (5 to 12 minutes, a narrator walking through tools, screens and results, with or without a face cam) in the style of popular "how I made this with AI" channels. A dark grid world with real neon glow, screens that fly in as 3D cards, items as a neon staircase or a row of cards the camera tracks along, big letters flying in from behind the camera, duotone flashes on key lines, a picture change every 1 to 3 s in the hook. Use with long-form, or with talking-tutorial for a talking head that needs more energy.
+description: One style for a tutorial or explainer (5 to 12 minutes, a narrator walking through tools, screens and results, with or without a face cam), after popular "how I made this with AI" channels. It has a dark grid world with neon glow, screens that fly in as 3D cards, lists as a neon staircase or a row of cards, big letters flying in from behind the camera, duotone flashes on key lines, and a fast hook. Helps when the user wants that style, or a talking head with more energy; long-form and talking-tutorial cover the rest of such an edit.
 ---
 
 # Faceless tutorial
