@@ -76,7 +76,8 @@ export function ProjectSection({
   // A side chat has no row of its own. The open project's is marked on the side panel's icon.
   const asks =
     project.threads.some((t) => t.side && t.waiting) &&
-    !project.threads.some((t) => t.id === w.current);
+    // A settled one has no side panel, though the page still counts it as open.
+    !project.threads.some((t) => t.id === w.current && !t.archived);
   return (
     <section className="mt-3" aria-label={project.name}>
       <div className="group flex items-center gap-1 py-1 pl-2">

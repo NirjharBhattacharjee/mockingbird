@@ -367,6 +367,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       const value = (box: string) => page.eval<string>(`document.querySelector("${box}").value`);
       await page.type("#message", "My brief");
       await page.click("Cut the pauses and add captions", "main button");
+      // Clicked again, it isn't there twice.
+      await page.click("Cut the pauses and add captions", "main button");
       expect(await value("#message")).toBe("My brief\nCut the pauses and add captions");
 
       // A double click's two clicks on Side chat make one.
@@ -403,6 +405,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       // The waiting chat's project is marked only while another project is open.
       const marked = `document.querySelector("#sidebar section[aria-label='First film']").innerText.includes("needs you")`;
       expect(await page.eval<boolean>(marked)).toBe(false);
+      // Settled from elsewhere, the open thread has no side panel, so its project is marked.
+      await page.eval(`(async () => {
+        const state = await (await fetch("/api/state")).json();
+        const t = state.projects.flatMap((p) => p.threads).find((t) => !t.side);
+        await fetch("/api/threads/" + t.id, { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: true }) });
+      })()`);
+      await page.until(marked);
       await project("Second film");
       await page.until(marked);
       await shot(page, "project-needs-you");
