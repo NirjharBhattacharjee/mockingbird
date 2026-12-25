@@ -304,12 +304,14 @@ jobs:
   # tests ride along, since they need the same ffmpeg and Chrome: one macOS
   # job instead of three, as macOS runners are the scarce ones. Bengali and
   # CJK are drawn with the shipped fonts on a Linux runner that has no font
-  # for either, and on macOS; the stills are kept as an artifact.
+  # for either, and on macOS; the stills are kept as an artifact. Windows runs
+  # the page tests in two parts on two machines (#1255); the other steps, a few
+  # seconds there, run in both.
   web:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]' || '[{"os":"macos-15"},{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -353,7 +355,7 @@ jobs:
         with:
           path: ${{ env.MOCKINGBIRD_HOME }}/fonts
           key: ${{ steps.fonts.outputs.cache-primary-key }}
-      - run: MOCKINGBIRD_INTEGRATION=1 bun run test apps/web/test
+      - run: MOCKINGBIRD_INTEGRATION=1 bun run test apps/web/test ${{ matrix.part && format('--shard={0}', matrix.part) }}
       # Each runs even when an earlier test failed, so one red test doesn't
       # hide the others, but not when setup failed.
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
@@ -395,7 +397,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: font-stills-${{ matrix.os }}
+          # Each part's stills under a name of its own: a slash can't be in one.
+          name: font-stills-${{ matrix.os }}${{ matrix.part && format('-{0}', strategy.job-index) }}
           path: stills
           if-no-files-found: ignore
 
