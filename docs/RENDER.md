@@ -74,9 +74,9 @@ When the first clip is BT.601 the file is too, the PNG is right in it, and nothi
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
-`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
-this ffmpeg it's drawn solid, and what `render` returns says so. Every other
-file keeps its decoder. A masked effect lasts as long as the insert's own
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). `libvpx` drops the file's
+colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
+solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
