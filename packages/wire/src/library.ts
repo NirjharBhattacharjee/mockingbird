@@ -26,7 +26,7 @@ export type LibraryItem = {
 const TYPES: Record<LibraryKind, string[]> = {
   footage: ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts"],
   music: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aiff"],
-  pictures: ["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "tiff"],
+  pictures: ["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "heif", "avif", "tiff"],
   fonts: ["ttf", "otf", "woff", "woff2"],
 };
 
