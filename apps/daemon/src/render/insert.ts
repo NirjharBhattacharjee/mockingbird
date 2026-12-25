@@ -1,5 +1,6 @@
 import { basename } from "node:path";
-import { CLEAR, RGB } from "../effects/clear.ts";
+import { RGB } from "../effects/clear.ts";
+import { CLEAR, decoderFor, labelled } from "../inspect/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, to709 } from "../inspect/matrix.ts";
 import { notDrawn } from "../inspect/photo.ts";
@@ -14,23 +15,6 @@ export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 
 /** An insert as the graph takes it: `sdr`, its first filters; whether it's see-through and RGB; the decoder it needs. */
 export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
-
-/**
- * The decoders that read VP8's and VP9's transparency: ffmpeg's own leave it out, so the picture
- * came out solid black there (#1083).
- */
-const SEES_THROUGH: Record<string, string> = { vp8: "libvpx", vp9: "libvpx-vp9" };
-
-/** Those of them this ffmpeg has, asked only when a picture needs one, and again until there are some: one can be installed. */
-let has: string[] = [];
-function decoderFor(codec: string): string | undefined {
-  if (!has.length)
-    has =
-      Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], { stderr: "ignore" })
-        .stdout.toString()
-        .match(/\blibvpx\S*/g) ?? [];
-  return has.find((name) => name === SEES_THROUGH[codec]);
-}
 
 /**
  * `insert` with what its file says of how to read it. A still with no effects needs nothing. In an
@@ -49,10 +33,8 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   const drawing = /^(unknown)?$/.test(pix) && notDrawn(basename(given.path));
   if (drawing) throw new Error(drawing);
   const decoder = alpha ? decoderFor(codec) : undefined;
-  // libvpx hands over VP8 without the file's tag, and ffmpeg took it for BT.601 (#983).
-  const tagged = decoder === "libvpx" && matrix && matrix !== "unknown";
   const sdr = [
-    tagged ? `setparams=colorspace=${matrix}` : undefined,
+    labelled(decoder, matrix),
     (still ? undefined : toSdrFor(transfer)) ??
       (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined),
   ]
