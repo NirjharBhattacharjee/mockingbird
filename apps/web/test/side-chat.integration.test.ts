@@ -406,7 +406,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await project("Second film");
       await page.until(marked);
       await shot(page, "project-needs-you");
-      // Answered, the mark goes; asked again and the chat deleted, it goes too.
+      // Answered, the mark goes; asked again, stopped and deleted, it goes too.
       const api = (path: string, body: object) =>
         page.eval(`fetch("/api/threads/" + window.asked + "/${path}", { method: "POST",
           headers: { "content-type": "application/json" }, body: JSON.stringify(${JSON.stringify(body)}) })
@@ -426,7 +426,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.until(`!${marked}`);
       await api("send", { text: "Ask me" });
       await page.until(marked);
-      await api("delete", {});
+      // A waiting chat is stopped before it can be deleted; neither leaves the mark behind.
+      await api("stop", {});
+      expect(await api("delete", {})).toBe(200);
       await page.until(`!${marked}`);
     } finally {
       await chrome.close();
