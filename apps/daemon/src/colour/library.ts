@@ -1,11 +1,10 @@
 /**
- * The user's LUT library (docs/COLOUR_PLAN.md, foundation): `.cube` files in
+ * The user's LUT library: `.cube` files in
  * `<home>/luts`, each named by `LUT_NAME`, that a grade's `lut` names. A
  * reference match saves its LUT here as `match-<hash>` (the workspace's once the
  * grade is kept); `color_lut` imports
- * into it and lists it (F5).
+ * into it and lists it.
  */
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -27,10 +26,6 @@ export function lutPath(name: string, dir = userLuts()): string {
     throw new Error(`"${name}" isn't a LUT name: lower case letters, digits and dashes.`);
   return join(dir, `${name}.cube`);
 }
-
-/** `match-` and the first 12 hex digits of the sha256 of `cube`: a match's LUT name. */
-export const matchName = (cube: string) =>
-  `match-${createHash("sha256").update(cube).digest("hex").slice(0, 12)}`;
 
 /** Saves `cube` (a `.cube`'s text) as library LUT `name`, replacing one of that name; its path. */
 export function saveLut(name: string, cube: string, dir = userLuts()): string {

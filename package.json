@@ -14,7 +14,6 @@
     "format": "biome check --write .",
     "test": "bun test --timeout 20000",
     "test:integration": "MOCKINGBIRD_INTEGRATION=1 bun run test",
-    "transcribe": "bun apps/daemon/src/transcribe.ts",
     "fixtures": "sh scripts/make-fixtures.sh",
     "bench:models": "bun bench/models.ts",
     "bench:colour": "bun bench/colour.ts",

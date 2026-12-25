@@ -219,7 +219,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the text of the `.cube` `render` and the still read, a
   pending match's LUT included (§11), from memory: it writes no file (#891).
-  Its ETag is the text's hash. `&moving=1`, which the page sends while a control
+  `&moving=1`, which the page sends while a control
   moves, gets 33 points for a hue curve's 65 (#894), and a still with it keeps no
   LUT. The clip's file comes from `source`, the still's address without `t`, for
   a video only. The live view (§11) plays both.
@@ -359,8 +359,6 @@ numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
 
-Built in #564 ([COLOUR_PLAN.md F4](./COLOUR_PLAN.md#f4-scopes-and-match-metrics-564)).
-
 `read(samples)` and `compare(clip, reference, paired)` in
 `packages/grade/src/metrics.ts` measure in Oklab. Each set of samples is
 cut to at most 65,536 pixels, drawn with seed 1, so the same frames give
@@ -443,7 +441,7 @@ costs 0.016 mean and 0.46 max on its own.
 
 ## 11. The colour tab
 
-Built in #566 ([COLOUR_PLAN.md F6](./COLOUR_PLAN.md#f6-colour-tab-566)): what
+What
 an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
 

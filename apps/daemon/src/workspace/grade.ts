@@ -109,19 +109,12 @@ export async function withGrade<T>(
  * `GET /api/lut?grade=<JSON>`: the `.cube` the grade bakes to, the same text
  * `render` and the still put through `lut3d`, for the colour tab's live view
  * (docs/COLOUR.md §5); with `&moving=1`, the small one. It comes from memory
- * and is never written. Its ETag is the hash of its text, which says its size
- * too, so the page asking again for a LUT it has is answered with a 304.
+ * and is never written.
  */
-export async function lutOf(req: Request, url: URL): Promise<Response> {
+export async function lutOf(url: URL): Promise<Response> {
   const g = gradeIn(url);
   if (!g) throw new Refuse(400, "A LUT needs a grade.");
   const size = moving(url) ? SMALL : undefined;
-  const { text, name } = await orRefuse(bakeSoon(g, LOOKS, lutsWith(g.lut), size));
-  const etag = `"${name}"`;
-  const headers = { etag, "cache-control": "no-cache" };
-  if (req.headers.get("if-none-match") === etag)
-    return new Response(null, { status: 304, headers });
-  return new Response(text, {
-    headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
-  });
+  const { text } = await orRefuse(bakeSoon(g, LOOKS, lutsWith(g.lut), size));
+  return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8" } });
 }
