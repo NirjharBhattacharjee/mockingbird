@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- A p5 sketch, drawn once a frame by motion and not by p5's own loop. Put p5.min.js (npm: p5, lib/) beside this page. Two warnings
+come from p5 itself: its default font (p.textFont() sets another) and a file of error messages, en-US.json. -->
+<html lang="en">
+  <body style="margin: 0">
+    <script src="./p5.min.js"></script>
+    <script>
+      const m = mockingbird;
+      m.ready = new Promise((done) => {
+        const sketch = new window.p5((p) => {
+          p.setup = () => {
+            p.pixelDensity(1);
+            p.createCanvas(m.width, m.height);
+            p.noLoop();
+            m.draw = () => sketch.redraw();
+            done();
+          };
+          p.draw = () => {
+            const t = m.frame / m.fps;
+            p.background("#fff3e0");
+            p.noStroke();
+            p.fill("#e4572e");
+            for (let i = 0; i < 12; i++) {
+              const a = t * 2 + (i * Math.PI) / 6;
+              p.circle(m.width / 2 + Math.cos(a) * m.height * 0.3, m.height / 2 + Math.sin(a) * m.height * 0.3, m.height * 0.08);
+            }
+          };
+        });
+      });
+    </script>
+  </body>
+</html>
