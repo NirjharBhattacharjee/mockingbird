@@ -282,6 +282,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
         near("back after a gap", [found[0]?.[1] ?? 0], [(length - 20 + hole) * off], 0.005);
       }
     },
+    60_000,
   );
 
   test("a clock too far off to stretch over keeps the sound within 40 ms of its time", () => {

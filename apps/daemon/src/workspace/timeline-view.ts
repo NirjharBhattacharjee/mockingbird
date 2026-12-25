@@ -3,10 +3,11 @@ import { statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { CAPTIONS_Y, compile, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
+import { onClips, place } from "../render/place.ts";
 import { isThere, share } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
@@ -48,6 +49,7 @@ function seen(path: string): Promise<Seen | undefined> | undefined {
   const stamp = `${at.size}\0${at.mtimeMs}`;
   const had = rates.get(path);
   if (had?.stamp === stamp) return had.rate;
+  // An MPEG-TS too: its copy (#900) can take a minute to make, and says the same rate.
   const rate = probe(path).then(
     (x) => ({ video: x.video, fps: x.fps, size: x.size, seconds: x.seconds }),
     () => undefined,
@@ -55,6 +57,34 @@ function seen(path: string): Promise<Seen | undefined> | undefined {
   // A changed file replaces its entry, so there's one per path, not one per version (#612).
   rates.set(path, { stamp, rate });
   return rate;
+}
+
+/**
+ * `tl`'s clips, texts and overlays with the times that show them (#1145), from the places the
+ * render gives them. A quarter into a frame: a player asked for a frame's own time can show the one before.
+ */
+function seenIn(tl: Timeline, file: string, p: Project, fps: number) {
+  const cut = compile(p, dirname(file));
+  const clips = place(cut.clips, fps);
+  if (!clips.length) return {};
+  const { layer } = onClips(clips, fps);
+  const seen = (at: number, end: number): [number, number] => [
+    (at + 0.25) / fps,
+    (end - 0.75) / fps,
+  ];
+  const over = (bars: Timeline["texts"], layers: { from: number; to: number }[]) =>
+    bars.map((bar, i) => {
+      const { from, to } = layer(layers[i] as (typeof layers)[number]);
+      return { ...bar, seen: seen(Math.round(from * fps), Math.round(to * fps)) };
+    });
+  return {
+    clips: tl.clips.map((bar, i) => {
+      const { at, frames } = clips[i] as (typeof clips)[number];
+      return { ...bar, seen: seen(at, at + frames), shownFrom: at / fps };
+    }),
+    texts: over(tl.texts, cut.texts),
+    inserts: over(tl.inserts, cut.inserts),
+  };
 }
 
 /**
@@ -81,7 +111,12 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
       return { ...bar, length: Math.max(0, Math.min(bar.length, seconds - (s.skip ?? 0))) };
     }),
   );
-  return { ...tl, ...(fps && { fps }), ...(split && { split }), ...(tl.sound && { sound }) };
+  return {
+    ...tl,
+    ...(fps && { fps, ...seenIn(tl, file, p, fps) }),
+    ...(split && { split }),
+    ...(tl.sound && { sound }),
+  };
 }
 
 /**

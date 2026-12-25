@@ -6,6 +6,7 @@ import { clock, fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { toSdrFor } from "./hdr.ts";
 import { probe, quoted } from "./probe.ts";
+import { seekable } from "./stream.ts";
 
 /**
  * Stills this many seconds apart or closer, on 1080p, come from one ffmpeg
@@ -64,7 +65,8 @@ export async function frames(
   { from = 0, to }: { from?: number; to?: number } = {},
 ): Promise<string> {
   requireFile(path, "File");
-  const source = await probe(path);
+  const file = await seekable(path);
+  const source = await probe(file);
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
@@ -84,7 +86,7 @@ export async function frames(
       // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
       // measured without it, so adding it means measuring the cutoff again.
       await ffmpeg(path, [
-        ...["-ss", String(from), "-t", String(end - from), "-i", path],
+        ...["-ss", String(from), "-t", String(end - from), "-i", file],
         ...["-vf", `${oncePass(every, list)},${scale}`, "-fps_mode", "passthrough"],
         // A fixed quality, what a seek's still gets from HD footage: left to itself,
         // the encoder lowers it still by still (55 KB to 19 KB over ten).
@@ -111,7 +113,7 @@ export async function frames(
     } else {
       for (const [i, t] of times.entries()) {
         await ffmpeg(path, [
-          ...["-hwaccel", "auto", "-ss", String(t), "-i", path],
+          ...["-hwaccel", "auto", "-ss", String(t), "-i", file],
           ...["-frames:v", "1", "-vf", scale, name(i)],
         ]);
         // A time in the last moments, after the final frame, gives no still.

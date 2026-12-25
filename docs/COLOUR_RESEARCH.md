@@ -231,8 +231,10 @@ follow-ups.
   colour (rules of thumb, not a standard).
 - Colourfulness (Hasler and Süsstrunk 2003).
 
-Targets for "matched": cluster-balanced SW under 2 JND, zone hue within 5°
-and chroma within 0.01, skin hue within 3°, curve distance under 0.01.
+Targets for "matched": zone hue within 5° and chroma within 0.01, skin hue
+within 3°, curve distance under 0.01. The distance has no target: two
+different scenes end 6.7 and 10.6 JNDs apart, cluster-balanced, after a good
+match (#1007). It compares two tries on the same clip.
 
 ## 9. Follow-ups, not in #560
 

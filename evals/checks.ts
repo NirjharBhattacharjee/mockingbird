@@ -1,9 +1,11 @@
 /**
  * The pure half of `eval:output`: parsers for what ffmpeg and the engine
  * print, and the verdicts. Every threshold is the reviewer's
- * (plugin/agents/reviewer.md); none is new here.
+ * (plugin/agents/reviewer.md); none is new here. As there, only what's broken
+ * fails, and a number that can be a choice is a `report` (#968).
  */
 import { wordDiff } from "../packages/asr/src/wer.ts";
+import { type Clip, clipStarts } from "../packages/timeline/src/index.ts";
 
 export type Verdict = "pass" | "fail" | "skipped" | "report";
 export type Check = { name: string; topic: "3.3" | "3.4"; verdict: Verdict; measured: string };
@@ -88,7 +90,7 @@ export function streams(kind: Kind, p: { video: boolean; audio: boolean }): Chec
   };
 }
 
-/** A short is 1080x1920 and 15 to 180 s; the reviewer checks long-form against its source and a demo against its brief. */
+/** A short aims for 1080x1920 and 15 to 180 s, and a square one is a choice; the reviewer checks long-form against its source and a demo against its brief. */
 export function spec(kind: Kind, p: { size: string; seconds: number }): Check[] {
   const measured = (what: string) =>
     `${what} (${kind}: checked against its ${kind === "demo" ? "brief" : "source"} by the reviewer)`;
@@ -103,35 +105,36 @@ export function spec(kind: Kind, p: { size: string; seconds: number }): Check[] 
     {
       name: "size",
       topic: "3.3",
-      verdict: p.size === "1080x1920" ? "pass" : "fail",
+      verdict: p.size === "1080x1920" ? "pass" : "report",
       measured: `${p.size} (aim 1080x1920)`,
     },
     {
       name: "length",
       topic: "3.3",
-      verdict: long ? "pass" : "fail",
+      verdict: long ? "pass" : "report",
       measured: `${t(p.seconds)} (aim 15 to 180 s)`,
     },
   ];
 }
 
-/** -14 LUFS ±1, true peak at or below -1 dBTP, sample peak below full scale. */
+/** Clipped or silent sound fails; off -14 LUFS ±1, or a true peak over -1 dBTP, is a report. */
 export function loudness(a: ReturnType<typeof parseAudioStats>): Check {
   const { integrated: i, truePeak: tp, samplePeak: sp } = a;
   if (i === undefined || tp === undefined || sp === undefined) {
     return { name: "loudness", topic: "3.3", verdict: "fail", measured: "silent or unmeasured" };
   }
   // audioStats calls a sample peak at -0.01 dBFS or over "at full scale".
-  const ok = Math.abs(i + 14) <= 1 && tp <= -1 && sp < -0.01;
+  const clipped = sp >= -0.01;
+  const aimed = Math.abs(i + 14) <= 1 && tp <= -1;
   return {
     name: "loudness",
     topic: "3.3",
-    verdict: ok ? "pass" : "fail",
-    measured: `${i.toFixed(1)} LUFS (aim -14 ±1), true peak ${tp.toFixed(1)} dBTP (aim ≤ -1), sample peak ${sp.toFixed(2)} dBFS (aim < 0)`,
+    verdict: clipped ? "fail" : aimed ? "pass" : "report",
+    measured: `${i.toFixed(1)} LUFS (aim -14 ±1), true peak ${tp.toFixed(1)} dBTP (aim ≤ -1), sample peak ${sp.toFixed(2)} dBFS (${clipped ? "clipped" : "not clipped"})`,
   };
 }
 
-/** Music between phrases at least 18 dB under the voice; further is fine. */
+/** Music between phrases aims for 18 dB or more under the voice; closer is a report, since a score can rise in the pauses. */
 export function musicUnder(a: ReturnType<typeof parseAudioStats>): Check {
   if (a.under === undefined) {
     return {
@@ -145,36 +148,48 @@ export function musicUnder(a: ReturnType<typeof parseAudioStats>): Check {
   return {
     name: "music under voice",
     topic: "3.3",
-    verdict: a.under >= 18 ? "pass" : "fail",
+    verdict: a.under >= 18 ? "pass" : "report",
     measured: `${shown} under the voice between phrases (aim 18 or more)`,
   };
 }
 
-/** Any black frame fails; a freeze of 0.5 s or more fails in a short (a held slide is fine in long-form). */
-export function frames(kind: Kind, d: { black: Span[]; frozen: Span[] }): Check[] {
+/** Where a project's `fadeblack`s run in the finished video. */
+export function fades(clips: Pick<Clip, "from" | "to" | "speed" | "transition">[]): Span[] {
+  const at = clipStarts(clips);
+  return clips.flatMap(({ transition: t }, i) => {
+    const start = at[i] as number;
+    return t?.type === "fadeblack" ? [{ start, end: start + t.duration }] : [];
+  });
+}
+
+/**
+ * Black fails unless a `fadeblack` holds all of it. `fadesAt` is the project's;
+ * without one there's no telling a fade from a dropped frame, so black is a
+ * report. A freeze of 0.5 s or more is one too.
+ */
+export function frames(d: { black: Span[]; frozen: Span[] }, fadesAt?: Span[]): Check[] {
   const long = d.frozen.filter((s) => s.end - s.start >= 0.5 - 1e-6);
+  const faded = (b: Span) =>
+    fadesAt?.some((f) => b.start >= f.start - 1e-3 && b.end <= f.end + 1e-3);
+  const lost = fadesAt ? d.black.filter((b) => !faded(b)) : [];
+  const shown = lost.length ? lost : d.black;
+  const why = lost.length
+    ? "no fadeblack there"
+    : fadesAt
+      ? "in a fadeblack"
+      : "give --project to tell a fadeblack from a dropped frame";
   return [
     {
       name: "black frames",
       topic: "3.3",
-      verdict: d.black.length ? "fail" : "pass",
-      measured: d.black.length ? `${d.black.length} at ${spans(d.black)}` : "none",
+      verdict: lost.length ? "fail" : d.black.length ? "report" : "pass",
+      measured: shown.length ? `${shown.length} at ${spans(shown)} (${why})` : "none",
     },
     {
       name: "freezes",
       topic: "3.3",
-      // A demo's hold passes only when its shot ledger explains it, which this can't read.
-      verdict:
-        kind === "long"
-          ? "skipped"
-          : kind === "demo"
-            ? long.length
-              ? "report"
-              : "pass"
-            : long.length
-              ? "fail"
-              : "pass",
-      measured: `${long.length} of 0.5 s or more${long.length ? ` at ${spans(long)}` : ""}${kind === "long" ? " (fine in long-form)" : kind === "demo" && long.length ? " (each fails unless the shot ledger explains it)" : ""}`,
+      verdict: long.length ? "report" : "pass",
+      measured: `${long.length} of 0.5 s or more${long.length ? ` at ${spans(long)}` : ""}`,
     },
   ];
 }
