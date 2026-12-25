@@ -173,6 +173,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     60_000,
   );
 
+  test("AC-3 with no picture whose clock jumps 10 minutes on is another recording (#1233)", async () => {
+    for (const [name, seconds, from] of [
+      ["one.ts", 8, 0],
+      ["later.ts", 10, 600],
+    ] as const)
+      run(
+        ...(["ffmpeg", "-nostdin", "-y", "-f", "lavfi", "-i", `sine=d=${seconds}`] as const),
+        ...["-c:a", "ac3", "-output_ts_offset", String(from), "-f", "mpegts", at(name)],
+      );
+    join2("sound.ts", "one.ts", "later.ts");
+    expect(await startsAgain(at("sound.ts"))).toBe(true);
+    const { holes, end } = played(await seekable(at("sound.ts")), "a");
+    expect([holes, Math.round(end)]).toEqual([[], 18]);
+  });
+
   test("only a file ffmpeg reads at the wrong times is read through a copy for its sound", async () => {
     const names = ["eight.ts", "long.ts", "gap3.ts", "gap12.ts", "joined.ts", "dropped.ts"];
     expect(await Promise.all(names.map((n) => startsAgain(at(n))))).toEqual([
