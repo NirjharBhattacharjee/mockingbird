@@ -8,6 +8,7 @@
  */
 
 import { spawn } from "@mockingbird/motion/children";
+import { seekable } from "./stream.ts";
 
 /** The frames are read this wide; a box is found to about a pixel of it (0.3% of the width). */
 const WIDTH = 320;
@@ -35,7 +36,7 @@ async function frames(path: string, from: number, to: number, aspect: number) {
         "-t",
         String(to - from),
         "-i",
-        path,
+        await seekable(path),
       ],
       ...["-vf", `fps=${RATE},scale=${WIDTH}:${height},format=gray`, "-f", "rawvideo", "-"],
     ],

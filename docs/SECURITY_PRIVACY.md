@@ -67,11 +67,12 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Decoded audio | High | memory, and HTTP over loopback to whisper-server | no |
 | Transcripts and word times | High | returned to the agent | no, unless the agent saves them |
 | Draft proxies: small copies of the stretches of large sources a project uses | High | `~/.mockingbird/cache/proxies/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
+| Whole copies of your MPEG-TS footage (`.ts`, `.mts`, `.m2ts`), made to cut it at the right frames (#900) | High | `~/.mockingbird/cache/streams/` | yes, held to 4 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source doesn't remove its copy |
 | A project's words and pauses (the word cache) | High | `~/.mockingbird/cache/words/`, one file per source, model and language | yes, until `~/.mockingbird` is deleted or the cache folder is |
 | Rendered segments of a project: its footage and sound, cut and encoded | High | `~/.mockingbird/cache/segments/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source or a render doesn't remove them |
 | A draft's rendered segments: the same, at half the size | High | `~/.mockingbird/cache/segments-draft/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source or a render doesn't remove them |
 | Drawn caption and text lines: each line's words as a picture | High | `~/.mockingbird/cache/captions/` | yes, held to 256 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| Whether a video's frames are on its stated rate (#622): one byte, named by a hash of its path, size and time | Low | `~/.mockingbird/cache/grids/` | yes, held to 1,000 of them (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
+| Whether a video's frames are on its stated rate, or the rate they run at (#622, #899): a few bytes, named by a hash of its path, size and time | Low | `~/.mockingbird/cache/grids/` | yes, held to about 1,000 of them (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
@@ -84,6 +85,10 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
 | The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
 | What your agents used: token counts and cost per day, thread, agent and model | Low | `workspace.db`, `usage` | yes, until `workspace.db` is deleted |
+| Workspace conversations: what you wrote, what the agent answered and the tools it ran | High | `workspace.db`, `item` | yes, until the thread is deleted, or `workspace.db` is |
+| Files attached or added to the library from a browser | High | `~/.mockingbird/uploads/` | one a message or a project names stays until you delete it; one nothing names goes at a start once over a day old |
+| The workspace's stills (timeline, before and after) | High | `~/.mockingbird/cache/stills/` | yes, held to 100 MB, the oldest made going first |
+| The frames its graded stills are made from | High | `~/.mockingbird/cache/frames/` | yes, held to 40 MB, the oldest made going first |
 | Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
@@ -151,8 +156,8 @@ failing.
 - `data.db` is unencrypted SQLite holding the dictionary and settings
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
 - Stills go to `mkdtemp` folders under the system temp directory. The
-  workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
-  they're removed.
+  workspace's go in `~/.mockingbird/cache/stills/`, held to 100 MB, and `cache/frames/`,
+  to 40 MB, the oldest made going first.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes the code, the command and what it can fetch or make
   again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,

@@ -10,6 +10,7 @@ import { spawn } from "@mockingbird/motion/children";
 import { toSdrFor } from "./hdr.ts";
 import { is601, TO_709 } from "./matrix.ts";
 import { even, probe, SQUARE } from "./probe.ts";
+import { seekable } from "./stream.ts";
 
 export type SampleOptions = {
   from?: number;
@@ -130,13 +131,14 @@ async function cutsBetween(
     if (last && start - last[1] < END) last[1] = at;
     else spans.push([start, at]);
   }
+  const file = await seekable(path);
   const out: number[] = [];
   for (const [a, b] of spans) {
     if (out.length >= MANY) break;
     const read = (hw: string[]) =>
       // A little past the end, since the cut may be the keyframe itself.
       ffmpeg([
-        ...[...hw, "-ss", String(a), "-t", String(b - a + END), "-i", path, "-an"],
+        ...[...hw, "-ss", String(a), "-t", String(b - a + END), "-i", file, "-an"],
         ...["-vf", watched("time"), "-f", "null", "-"],
       ]);
     // The hardware reads a phone's 4K several times as fast, when it can.
@@ -165,7 +167,8 @@ export async function samples(
     watch = false,
   }: SampleOptions = {},
 ): Promise<Samples> {
-  const info = await probe(path);
+  const file = await seekable(path);
+  const info = await probe(file);
   if (!info.video) throw new Error(`${path} has no picture.`);
   const [w = 1, h = 1] = (crop?.size ?? info.size).split("x").map(Number);
   const height = Math.max(2, even((width * h) / w));
@@ -192,7 +195,7 @@ export async function samples(
   const { bytes, why, code } = await ffmpeg([
     ...(skip ? ["-skip_frame", "nokey"] : []),
     ...(still ? [] : ["-ss", String(from), "-t", String(span)]),
-    ...["-i", path, "-an"],
+    ...["-i", file, "-an"],
     ...(find || skip
       ? ["-filter_complex", `[0:v]split[a][b];[b]${log},nullsink;[a]${vf}[c]`, "-map", "[c]"]
       : ["-vf", vf]),
