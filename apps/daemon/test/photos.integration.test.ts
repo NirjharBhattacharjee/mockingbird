@@ -40,6 +40,10 @@ const CUT =
 const DARKENED =
   "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGUbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHaAAAAJgACAAAAAQAAAbwAAAAeAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAKGlyZWYAAAAAAAAADnByZW0AAQABAAIAAAAOYXV4bAACAAEAAQAAAMNpcHJwAAAAnWlwY28AAAAUaXNwZQAAAAAAAABAAAAAMAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EgAAAAAAATY29scm5jbHgAAQANAAaAAAAADnBpeGkAAAAAAQgAAAAMYXYxQ4EAHAAAAAA4YXV4QwAAAAB1cm46bXBlZzptcGVnQjpjaWNwOnN5c3RlbXM6YXV4aWxpYXJ5OmFscGhhAAAAAB5pcG1hAAAAAAAAAAIAAQQBAoMEAAIEAQWGBwAAAExtZGF0EgAKBhgVf72FQDISEYAAAQC0c/FtrZbRndAHmyqYEgAKBjgVf72CQDIaEYAAAEC0VVTFO4fQu7OjlLFj3/hLgCAVY3Y=";
 
+/** 64x48, a half clear white disc with a soft edge: `avifenc -q 50 --qalpha 50 --premultiply`. */
+const WHITE =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGUbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAIxAAAAgAACAAAAAQAAAbwAAAB1AAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAKGlyZWYAAAAAAAAADnByZW0AAQABAAIAAAAOYXV4bAACAAEAAQAAAMNpcHJwAAAAnWlwY28AAAAUaXNwZQAAAAAAAABAAAAAMAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EgAAAAAAATY29scm5jbHgAAQANAAaAAAAADnBpeGkAAAAAAQgAAAAMYXYxQ4EAHAAAAAA4YXV4QwAAAAB1cm46bXBlZzptcGVnQjpjaWNwOnN5c3RlbXM6YXV4aWxpYXJ5OmFscGhhAAAAAB5pcG1hAAAAAAAAAAIAAQQBAoMEAAIEAQWGBwAAAP1tZGF0EgAKBhgVf72FQDJpRgAKKFDYAohzLd9k1+wNEP0UmvmIDVdF1o2gruua9M6GzIwAXIbkOaZkq385tSGXMS90Xi70t9HOGFP5N9wucrapk7PewXEsMD+fN9bkVWI0BHmnvoRpdKMGLLgdskjHGT3J9hjOdz1kEgAKBjgVf72CQDJ0RgACiiihQNf/JkvtHRo0kUiyxw4/azBiernwi/Ma3L2SrgjFx7SJO+5qkZ9EIMgDOdJhjggdYQP3Yni8GR9w0G4tcAckGWysdxQ8ZaENSiB9chb7AhT/XnlhyRTmu4/FsThQDo0khYh/SwL6feIMqaRyNoA=";
+
 type Rgb = number[];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as video", () => {
@@ -88,6 +92,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     writeFileSync(at("logo.avif"), Buffer.from(LOGO, "base64"));
     writeFileSync(at("cut.heic"), Buffer.from(CUT, "base64"));
     writeFileSync(at("darkened.avif"), Buffer.from(DARKENED, "base64"));
+    writeFileSync(at("white.avif"), Buffer.from(WHITE, "base64"));
     writeFileSync(at("broken.heic"), Buffer.from(PHONE, "base64").subarray(0, 700));
     run("-f", "lavfi", "-i", "color=0x20B000:s=64x48", "-frames:v", "1", at("still.gif"));
     run("-f", "lavfi", "-i", "testsrc=s=64x48:r=10:d=1", at("moving.gif"));
@@ -135,6 +140,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     await render(at("grey.mp4"), [{ from: 0, to: 1 }], { inserts, out });
     near(pixel(out, 0.25, 0.08, 0.5), [48, 48, 48], 16);
     near(pixel(out, 0.75, 0.08, 0.5), [220, 60, 40], 16);
+  });
+
+  test("undarkening holds a lossy edge to white, not wrapped to black (#1241)", async () => {
+    const png = await seekable(at("white.avif"), at("white-home"));
+    const rgba = run("-i", png, "-f", "rawvideo", "-pix_fmt", "rgba", "-");
+    const seen: number[] = [];
+    for (let i = 0; i < rgba.length; i += 4)
+      if ((rgba[i + 3] as number) > 16) seen.push(Math.min(...rgba.subarray(i, i + 3)));
+    expect(seen.length).toBeGreaterThan(500);
+    expect(seen.filter((v) => v < 230)).toEqual([]);
   });
 
   test("a HEIC of an odd size is read, and one tile of it isn't taken for it", async () => {

@@ -155,10 +155,11 @@ async function clearTiles(path: string): Promise<string | undefined> {
 
 /**
  * Each colour divided by how solid its pixel is. ffmpeg's `unpremultiply` does nothing here since
- * it began tracking a frame's alpha mode (9.0), and `geq` is the same on every version.
+ * it began tracking a frame's alpha mode (9.0), and `geq` is the same on every version. Held to
+ * 255: lossy colour can be above its alpha, and `geq` wraps what's over to black.
  * ponytail: seconds on a big photo, but premultiplied AVIFs are rare.
  */
-const UNDARKEN = `,geq=${["r", "g", "b"].map((c) => `${c}='${c}(X,Y)*255/alpha(X,Y)'`).join(":")}:a='alpha(X,Y)'`;
+const UNDARKEN = `,geq=${["r", "g", "b"].map((c) => `${c}='min(255,${c}(X,Y)*255/max(1,alpha(X,Y)))'`).join(":")}:a='alpha(X,Y)'`;
 
 /**
  * Makes `file`, a PNG of the photo `path`: turned as it says, at its full size, in a video's
