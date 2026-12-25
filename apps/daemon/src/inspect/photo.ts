@@ -77,12 +77,71 @@ function meta(path: string): string {
   return "";
 }
 
-/** The size of the biggest picture `said` holds: the whole one, where a tile is a part of it. */
-function whole(said: string): number {
-  const sizes = [...said.matchAll(/ispe\0{4}([\s\S]{4})([\s\S]{4})/g)].map(([, w = "", h = ""]) =>
-    [w, h].map((n) => Buffer.from(n, "latin1").readUInt32BE()).reduce((a, b) => a * b),
-  );
-  return Math.max(0, ...sizes);
+/** The boxes in `b`, each with its type. One that says it runs past the end stops there. */
+function boxes(b: Buffer): [type: string, body: Buffer][] {
+  const found: [string, Buffer][] = [];
+  for (let at = 0; at + 8 <= b.length; ) {
+    const size = b.readUInt32BE(at);
+    if (size < 8) break;
+    found.push([b.toString("latin1", at + 4, at + 8), b.subarray(at + 8, at + size)]);
+    at += size;
+  }
+  return found;
+}
+
+/**
+ * The width and height the file gives its picture (#1264): the primary item's `ispe`, or its `clap`
+ * if it's cropped, found through `pitm` and `ipma`. A tile can be taller or wider than the whole.
+ * Undefined if `said`, the file's `meta`, doesn't say: a broken or cut-off one, say.
+ */
+function primary(said: string): [number, number] | undefined {
+  const meta = Buffer.from(said, "latin1");
+  // Its own header, 8 bytes or 16, then 4 of version and flags.
+  if (meta.length < 16) return;
+  const inside = boxes(meta.subarray(meta.readUInt32BE(0) === 1 ? 20 : 12));
+  const of = (list: typeof inside, type: string) => list.find(([t]) => t === type)?.[1];
+  const pitm = of(inside, "pitm");
+  const iprp = boxes(of(inside, "iprp") ?? Buffer.alloc(0));
+  const [ipco, ipma] = [of(iprp, "ipco"), of(iprp, "ipma")];
+  if (!pitm || !ipco || !ipma || pitm.length < 6 || ipma.length < 8) return;
+  const id = pitm[0] && pitm.length >= 8 ? pitm.readUInt32BE(4) : pitm.readUInt16BE(4);
+  const [idBytes, each] = [ipma[0] ? 4 : 2, (ipma[3] ?? 0) & 1 ? 2 : 1];
+  const properties = boxes(ipco);
+  for (let at = 8, left = ipma.readUInt32BE(4); left > 0; left--) {
+    if (at + idBytes + 1 > ipma.length) return;
+    const item = ipma.readUIntBE(at, idBytes);
+    const count = ipma[at + idBytes] as number;
+    at += idBytes + 1;
+    if (at + count * each > ipma.length) return;
+    if (item === id) {
+      // Counted from 1, after a bit that says whether a reader must know it.
+      const mine = Array.from({ length: count }, (_, i) => {
+        const n = ipma.readUIntBE(at + i * each, each) & (each === 2 ? 0x7fff : 0x7f);
+        return properties[n - 1];
+      });
+      const [clap, ispe] = ["clap", "ispe"].map((type) => mine.find((p) => p?.[0] === type)?.[1]);
+      if (clap && clap.length >= 16) {
+        const part = (i: number) => Math.floor(clap.readUInt32BE(i) / clap.readUInt32BE(i + 4));
+        return [part(0), part(8)];
+      }
+      return ispe && ispe.length >= 12 ? [ispe.readUInt32BE(4), ispe.readUInt32BE(8)] : undefined;
+    }
+    at += count * each;
+  }
+}
+
+/**
+ * Whether a read of `w`x`h` is less than the whole picture `said` gives, turned or not. An ffmpeg
+ * that leaves off the last row or column of an odd size still has it whole.
+ */
+function partOnly(said: string, w: number, h: number): boolean {
+  // A PNG or a JPEG under a photo's name has no `meta`, and a GIF none to read.
+  if (!said) return false;
+  const size = primary(said);
+  // A HEIC or an AVIF that doesn't say is broken, and ffmpeg can give one tile of it.
+  if (!size) return true;
+  const [W, H] = size;
+  return !((w + 1 >= W && h + 1 >= H) || (w + 1 >= H && h + 1 >= W));
 }
 
 /**
@@ -175,9 +234,8 @@ export async function toPng(path: string, file: string, same: () => void): Promi
     await run(path, [...READ, "-i", path, ...png, plain]);
     const said = meta(path);
     const [w, h] = [16, 20].map((at) => head(plain, 24).readUInt32BE(at)) as [number, number];
-    // An ffmpeg that can't join a photo's tiles gives one of them. One that can leaves off the last
-    // row or column of an odd size. A cropped photo is meant to be smaller.
-    if ((w + 1) * (h + 1) < whole(said) && !said.includes("clap")) {
+    // An ffmpeg that can't join a photo's tiles gives one of them.
+    if (partOnly(said, w, h)) {
       throw unread(path, `it read ${w}x${h} of a bigger picture`);
     }
     const { colour, clear } = await needs(path, said);

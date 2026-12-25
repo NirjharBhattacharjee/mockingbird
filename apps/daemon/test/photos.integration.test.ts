@@ -44,6 +44,13 @@ const DARKENED =
 const WHITE =
   "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGUbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAIxAAAAgAACAAAAAQAAAbwAAAB1AAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAKGlyZWYAAAAAAAAADnByZW0AAQABAAIAAAAOYXV4bAACAAEAAQAAAMNpcHJwAAAAnWlwY28AAAAUaXNwZQAAAAAAAABAAAAAMAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EgAAAAAAATY29scm5jbHgAAQANAAaAAAAADnBpeGkAAAAAAQgAAAAMYXYxQ4EAHAAAAAA4YXV4QwAAAAB1cm46bXBlZzptcGVnQjpjaWNwOnN5c3RlbXM6YXV4aWxpYXJ5OmFscGhhAAAAAB5pcG1hAAAAAAAAAAIAAQQBAoMEAAIEAQWGBwAAAP1tZGF0EgAKBhgVf72FQDJpRgAKKFDYAohzLd9k1+wNEP0UmvmIDVdF1o2gruua9M6GzIwAXIbkOaZkq385tSGXMS90Xi70t9HOGFP5N9wucrapk7PewXEsMD+fN9bkVWI0BHmnvoRpdKMGLLgdskjHGT3J9hjOdz1kEgAKBjgVf72CQDJ0RgACiiihQNf/JkvtHRo0kUiyxw4/azBiernwi/Ma3L2SrgjFx7SJO+5qkZ9EIMgDOdJhjggdYQP3Yni8GR9w0G4tcAckGWysdxQ8ZaENSiB9chb7AhT/XnlhyRTmu4/FsThQDo0khYh/SwL6feIMqaRyNoA=";
 
+/** 1024x64 in two 512x512 tiles, red on the right: macOS's `sips`, from a PNG. */
+const SHORT =
+  "AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAACHm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAMAAABNaWluZgAAAAAAAwAAABVpbmZlAgAAAQABAABodmMxAAAAABVpbmZlAgAAAQACAABodmMxAAAAABVpbmZlAgAAAAADAABncmlkAAAAABxpcmVmAAAAAAAAABBkaW1nAAMAAgABAAIAAAEGaXBycAAAANhpcGNvAAAAE2NvbHJuY2x4AAIAAgAGgAAAAAxjbGxpAMsAQAAAABRpc3BlAAAAAAAAAgAAAAIAAAAAFGlzcGUAAAAAAAAEAAAAAEAAAAAJaXJvdAAAAAAQcGl4aQAAAAADCAgIAAAAcGh2Y0MBA3AAAACwAAAAAABa8AD8/fj4AAALA6AAAQAXQAEMAf//A3AAAAMAsAAAAwAAAwBacCShAAEAIkIBAQNwAAADALAAAAMAAAMAWqAEAgCAWIe5FlU3AgIGAICiAAEACUQBwGFyyEBTJAAAACZpcG1hAAAAAAAAAAMAAQSDgQKHAAIEg4EChwADBYECBAaFAAAAEGlkYXQAAAABBAAAQAAAAEBpbG9jAQAAAEQAAAMAAQAAAAAAAQAAAlIAAADPAAIAAAAAAAEAAAMhAAAA2AADAAEAAAABAAAAAAAAAAgAAAABbWRhdAAAAAAAAAG3AAAAyygBr4QLl9WsUpaUIOYxoEegnH//hKIf/nh+GNl7N8Yu5ll5Ob7uABAwPm3F/OIL5+73g/zQAACMgCEg3/+hCbLtSDa72S2vx+QfcAAACbgqZMalKpnTwAAAAwBKQAJYRJmSAAADAAADArYDvgiAAAADAAAGpAWQAAADAAADAAScAAADAAADAAADAPOAAAADAAADAAA24AAAAwAAAwAFNAAAAwAAAwBIwAAAAwAAAwJWAAADAAAOyAAAAwAAQ0AAAAMAAPeAAAADAALOAAAA1CgBr4QL1+WsWpaUIOYxoEaBfP/6qV//2Dvsvt3OPsW/Z6UeyTGvAaFhwADwgD5txfzjiovyvzTeCAAAKSAeyz//sXxfvMhf/zGadn+q+K0Sv3CAAAAR0C+uvJ41N9pAAAADAB8wAgqxDpCAAAADAAD0gANX6cAAAAMAAAMB/gSIAAADAAADAAOiAAADAAADAAADALiAAAADAAADAAAfsAAAAwAAAwADUgAAAwAAAwA54AAAAwAAAwHVAAADAAANeAAAAwAAQ0AAAAMAANqAAAADAALK";
+/** A 128x96 test card cropped to 64x32: `avifenc --crop 0,0,64,32`. */
+const CROPPED =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAEUbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAE8AAACsgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAACTaXBycAAAAHNpcGNvAAAAFGlzcGUAAAAAAAAAgAAAAGAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAAChjbGFwAAAAQAAAAAEAAAAgAAAAAf///+AAAAAB////4AAAAAEAAAAYaXBtYQAAAAAAAAABAAEFAQKDBIUAAAK6bWRhdBIACgY4Gb/fYJAypQVEZABhhhhQ1/6s73LxsaXuut/iUenbJf/+DX1//7kG9pTJETcN5JXOAcGXdJxcW4PaOTSX4HPWAmyIf4CBq2dx4yWPaqUWxcWPCX+d9yPBPoAcPyo3dXelJXxAB/sA5GZh3qc48kxkgfLYgm/LXYXgJkI0zCdw6Ho2/dK5S30bmMp97ZlEMhB1r4hO6gfBl/xD8cTJbddr7A08HQi7nFOdzmmx3saLJ9C7DTEJZ3ND93aFxFGzYG/rfzfbq7OLDftj615YjiTF5q2K2Xb0jVQPqUBdgNt3NjkeoF9xrajKNSQFGnVHeaCSv2psro/SdUVC4LyskBxzR9q0x09DJSzDkpexkOSn/3/0DRNj8KcVsqyE1VGP7+iMLGbo9T45Y1DQ1lV3e0bHSa78Si5D34UHUc9QVJgsDoJ+01GL/ueAco1e0LvJFwnAi8zlvQ2ZXWMyGro//NyxBgGibGQWTyPfu4zx9Y1KCdwY67rthBxV6WMjc3yAQ5SHVP9PykDflm2Kn55xTJhFyZj1DMDlg9U6ynTez0cf2vNy98by/2KdPXdF1sn6P08d2iXy8UDpg+QQNRoF76RxePkbT61RN19t1NjonrQwFNO1oFBytjEcG9zMtMEQONKI4O9O0VJQ48xkujBpWla5PizBL9Z895z/GiazjWB2vUPfmR1xiTybgZ/2Zh1ywaNrCdFpJA1dlUwbMuB8INw74ZsGxZzGYyjXuoC1QnWM0MN2bXnYn8vhaN9dnCTCbWG3RU8VzbUpO/C4Kn8xcNTERQhwd2OvYYl7mdJhn9btvtIbjD7Exl/WxiWGjPDzBLA6sT8WqdtQ1JzufS0n3g0XprPcwuU1g/LQd5TwMXOfi/jwFsn0H2tRL7li8H0OwL2G231imWYCowHggmV3gA==";
+
 type Rgb = number[];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as video", () => {
@@ -93,6 +100,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     writeFileSync(at("cut.heic"), Buffer.from(CUT, "base64"));
     writeFileSync(at("darkened.avif"), Buffer.from(DARKENED, "base64"));
     writeFileSync(at("white.avif"), Buffer.from(WHITE, "base64"));
+    writeFileSync(at("short.heic"), Buffer.from(SHORT, "base64"));
+    writeFileSync(at("cropped.avif"), Buffer.from(CROPPED, "base64"));
     writeFileSync(at("broken.heic"), Buffer.from(PHONE, "base64").subarray(0, 700));
     run("-f", "lavfi", "-i", "color=0x20B000:s=64x48", "-frames:v", "1", at("still.gif"));
     run("-f", "lavfi", "-i", "testsrc=s=64x48:r=10:d=1", at("moving.gif"));
@@ -150,6 +159,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
       if ((rgba[i + 3] as number) > 16) seen.push(Math.min(...rgba.subarray(i, i + 3)));
     expect(seen.length).toBeGreaterThan(500);
     expect(seen.filter((v) => v < 230)).toEqual([]);
+  });
+
+  test("a tiled HEIC shorter than a tile is whole, turned or not, and so is a cropped photo (#1264)", async () => {
+    const home = at("short-home");
+    const short = await seekable(at("short.heic"), home);
+    expect(size(short)).toBe("1024,64");
+    near(pixel(short, 0.75, 0.5), [220, 60, 40], 8);
+    near(pixel((await still(home, at("short.heic"), 0, 128)) ?? "", 0.75, 0.5), [220, 60, 40], 8);
+    const inserts = [{ path: at("short.heic"), from: 0, to: 1, box: { x: 0, y: 0, w: 1, h: 0.2 } }];
+    const out = at("short.mp4");
+    await render(at("grey.mp4"), [{ from: 0, to: 1 }], { inserts, out });
+    near(pixel(out, 0.75, 0.04, 0.5), [220, 60, 40], 16);
+    // The same, told to turn a quarter.
+    const turned = Buffer.from(SHORT, "base64");
+    turned[turned.indexOf("irot") + 4] = 1;
+    writeFileSync(at("turned.heic"), turned);
+    expect(size(await seekable(at("turned.heic"), home))).toBe("64,1024");
+    expect(size(await seekable(at("cropped.avif"), home))).toBe("64,32");
+  });
+
+  test("a HEIC whose boxes don't add up says what to do, and nothing else (#1264)", async () => {
+    // No such primary item, more associations than there's room for, and the file cut short.
+    for (const [name, box, skip, value] of [
+      ["lost.heic", "pitm", 8, 0x7fff],
+      ["long.heic", "ipma", 8, 0xffff],
+    ] as const) {
+      const bad = Buffer.from(SHORT, "base64");
+      bad.writeUInt16BE(value, bad.indexOf(box) + skip);
+      writeFileSync(at(name), bad);
+    }
+    writeFileSync(at("cut-off.heic"), Buffer.from(SHORT, "base64").subarray(0, 300));
+    for (const name of ["lost.heic", "long.heic", "cut-off.heic"])
+      await expect(seekable(at(name), at("bad-home"))).rejects.toThrow(`can't read ${name}`);
   });
 
   test("a HEIC of an odd size is read, and one tile of it isn't taken for it", async () => {
