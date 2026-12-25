@@ -83,7 +83,7 @@ see-through as the insert is, so a logo's clear parts change nothing (#907).
 
 **Sources that differ (#948).** Clips are joined at the widest channel layout among
 them, so a mono clip first doesn't make a stereo one mono, and a mono-only edit stays
-mono. An insert's pixels are made square first, as a clip's are. Where a source's sound
+mono. A stereo edit with one 5.1 or 4-channel clip comes out as 5.1 or 4 channels. An insert's pixels are made square first, as a clip's are. Where a source's sound
 runs on past its picture, a clip from there shows its last frame.
 
 **Stream copy (#166).** When nothing is drawn over the picture (no

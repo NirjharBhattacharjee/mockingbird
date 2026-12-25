@@ -132,7 +132,8 @@ export async function probe(
       : await timing(path, Math.abs(fn / fd / said - 1) < 0.01 ? said : 0);
   const rate = own.grid ?? 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
-  const seconds = Number(format?.duration ?? 0);
+  const seconds =
+    Number(format?.duration) || (await packetsEnd(path, Number(format?.start_time) || 0));
   // A Matroska file says it in a tag, "00:00:02.000000000".
   const [hours, minutes, secs] = (picture?.tags?.DURATION ?? "").split(":").map(Number);
   const lasts =
@@ -161,14 +162,22 @@ export async function probe(
 }
 
 /**
- * What `scopes` reads the picture through, `grade` alone and `sdr` with an
- * HDR source's tone map (`toSdr`) first: with a grade, square pixels before
- * it, in render's order, so finishing sized for the picture's width (grain,
- * bloom, halation) is measured at the size render gives it (#574).
+ * How long a file is that doesn't say (#883), as a browser's recording doesn't: to the end of its
+ * last packet, listed without decoding. 0 for one that can't be told, and for a picture file,
+ * whose one packet isn't a length.
  */
-export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
-  const squared = grade && `${SQUARE},${grade}`;
-  return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
+async function packetsEnd(path: string, zero: number): Promise<number> {
+  const entries = ["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"];
+  const proc = spawn(["ffprobe", "-v", "error", ...entries, path], { stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  let end = 0;
+  for (const line of out.split("\n")) {
+    const [pts, lasts] = line.split(",").map(Number.parseFloat);
+    const at = (pts as number) + (lasts || 0) - zero;
+    if (at > end) end = at;
+  }
+  return end > 0.1 ? Number(end.toFixed(3)) : 0;
 }
 
 /**
@@ -265,17 +274,6 @@ function onOneClock(times: number[]): number[] {
   });
 }
 
-/**
- * When the first frame of a picture on `grid` shows in a clip from `t`, before
- * the picture starts: its own time, less the part of a frame every clip on a
- * grid is early by. Undefined if it starts less than a frame after `t`. The
- * clip holds that frame until then, or the picture would start early (#879).
- */
-export function firstAfter({ rate, start }: Grid, t: number): number | undefined {
-  const frames = Math.floor((start - t) * rate + 1e-6);
-  return frames > 0 ? t + frames / rate : undefined;
-}
-
 /** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */
 export const ON_TIME = 1e-4;
 
@@ -325,23 +323,6 @@ export async function heldFrom(
     if (first) return;
     first = !from;
   }
-}
-
-/**
- * The frame a clip of `path` from `t` opens at when it isn't the first at or after `t`: the one on
- * screen there off a grid, the picture's first if it starts later (#879), or its last if the
- * sound runs on past it (#948).
- */
-export async function heldAt(
-  path: string,
-  t: number,
-  { grid, zero, seconds, pictureEnd }: Awaited<ReturnType<typeof probe>>,
-): Promise<number | undefined> {
-  if (!grid) return heldFrom(path, t, zero);
-  const frame = 1 / grid.rate;
-  if (pictureEnd > seconds - frame || t < pictureEnd - 2 * frame) return firstAfter(grid, t);
-  const last = await heldFrom(path, seconds, zero);
-  return last !== undefined && last < t - ON_TIME ? last : undefined;
 }
 
 /**

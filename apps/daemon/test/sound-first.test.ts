@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { firstAfter } from "../src/inspect/probe.ts";
+import { firstAfter } from "../src/inspect/held.ts";
 import { opened, seekClips } from "../src/render/camera.ts";
 import { mixGraph } from "../src/render/mix.ts";
 import { inPieces } from "../src/render/pieces.ts";

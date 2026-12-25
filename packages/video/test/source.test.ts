@@ -33,7 +33,7 @@ describe.skipIf(!Bun.which("ffprobe"))("probeVideoSource", () => {
 
 // Runs the probe against a fake ffprobe that runs `body` (shell) and prints what it reports.
 // A fake ffprobe is a `#!/bin/sh` script, which Windows can't run.
-function probeWithFake(body: string, width: number, height: number, seconds: string) {
+function probeWithFake(body: string, width: number, height: number, seconds?: string, ms = 60_000) {
   const dir = mkdtempSync(join(tmpdir(), "mb-probe-"));
   const fake = join(dir, "ffprobe");
   writeFileSync(fake, `#!/bin/sh\n${body}\n`);
@@ -59,7 +59,7 @@ function probeWithFake(body: string, width: number, height: number, seconds: str
   writeFileSync(
     script,
     `import { probeVideoSource } from ${JSON.stringify(join(import.meta.dir, "../src/index.ts"))};
-probeVideoSource(${JSON.stringify(metadata)}, Date.now() + 60_000).then(
+probeVideoSource(${JSON.stringify(metadata)}, Date.now() + ${ms}).then(
   (s) => console.log(JSON.stringify({ ticks: s.ticks.map(String), duration: s.duration })),
   (e) => console.log(e.message),
 );`,
@@ -105,4 +105,22 @@ test.skipIf(!posix)("reads a frame that has side data", () => {
     "1",
   );
   expect(JSON.parse(out).ticks).toEqual(["0", "512"]);
+});
+
+const FRAMES = `printf 'pts=0,duration=512,width=64,height=36\npts=512,duration=512,width=64,height=36\n'`;
+
+test.skipIf(!posix)(
+  "decodes on every core, and says what helps when that's too slow (#882)",
+  () => {
+    const threads = `case "$*" in *"-threads 0"*) ${FRAMES};; *) echo one core >&2; exit 1;; esac`;
+    expect(JSON.parse(probeWithFake(threads, 64, 36, "1")).ticks).toEqual(["0", "512"]);
+    const slow = probeWithFake("exec sleep 20", 64, 36, "1", 500);
+    expect(slow).toContain("A narrower range won't help");
+    expect(slow).toContain("cut out the part you need");
+  },
+  20_000,
+);
+
+test.skipIf(!posix)("a file that doesn't store its length ends with its last frame (#883)", () => {
+  expect(JSON.parse(probeWithFake(FRAMES, 64, 36)).duration).toBe(1024 / 15360);
 });
