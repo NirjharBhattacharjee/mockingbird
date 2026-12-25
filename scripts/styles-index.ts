@@ -17,6 +17,7 @@ writeFileSync(
   `// Every explainer style, by id. Written by \`bun run styles\` from the files in
 // this folder; don't edit by hand.
 import { fitted } from "./letters/fit.ts";
+import { ordered } from "./letters/order.ts";
 import type { Look, Style } from "./look.ts";
 ${ids.map((id) => `import ${name(id)} from "./${id}.ts";`).join("\n")}
 
@@ -31,7 +32,7 @@ export * from "./look.ts";
  */
 export { default as ROLES } from "./roles.json";
 export const STYLES: Record<string, Style> = {
-${ids.map((id) => `  "${id}": ${name(id)},`).join("\n")}
+${ids.map((id) => `  "${id}": ordered(${name(id)}),`).join("\n")}
 };
 
 /** The Look for \`id\` this frame: style("whiteboard", ctx, t, m).title("How AI learns"). */

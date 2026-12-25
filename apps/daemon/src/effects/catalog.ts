@@ -61,7 +61,7 @@ export const EFFECTS: Record<string, Entry> = {
   grade: {
     kind: "video",
     about:
-      'The whole grade (docs/COLOUR.md), in a fixed order: input (the camera\'s log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gamma/gain/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity',
+      'The whole grade (docs/COLOUR.md), in a fixed order: input (the camera\'s log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gain/gamma/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity',
     params: Object.fromEntries(
       Object.entries(GRADE_RANGES).map(([k, r]) => [
         k,

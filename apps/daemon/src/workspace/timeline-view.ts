@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
 import { gradeOf } from "./grade.ts";
@@ -128,6 +129,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
         ...(grade && { grade }),
+        ...(mainGrade(c)?.mask ? { masked: true as const } : {}),
         // A split stacks areas of the source instead, sent once below.
         ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
       };
