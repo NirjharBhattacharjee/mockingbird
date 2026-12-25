@@ -32,7 +32,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("footage in an MPEG-TS (in
     if (p.exitCode !== 0) throw new Error(p.stderr.toString());
     return p.stdout;
   };
-  /** 20 s at 30 a second, `size`, as an MP4. */
+  /** 20 s at 30 a second, `size`, as an MP4. Drawn small and scaled up: `geq` is slow. */
   const made = (name: string, size: string) => {
     const bits = "235*mod(floor(N/pow(2,floor(X*10/W))),2)";
     run(
@@ -40,7 +40,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("footage in an MPEG-TS (in
         "-f",
         "lavfi",
         "-i",
-        `color=black:s=${size}:r=30:d=20,format=yuv420p,geq=lum='${bits}':cb=128:cr=128`,
+        `color=black:s=320x180:r=30:d=20,format=yuv420p,geq=lum='${bits}':cb=128:cr=128,scale=${size.replace("x", ":")}:flags=neighbor`,
       ],
       ...["-f", "lavfi", "-i", "aevalsrc='0.4*sin(2*PI*(300+40*floor(t))*t)':s=48000:d=20"],
       ...["-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "60", "-sc_threshold", "0"],
