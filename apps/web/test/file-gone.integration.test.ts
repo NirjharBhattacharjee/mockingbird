@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, GIT_WORDS, launch, removeDir, sideShows } from "./browser.ts";
+import { buildPage, dockShows, GIT_WORDS, launch, move, removeDir, sideShows } from "./browser.ts";
 import { bar, history, shot } from "./hand-page.ts";
 import { ffmpeg } from "./pixels.ts";
 
@@ -91,7 +91,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
 
       // Moved away in the Finder, and back to the page.
       const file = join(footage, "clip-a.mp4");
-      renameSync(file, join(root, "clip-a.mp4"));
+      await move(file, join(root, "clip-a.mp4"));
       await back();
       await page.until(`document.querySelector("[data-gone]")`);
       expect(await alerts("#review-panel")).toEqual([
@@ -112,8 +112,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
 
       // The other file goes and the first comes back: the player names the one that's gone now.
       const voice = join(footage, "voice.m4a");
-      renameSync(voice, join(root, "voice.m4a"));
-      renameSync(join(root, "clip-a.mp4"), file);
+      await move(voice, join(root, "voice.m4a"));
+      await move(join(root, "clip-a.mp4"), file);
       await back();
       await page.until(
         `${PANEL}.some((a) => a.innerText.startsWith("The preview couldn't be made. voice.m4a can't be found."))`,
@@ -121,7 +121,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       expect(await page.eval<boolean>(RENDER)).toBe(false);
 
       // Put back, all three stop saying so.
-      renameSync(join(root, "voice.m4a"), voice);
+      await move(join(root, "voice.m4a"), voice);
       await back();
       await page.until(`!document.querySelector("[data-gone]") && !(${RENDER})`);
       await page.until(`!document.querySelector('#dock-panel [role="alert"]')`, 20_000);
@@ -135,12 +135,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
 
       // The folder moved with the page none the wiser, and Render refused for it: said until it's back.
       const refused = `${PANEL}.some((a) => a.innerText.startsWith("This project's folder can't be found. If it was moved"))`;
-      renameSync(project, `${project} moved`);
+      await move(project, `${project} moved`);
       await page.click("Render a preview", "button:not(:disabled)");
       await page.until(refused);
       await page.until(`document.querySelector("[data-gone]")`);
       expect(await page.eval<boolean>(refused)).toBe(true);
-      renameSync(`${project} moved`, project);
+      await move(`${project} moved`, project);
       await back();
       await page.until(`!document.querySelector("[data-gone]") && !(${refused})`);
 
@@ -148,7 +148,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       await sideShows(page, "Review");
       await history(page);
       await page.until(`/[1-9] versions?/.test(document.querySelector("#review-panel").innerText)`);
-      renameSync(project, `${project} moved`);
+      await move(project, `${project} moved`);
       await back();
       const review = () => page.eval<string>(`document.querySelector("#review-panel").innerText`);
       await page.until(
@@ -157,7 +157,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       expect(await review()).not.toMatch(/0 versions|No versions yet/);
       expect(await review()).not.toMatch(GIT_WORDS);
       await shot(page, "folder-gone");
-      renameSync(`${project} moved`, project);
+      await move(`${project} moved`, project);
       await back();
       await page.until(`/[1-9] versions?/.test(document.querySelector("#review-panel").innerText)`);
       expect(await page.eval<boolean>("window.same")).toBe(true); // never reloaded

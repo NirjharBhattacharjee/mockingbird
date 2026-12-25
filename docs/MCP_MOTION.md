@@ -25,7 +25,7 @@ from the motion-graphics skill's `styles/` folder) the same way.
 A page can import the kit `from "KIT"`, the explainer styles `from "STYLES"`
 and three.js `from "THREE"` (0.187.0, shipped in the plugin, #270) with its
 light and post-processing add-ons `from "THREE_ADDONS"` (#275); `motion`
-fills each one in with its file. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the project's `footage/` and `assets/`, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+fills each one in with its file, and in an import map too, so a file beside the page that imports `three` gets that copy (#967). A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the project's `footage/` and `assets/`, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
 
 **The GPU** (#270, #984). On macOS every page's WebGL and WebGPU is drawn on the
 GPU (WebGL through ANGLE on Metal), whoever wrote the code and wherever the page

@@ -103,19 +103,31 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
     await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
   };
 
-  /** The clip whose colour the player shows, once the seek has landed. */
-  const shown = async () => {
-    const rgb = await page.eval<number[]>(`(async () => {
-      const v = document.querySelector("video");
-      const tick = () => new Promise((r) => setTimeout(r, 20));
-      do await tick(); while (v.seeking || v.readyState < 2);
-      const c = document.createElement("canvas");
-      c.width = c.height = 1;
-      const x = c.getContext("2d");
-      x.drawImage(v, 0, 0, 1, 1);
-      return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3);
-    })()`);
-    return COLOURS.indexOf(rgb.map((n) => (n > 127 ? "ff" : "00")).join(""));
+  /**
+   * The clip whose colour the player shows, once the seek has landed. On Linux in CI one read got
+   * the frame of the seek before, so a colour that isn't clip `want`'s is read again for two
+   * seconds: the page seeks once a press, and one that was lost or wrong still is after that.
+   */
+  const shown = async (want: number) => {
+    const read = () =>
+      page.eval<number[]>(`(async () => {
+        const v = document.querySelector("video");
+        const tick = () => new Promise((r) => setTimeout(r, 20));
+        do await tick(); while (v.seeking || v.readyState < 2);
+        const c = document.createElement("canvas");
+        c.width = c.height = 1;
+        const x = c.getContext("2d");
+        x.drawImage(v, 0, 0, 1, 1);
+        return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      })()`);
+    for (const end = Date.now() + 2000; ; ) {
+      const got = COLOURS.indexOf((await read()).map((n) => (n > 127 ? "ff" : "00")).join(""));
+      if (got === want) return got;
+      if (Date.now() < end) continue;
+      const at = await page.eval<number>(`document.querySelector("video").currentTime`);
+      console.error(`Clip ${want} was pressed, clip ${got} shows, and the player is at ${at} s.`);
+      return got;
+    }
   };
 
   /** The clip the Colour tab says it's on, once the page has drawn the seek. */
@@ -144,7 +156,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
           if (!b.width) throw new Error("the timeline isn't on screen");
           el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: ${x ? 1 : 0}, clientX: ${x ?? 0} }));
         })()`);
-        got[how]?.push(await shown());
+        got[how]?.push(await shown(i));
       }
     }
     return got;
@@ -164,7 +176,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
         for (const w of ["a", "b"]) {
           await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 3}`);
           await page.eval(`document.querySelector('[data-word="${w}${i}"]').click()`);
-          said.push(await shown());
+          said.push(await shown(i));
         }
       }
       expect(said).toEqual(each.flatMap((i) => [i, i]));
@@ -178,7 +190,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
         await page.eval(
           `document.querySelectorAll('[aria-label="Clips"] li button')[${i}].click()`,
         );
-        strip.push([await shown(), await graded()]);
+        strip.push([await shown(i), await graded()]);
       }
       expect(strip).toEqual(each.map((i) => [i, `Colour of ${i}`]));
     }, 120_000);
@@ -209,7 +221,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
         for (const i of each) {
           await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 1.6}`);
           await page.eval(`${how}[${i}].click()`);
-          got.push([await shown(), await graded()]);
+          got.push([await shown(i), await graded()]);
         }
         expect(got).toEqual(each.map((i) => [i, `Colour of ${i}`]));
       }
