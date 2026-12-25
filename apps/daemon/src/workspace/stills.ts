@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
-import { EARLY } from "../inspect/held.ts";
+import { EARLY, nearestOf } from "../inspect/held.ts";
 import { is601 } from "../inspect/matrix.ts";
 import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
@@ -97,11 +97,9 @@ async function known(
   const even = t > 0 && steady(shown, t, picture);
   const held = t > 0 && !even ? await heldFrom(real, t, zero, ONLY) : undefined;
   // One of evenly spaced frames: the nearest, as a clip cut there opens on (#1152).
-  const least = Math.min(...shown.map((x) => Math.abs(x - t))) + 1e-6;
-  const nearest = Math.max(...shown.filter((x) => Math.abs(x - t) <= least));
   const on = held === undefined ? undefined : onScreen(t, held);
   return {
-    seek: on?.seek ?? seek(even ? nearest - EARLY : t),
+    seek: on?.seek ?? seek(even ? nearestOf(shown, t, picture?.r_frame_rate) - EARLY : t),
     first: [on?.filters, filters].flatMap((f) => (f ? [`${f},`] : [])).join(""),
     ...(!filters && { old: is601(picture?.color_space) }),
   };

@@ -36,6 +36,8 @@ type Cuttable = {
   piece?: boolean;
   /** Off a grid, when the frame on screen at its start begins; there but undefined on a piece, until it's read. */
   held?: number;
+  /** Of a clip's first piece, how long its picture is on before its sound starts, in seconds. */
+  hush?: number;
   /** On a grid, the stretch with its picture's frames: see `stretch`. */
   shown?: { from: number; to: number };
 };
@@ -106,6 +108,7 @@ export function inPieces<C extends Cuttable>(
     let start = first;
     const begins = grid.start + first / grid.rate;
     let heard = off || c.from - begins > 1e-3 ? c.from : begins;
+    const hush = Math.max(0, heard - begins);
     for (let k = Math.floor(c.from / every) + 1; k * every <= c.to - every / 2; k++) {
       // The frame that starts the next piece, and half a frame before it.
       const next = Math.round(frame(k * every));
@@ -121,7 +124,9 @@ export function inPieces<C extends Cuttable>(
       out.push({ ...c, from, to: at, shown, sound, ...piece(start, next), ...held(out.length) });
       [from, start, heard] = [at, next, cut];
     }
-    if (!out.length) return [c];
+    if (!out[0]) return [c];
+    // Its first frame can start a little before its sound.
+    if (hush > 0) out[0].hush = hush;
     const sound = !off && { sound: { from: heard, to: c.to } };
     const shown = c.shown && { from, to: c.shown.to };
     out.push({ ...c, from, shown, ...sound, ...piece(start, end), ...held(out.length) });

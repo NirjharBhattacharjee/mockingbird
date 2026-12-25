@@ -8,6 +8,20 @@ import { type Grid, heldFrom, ON_TIME, type probe } from "./probe.ts";
 export const firstOf = ({ rate, start }: Grid, c: { from: number }) =>
   Math.max(0, Math.round((c.from - start) * rate + 1e-6));
 
+/**
+ * Which of `times`, frames evenly spaced at `rate` ("30000/1001"), is nearest `t`, the later of two
+ * as near, as `firstOf` has it. Each is taken at its place: a Matroska file's are rounded to the
+ * millisecond, and half way between two frames that picked the wrong one.
+ */
+export function nearestOf(times: number[], t: number, rate = ""): number {
+  const [n = 0, d = 0] = rate.split("/").map(Number);
+  const far = (x: number) => {
+    const on = (Math.round((x * n) / d) * d) / n;
+    return Math.abs((Math.abs(on - x) < 1e-3 ? on : x) - t);
+  };
+  return times.toSorted((a, b) => a - b).reduce((a, b) => (far(b) <= far(a) + 1e-6 ? b : a));
+}
+
 /** How long before a frame a file is opened for it, in seconds: a Matroska file's times are rounded to the millisecond. */
 export const EARLY = 6e-4;
 

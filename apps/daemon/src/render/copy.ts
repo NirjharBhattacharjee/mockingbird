@@ -97,19 +97,20 @@ export async function copyRender(
   ) {
     return false;
   }
-  // Before the picture's first frame, a piece holds that frame anyway: see `pieces`.
-  const clips = given.map((c) => ((c.held ?? 0) > c.from ? { ...c, held: undefined } : c));
-  const can = (c: Clip) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length;
+  // One from another source is made as in one pass: its frames aren't on this one's grid (#1152).
+  const other = (c: Clip) => (c.path ?? path) !== from;
+  const can = (c: Clip) => !other(c) && (c.zoom ?? 1) === 1 && !c.moves?.length;
   // The source's own rate, for every time in it: `fps` is rounded, 29.97 for 30000/1001. Minutes
   // in, no frame was on its grid, and a piece's time was past its first frame (#905).
   const rate = p.grid?.rate ?? fps;
-  const keys = await copyKeys(from, rate, clips.filter(can));
-  const plan = pieces(clips, rate, () => keys, can);
+  const keys = await copyKeys(from, rate, given.filter(can));
+  const plan = pieces(given, rate, () => keys, can);
   if (!plan.some((q) => q.copy)) return false;
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
   // A clip that opens on a frame from before a gap is drawn (#846).
-  if (clips.some((c) => c.sdr || c.held !== undefined)) return false;
+  // Before the picture's first frame, a piece holds that frame anyway: see `pieces`.
+  if (given.some((c) => c.sdr || (c.held !== undefined && c.held <= c.from))) return false;
   const files: string[] = plan.map((_, i) => `piece-${i}.ts`);
   // The encoded pieces, CLIPS_PER_PASS to an ffmpeg, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));
@@ -124,8 +125,11 @@ export async function copyRender(
     const parts = batch.map(({ q }, k) => {
       const [at, frames] = [starts[k] as number, q.b - q.a];
       return {
-        ...{ ...q.clip, shown: undefined },
-        ...{ from: q.a / rate, to: Math.min(q.b, q.end) / rate },
+        ...q.clip,
+        ...(!other(q.clip) && {
+          ...{ from: q.a / rate, to: Math.min(q.b, q.end) / rate },
+          ...{ held: undefined, shown: undefined },
+        }),
         ...{ at, frames, heard: { from: at, to: at + frames } },
       };
     });
@@ -181,12 +185,13 @@ export async function copyRender(
   writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
   // The sound over the same whole frames, with the sounds mixed under it. The frames can
   // start before the clip or run on past it by half of one, and what's there was cut: `fitted` fills it.
-  // Opened with what `given` holds, or sound from before the picture is seeked past (#879).
-  const cut = clips.map((c, i) => {
+  const cut = given.map((c) => {
+    const seconds = c.frames / fps;
+    if (other(c)) return { ...c, hush: 0, seconds };
     const [first, end] = [frameAt(c.from, rate) / rate, frameAt(c.to, rate) / rate];
     const from = c.from - first > 1e-3 ? c.from : first;
     const to = end - c.to > 1e-3 ? c.to : end;
-    return { ...c, held: given[i]?.held, from, to, hush: from - first, seconds: c.frames / fps };
+    return { ...c, from, to, hush: from - first, seconds };
   });
   const hasSound = audio || sounds.length > 0;
   const sound = join(dir, "sound.mkv");
@@ -202,7 +207,7 @@ export async function copyRender(
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]
       : [];
-    const length = framesOf(clips) / fps;
+    const length = framesOf(given) / fps;
     const graph = [
       ...speech,
       ...mixGraph(sounds, { speech: audio, length, first: cut.length, gain }),

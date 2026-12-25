@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { frames } from "../src/inspect/frames.ts";
 import { render } from "../src/render/cut.ts";
 import { proxied } from "../src/render/proxy.ts";
 import type { Clip } from "../src/render/types.ts";
+import { still } from "../src/workspace/stills.ts";
 
 /** A clip shows the same frames of its source whichever way it's rendered (#1152). Each frame carries its number. */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip's own frames (integration)", () => {
@@ -93,6 +95,60 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip's own frames (inte
       ).toEqual(want);
     }, 120_000);
   }
+
+  for (const [rate, exact] of [
+    ["24", 24],
+    ["30000/1001", 30000 / 1001],
+    ["60", 60],
+  ] as const) {
+    test(`beside a copied clip, a ${rate} fps source's clips show the frames they do encoded (#1152)`, async () => {
+      const [first, second] = [numbered("one.mp4", "30"), numbered("two.mp4", rate)];
+      // To the millisecond, between two frames of either source and near one of them.
+      const starts = [1.018, 1.777, 2.031, 2.345, 2.689, 3.012, 3.444];
+      const clips: Clip[] = [
+        { path: first, from: 1, to: 5 },
+        ...starts.map((from) => ({
+          path: second,
+          from,
+          to: Math.round((from + 0.7) * 1000) / 1000,
+        })),
+      ];
+      const shown = async (name: string, given: Clip[]) => {
+        const out = join(dir, `${name}.mp4`);
+        rmSync(out, { force: true });
+        await render(first, given, { out, fps: 30, size: "320x180" });
+        return numbers(out);
+      };
+      const copied = await shown("copied", clips);
+      expect(copied.slice(0, 120)).toEqual(row(30, 149));
+      expect(copied[120]).toBe(Math.round(1.018 * exact));
+      expect(copied).toEqual(
+        await shown(
+          "encoded",
+          clips.map((c) => ({ ...c, ...drawn })),
+        ),
+      );
+    }, 120_000);
+  }
+
+  test("stills are of the nearest frame too, just before the end and half way between two (#1152)", async () => {
+    const stills = async (file: string, every: number, from: number, to: number) =>
+      (await frames(file, every, { from, to }))
+        .split("\n")
+        .map((l) => numbers(l.replace(/^\[.+?\] /, ""))[0]);
+    const source = numbered("ends.mp4", "30");
+    // The nearest frame, 31, starts after 1.02.
+    expect(await stills(source, 1, 1.017, 1.02)).toEqual([31]);
+    // Its times are rounded to the millisecond, and 0.05 s is within one of half way.
+    const mkv = numbered("half.mkv", "30000/1001");
+    const nearest = (t: number) => Math.round((t * 30000) / 1001);
+    const times = Array.from({ length: 40 }, (_, i) => (i * 5) / 100);
+    expect(await stills(mkv, 0.05, 0, 2)).toEqual(times.map(nearest));
+    for (const t of [0.05, 0.15, 0.25, 0.35]) {
+      const file = await still(join(dir, "home"), mkv, t, 320);
+      expect([t, numbers(file ?? "")[0]]).toEqual([t, nearest(t)]);
+    }
+  }, 120_000);
 
   test("a draft from a proxy shows them too, with a J cut before one (#1152)", async () => {
     const source = numbered("big.mp4", "30", "2560x1440");

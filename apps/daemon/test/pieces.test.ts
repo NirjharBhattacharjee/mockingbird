@@ -31,6 +31,17 @@ test("a long steady clip is cut half a frame before each 10 s, no piece under 5 
   expect(spans(cut([{ from: 0, to: 12 }]))).toEqual([[0, 12, 300]]);
 });
 
+test("only a clip's first piece has its picture on before its sound, at a file's start too (#1152)", () => {
+  // Frame 0 starts 10 ms before the clip, and frame 75 as much before the second.
+  for (const from of [0.01, 3.01]) {
+    const [first, ...rest] = cut([{ from, to: 34 }]) as { hush?: number }[];
+    expect(first?.hush).toBeCloseTo(0.01, 6);
+    expect(rest.some((p) => p.hush !== undefined)).toBe(false);
+  }
+  // From a little before a frame, its sound starts with it.
+  expect(cut([{ from: 3.03, to: 34 }]).some((p) => "hush" in p)).toBe(false);
+});
+
 test("each piece keeps the frames the whole clip has there, at 29.97 too", () => {
   const ntsc = { rate: 30000 / 1001, start: 0 };
   const clip: { from: number; to: number; frames?: number } = { from: 0.5, to: 124.3 };

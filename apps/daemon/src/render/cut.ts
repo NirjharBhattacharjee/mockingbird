@@ -229,7 +229,7 @@ async function renderCut(
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
     masked.map((c) => ({
-      ...{ path: c.path ?? path, from: c.shown?.from ?? c.from, to: c.to },
+      ...{ path: c.path ?? path, from: c.shown?.from ?? c.from, to: c.shown?.to ?? c.to },
       ...{ size: of(c).size, fps: of(c).fps },
       prefix: `${c.sdr ? `${c.sdr},` : ""}${SQUARE},`,
       home: mockingbirdHome(),
