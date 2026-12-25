@@ -187,9 +187,10 @@ export type Captions = {
 /**
  * The video's look (#262): a style file the agent wrote for this video, the
  * mood it was made for, and whether the user approved it. Graphics in the edit
- * are drawn with it; editing waits for `approved`. `by` is who settled it
- * (#321): "user" once they confirmed it through their app, "agent" when the
- * engine had no way to ask them and took the agent's word. The engine sets it.
+ * are drawn with it. `by` is who settled it (#321): "user" once they confirmed
+ * it through their app, "agent" when the engine had no way to ask them and took
+ * the agent's word. The engine sets it. A final render with graphics needs the
+ * user's yes once (#964), and that yes may be to a draft, with no `file`.
  */
 export type ProjectLook = {
   file?: string;

@@ -71,7 +71,7 @@ export function outline(p: Project, file: string): string {
     p.look
       ? p.look.skipped
         ? `look skipped ${lookBy(p.look)}`
-        : `look ${basename(p.look.file ?? "")}${p.look.mood ? ` (${p.look.mood})` : ""}, ${p.look.approved ? `approved ${lookBy(p.look)}` : "not approved yet"}`
+        : `look ${p.look.file ? `${basename(p.look.file)}${p.look.mood ? ` (${p.look.mood})` : ""}, ` : ""}${p.look.approved ? `approved ${lookBy(p.look)}` : "not approved yet"}`
       : undefined,
   ].filter(Boolean);
   const line = (t: Text | Insert | Sound | Adjust, base: number) => {
