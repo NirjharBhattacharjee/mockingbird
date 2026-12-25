@@ -3,6 +3,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { NEWER, type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
 import type { probeVideoMetadata } from "@mockingbird/video";
 import type { Area } from "@mockingbird/wire";
+import { oneClock } from "../inspect/stream.ts";
 import { gradeOp } from "./hand-grade.ts";
 import { NEWER_SAID } from "./projects.ts";
 import { plainText, Refuse } from "./runs.ts";
@@ -154,7 +155,7 @@ export async function inFootage(
     if (end === undefined || !clip) continue;
     let length: number;
     try {
-      const path = resolve(dirname(file), clip.path);
+      const path = await oneClock(resolve(dirname(file), clip.path));
       length = Number((await probe(path, Date.now() + PROBE_MS)).formatTiming.duration);
     } catch {
       continue;

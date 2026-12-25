@@ -74,9 +74,9 @@ When the first clip is BT.601 the file is too, the PNG is right in it, and nothi
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
-`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
-this ffmpeg it's drawn solid, and what `render` returns says so. Every other
-file keeps its decoder. A masked effect lasts as long as the insert's own
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). `libvpx` drops the file's
+colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
+solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
@@ -185,7 +185,12 @@ there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
 made one at a time, by all the engines together, and a render marks its own as in
 use until it's done. A still at 0 s and opening a thread need none. A recording
 that starts between keyframes keeps its zero, so words heard in the file itself
-stay with the picture. Without room
+stay with the picture. When its clock starts again (two recordings joined, or a
+stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
+and the workspace's trim limits read the copy too (#1170): in the file, a
+stretch after the join was heard seconds off. `startsAgain` finds that out
+from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
+or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.
