@@ -226,7 +226,9 @@ function make(ctx: any, t0: number, m: any): Look {
       });
       if (sub && count) {
         // a row of ten ticks under it, filled to the count
-        const n = Math.round((Number(counting(t, at, dur, count).replace(/,/g, "")) / 100) * 10);
+        const n = Math.round(
+          (Number(counting(t, at, dur, count).replace(/[^\d-]/g, "")) / 100) * 10,
+        );
         const step = size * 0.4 * u;
         for (let i = 0; i < 10; i++) {
           const cx = X(x) + (i - 4.5) * step;
