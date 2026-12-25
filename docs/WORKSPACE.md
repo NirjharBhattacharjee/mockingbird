@@ -308,12 +308,12 @@ cut holds another clip's words), so a file replaced at the same path gets a new 
 draft, so it needs no yes to the video's graphics (#964). When a picture can't be
 made, the row shows the change's words alone. A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
-video's project file last changed says `stale`, and the page labels it
-"from before the last change" (#403); a video emptied of clips shows that
+video's project file, or a file that plays (footage, a picture, a LUT, an overlay page
+and what it shows), last changed says `stale`, and the page labels it
+"from before the last change" (#403, #1113); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
 restores a version in the thread as a new version, and starts a draft of
-the video it restored, as a change by hand does, when that video has
-clips. Keeping saves the project folder's own work, then
+the video it restored, or whose files it did, when that video has clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. It replaces only the
 videos the thread's own versions changed since its last keep, each folder in `videos/` whole and
@@ -322,7 +322,9 @@ project has it, so two threads can each make a video and both be kept, in
 either order (#987). Each keep notes the thread's version, the videos the
 project then has from it, and the size and time of each clip they play that no version holds, in
 `mockingbird-kept.json`, in the thread's git folder (#1048). A clip rendered again under its name
-since is a change to each video that plays it, and a row in What changed. With
+since is a change to each video that plays it, and a row in What changed. When the edit named a
+clip the project hadn't got as the thread started, and it has one by now, that row
+says it takes its place (#1168). With
 nothing changed since, keeping again gives those videos; with no note, or one that
 isn't the thread's, it goes by everything the thread changed since it started. A video kept
 before that the project has another edit of now is in `left`, or in `gone` when it has none, and

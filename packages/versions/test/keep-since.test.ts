@@ -358,6 +358,29 @@ test("a thread that changed nothing but a clip it was given can keep it", () => 
   expect(drawn(dir, "A")).toEqual(["three's"]);
 });
 
+test("a clip two threads each make, that the edit named and nobody had, is said to replace the other's (#1168)", () => {
+  const { dir, thread } = project();
+  edit(fileOf(dir, "A"), [insert("title.mp4")]);
+  saveVersion(dir);
+  const [one, two] = [thread("three"), thread("four")];
+  render(one, "A", "one's");
+  render(two, "A", "two's");
+  expect(keeping(two).keeping).toEqual({ canKeep: true, current: false });
+  keep(one, "One");
+  const again = ["videos/A/title.mp4"];
+  expect(keeping(two).keeping).toEqual({ canKeep: true, current: false, again, over: again });
+  // One's own, and one the project had when the thread started, are only made again.
+  render(one, "A", "one's second");
+  expect(keeping(one).keeping).toEqual({ canKeep: true, current: false, again });
+  const later = thread("five");
+  render(later, "A", "five's");
+  expect(keeping(later).keeping).toEqual({ canKeep: true, current: false, again });
+  // Both stay on disk, and the video plays the last one kept.
+  keep(two, "Two");
+  expect(drawn(dir, "A")).toEqual(["two's"]);
+  expect(readFileSync(at(dir, "A", "title.mp4"), "utf8")).toBe("one's");
+});
+
 test("a page no video plays never stops a keep", () => {
   const { dir, one, two } = project();
   writeFileSync(at(one, "A", "card.css"), "one's");
@@ -373,6 +396,22 @@ test("a page no video plays never stops a keep", () => {
   keep(one, "One again");
   expect(readFileSync(join(dir, "overview.html"), "utf8")).toEndWith("More");
   expect(readFileSync(at(dir, "A", "card.css"), "utf8")).toBe("two's");
+});
+
+test("a picture on a page that's an insert too, gone as the thread starts, never goes over the project's newer one (#1168)", () => {
+  const { dir, thread } = project();
+  const logo = at(dir, "A", "logo.png");
+  writeFileSync(logo, "\x89PNG first", "latin1");
+  writeFileSync(at(dir, "A", "card.html"), '<img src="logo.png">');
+  edit(fileOf(dir, "A"), [insert("card.html"), insert("logo.png")]);
+  saveVersion(dir);
+  rmSync(logo);
+  const later = thread("three");
+  writeFileSync(logo, "\x89PNG newer", "latin1");
+  saveVersion(dir);
+  says(later, "A", "three's");
+  keep(later, "Three");
+  expect(readFileSync(logo, "latin1")).toBe("\x89PNG newer");
 });
 
 test("a video that's gone from the project is told apart from one it has another edit of", () => {

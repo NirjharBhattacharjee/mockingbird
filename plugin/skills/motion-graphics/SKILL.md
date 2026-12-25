@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: Animate a mockingbird edit with code so it looks professionally edited, not templated: kinetic titles, captions with a pill that follows the voice, a camera that jump-cuts, punches in and glides to what's being discussed, chapter cards, glass cards, checklists, counters, hand-drawn rings and arrows, light leaks, grain, and a sound on every beat. You write a short HTML page that uses the kit (kit.js) and mockingbird's `motion` tool renders it frame by frame in a headless Chrome on the Mac. Use whenever a short or long-form edit needs anything on screen to move.
+description: Graphics animated with code over a mockingbird edit, such as kinetic titles, captions with a pill that follows the voice, a camera that jump-cuts, punches in and glides to what's being discussed, chapter cards, glass cards, checklists, counters, hand-drawn rings and arrows, light leaks and grain. Covers the kit (kit.js), its styles and templates, and the HTML pages that mockingbird's `motion` tool renders frame by frame in a headless Chrome on this computer. Helps when anything on screen should move.
 ---
 
 # Motion graphics
@@ -112,7 +112,9 @@ takes, and its tone (`ink`, `accent`, `good`, `bad`, `muted`), which the
 style turns into its own colours. Positions are 0 to 1 of the frame.
 A `title` too long for the frame shrinks a little, or goes on two or three
 lines in letters as large as fit. Give it a `size` and it's drawn at that size,
-on one line, even if it runs off the frame.
+on one line, even if it runs off the frame; `motion`'s answer names a text that
+does. Give a long title a `size` when the page slides or moves it: without one
+it's fitted to the room where it stands, so its lines can change on the way.
 
 Start from [templates/styles.html](./templates/styles.html): it imports
 `page` from `"KIT"` and `style` from `"STYLES"` (motion fills both in),

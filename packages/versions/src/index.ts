@@ -1,4 +1,5 @@
 export { goBack } from "./back.ts";
+export { oneFile } from "./bytes.ts";
 export { kept, ownCopySteps, putThreadsBack } from "./copy.ts";
 export {
   asSaved,
@@ -24,6 +25,7 @@ export { holdsMore, initProject, initSteps, shared } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
+export { namedIn, plays } from "./plays.ts";
 export { removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
 export { type Stay, stays } from "./stays.ts";

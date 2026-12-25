@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, utimesSync } from "node:fs";
 import { dirname, extname, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { type Change, read } from "@mockingbird/timeline/changes";
+import type { Change } from "@mockingbird/timeline/changes";
 import {
   askOnce,
   changesMany,
@@ -26,6 +26,7 @@ import { away, footage, within } from "./footage.ts";
 import { withGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
+import { changedAt, played } from "./played.ts";
 import { tagsOf } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
@@ -55,15 +56,6 @@ function videosOf(t: WorkspaceThread): Video[] {
     return videos(t.dir);
   } catch {
     return [];
-  }
-}
-
-/** A project file's text, or "" when it can't be read. */
-function textOf(file: string): string {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return "";
   }
 }
 
@@ -134,10 +126,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       const beside = stems.filter((s) => dirname(s.stem) === dirname(render));
       return mine?.name ?? (beside.length === 1 ? beside[0]?.name : undefined);
     };
-    // A project file changed after a render means the render is of an earlier edit (#403).
-    const edited = new Map(
-      listed.map((v) => [v.name, statSync(v.file, { throwIfNoEntry: false })?.mtimeMs ?? 0]),
-    );
+    // A project file, or a file it plays, changed after a render means the render is of an earlier edit (#403, #1113).
+    const edited = new Map(listed.map((v) => [v.name, changedAt(played(t.dir, v.file))]));
     const found = renders(t.dir);
     const old = new Set(older(found));
     // The agent's drafts are cleared too, once nothing is rendering here (#426).
@@ -175,7 +165,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
     const again = (k.again ?? []).map((name) => ({
-      text: `"${name}" made again`,
+      text: `"${name}" made again${k.over?.includes(name) ? ", in place of the one the project has now" : ""}`,
       kind: "changed" as const,
     }));
     const from = (v: { id: string; time?: number }) => {
@@ -283,7 +273,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       if (typeof version !== "string" || !walk(t.dir).some((v) => v.id === version)) {
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
       }
-      const was = new Map(videosOf(t).map((v) => [v.file, textOf(v.file)]));
+      const files = (v: Video) => JSON.stringify([...played(t.dir, v.file)]);
+      const was = new Map(videosOf(t).map((v) => [v.file, files(v)]));
       try {
         goBack(t.dir, version);
       } finally {
@@ -291,11 +282,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       }
       // The picture follows, as after a change by hand (#403): a preview of the video it
       // restored. One with no clips has nothing to preview, and the page says so.
-      const restored = videosOf(t).find((v) => {
-        const now = textOf(v.file);
-        return now !== was.get(v.file) && !!read(now)?.clips.length;
-      });
-      if (restored) drafts.start(t.id, t.dir, restored);
+      const restored = videosOf(t).filter((v) => files(v) !== was.get(v.file));
+      // Its renders are out of date, which a file gone or brought back as old as it was doesn't say.
+      for (const { file } of restored) utimesSync(file, new Date(), new Date());
+      const shown = restored.find((v) => readProject(v.file)?.clips.length);
+      if (shown) drafts.start(t.id, t.dir, shown);
       return {};
     },
 
