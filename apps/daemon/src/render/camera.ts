@@ -1,5 +1,5 @@
 import { lengthOf } from "@mockingbird/timeline";
-import type { Grid } from "../inspect/probe.ts";
+import { EARLY, firstOf, type Grid } from "../inspect/probe.ts";
 import type { Area, Clip } from "./types.ts";
 
 /**
@@ -50,17 +50,6 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
 export const num = (t: number) => (Math.abs(t) < 1e-6 ? "0" : String(Number(t.toFixed(6))));
 
 export const frameAt = (t: number, fps: number) => Math.round(t * fps + 1e-6);
-
-/**
- * The first frame of `c`'s picture on its source's grid, from 0: the one nearest its start, as a
- * copied clip has it (#1152). A cut on a frame is a time in milliseconds in a project, 1.667 for
- * frame 50 at 30 a second, and the first one from there on was frame 51.
- */
-export const firstOf = ({ rate, start }: Grid, c: { from: number }) =>
-  Math.max(0, frameAt(c.from - start, rate));
-
-/** How long before a frame a file is opened for it, in seconds: a Matroska file's times are rounded to the millisecond. */
-export const EARLY = 6e-4;
 
 /**
  * The stretch of the source, on its grid, with the frames `c` shows in a video at `fps` (#1152):

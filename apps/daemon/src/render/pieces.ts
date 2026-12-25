@@ -1,5 +1,4 @@
-import { type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
-import { firstOf } from "./camera.ts";
+import { firstOf, type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
 import type { Placed } from "./place.ts";
 
 /**
