@@ -45,8 +45,8 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
-    // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).
-    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4);
+    // 9 to 12 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900), and 5 to 8 could have a gap (#1231).
+    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 8);
     const key = createHash("sha256")
       .update(JSON.stringify([kind, own, size, mtimeMs, from, to]))
       .digest("hex")

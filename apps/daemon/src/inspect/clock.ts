@@ -1,0 +1,181 @@
+import { statSync } from "node:fs";
+import { open } from "node:fs/promises";
+
+/** What the times in an MPEG-TS's packets say about its clock, read from the file itself (#1170, #1231). */
+export type Clock = {
+  /** Whether ffmpeg reads the file at the wrong times: its clock starts again partway, or has a long gap. */
+  again: boolean;
+  /** The step forward, in seconds, over which ffmpeg is to take a time for a new start, not time that passed. */
+  limit: number;
+  /** Where the copy has nothing for a while though the recording goes on: no limit suits the whole file. */
+  gaps: { at: number; seconds: number }[];
+  /** Recordings joined on with other track numbers, which ffmpeg leaves out: how long, and from which byte. */
+  unused?: { what: "picture" | "sound"; seconds: number; byte: number };
+};
+
+/** ffmpeg's own limit. */
+const LIMIT = 10;
+/**
+ * A step forward longer than this is another recording with a later clock, and a shorter one is
+ * time that passed. A guess: nothing in the file says which it is.
+ */
+const PASSED = 60;
+/** A step back smaller than this is only times out of order, as ffmpeg has it. */
+const BACK = 0.1;
+/** Shorter than this, a gap or a recording left out isn't worth a word. */
+const SAID = 0.5;
+/** An MPEG-TS's times are 33 bits at 90 kHz: past 26.5 hours they go on from 0, which is no new start. */
+const AROUND = 2 ** 33 / 90_000;
+
+type Track = {
+  picture: boolean;
+  /** Whether it can say nothing for a while: a subtitle, as far as is known. */
+  sparse: boolean;
+  last: number;
+  /** How long it has played, new starts aside. */
+  played: number;
+  /** Its longest step forward, and its longest that isn't over `PASSED`. */
+  longest: number;
+  on: number;
+  back: { at: number; seconds: number }[];
+  /** The byte its recording starts at. */
+  byte: number;
+  /** How many times it gave, and how many the first track of its kind had given at its own first and last. */
+  times: number;
+  since: number;
+  until: number;
+};
+
+/** The clock of each file read so far, as it was then. */
+const read = new Map<string, Promise<Clock>>();
+
+/** The clock of the MPEG-TS at `path`. The whole file is read for it, once, and here, so it starts no process. */
+export function clockOf(path: string): Promise<Clock> {
+  const file = statSync(path, { throwIfNoEntry: false });
+  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
+  const found =
+    read.get(key) ??
+    tracksIn(path)
+      .then(clockFrom)
+      .catch(() => ({ again: false, limit: LIMIT, gaps: [] }));
+  read.set(key, found);
+  return found;
+}
+
+/**
+ * What to make of a file's tracks. Where recordings are joined, the last sound of one is stored
+ * after the first picture of the next. ffmpeg has moved its clock by then, so that sound is as far
+ * ahead as the step back was. Under the limit it stays there, and the next recording goes after it:
+ * a gap as long as the step (#1231). So the limit is just over the longest time that really passed.
+ */
+export function clockFrom(tracks: Track[]): Clock {
+  const heard = tracks.some((t) => !t.sparse) ? tracks.filter((t) => !t.sparse) : tracks;
+  const lead = heard.find((t) => t.picture) ?? heard[0];
+  if (!lead) return { again: false, limit: LIMIT, gaps: [] };
+  // Sound that stops for minutes under a picture that goes on is no new recording.
+  const later = lead.longest > PASSED;
+  const passed = Math.max(...heard.map((t) => (later ? t.on : t.longest)));
+  const again = later || passed > LIMIT || tracks.some((t) => t.back.length > 0);
+  const limit = again ? passed + 1 : LIMIT;
+  const gaps: Clock["gaps"] = [];
+  // One track alone has nothing stored late.
+  if (heard.length > 1)
+    for (const { at, seconds } of lead.back)
+      if (seconds > SAID && seconds < limit)
+        gaps.push({ at: gaps.reduce((t, g) => t + g.seconds, at), seconds });
+  for (const what of ["picture", "sound"] as const) {
+    const kind = heard.filter((t) => t.picture === (what === "picture"));
+    const left = kind.slice(1).filter((t) => t.since === t.until && t.played > SAID);
+    const seconds = left.reduce((sum, t) => sum + t.played, 0);
+    if (left[0]) return { again, limit, gaps, unused: { what, seconds, byte: left[0].byte } };
+  }
+  return { again, limit, gaps };
+}
+
+/** The tracks of the MPEG-TS at `path`, in the order they start in. */
+async function tracksIn(path: string): Promise<Track[]> {
+  await using file = await open(path);
+  const bytes = Buffer.allocUnsafe(4 << 20);
+  const byte = (at: number) => bytes[at] as number;
+  const tracks = new Map<number, Track>();
+  const first: { picture?: Track; sound?: Track } = {};
+  /** Where `bytes` starts in the file, and the last list of programmes, which a recording starts with. */
+  let start = 0;
+  let list = 0;
+  for (let kept = 0; ; ) {
+    const { bytesRead } = await file.read(bytes, kept, bytes.length - kept);
+    if (!bytesRead) return [...tracks.values()];
+    const end = kept + bytesRead;
+    let at = 0;
+    while (at + 192 < end) {
+      const next = byte(at + 188) === 0x47 ? 188 : 192;
+      if (byte(at) !== 0x47 || byte(at + next) !== 0x47) {
+        // Where two recordings were joined, one can have stopped in the middle of a packet.
+        at++;
+        continue;
+      }
+      // Only a packet that starts a piece of picture or sound has a time.
+      if (byte(at + 1) & 0x40) {
+        const number = ((byte(at + 1) & 0x1f) << 8) | byte(at + 2);
+        if (!number) list = start + at;
+        const got = number ? timeIn(bytes.subarray(at, at + 188)) : undefined;
+        if (got) {
+          let track = tracks.get(number);
+          if (track) step(track, got.time);
+          else {
+            track = {
+              ...{ picture: got.picture, sparse: got.sparse, last: got.time, byte: list },
+              ...{ played: 0, longest: 0, on: 0, back: [], times: 0, since: 0, until: 0 },
+            };
+            tracks.set(number, track);
+          }
+          track.sparse &&= got.sparse;
+          track.times++;
+          if (!track.sparse) {
+            const kind = got.picture ? "picture" : "sound";
+            first[kind] ??= track;
+            track.until = first[kind].times;
+            if (track.times === 1) track.since = track.until;
+          }
+        }
+      }
+      at += next;
+    }
+    bytes.copy(bytes, 0, at, end);
+    kept = end - at;
+    start += at;
+  }
+}
+
+/** Takes `track` on to `time`. */
+function step(track: Track, time: number): void {
+  const by = ((time - track.last + 1.5 * AROUND) % AROUND) - AROUND / 2;
+  track.last = time;
+  if (by < -BACK) track.back.push({ at: track.played, seconds: -by });
+  track.longest = Math.max(track.longest, by);
+  if (by > PASSED) return;
+  track.on = Math.max(track.on, by);
+  track.played += Math.max(0, by);
+}
+
+/**
+ * The time in seconds a packet of an MPEG-TS gives, if it starts a piece of picture or sound:
+ * when it's decoded, since pictures are stored out of order. Subtitles have the same number as
+ * AC-3 and DTS sound, which are told by how they start.
+ */
+function timeIn(packet: Buffer): { time: number; picture: boolean; sparse: boolean } | undefined {
+  const byte = (at: number) => packet[at] ?? 0;
+  if (!(byte(3) & 0x10)) return undefined;
+  const at = 4 + (byte(3) & 0x20 ? 1 + byte(4) : 0);
+  const [kind, has] = [byte(at + 3), byte(at + 7)];
+  if (byte(at) || byte(at + 1) || byte(at + 2) !== 1 || !(has & 0x80)) return undefined;
+  if (!(kind === 0xbd || kind === 0xfd || (kind >= 0xc0 && kind < 0xf0))) return undefined;
+  const t = at + (has & 0x40 ? 14 : 9);
+  if (t + 5 > packet.length) return undefined;
+  const high = ((byte(t) & 0x0e) << 14) | (byte(t + 1) << 7) | (byte(t + 2) >> 1);
+  const low = (byte(t + 3) << 7) | (byte(t + 4) >> 1);
+  const data = at + 9 + byte(at + 8);
+  const opens = (byte(data) << 8) | byte(data + 1);
+  const sparse = kind === 0xbd && opens !== 0x0b77 && opens !== 0x7ffe;
+  return { time: (high * 2 ** 15 + low) / 90_000, picture: kind >= 0xe0 && kind < 0xf0, sparse };
+}
