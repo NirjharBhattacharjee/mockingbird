@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { same } from "./bytes.ts";
 import { must } from "./git.ts";
-import { copied, hadIn, isCopy } from "./had.ts";
+import { copied, type Had, hadIn, isCopy } from "./had.ts";
 import { isEdit, isLibrary, on, projectIn, starts, videoOf } from "./holds.ts";
 import { type Clips, type Kept, keptIn } from "./kept.ts";
 import { linkTo } from "./own.ts";
@@ -43,6 +43,19 @@ export function clipsIn(dir: string): Clip[] {
   if (!own.length) return own;
   const held = new Set([...must(dir, ["ls-files", "-z"]).split("\0"), ...pictures(dir)]);
   return own.filter(({ name }) => !held.has(name));
+}
+
+/** The clips the edit in the thread at `dir` names that the project at `main` hasn't got, to note as it starts. */
+export function missing(dir: string, main: string): Had {
+  const none: Had = {};
+  for (const by of starts(dir)) {
+    const project = by.endsWith(".json") ? projectIn(join(dir, by)) : undefined;
+    for (const { path } of project ? namedIn(project) : []) {
+      const inside = insideOf(dir, dirname(by), path);
+      if (inside && !on(join(main, inside))) none[nameIn(dir, inside)] = { none: true };
+    }
+  }
+  return none;
 }
 
 /** Whether the thread at `dir` and the project at `main` have the same file `inside` them. */
@@ -90,3 +103,12 @@ export function remade(dir: string, main: string, clips: Clip[], kept?: Kept): C
 /** Of `clips`, the names the project at `main` has other files by: they were made again, not added. */
 export const again = (main: string, clips: Clip[]): string[] =>
   clips.filter(({ inside }) => existsSync(join(main, inside))).map(({ name }) => name);
+
+/**
+ * Of `names`, from `again`, those of a clip the project got from another thread since the one at
+ * `dir` started: it had none then, and this thread never kept its own there (#1168).
+ */
+export function anothers(dir: string, names: string[], kept?: Kept): string[] {
+  const had = names.length ? hadIn(dir) : {};
+  return names.filter((name) => had[name]?.none && !kept?.clips[name]?.shared);
+}
