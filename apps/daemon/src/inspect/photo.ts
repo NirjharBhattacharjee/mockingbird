@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+import { closeSync, openSync, readFileSync, readSync, renameSync } from "node:fs";
+import { basename } from "node:path";
+import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
+import { toSdrFor, transferOf } from "./hdr.ts";
+
+/**
+ * Photos read through a PNG of them (#898). A HEIC or AVIF is a video's file to ffmpeg: a phone's
+ * is a grid of tiles no filter takes, `-loop` doesn't repeat one, and its colours can be wider than
+ * a video's. A GIF of one frame isn't repeated either. `seekable` and `asPng` keep the PNGs.
+ */
+
+/** The first `most` bytes of `path`; none of a file that's not there or not readable: whoever opens it next says so. */
+export function head(path: string, most: number): Buffer {
+  const start = Buffer.alloc(most);
+  try {
+    const fd = openSync(path, "r");
+    try {
+      return start.subarray(0, readSync(fd, start, 0, most, 0));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return start.subarray(0, 0);
+  }
+}
+
+/** Whether `path` is a HEIC or AVIF photo, by what it says it is, or else by its name. A moving one (`avis`, `hevc`) is a video. */
+export function isHeif(path: string): boolean {
+  const start = head(path, 12).toString("latin1");
+  if (start.slice(4, 8) === "ftyp") return /^(hei[cxms]|mif1|avif)$/.test(start.slice(8));
+  // A JPEG or a PNG under a phone's name for its photos.
+  return start !== "" && /\.(hei[cf]|avif)$/i.test(path);
+}
+
+/** Whether `path` is read through a PNG: a HEIC, an AVIF, or a GIF of one frame. An animated GIF is a video. */
+export async function isPhoto(path: string): Promise<boolean> {
+  if (isHeif(path)) return true;
+  if (!head(path, 4).equals(Buffer.from("GIF8"))) return false;
+  const out = await ask([
+    ...["-count_packets", "-read_intervals", "%+#2", "-show_entries", "stream=nb_read_packets"],
+    ...["-of", "csv=p=0", path],
+  ]);
+  return Number.parseInt(out, 10) === 1;
+}
+
+/** The readers a photo may use: its own, or a plain picture's under a photo's name. */
+const READ = [
+  ...["-protocol_whitelist", "file"],
+  ...["-format_whitelist", "mov,gif,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe"],
+];
+
+/** What ffprobe says of a file, or "". */
+async function ask(args: string[]): Promise<string> {
+  const proc = spawn(["ffprobe", "-v", "error", ...READ, ...args], { stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  return (await proc.exited) === 0 ? out.trim() : "";
+}
+
+/** The part of a HEIC or AVIF that says what's in it, as latin1 text; "" of any other file. */
+function meta(path: string): string {
+  const all = readFileSync(path);
+  for (let at = 0; at + 8 <= all.length; ) {
+    const long = all.readUInt32BE(at) === 1 && at + 16 <= all.length;
+    const size = long ? Number(all.readBigUInt64BE(at + 8)) : all.readUInt32BE(at);
+    if (all.toString("latin1", at + 4, at + 8) === "meta")
+      return all.toString("latin1", at, at + (size || all.length));
+    if (size < 8) break; // 0 runs to the end of the file
+    at += size;
+  }
+  return "";
+}
+
+/** The size of the biggest picture `said` holds: the whole one, where a tile is a part of it. */
+function whole(said: string): number {
+  const sizes = [...said.matchAll(/ispe\0{4}([\s\S]{4})([\s\S]{4})/g)].map(([, w = "", h = ""]) =>
+    [w, h].map((n) => Buffer.from(n, "latin1").readUInt32BE()).reduce((a, b) => a * b),
+  );
+  return Math.max(0, ...sizes);
+}
+
+/**
+ * Display P3, a phone's wide colour, to a video's (sRGB's), as a photo viewer shows it. Both have
+ * the same white and curve, so it's one matrix in light. Colours no video has are clipped.
+ */
+const FROM_P3 = (() => {
+  const each = (f: string) => `lutrgb=r='${f}':g='${f}':b='${f}'`;
+  const v = "val/maxval";
+  return [
+    "format=gbrp16le",
+    each(`maxval*if(lte(${v},0.04045),${v}/12.92,pow((${v}+0.055)/1.055,2.4))`),
+    "colorchannelmixer=rr=1.2249:rg=-0.2249:gr=-0.0421:gg=1.0421:br=-0.0196:bg=-0.0786:bb=1.0983",
+    each(`maxval*if(lte(${v},0.0031308),${v}*12.92,1.055*pow(${v},1/2.4)-0.055)`),
+  ].join(",");
+})();
+
+/** What a photo still needs once ffmpeg has put it together: its colours made a video's, and the stream its clear parts are in. */
+async function needs(path: string, said: string): Promise<{ colour?: string; clear?: number }> {
+  if (!said) return {};
+  type Of = Record<"pix_fmt" | "color_transfer" | "color_primaries", string | undefined> &
+    Record<"index" | "width" | "height", number>;
+  const out = await ask([
+    ...["-show_entries", "stream=index,width,height,pix_fmt,color_transfer,color_primaries"],
+    ...["-of", "json", path],
+  ]);
+  const streams: Of[] = out ? (JSON.parse(out).streams ?? []) : [];
+  const [first, other] = streams;
+  // The profile's name is in UTF-16.
+  const p3 =
+    said.replaceAll("\0", "").includes("Display P3") || first?.color_primaries === "smpte432";
+  const hdr = toSdrFor(transferOf(first?.color_transfer));
+  // ponytail: a photo in tiles that's clear in places loses that; join its second grid when one turns up.
+  const clear =
+    streams.length === 2 &&
+    /auxiliary:alpha|auxid:1/.test(said) &&
+    other?.pix_fmt?.startsWith("gray") &&
+    other.width === first?.width &&
+    other.height === first?.height;
+  return {
+    ...((hdr || p3) && { colour: hdr ?? FROM_P3 }),
+    ...(clear && { clear: other?.index }),
+  };
+}
+
+/**
+ * Makes `file`, a PNG of the photo `path`: turned as it says, at its full size, in a video's
+ * colours. `same` throws if it isn't the file it was: before anyone can read the PNG.
+ */
+export async function toPng(path: string, file: string, same: () => void): Promise<void> {
+  // One each per attempt, so what a cancelled or crashed one left is never taken for a whole picture.
+  const id = `${file}.${process.pid}-${randomUUID()}`;
+  const [plain, done] = [`${id}.part.png`, `${id}.2.part.png`];
+  // The least squeezing: a 12-megapixel photo takes a second, not five.
+  const png = ["-frames:v", "1", "-update", "1", "-compression_level", "1"];
+  try {
+    await run(path, [...READ, "-i", path, ...png, plain]);
+    const said = meta(path);
+    const [w, h] = [16, 20].map((at) => head(plain, 24).readUInt32BE(at)) as [number, number];
+    // An ffmpeg that can't join a photo's tiles gives one of them. A cropped photo is meant to be smaller.
+    if (w * h < whole(said) && !said.includes("clap")) {
+      throw unread(path, `it read ${w}x${h} of a bigger picture`);
+    }
+    const { colour, clear } = await needs(path, said);
+    if (!colour && clear === undefined) {
+      same();
+      return renameSync(plain, file);
+    }
+    const seen = `[0:v]${colour ?? "null"},format=${clear === undefined ? "rgb24" : "gbrp"}`;
+    await run(path, [
+      ...["-i", plain],
+      ...(clear === undefined
+        ? ["-vf", seen.slice("[0:v]".length)]
+        : [
+            ...[...READ, "-i", path, "-filter_complex"],
+            `${seen}[c];[1:${clear}]format=gray[a];[c][a]alphamerge,format=rgba`,
+          ]),
+      ...[...png, done],
+    ]);
+    same();
+    renameSync(done, file);
+  } finally {
+    await Promise.all([plain, done].map((f) => removeFile(f)));
+  }
+}
+
+/** A file ffmpeg couldn't copy or convert: asking again soon won't change that. */
+export class Unread extends Error {}
+
+const unread = (path: string, why: string) =>
+  new Unread(
+    `This computer's ffmpeg can't read ${basename(path)}. Save it as a JPEG or a PNG and use that.\n${why}`,
+  );
+
+async function run(path: string, args: string[]): Promise<void> {
+  const proc = spawn(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", ...args], {
+    stderr: "pipe",
+  });
+  const said = (await new Response(proc.stderr).text()).trim();
+  if ((await proc.exited) === 0) return;
+  callSignal()?.throwIfAborted();
+  throw unread(path, said.split("\n").slice(-3).join("\n"));
+}

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
+import { isHeif } from "../inspect/photo.ts";
 import { SQUARE } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
@@ -136,16 +137,16 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In an MPEG-TS's keys: before #900 its stills were of the next keyframe. */
-const copied = (real: string) => (isStream(real) ? ["copy"] : []);
+/** In an MPEG-TS's and a photo's keys: before #900 its stills were of the next keyframe, before #898 in the wrong colours. */
+const copied = (real: string) => (isStream(real) || isHeif(real) ? ["copy"] : []);
 
 /**
  * What the still `file` of `real` at `t` is read from: an MPEG-TS's copy, made only if the still
- * isn't there (#900). "" with none, so there's no picture. The first frame is the same in both, so
- * a library's thumbnails, all at 0, make no copies.
+ * isn't there (#900), or a photo's PNG (#898). "" with none, so there's no picture. A stream's first
+ * frame is the same in both, so a library's thumbnails, all at 0, make no copies of one.
  */
 const opened = async (home: string, real: string, t: number, file = "") =>
-  existsSync(file) || !t ? real : await seekable(real, home).catch(() => "");
+  existsSync(file) || (!t && !isHeif(real)) ? real : await seekable(real, home).catch(() => "");
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,

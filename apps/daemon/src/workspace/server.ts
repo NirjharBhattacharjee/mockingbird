@@ -159,7 +159,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     if (refused) return refused;
     // A frame drawn in Chrome can take over Bun's default 10 s on a loaded Windows runner (#750); 255 s is its most.
     // Only here, after the token check: a client that hasn't sent one mustn't hold a socket that long.
-    if (url.pathname.endsWith("/frame")) srv.timeout(req, 255);
+    // So can making PNGs of the photos in a drop, or in a library that has none yet (#898).
+    if (/\/(frame|library|thumb)$/.test(url.pathname)) srv.timeout(req, 255);
     if (url.pathname === "/api/ws") {
       return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
     }
