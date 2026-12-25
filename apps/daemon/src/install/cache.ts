@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
+import { mockingbirdHome } from "../runtime.ts";
 
 /**
  * The folders under ~/.mockingbird/cache/ held to a size (#426, #586). Each
@@ -23,7 +24,7 @@ const SIDECAR = /\.(json|seconds)$/;
 const GB = 1024 * 1024 * 1024;
 
 /**
- * Each render cache folder's cap, about 7 GB in all. The grace below keeps
+ * Each render cache folder's cap, about 11 GB in all. The grace below keeps
  * whatever a render is using, so a cap only decides how much older work
  * stays. Overlays are ProRes 4444, tens of MB a second: 2 GB holds a
  * minute or so of them. Segments are H.264 at CRF 18: 2 GB holds a
@@ -38,18 +39,21 @@ export const CAPS: Record<string, number> = {
   segments: 2 * GB,
   "segments-draft": GB,
   proxies: GB,
+  // Whole copies of MPEG-TS footage, as big as the files themselves (#900).
+  streams: 4 * GB,
   masks: GB / 2,
   music: GB / 2,
   captions: GB / 4,
   grades: GB / 4, // baked grade LUTs, 1 to 8 MB each (#620)
-  // Each entry is one byte, so this is 1,000 files (about 4 MB of disk blocks) (#626).
-  grids: 1000,
+  // Each entry is four letters or a rate, so this is about 1,000 files (4 MB of disk blocks) (#626).
+  grids: 4000,
 };
 
 /**
  * Every thread runs its own engine process over the one cache: an entry
  * used within this long is never removed, since another render may have
  * found it and not read it yet.
+ * What takes longer holds its files (`hold`).
  * ponytail: a render that finds a segment and joins it more than an hour
  * later, while another process trims a full folder, loses it and fails its
  * join; rendering again makes it anew.
@@ -154,3 +158,13 @@ export function hit(file: string): boolean {
     return existsSync(file); // there, but its time can't be set
   }
 }
+
+/** Keeps `files` marked used until it's disposed of, so no trim removes one that's still read (#900): `using _ = hold(…)`. */
+export function hold(files: string[], every = GRACE / 6): Disposable {
+  const timer = setInterval(() => files.forEach(hit), every);
+  return { [Symbol.dispose]: () => clearInterval(timer) };
+}
+
+/** Whether `path` is one of the cache's own files: named by what made it, and its time set by `hit`. */
+export const isCached = (path: string) =>
+  resolve(path).startsWith(resolve(mockingbirdHome(), "cache") + sep);

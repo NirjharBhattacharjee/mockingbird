@@ -2,8 +2,8 @@
 
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
 > conversation with an agent, each project's library and the agents view
-> are built, in a desktop window or a browser ([§6](#6-running-it)).
-> Versions in pictures, the preview and the timeline aren't yet. Each phase in
+> are built, in a desktop window or a browser ([§6](#6-running-it)),
+> with versions in pictures, the preview and the timeline. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
@@ -322,7 +322,9 @@ project has it, so two threads can each make a video and both be kept, in
 either order (#987). Each keep notes the thread's version, the videos the
 project then has from it, and the size and time of each clip they play that no version holds, in
 `mockingbird-kept.json`, in the thread's git folder (#1048). A clip rendered again under its name
-since is a change to each video that plays it, and a row in What changed. With
+since is a change to each video that plays it, and a row in What changed. When the edit named a
+clip the project hadn't got as the thread started, and it has one by now, that row
+says it takes its place (#1168). With
 nothing changed since, keeping again gives those videos; with no note, or one that
 isn't the thread's, it goes by everything the thread changed since it started. A video kept
 before that the project has another edit of now is in `left`, or in `gone` when it has none, and

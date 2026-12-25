@@ -1,6 +1,6 @@
 # mockingbird
 
-> A video editing engine for AI agents, on macOS (Apple Silicon). An agent such as Claude Code, Codex, Cursor or Gemini CLI connects over MCP (`mockingbird mcp`) and gets tools to transcribe footage with word times, take stills, make word-by-word captions, cut and frame clips, draw motion graphics as code, and render, all on the user's computer. Free, open source (MIT), no account; the only network use is the user-run model download.
+> A video editing engine for AI agents, on macOS, Linux and Windows. An agent such as Claude Code, Codex, Cursor or Gemini CLI connects over MCP (`mockingbird mcp`) and gets tools to transcribe footage with word times, take stills, make word-by-word captions, cut and frame clips, draw motion graphics as code, and render, all on the user's computer. Free, open source (MIT), no account; the only network use is the user-run model download.
 
 To install it or set it up for someone, follow the agent setup guide. It lists the steps, how to check each one, and how to register the MCP server.
 

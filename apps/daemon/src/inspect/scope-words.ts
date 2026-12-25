@@ -121,7 +121,8 @@ function zoneWords(z: Zone, m: Metrics): string {
 
 /**
  * `m` (the clip against `where`, the reference) in words an agent acts on,
- * every difference the clip's minus the reference's, with the aims for "matched".
+ * every difference the clip's minus the reference's. The distance has no aim: it
+ * depends on how alike the two scenes are (#1007).
  */
 export function comparison(m: Metrics, where: string): string {
   const [c, r] = [m.clip, m.reference];
@@ -136,7 +137,7 @@ export function comparison(m: Metrics, where: string): string {
   });
   return [
     `against ${where} (each change is the clip's from the reference's):`,
-    `distance in JNDs (ΔE_OK 0.02): ${m.sw.toFixed(1)} overall, ${m.swGrade.toFixed(1)} with content balanced (aim: under 2), ${m.swTone.toFixed(1)} in lightness, ${m.swColour.toFixed(1)} in colour`,
+    `distance in JNDs (ΔE_OK 0.02): ${m.sw.toFixed(1)} overall, ${m.swGrade.toFixed(1)} with content balanced, ${m.swTone.toFixed(1)} in lightness, ${m.swColour.toFixed(1)} in colour`,
     `tone (Oklab L): ${[tone("blacks", "black"), tone("median", "median"), tone("whites", "white"), tone("contrast", "contrast")].join(", ")}; curve shape ${m.tone.curveDist.toFixed(3)} apart (aim: under 0.01), W1 ${m.tone.w1.toFixed(3)}, KS ${m.tone.ks.toFixed(2)}`,
     ...(["shadows", "mids", "highlights"] as Zone[]).map((z) => zoneWords(z, m)),
     skin,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { oneFile } from "./bytes.ts";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hadIn, isCopy, treeOf } from "./had.ts";
 import { fits, hidden, isEdit, isLibrary, linked, on, starts } from "./holds.ts";
@@ -43,8 +44,7 @@ export function putFiles(
     if (!there)
       return !isEdit(name) && up !== "." && (at(up) ? !at(up)?.isDirectory() : unheld(up));
     const other = cased.get(name.toLowerCase());
-    const same = other === undefined ? undefined : at(other);
-    return !same || same.ino !== there.ino || same.dev !== there.dev;
+    return other === undefined || !oneFile(join(top, name), join(top, other));
   };
   const over = linked(top);
   const wanted = [...new Set([...tracked, ...held.keys()])].filter((n) => !hidden(n) && wants(n));
