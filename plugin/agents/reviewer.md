@@ -74,10 +74,10 @@ does not make a landscape demo a vertical social short.
    - a cast in the blacks or whites: `scopes` with `detail: true` gives each
      channel's 1st and 99th percentile; one clearly apart from the other two
      is a tint, a fail unless the look or the brief wants it;
-   - when the brief gave a reference: `scopes` with `reference` set to it
+   - when the brief gave a reference, this is a report, not a fail: `scopes` with `reference` set to it
      reports the distance in JNDs and, per zone, how far the colour is in
-     words. Over 2 JNDs "with content balanced" (its aim) is a fail, and
-     report the zone it names first.
+     words. Report the distance and the zones as they are, with no pass mark:
+     correct matches between different scenes have measured 6.7 and 10.6.
    - Slides, screen recordings and white product backgrounds are white on
      purpose: skip saturation and clipping for those shots.
 
