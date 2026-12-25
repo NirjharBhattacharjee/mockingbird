@@ -141,11 +141,12 @@ Where a clip's place is longer than its sound, at any cut, silence would be hear
 room tone. So the end of the clip's own sound is played again there, backwards (`fitted` in
 `render/clip-sound.ts`, #1154). It meets itself without a click, and nothing from past the cut is
 in it, where a word may have been cut out. A copied render, whose frames can start before the
-clip, does the same with the clip's start. `atempo` drops the end of what it slows down, so a clip
-slower than normal gets some of its end again before its speed is changed. On a 24-clip edit with
+clip, does the same with the clip's start. After 2 ms it's 9 dB quieter, so a consonant right at
+the cut isn't as loud again. `atempo` drops the end of what it's given, so a clip at any speed
+but 1 gets some of its end again before its speed is changed. On a 24-clip edit with
 changed speeds, reversed clips and J and L cuts, 5 to 9 of the 23 cuts had a hole over 5 ms, the
 longest 38 to 58 ms, depending on the frame rate. Now none has. A tone cut out right after each clip is at least 36 dB
-under the speech, where it was 21, and nearly as much is there with no tone at all. Where the file itself has no more sound, the rest is silent.
+under the speech, where it was 21, and nearly as much is there with no tone at all. Where a file's sound stops before the clip does, the rest is silent.
 
 Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
 where rounding makes it longer, by less than a frame, its last frame is held. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
