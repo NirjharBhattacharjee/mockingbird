@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { sawTracks } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { hit, isCached } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -94,6 +95,7 @@ export async function probe(
     start_time?: string;
     side_data_list?: { side_data_type?: string; rotation?: number }[];
   };
+  sawTracks(path, streams.filter((s: { codec_type?: string }) => s.codec_type === "audio").length);
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
   const { width: w = 0, height: h = 0 } = picture ?? {};

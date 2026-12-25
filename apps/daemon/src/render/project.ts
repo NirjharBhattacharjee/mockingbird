@@ -5,6 +5,7 @@ import { cutCaptions } from "../captions/cues.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
+import { trackNotes } from "../inspect/tracks.ts";
 import { type Ask, finalYes } from "../project/look.ts";
 import { render } from "./cut.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
@@ -118,5 +119,9 @@ export async function renderProject(
   const rate = cut.fps
     ? ""
     : `; ${fps} frames a second, ${basename(first)}'s (the project sets no fps)`;
-  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
+  // The footage and sounds as the project names them: a draft's proxy has one track.
+  const tracks = await trackNotes(
+    [...cut.clips, ...cut.sounds].flatMap((i) => (i.path ? [i.path] : [])),
+  );
+  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}${tracks}`;
 }

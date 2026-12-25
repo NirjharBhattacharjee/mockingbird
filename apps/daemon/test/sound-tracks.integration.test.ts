@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { loadAudio } from "@mockingbird/audio";
 import { measureAudio } from "../src/inspect/measure-audio.ts";
 import { findPauses, measure } from "../src/inspect/pauses.ts";
+import { inspectTools } from "../src/inspect/tools.ts";
+import { trackNote } from "../src/inspect/tracks.ts";
 import { render } from "../src/render/cut.ts";
 import { loudness } from "../src/render/loudness.ts";
 import { BEEPS, beeps, FLASHES, ffmpeg, LENGTH, near, onsets, seconds, X264 } from "./beeps.ts";
@@ -76,6 +78,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 
     test("a silent first track is the one heard, by the tools as by the render", async () => {
       await hearsFirst(twoTracks("silent.mov", `anullsrc=r=48000:cl=stereo:d=${LENGTH}`), []);
+    }, 30_000);
+
+    test("the tools say there are two, and that the one used is silent (#1100)", async () => {
+      const file = twoTracks("said.mov", `anullsrc=r=48000:cl=stereo:d=${LENGTH}`);
+      const note = "has 2 sound tracks. Only the first is used, and it's silent.";
+      for (const tool of inspectTools.filter((t) => ["measure", "audio_stats"].includes(t.name))) {
+        expect(await tool.run({ path: file })).toContain(note);
+      }
+      expect(await trackNote(twoTracks("heard.mov"))).toContain("Only the first is used. To");
+      ffmpeg("-i", file, "-map", "0:v", "-map", "0:a:1", "-c", "copy", at("one.mov"));
+      expect(await trackNote(at("one.mov"))).toBe("");
     }, 30_000);
   },
 );
