@@ -6,6 +6,7 @@ import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { EARLY } from "../inspect/held.ts";
 import { is601 } from "../inspect/matrix.ts";
+import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
@@ -161,9 +162,9 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, and of any but a first frame: of the next frame, before #1152, not the nearest or in a gap the one on screen. */
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame, before #1152, not the nearest or in a gap the one on screen. */
 const made = (real: string, t: number) => [
-  ...(isStream(real) ? ["copy"] : []),
+  ...(isStream(real) || isHeif(real) ? ["copy"] : []),
   ...(t > 0 ? ["nearest"] : []),
 ];
 
@@ -172,11 +173,11 @@ const FOUND: Awaited<ReturnType<typeof known>> = { first: "", seek: [] };
 
 /**
  * What the still `file` of `real` at `t` is read from: an MPEG-TS's copy, made only if the still
- * isn't there (#900). "" with none, so there's no picture. The first frame is the same in both, so
- * a library's thumbnails, all at 0, make no copies.
+ * isn't there (#900), or a photo's PNG (#898). "" with none, so there's no picture. A stream's first
+ * frame is the same in both, so a library's thumbnails, all at 0, make no copies of one.
  */
 const opened = async (home: string, real: string, t: number, file = "") =>
-  existsSync(file) || !t ? real : await seekable(real, home).catch(() => "");
+  existsSync(file) || (!t && !isHeif(real)) ? real : await seekable(real, home).catch(() => "");
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,

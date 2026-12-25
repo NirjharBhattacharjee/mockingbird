@@ -18,6 +18,7 @@ import { chmod, copyFile, link, lstat, rename, rm, utimes } from "node:fs/promis
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { relinkThreads } from "@mockingbird/versions";
 import { kindOf, type LibraryKind } from "@mockingbird/wire";
+import { notDrawn } from "../inspect/photo.ts";
 
 /**
  * A project's library (#372): its footage, and its assets (fonts, pictures,
@@ -199,6 +200,8 @@ export async function importFile(
       `mockingbird can't tell what ${basename(from)} is. It imports video, sound, pictures and fonts.`,
     );
   }
+  const drawing = notDrawn(basename(from));
+  if (drawing) throw new Error(drawing);
   const folder = join(dir, folderOf(kind));
   const fresh = !existsSync(join(dir, kind === "footage" ? "footage" : "assets"));
   mkdirSync(folder, { recursive: true });
