@@ -6,6 +6,7 @@ import { contactSheet, GAP, layout, ffmpeg as piped, STRIP } from "../contact-sh
 import { requireFile } from "../runtime.ts";
 import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
+import { to709, toJpeg } from "./matrix.ts";
 import { type Grid, heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
 import { stillFolder } from "./still-folder.ts";
 import { seekable } from "./stream.ts";
@@ -158,7 +159,7 @@ export async function frames(
   if (Math.abs(every / frame - 1) < 0.05) every = frame;
   const most = sheet ? ON_SHEET : MOST;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
-  const sdr = toSdrFor(source.transfer);
+  const as = toSdrFor(source.transfer) ?? to709(source.matrix, false);
   const clear = overGrey(source);
   // A picture has no length: it's one still, at 0 (#898).
   const seconds = source.seconds || (/\.png$/i.test(file) ? 1e-3 : 0);
@@ -169,7 +170,7 @@ export async function frames(
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = stillFolder(thread);
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
-  const scale = `${clear?.grey ?? ""}${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
+  const scale = `${clear?.grey ?? ""}${as ? `${as},` : ""}${toJpeg("'min(1280,iw)'")}`;
   const made: number[] = [];
   let lines: string[] = [];
   try {
