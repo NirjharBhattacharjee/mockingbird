@@ -17,6 +17,9 @@ export function Wipe(props: {
   className?: string;
   /** A picture that couldn't be loaded, by its address. */
   onError?: (src: string) => void;
+  onLoad?: (src: string) => void;
+  /** Each side's name, with that it's still being made if it is (#1196). */
+  names: { before: string; after: string };
 }) {
   const [at, setAt] = useState(50);
   // The frame takes the picture's shape, so the handle travels across the picture, not bars beside it.
@@ -72,9 +75,10 @@ export function Wipe(props: {
         draggable={false}
         loading="lazy"
         className="absolute inset-0 size-full object-contain"
-        onLoad={(e) =>
-          setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
-        }
+        onLoad={(e) => {
+          setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight));
+          props.onLoad?.(props.after);
+        }}
         onError={() => props.onError?.(props.after)}
       />
       <img
@@ -84,10 +88,11 @@ export function Wipe(props: {
         loading="lazy"
         className="absolute inset-0 size-full object-contain"
         style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}
+        onLoad={() => props.onLoad?.(props.before)}
         onError={() => props.onError?.(props.before)}
       />
-      <Tag className="left-2">Before</Tag>
-      <Tag className="right-2">After</Tag>
+      <Tag className="left-2">{props.names.before}</Tag>
+      <Tag className="right-2">{props.names.after}</Tag>
       <div
         ref={handle}
         role="slider"
@@ -119,7 +124,6 @@ export function Wipe(props: {
 
 const Tag = (props: { className: string; children: string }) => (
   <span
-    aria-hidden
     className={cn(
       "pointer-events-none absolute top-2 rounded bg-background/80 px-1.5 py-0.5 text-(length:--text-label) text-foreground",
       props.className,

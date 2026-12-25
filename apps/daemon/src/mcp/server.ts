@@ -17,15 +17,8 @@ export const PROMPTS: Prompt[] = [
     description:
       "Cut a vertical Short or Reel, with captions, out of a longer video using mockingbird's tools.",
     arguments: [{ name: "path", description: "Absolute path to the video", required: true }],
-    text: ({ path }) => `Make a vertical short from the video at ${path}, with mockingbird's tools.
-
-1. Call \`transcribe\` on it for an outline with timestamps. If what's on screen matters (slides, a demo), call \`frames\` too and look at the stills.
-2. Pick one to three moments of 15 to 60 seconds that make sense to someone who hasn't seen the rest: one idea, a clear start, a finished last sentence. Tell me which and why before going on, unless I already said what I want.
-3. For each moment, call \`transcribe\` with \`from\`/\`to\` a little either side of it and \`words: true\`. Put each cut just before a word starts and just after a sentence's last word ends. Cut out long pauses and false starts inside a moment by splitting it into several clips.
-4. Call \`captions\` with the same clips for word-by-word SRT timed to the finished video. Fix any misheard word in it (\`dictionary_list\` has the names).
-5. Call \`frames\` with \`from\`/\`to\` over each moment to see where the speaker is, and give each clip a \`focus\` on them. For a screen recording with a webcam in a corner, use \`split\` instead: the screen on top, the webcam below, and \`captionsY: 0.5\`.
-6. Call \`render\` with the clips, \`vertical: true\` and the captions. One call per short.
-7. Tell me where each file is, how long it is, what it covers, and whether the captions are drawn on or in a separate .srt.`,
+    text: ({ path }) =>
+      `Make a vertical short, with captions, from the video at ${path}. Read \`guide("viral-short")\` for how. Tell me which moments you picked and why, how long each short is and what it covers.`,
   },
 ];
 

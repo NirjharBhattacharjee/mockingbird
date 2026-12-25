@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { onClock } from "@mockingbird/audio";
-import { num, opened, seekClips } from "../src/render/camera.ts";
+import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
 
@@ -137,7 +137,9 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   expect(graph).toContain("[a0][a1]acrossfade=d=0.5[ja1]");
   // The third clip at 2x: half the frames, the sound sped up to match.
   expect(graph).toContain(`[2:v]${own(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
-  expect(graph).toContain(`[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,atempo=2,${fit(1)}[a2]`);
+  expect(graph).toContain(
+    `[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,${more("s2", 2, 1.8)},atempo=2,atrim=duration=1,${fit(1)}[a2]`,
+  );
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
     "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
@@ -292,6 +294,12 @@ test("a caption track goes at its own row and never makes the video longer (#864
   );
 });
 
+/** A sound of `has` seconds with what's from `start` on after it again, backwards (#1154). */
+const more = (tag: string, has: number, start: number, fade = "") =>
+  `apad=whole_dur=${has},asetpts=N/SR/TB,asplit[${tag}a][${tag}b];` +
+  `[${tag}b]atrim=start=${start},areverse,asetpts=N/SR/TB${fade}[${tag}c];` +
+  `[${tag}a][${tag}c]concat=n=2:v=0:a=1`;
+
 test("the speech is measured as the render hears it, gain and J cut included (#257)", () => {
   const clip = {
     path: "/a.mp4",
@@ -303,29 +311,35 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   };
   // A project's level puts a gain on each clip: measuring without it would lift the speech twice.
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB`,
+    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,${more("s0", 2.5, 2.3)},atempo=2,atrim=duration=1.25,volume=15dB`,
   );
-  // What it runs on by at a J or L cut is more of the source, faded once it's at its speed (#1089).
-  expect(soundOf({ ...clip, past: 0.08 }, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.58,asetpts=PTS-STARTPTS,atempo=2,` +
-      "afade=t=out:st=1.25:d=0.006:curve=exp:silence=0.1,volume=15dB",
+  // atempo drops the end of what it's given, so it gets some of it again, backwards (#1154).
+  expect(
+    soundOf({ from: 2, to: 4, speed: 0.5 }, 0, { width: 1, height: 1, fps: 30, length: 4 }),
+  ).toBe(
+    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,${more("s0", 2, 1.9)},atempo=0.5,atrim=duration=4`,
   );
-  expect(opened({ ...clip, past: 0.08 })).toEqual({ from: 1.5, to: 4.08 });
+});
+
+test("a clip's end goes on over the rest of its place, backwards (#1154)", () => {
+  expect(fitted(3, 1, 1.03)).toBe(
+    `,${more("f3", 1, 0.97, ",afade=t=out:st=0:d=0.002:curve=exp:silence=0.35")}` +
+      ",apad=whole_dur=1.03,asetpts=N/SR/TB,atrim=duration=1.03",
+  );
 });
 
 test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
   // A piece's start, 0 but for float error.
-  expect(fitted(1, 1.7763568394002505e-15)).toBe(
+  expect(fitted(0, 1, 1, 1.7763568394002505e-15)).toBe(
     ",apad=whole_dur=1,asetpts=N/SR/TB,atrim=duration=1",
   );
-  // In milliseconds: ffmpeg 9.0.2 reads `0.016667s` as 0.016667 of one.
-  expect(fitted(0.4, 1 / 60)).toBe(
-    ",adelay=16.666667:all=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
+  expect(fitted(0, 0.4 - 1 / 60, 0.4, 1 / 60)).toBe(
+    ",asplit[h0a][h0b];[h0b]atrim=end=0.016667,areverse,asetpts=N/SR/TB,afade=t=in:st=0.014667:d=0.002:curve=exp:silence=0.35[h0c];[h0c][h0a]concat=n=2:v=0:a=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
-  expect(fitted(0.4, -1 / 60)).toBe(
+  expect(fitted(0, 0.4 + 1 / 60, 0.4, -1 / 60)).toBe(
     ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
   expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
   // atrim reads duration=0 as no limit, so a sound of no length is never written.
-  expect(() => fitted(0)).toThrow("can't last 0 s");
+  expect(() => fitted(0, 1, 0)).toThrow("can't last 0 s");
 });

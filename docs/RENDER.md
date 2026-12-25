@@ -60,14 +60,17 @@ using the system ffmpeg is that its version differs between machines, so
 (`libx264`, `sidechaincompress`, `aevalsrc`, `ebur128`, `alimiter`).
 
 **A file's colours (#1080).** A `grade` reads and writes BT.709, so `render`
-reads each picture's YUV matrix tag (`inspect/matrix.ts`). In an edit with a
+reads each picture's YUV matrix tag (`render/colours.ts`). In an edit with a
 grade, a BT.601 clip or insert that's graded is made BT.709 first, one with no tag
 is labelled the BT.709 it's read as, its pixels left alone, and a solid PNG is
 made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left to
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size.
+guessed BT.601 from its size. An insert over a clip with no tag needs the same with
+no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
+in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
@@ -117,7 +120,7 @@ The two can then be one frame more or less apart than the clips between them
 make, and one of those clips takes that frame. It's chosen so that no cut is
 more than a frame from its time, however many clips come before it, and a clip
 with a single frame keeps it. A clip that gets a frame more than it has holds
-its last one, in silence.
+its last one.
 
 Which cuts are fixed points comes from the lengths of the clips around them, in
 whole milliseconds, and nothing else: each length is stirred into a number, and
@@ -135,22 +138,21 @@ own clip's. Zooms, moves and effects are timed inside their clip already.
 
 A J or L cut's sound is placed from its own clip's picture, so the two are never
 more than half a frame apart. The clip before it then gains or loses the
-difference: up to a frame and a half, too much or too little for its sound. Too much is
-cut off. Where there's too little, silence just before a word can be heard as a hole in the
-room tone, so there the sound runs on past its end, by exactly what's missing (`past`), and
-fades: 18 dB down in 2 ms, and never over 20. So the room tone goes on, quieter,
-and a word that was cut out right after the clip stays far under the speech: measured with a
-tone as loud as the speech, it came out 16 to 24 dB under it, and 14 or more in the first 6 ms. On a
-60-clip edit at 25 frames a second over room tone at -42 dB, the longest hole at a J or L cut went
-from 38 ms (19 when each sound was placed by itself) to none. A slowed clip keeps a short one, since
-`atempo` drops the end of what it's given: 27 ms at half speed. A clip that starts with a J or L cut can be up to half a
-frame short at its other end too. At an ordinary cut it runs on by that and no more, since a word may
-have been cut out there. Where the file has no more sound, it's silent. A draft's
-proxy of a clip with a J or L cut goes on for 0.1 s past its sound, to have it.
+difference, up to a frame and a half. Too much sound is cut off.
+
+Where a clip's place is longer than its sound, at any cut, silence would be heard as a hole in the
+room tone. So the end of the clip's own sound is played again there, backwards (`fitted` in
+`render/clip-sound.ts`, #1154). It meets itself without a click, and nothing from past the cut is
+in it, where a word may have been cut out. A copied render, whose frames can start before the
+clip, does the same with the clip's start. After 2 ms it's 9 dB quieter, so a consonant right at
+the cut isn't as loud again. `atempo` drops the end of what it's given, so a clip at any speed
+but 1 gets some of its end again before its speed is changed. On a 24-clip edit with
+changed speeds, reversed clips and J and L cuts, 5 to 9 of the 23 cuts had a hole over 5 ms, the
+longest 38 to 58 ms, depending on the frame rate. Now none has. A tone cut out right after each clip is at least 36 dB
+under the speech, where it was 21, and nearly as much is there with no tone at all. Where a file's sound stops before the clip does, the rest is silent.
 
 Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
-where rounding makes it longer, by less than a frame, its last frame is held
-and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
+where rounding makes it longer, by less than a frame, its last frame is held. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
 sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal
 speed a word is within half a frame of its caption. In a transition the word can be either
 clip's, and it's within about a frame.
@@ -183,7 +185,12 @@ there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
 made one at a time, by all the engines together, and a render marks its own as in
 use until it's done. A still at 0 s and opening a thread need none. A recording
 that starts between keyframes keeps its zero, so words heard in the file itself
-stay with the picture. Without room
+stay with the picture. When its clock starts again (two recordings joined, or a
+stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
+and the workspace's trim limits read the copy too (#1170): in the file, a
+stretch after the join was heard seconds off. `startsAgain` finds that out
+from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
+or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.

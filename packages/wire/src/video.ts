@@ -108,6 +108,8 @@ export type Timeline = Captioned & {
   length: number;
   /** Frames a second of the finished video (#569): the project's, or its first clip's; absent when unknown. */
   fps?: number;
+  /** The library LUTs its grades name that the library hasn't got (#1191): it can't be rendered until it has. */
+  lutsGone?: string[];
   /** The clips, in order, end to end. */
   clips: Bar[];
   texts: Bar[];
@@ -246,9 +248,17 @@ export type ColourReference = { name: string; path: string; dropped?: true; stil
  * range and `tv` for video range or none, and its YUV matrix tag as ffprobe
  * names it (`bt709`, `smpte170m`, ...), empty when it has none. `boxed` when
  * an MP4 or MOV states them in its `colr` box, not only in the video stream:
- * browsers differ in which they follow.
+ * browsers differ in which they follow. `frames` is where its frames are, which the live
+ * view needs to show the one the render does (#1219): the engine counts from the file's start,
+ * `zero`, and a file at one rate throughout has a `grid`, `rate` a second and the first `start` in.
+ * None when they can't be read.
  */
-export type SourceTags = { range: "pc" | "tv"; matrix: string; boxed: boolean };
+export type SourceTags = {
+  range: "pc" | "tv";
+  matrix: string;
+  boxed: boolean;
+  frames?: { zero: number; grid?: { rate: number; start: number } };
+};
 
 /** `GET /api/threads/<id>/colour`: the LUTs in the library, and what a match can be made against. */
 export type ColourInfo = { luts: string[]; references: ColourReference[] };

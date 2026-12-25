@@ -14,12 +14,15 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
-import { lengthOf, type Project } from "@mockingbird/timeline";
+import { compile, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
+import { type Grid, probe } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
-import type { AskEngine } from "./engine.ts";
+import { place } from "../render/place.ts";
+import { type AskEngine, TOO_LONG } from "./engine.ts";
 import { reading } from "./history.ts";
 import { LIMIT, turns } from "./stills.ts";
 
@@ -32,9 +35,18 @@ import { LIMIT, turns } from "./stills.ts";
  * file it draws from, which live outside git and can be replaced.
  */
 
-/** A draft starts an engine and maybe Chrome: one at a time, and a page's other pictures go on. */
-const turn = turns(1);
+/**
+ * A draft starts an engine and maybe Chrome, so few run together. Three, so a row whose before
+ * and after are both slow leaves room for the others' (#1196), apart from the plain stills' own
+ * three. ponytail: two such rows open at once hold up a third.
+ */
+const turn = turns(3);
 const making = new Map<string, Promise<string | undefined>>();
+/**
+ * The frames whose render ran out of time, by their key: not tried again until the version or a file they
+ * draw from changes, or the workspace starts again (#1196).
+ */
+const late = new Set<string>();
 
 /** Long enough for an engine to start, hear words not cached yet and draw a page; then no picture. */
 const LIMIT_MS = 120_000;
@@ -102,66 +114,98 @@ async function draw(o: Composed): Promise<string | undefined> {
   const p = shown.ok ? read(shown.out) : undefined;
   if (!p) return;
   const dir = dirname(join(o.dir, o.file));
-  const got = excerpt(p, o.at, dir);
+  const got = await cutDown(p, o.at, dir);
   if (!got) return;
   const cut = got.project;
   const files = [...cut.clips, ...cut.inserts].map((x) => x.path);
   if (cut.look?.file) files.push(cut.look.file);
-  const whole = { full: wholePaths(p, dir), from: got.from };
+  const whole = {
+    full: wholePaths(p, dir),
+    timed: got.timed,
+    shows: got.shows,
+    seconds: got.seconds,
+  };
   // A caption line can hold another clip's words, at a transition or a J or L cut.
   if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-3"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-5"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
   if (existsSync(jpg)) return jpg;
-  return turn(() =>
-    o.signal?.aborted ? Promise.resolve(undefined) : render(o, cut, whole, folder, jpg),
-  );
+  if (late.has(key)) return;
+  return turn(async () => {
+    if (o.signal?.aborted) return;
+    try {
+      return await render(o, cut, whole, folder, jpg);
+    } catch (e) {
+      // It failed: the change keeps its words.
+      if ((e as Error).message === TOO_LONG) late.add(key);
+      return;
+    }
+  });
 }
+
+/**
+ * `excerpt`, on the frames the render has: its rate (the project's, or its first clip's footage's),
+ * where it puts each clip, and which of its file's frames each shows.
+ */
+async function cutDown(p: Project, at: number, dir: string) {
+  const first = p.clips[0];
+  if (!first) return;
+  // One that can't be read has no grid: the render says so, or shows it by its times.
+  const read = (path: string) =>
+    seekable(resolve(dir, path))
+      .then((file) => probe(file))
+      .catch(() => undefined);
+  const fps = p.fps ?? ((await read(first.path))?.fps || 30);
+  const clock = { fps, places: place(compile(p, dir).clips, fps) };
+  const shown = excerpt(p, at, dir, clock)?.project.clips ?? [];
+  const grids = new Map<string, Grid>();
+  for (const { id, path } of shown) {
+    const grid = (await read(path))?.grid;
+    if (grid) grids.set(id, grid);
+  }
+  return excerpt(p, at, dir, { ...clock, grids });
+}
+
+/**
+ * The version's whole project, where on its timeline the excerpt starts, how far into that the
+ * frame that's asked for is, and how long it plays.
+ */
+type Whole = { full: Project; timed: number; shows: number; seconds: number };
 
 /**
  * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
  * stretch, its words all there and timed from the excerpt's start (#635). The excerpt's own
- * words are only those said in its fraction of a second. Undefined when the engine can't say.
+ * words are only those said in its fraction of a second. Throws when the engine can't say.
  */
-async function lines(
-  o: Composed,
-  temp: string,
-  whole: { full: Project; from: number },
-  length: number,
-): Promise<string | undefined> {
+async function lines(o: Composed, temp: string, whole: Whole): Promise<string> {
   const project = join(temp, "whole.json");
   writeFileSync(project, JSON.stringify(whole.full));
-  try {
-    const args = { project };
-    const srt = await o.ask({
-      engine: o.engine,
-      dir: temp,
-      name: "captions",
-      args,
-      limitMs: LIMIT_MS,
+  const args = { project };
+  const srt = await o
+    .ask({ engine: o.engine, dir: temp, name: "captions", args, limitMs: LIMIT_MS })
+    .catch((e: Error) => {
+      // Never TOO_LONG, which is remembered: what it heard is kept, so the next try can work.
+      throw new Error("The captions couldn't be read.", { cause: e });
     });
-    const end = whole.from + length;
-    return toSrt(
-      parseSrt(srt)
-        .filter((c) => c.end > whole.from && c.start < end)
-        .map((c) => ({
-          start: Math.max(0, c.start - whole.from),
-          end: Math.min(length, c.end - whole.from),
-          text: c.text,
-        })),
-    );
-  } catch {
-    return;
-  }
+  const end = whole.timed + whole.seconds;
+  return toSrt(
+    parseSrt(srt)
+      .filter((c) => c.end > whole.timed && c.start < end)
+      .map((c) => ({
+        start: Math.max(0, c.start - whole.timed),
+        end: Math.min(whole.seconds, c.end - whole.timed),
+        text: c.text,
+      })),
+  );
 }
 
 async function render(
   o: Composed,
   cut: Project,
-  whole: { full: Project; from: number },
+  whole: Whole,
   folder: string,
   jpg: string,
 ): Promise<string | undefined> {
@@ -177,10 +221,8 @@ async function render(
     }
     const project = join(temp, "frame.json");
     writeFileSync(project, JSON.stringify(cut));
-    const clip = cut.clips[0];
-    const captions = cut.captions && clip ? await lines(o, temp, whole, lengthOf(clip)) : undefined;
-    // The excerpt's own words would be the wrong caption, and kept: no picture this time.
-    if (cut.captions && captions === undefined) return;
+    // With none, the excerpt's own words would be the wrong caption, and kept: it throws instead.
+    const captions = cut.captions ? await lines(o, temp, whole) : undefined;
     if (o.signal?.aborted) return;
     const args = { project, draft: true, captions };
     await o.ask({ engine: o.engine, dir: temp, name: "render", args, limitMs: LIMIT_MS });
@@ -188,10 +230,14 @@ async function render(
     if (!video) return;
     mkdirSync(folder, { recursive: true });
     const part = `${jpg}.${process.pid}.part.jpg`;
+    // The frame on screen at the moment (#1183): the last one that has come by then, each
+    // written over the one before. What's more than a second ahead of it is skipped.
+    const skipped = Math.max(0, whole.shows - 1);
     const out = Bun.spawn(
       [
-        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", join(temp, video)],
-        ...["-frames:v", "1", "-vf", `scale=${o.w}:-2`, "-q:v", "4", part],
+        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-copyts"],
+        ...["-ss", `${skipped}`, "-i", join(temp, video), "-fps_mode", "passthrough"],
+        ...["-vf", `trim=end=${whole.shows},scale=${o.w}:-2`, "-update", "1", "-q:v", "4", part],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
     );
@@ -199,9 +245,6 @@ async function render(
     renameSync(part, jpg);
     trimSoon(folder, LIMIT);
     return jpg;
-  } catch {
-    // The render failed: the change keeps its words.
-    return;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

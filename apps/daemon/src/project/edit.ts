@@ -10,6 +10,7 @@ import {
   wanted,
   wordList,
 } from "@mockingbird/timeline";
+import { trackNotes } from "../inspect/tracks.ts";
 import { checkChoice, type ModelChoice, mockingbirdHome } from "../runtime.ts";
 import type { Progress } from "../transcript/transcribe.ts";
 import { type Span, sourceWords } from "../transcript/words.ts";
@@ -136,9 +137,10 @@ export async function projectTranscript(
     project.transcription,
     progress,
   );
-  return (words ? wordList : transcript)(
+  const said = (words ? wordList : transcript)(
     project,
     file,
     (path) => heard.get(resolve(dir, path))?.words ?? [],
   );
+  return said + (await trackNotes([...heard.keys()]));
 }
