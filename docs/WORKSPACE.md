@@ -136,7 +136,7 @@ in a rendered video.
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
 
-An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up.
+An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up, and answers other requests as it goes: the conversations are read once, about a megabyte at a time, however many uploads there are (#892). Just before a folder goes they're asked once more, so one named in a message sent meanwhile stays.
 
 A version holds the edit (every `.json`, `.html`, `.css` and `.js` outside
 `footage/`, `assets/` and `renders/`) and the source of what's made for it:
@@ -304,11 +304,9 @@ clip keeps its layer order, and one left with nothing once rounded to the
 millisecond is dropped. The JPEG is kept with the stills, under the version, the
 moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
-cut holds another clip's words), so a file replaced at the same path gets a new frame. The look gate
-holds as for any render, checked before the engine starts: a video whose look
-isn't approved gets no frame, and the row
-shows the change's words alone, as it does for any picture that can't be
-made. A change to a sound, or one in a project's first version, has none.
+cut holds another clip's words), so a file replaced at the same path gets a new frame. It's a
+draft, so it needs no yes to the video's graphics (#964). When a picture can't be
+made, the row shows the change's words alone. A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that

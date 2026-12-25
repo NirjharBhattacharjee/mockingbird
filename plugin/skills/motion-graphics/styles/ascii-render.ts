@@ -7,12 +7,13 @@ import {
   counting,
   curve,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
+  RTL,
   type Style,
+  singles,
   type Tone,
   typed,
 } from "./look.ts";
@@ -39,7 +40,7 @@ function make(ctx: any, t: number, m: any): Look {
   const st = g.__ascii;
 
   /** Draw characters at grid cells, one colour per call. */
-  function cells(list: [number, number, string][], color: string, glow = 0) {
+  function cells(list: [number, number, string][], color: string, glow = 0, wide = cw) {
     ctx.save();
     ctx.font = font;
     ctx.fillStyle = color;
@@ -49,13 +50,14 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.shadowColor = color;
       ctx.shadowBlur = glow * u;
     }
-    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh, cw);
+    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh, wide);
     ctx.restore();
   }
-  /** A string laid on the grid, one character per cell. */
+  /** A string laid on the grid, one character per cell, or whole over the cells it needs. */
   function line(s: string, x: number, y: number, color: string, align = "left", bg?: string) {
-    const chars = graphemes(s);
-    const n = chars.length;
+    const chars = singles(s);
+    ctx.font = font;
+    const n = RTL.test(s) ? Math.ceil(ctx.measureText(s).width / cw) : chars.length;
     const c0 = col(align === "center" ? x - (n * cw) / 2 : align === "right" ? x - n * cw : x);
     const r = row(y);
     if (bg) {
@@ -63,8 +65,10 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, n * cw + 4 * u, rh);
     }
     cells(
-      chars.map((ch, i) => [c0 + i, r, ch] as [number, number, string]),
+      chars.map((ch, i) => [chars[1] ? c0 + i : c0 + (n - 1) / 2, r, ch]),
       color,
+      0,
+      chars[1] ? cw : n * cw,
     );
   }
   /** A small bitmap of `s` (each lit pixel becomes one block), cached. */

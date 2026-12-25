@@ -43,7 +43,6 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
     engine,
     dir,
     name: "render",
-    // The engine's own look gate holds for both: a full render is refused as a draft is.
     args: { project: file, ...(!full && { draft: true }) },
     env: { TMPDIR: temp, TEMP: temp, TMP: temp },
     progress: { token: "draft", on: progress },
@@ -81,9 +80,6 @@ function why(error: unknown, full?: boolean): string {
   const message = error instanceof Error ? error.message : String(error);
   const said = (s: string) => (full ? s.replace(/the preview/gi, "The full video") : s);
   if (message === ENDED) return said(DIED);
-  if (/hasn't approved a look/.test(message)) {
-    return `This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the ${full ? "video" : "preview"} again.`;
-  }
   if (/has no clips yet/.test(message)) {
     return `This video has no clips yet, so there's nothing to ${full ? "render" : "preview"}.`;
   }

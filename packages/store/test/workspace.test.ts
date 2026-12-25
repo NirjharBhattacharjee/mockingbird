@@ -287,3 +287,24 @@ test("what a conversation or a setting mentions is found as written, any case, n
   expect(ws.mentions("ab12cd34ef56ab7_")).toBe(false);
   ws.close();
 });
+
+test("all that's said is read once, a batch at a time, with writes let in between (#892)", () => {
+  const ws = withThread();
+  const words = "w".repeat(300_000);
+  for (let i = 0; i < 9; i++) ws.putItem("t1", { id: `${i}`, words });
+  ws.setSetting("prefs", JSON.stringify({ last: "here" }));
+  const batches: string[][] = [];
+  for (const batch of ws.said()) {
+    batches.push(batch);
+    ws.putItem("t1", { id: "0", words: "changed meanwhile" });
+  }
+  expect(batches.length).toBeGreaterThan(2);
+  for (const batch of batches) expect(batch.length).toBeLessThan(6);
+  const all = batches.flat();
+  expect(all.slice(0, 9).map((t) => JSON.parse(t).id)).toEqual([..."012345678"]);
+  expect(all.slice(9)).toEqual([JSON.stringify({ last: "here" })]);
+  ws.close();
+  const none = openWorkspace(":memory:");
+  expect([...none.said()]).toEqual([]);
+  none.close();
+});

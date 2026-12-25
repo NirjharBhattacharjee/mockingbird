@@ -7,12 +7,13 @@ import {
   curve,
   first,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
+  RTL,
   roughen,
   type Style,
+  singles,
   trace,
 } from "./look.ts";
 
@@ -110,7 +111,7 @@ function make(ctx: any, t0: number, m: any): Look {
   ) {
     const { align = "left", seed = 0, pinkEvery = 4 } = o;
     const sz = size * u;
-    const chars = graphemes(s);
+    const chars = singles(s);
     const widths = chars.map((ch, i) => {
       ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
       return ch === " " ? sz * 0.35 : ctx.measureText(ch).width + sz * 0.22;
@@ -130,18 +131,17 @@ function make(ctx: any, t0: number, m: any): Look {
         ctx.save();
         ctx.translate(cx + w / 2 + jx, y + jy);
         ctx.rotate((hash(seed + i * 7.7) - 0.5) * 0.16);
-        const bh = sz * 1.05;
         ctx.fillStyle = bg;
         ctx.shadowColor = "rgba(0,0,0,0.2)";
         ctx.shadowBlur = 2 * u;
-        ctx.fillRect(-w / 2 + u, -bh / 2, w - 2 * u, bh);
+        ctx.fillRect(-w / 2 + u, -(sz * 1.05) / 2, w - 2 * u, sz * 1.05);
         ctx.shadowColor = "transparent";
         ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
         ctx.fillStyle = fg;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        const letter = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
-        ctx.fillText(letter, 0, sz * 0.04);
+        const cased = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
+        ctx.fillText(RTL.test(s) ? ch : cased, 0, sz * 0.04); // Its scrap was cut for `ch`.
         ctx.restore();
       }
       cx += w;
@@ -234,7 +234,7 @@ function make(ctx: any, t0: number, m: any): Look {
       const real =
         /[^ -\u024F\u2000-\u20CF]/.test(s) && ransom(s, 0, 0, size, { seed: 11, dry: true });
       const sz = real ? size * Math.min(1, (W * 0.9) / real) : size;
-      const est = real ? (real * sz) / size : graphemes(s).length * size * 0.75 * u;
+      const est = real ? (real * sz) / size : singles(s).length * size * 0.75 * u;
       const left = align === "center" ? X(x) - est / 2 : align === "right" ? X(x) - est : X(x);
       slammed(left + est / 2, Y(y), at, () => {
         offRegister(() => {

@@ -9,13 +9,13 @@ import {
   curve,
   ellipse,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
   roughen,
   type Style,
+  singles,
   type Tone,
   trace,
 } from "./look.ts";
@@ -164,7 +164,7 @@ function make(ctx: any, t0: number, m: any): Look {
       const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
       popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
     }
-    for (const [i, ch] of graphemes(s).entries()) {
+    for (const [i, ch] of singles(s).entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
       if (sq && ch !== " ") {
@@ -274,7 +274,7 @@ function make(ctx: any, t0: number, m: any): Look {
         at,
         tone,
         align,
-        per: (o.dur ?? 0.8) / Math.max(1, graphemes(s).length),
+        per: (o.dur ?? 0.8) / Math.max(1, singles(s).length),
       });
     },
     label(s, x, y, o = {}) {

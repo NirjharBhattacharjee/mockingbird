@@ -13,6 +13,7 @@ import {
   leftOf,
   type Pt,
   progress,
+  RTL,
   type Style,
   type Tone,
 } from "./look.ts";
@@ -59,7 +60,8 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.textBaseline = "middle";
     glow(color);
     ctx.fillText(s, x, y);
-    if (cursor && Math.floor(t * 2.5) % 2 === 0) {
+    // A right-to-left line comes whole: nothing is typed.
+    if (cursor && !RTL.test(s) && Math.floor(t * 2.5) % 2 === 0) {
       const tw = ctx.measureText(s).width;
       const x0 = align === "center" ? x + tw / 2 : align === "right" ? x : x + tw;
       ctx.fillRect(x0 + 3 * u, y - size * u * 0.42, size * u * 0.55, size * u * 0.84);

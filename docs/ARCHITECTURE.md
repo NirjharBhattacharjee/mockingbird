@@ -70,7 +70,7 @@ Constraints, not preferences. Check any proposed change against them.
    runs the first two, or `mockingbird setup`, which runs the same downloads and
    `brew install` after asking. The workspace's server listens on this computer. See [§9](#9-everything-is-local).
 4. **Headless-testable.** Every tool runs and is tested with no GUI, no mic
-   and no permission prompt: feed it a file, assert on the output. The one question the engine asks, the user's confirmation of a look (MCP elicitation, #321), is drawn by the client, and without it the tool still runs.
+   and no permission prompt: feed it a file, assert on the output. The one question the engine asks, the user's yes to a look or a video's graphics (MCP elicitation, #321, #964), is drawn by the client, and without it the tool still runs.
 5. **Degrade, don't break.** A missing piece narrows what works instead of
    stopping everything: no dictionary means names come out as heard, no
    Chrome means captions through ffmpeg's `subtitles` filter or a sidecar
