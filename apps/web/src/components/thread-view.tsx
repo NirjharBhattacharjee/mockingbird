@@ -2,7 +2,7 @@ import type { Item, Project, Thread } from "@mockingbird/wire";
 import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { type Draft, EMPTY, storeDraft, storedDraft } from "@/lib/drafts";
+import { type Draft, EMPTY, storeDraft, storedDraft, withExample } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
 import {
   CONVERSATION,
@@ -181,9 +181,7 @@ export function ThreadView(props: {
                         key={e}
                         type="button"
                         className="tile px-3 py-2 text-left text-sm"
-                        onClick={() =>
-                          change(thread.id, (d) => (d.sending ? d : { ...d, text: e }))
-                        }
+                        onClick={() => change(thread.id, (d) => withExample(d, e))}
                       >
                         {e}
                       </button>
