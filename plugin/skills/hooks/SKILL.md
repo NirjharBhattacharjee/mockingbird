@@ -37,12 +37,11 @@ in one line.
   greeting, the name, "so today".
 - **It's later in the video**: a cold open. Put a clip of that line (2–8 s
   in a short, 5–15 s in long-form) first, then the start of the story.
-  `render` keeps clips in the order you list them. The cold-open line must
-  not repeat word for word when the video reaches it; trim it there or start
+  The cold-open line must not repeat word for word when the video reaches it; trim it there or start
   just after it.
 - **The speech has no hook at all**: a hook title, ideally one that slams in
-  on a hit (`HOOK` in the **motion-graphics** short template), or `render`'s `texts` over the first two
-  to three seconds, six words or fewer, at `y` 0.2 in a short. State the
+  on a hit (`HOOK` in the **motion-graphics** short template), or a text in the project over
+  the first two to three seconds, six words or fewer, at `y` 0.2 in a short. State the
   promise the video keeps, not clickbait it doesn't.
 - **The first frame is static** (a slide, someone settling in): start a beat
   later, or open on the most visual moment, or punch in (`zoom` 1.2) so the
