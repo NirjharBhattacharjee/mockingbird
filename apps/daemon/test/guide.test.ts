@@ -173,3 +173,18 @@ test("the look page is short, and sets no cards, bans or number of looks (#966)"
     /three\s+vibes|\*\*look\*\*\s+(first|before)|only\s+(once|after)\s+they\s+approve|approval\s+first|sound\s+on\s+(every|each)\s+beat|without\s+a\s+sound/i;
   for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(rule);
 });
+
+test("no page or tool says every graphic is a motion page (#986)", () => {
+  const tools = mcpTools(
+    async () => ({}),
+    () => {},
+  );
+  const said = [
+    ...playbooks().map(({ topic }) => `${topic}: ${guide(topic)}`),
+    ...tools.map((t) => `${t.name}: ${t.description}`),
+  ];
+  const rule = /\b(every|each|all|any)\s+(the\s+)?graphics?\s+(is|are|must|has\s+to|goes)\b/i;
+  for (const text of said) expect(text).not.toMatch(rule);
+  const insert = tools.find((t) => t.name === "edit")?.description;
+  expect(insert).toContain("a picture, a video or an .html page");
+});
