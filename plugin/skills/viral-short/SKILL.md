@@ -61,9 +61,13 @@ instead.
    Give each clip a `focus` on the speaker's face, or use `split` for a screen
    recording with a webcam (screen on top, webcam below, `captionsY: 0.5`).
    Punch in with `zoom` per **retention-editing**.
-   Grade per **color-grade**: one `color_grade` call does every clip in a
-   project. For clips you give straight to `render`, it takes a `clip` and
+   Grade per `guide("color-grade", section: "Grade the project")`:
+   one `color_grade` call does every clip in a project. For clips you give straight to `render`, it takes a `clip` and
    returns the `grade` to put in its `effects`.
+   Read more of that page only when you need it: "Say what you
+   see" when the sheet looks wrong, "Log and HDR" when a tool says a clip reads
+   as log, "Across the cuts" for shots that don't sit together, "Match a
+   reference" when the user gives one.
 6. **Render the cut.** One `render` call per short, `vertical: true` (or
    `split`), or a project per short from `edit`, with `set` giving it
    `size: "1080x1920"` and `captions: {}`. A project takes clips from more
