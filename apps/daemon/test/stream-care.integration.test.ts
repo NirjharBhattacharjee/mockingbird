@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { GRADE_DEFAULTS } from "@mockingbird/grade";
 import { cancellable } from "@mockingbird/motion/children";
 import { check } from "@mockingbird/timeline";
+import type { Timeline } from "@mockingbird/wire";
 import { matchFiles } from "../src/colour/match.ts";
 import { see } from "../src/colour/see.ts";
 import { frames } from "../src/inspect/frames.ts";
@@ -101,13 +102,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("copies of MPEG-TS footage
       const jpg = await still(join(dir, "home"), at(`card${n}.ts`), 0, 320);
       expect(numbers(jpg as string)).toEqual([0]);
     }
-    const bare = { clips: [], texts: [], inserts: [] };
+    const lists = { clips: [], texts: [], inserts: [], sound: [] };
+    const bare: Timeline = { name: "Main", length: 1, captions: false, ...lists };
     for (const name of ["a.ts", "twice.ts"]) {
       const p = check({
         ...{ version: 1, texts: [], inserts: [], audio: [] },
         clips: [{ id: "a", path: name, from: 0, to: 1 }],
       });
-      expect((await withRate(bare as never, at("p.json"), p)).fps).toBe(30);
+      expect((await withRate(bare, at("p.json"), p)).fps).toBe(30);
     }
     expect(copies()).toEqual([]);
     expect((await probe(await seekable(at("twice.ts")))).fps).toBe(30);
