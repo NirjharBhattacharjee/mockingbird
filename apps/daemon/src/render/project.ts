@@ -4,6 +4,7 @@ import { projectFonts } from "../captions/burn.ts";
 import { cutCaptions } from "../captions/cues.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { probe } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { type Ask, finalYes } from "../project/look.ts";
 import { render } from "./cut.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
@@ -69,7 +70,7 @@ export async function renderProject(
         : undefined));
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
-  const source = await probe(first);
+  const source = await probe(await seekable(first));
   // Each font found among the pinned ones and the project's library (#396).
   const set = projectFonts(file, cut);
   const fps = cut.fps ?? source.fps;
@@ -114,5 +115,8 @@ export async function renderProject(
     throw error instanceof UnknownField ? new Error(`${error.message}. ${NEWER}`) : error;
   });
   const wrong = laid.warnings.length ? `. Warning: ${laid.warnings.join(" ")}` : "";
-  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
+  const rate = cut.fps
+    ? ""
+    : `; ${fps} frames a second, ${basename(first)}'s (the project sets no fps)`;
+  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
 }
