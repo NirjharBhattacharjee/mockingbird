@@ -664,7 +664,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "array",
         },
         "window": {
-          "description": "Seconds of each to compare (default 120); offsets up to half of it are found",
+          "description": "Seconds of each to compare, 10 to 1200 (default 120); offsets up to half of it are found",
           "type": "number",
         },
       },

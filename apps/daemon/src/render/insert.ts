@@ -3,7 +3,6 @@ import { RGB } from "../effects/clear.ts";
 import { CLEAR, decoderFor, labelled } from "../inspect/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, to709 } from "../inspect/matrix.ts";
-import { notDrawn } from "../inspect/photo.ts";
 import { probe } from "../inspect/probe.ts";
 import { asPng } from "../inspect/stream.ts";
 import type { Insert } from "./types.ts";
@@ -17,9 +16,9 @@ export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
 
 /**
- * `insert` with what its file says of how to read it. A still with no effects needs nothing. In an
- * edit that's `bt709`, one with no tag is labelled so too, as the clips are: ffmpeg took it for
- * BT.601 there, and changed its colours.
+ * `insert` with what its file says of how to read it. A still with no effects needs nothing. A
+ * video with no tag is labelled BT.709, whatever is under it (#1225): ffmpeg took it for BT.601
+ * over a tagged clip, and changed its colours. A picture with none is, in an edit that's `bt709`.
  */
 export async function read(given: Insert, bt709: boolean): Promise<Read> {
   // A photo ffmpeg can't repeat is read from its PNG (#898).
@@ -29,14 +28,13 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   const fx = !!insert.effects?.length;
   if (still && !fx) return insert;
   const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
-  // An ffmpeg that draws SVG knows its pixels.
-  const drawing = /^(unknown)?$/.test(pix) && notDrawn(basename(given.path));
-  if (drawing) throw new Error(drawing);
   const decoder = alpha ? decoderFor(codec) : undefined;
   const sdr = [
     labelled(decoder, matrix),
     (still ? undefined : toSdrFor(transfer)) ??
-      (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined),
+      ((bt709 || !still) && !RGB.test(pix)
+        ? to709(matrix, gradedAs(insert.effects) === "tag")
+        : undefined),
   ]
     .filter(Boolean)
     .join(",");

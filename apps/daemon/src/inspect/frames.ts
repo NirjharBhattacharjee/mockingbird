@@ -19,7 +19,8 @@ import { seekable } from "./stream.ts";
  * second of video at any spacing, and a seek costs per still, so the
  * break-even spacing falls as pictures get bigger: on a 60 s 4K HEVC clip,
  * about 1.2 s (one pass 14.6 s against 18.8 s of seeks at 1 s, 17.7 s
- * against 7.1 s at 2 s); on 1080p, 5 to 8 s. `denseLimit` scales this by
+ * against 7.1 s at 2 s); on 1080p, 5 to 8 s. A minute of 1080p at 1 s went
+ * from 21.0 s to 0.8 s. `denseLimit` scales this by
  * the picture's pixel count.
  */
 export const DENSE = 5;
