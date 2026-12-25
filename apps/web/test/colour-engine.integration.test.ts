@@ -13,7 +13,7 @@ import {
   SETTLED,
   saveGrade,
 } from "./browser.ts";
-import { compared, ffmpeg, read, STILL, stillOf } from "./pixels.ts";
+import { compared, exactly, ffmpeg, read, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -33,7 +33,7 @@ const rgb = (input: string[], t?: number) =>
   ffmpeg(
     ...(t === undefined ? [] : ["-ss", String(t)]),
     ...input,
-    ...["-frames:v", "1", "-vf", "scale=640:360", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    ...["-frames:v", "1", "-vf", exactly(640, 360), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
