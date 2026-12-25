@@ -556,7 +556,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "footage and a picture each get a real picture, and a drawing is its own",
   async () => {
-    const { get, from, add, list } = await start();
+    const { get, project, from, add, list } = await start();
     const ffmpeg = (...args: string[]) => {
       const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-loglevel", "error", ...args], {
         stdin: "ignore",
@@ -568,9 +568,10 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const source = ["-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=25"];
     ffmpeg(...source, "-pix_fmt", "yuv420p", clip);
     ffmpeg(...source, "-frames:v", "1", card);
-    const drawing = join(from, "mark.svg");
+    await add([clip, card]);
+    // Put there by hand, or brought in before #898: the library takes no drawing now.
+    const drawing = join(project.dir, "assets", "pictures", "mark.svg");
     writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>');
-    await add([clip, card, drawing]);
     const { items } = await list();
     for (const name of ["bars.mp4", "card.png"]) {
       const res = await get(items.find((i) => i.name === name)?.thumb ?? "");

@@ -6,10 +6,10 @@ import { oklabToDisplay } from "@mockingbird/grade/colour";
 import { footage, shape } from "@mockingbird/grade/footage";
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
-import { SQUARE, scopeFilters } from "../src/inspect/probe.ts";
+import { SQUARE } from "../src/inspect/probe.ts";
 import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
 import { comparison, detail, toward } from "../src/inspect/scope-words.ts";
-import { measure, report, type Scopes, scopes } from "../src/inspect/scopes.ts";
+import { measure, report, type Scopes, scopeFilters, scopes } from "../src/inspect/scopes.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const night: Scopes = {

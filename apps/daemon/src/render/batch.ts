@@ -169,15 +169,11 @@ export async function joinBatches(
   }
   // Names beside the list, so no path in it needs quoting.
   const list = join(dir, "batches.txt");
-  // Joined apart, the sound goes through a filter, which converts it itself.
-  const ready =
-    look.audio && !apart
-      ? await sameSound(
-          files.map((f) => join(dir, f)),
-          dir,
-        )
-      : files;
-  writeFileSync(list, ready.flatMap((f, k) => [`file '${basename(f)}'`, lasts[k]]).join("\n"));
+  // Joined apart, the sounds are files of their own, and concat would take the first's channels.
+  const own = files.map((f) => join(dir, apart ? `${f}.mka` : f));
+  const ready = look.audio ? await sameSound(own, dir) : own;
+  const shown = apart ? files : ready;
+  writeFileSync(list, shown.flatMap((f, k) => [`file '${basename(f)}'`, lasts[k]]).join("\n"));
   const joined = join(dir, "joined.mkv");
   // Each batch's sound runs from its own first clip's to the next one's, exactly.
   const mix = `${files.map((_, k) => `[${k + 1}:a]`).join("")}concat=n=${files.length}:v=0:a=1[a]`;
@@ -186,7 +182,7 @@ export async function joinBatches(
       ...["-f", "concat", "-i", list],
       ...(apart
         ? [
-            ...files.flatMap((f) => ["-i", join(dir, `${f}.mka`)]),
+            ...ready.flatMap((f) => ["-i", f]),
             ...["-filter_complex", mix, "-map", "0:v", "-map", "[a]", "-c:a", "pcm_f32le"],
             ...["-c:v", "copy"],
           ]

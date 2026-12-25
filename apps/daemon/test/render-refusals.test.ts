@@ -122,4 +122,43 @@ describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
       render(src, [{ from: 1, to: 2, sound: { from: 1, to: 3.4 } }], {}),
     ).rejects.toThrow("needs sound until");
   }, 60_000);
+
+  test("a clip from where its source has only sound left, on its last frame (#948)", async () => {
+    // The sound runs on for 2 s after the picture. A Matroska file says how long that is another way.
+    for (const name of ["tail.mp4", "tail.mkv"]) {
+      const src = join(dir, name);
+      const tone = ["-f", "lavfi", "-i", "sine=duration=3"];
+      ffmpeg([...picture("320x180"), ...tone, src]);
+      for (const [clips, frames] of [
+        [[{ from: 1.5, to: 2.5 }], 30],
+        [[{ from: 0.98, to: 1.98 }], 30],
+        [[{ from: 0.5, to: 2 }], 45],
+        [
+          [
+            { from: 0, to: 0.5 },
+            { from: 2, to: 3 },
+          ],
+          45,
+        ],
+      ] as [Clip[], number][]) {
+        for (const cache of [false, true]) {
+          const out = join(dir, `tail-${crypto.randomUUID()}.mp4`);
+          await render(src, clips, { out, cache });
+          const made = ffmpeg(["-i", out, "-map", "0:v", "-f", "framemd5", "-"]);
+          const got = made.split("\n").filter((l) => l && !l.startsWith("#")).length;
+          expect([name, clips, cache, got]).toEqual([name, clips, cache, frames]);
+        }
+      }
+    }
+  }, 60_000);
+
+  test("a long clip that runs well past its picture, from the cache (#948)", async () => {
+    // Long enough to be drawn in pieces, the last of them where there's no picture.
+    const src = join(dir, "long-tail.mp4");
+    ffmpeg([...picture("160x90", "30", 2), "-f", "lavfi", "-i", "sine=duration=32", src]);
+    const out = join(dir, "long-tail-out.mp4");
+    const effects = [{ name: "color", exposure: 0.1 }];
+    await render(src, [{ from: 0, to: 32, effects }], { out, cache: true });
+    expect((await probe(out)).seconds).toBeCloseTo(32, 1);
+  }, 60_000);
 });

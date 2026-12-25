@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { edit, load, save } from "../src/index.ts";
+import { edit, load, renameOver, save } from "../src/index.ts";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -126,4 +126,15 @@ test("a Mac, Linux and any other error fail at the first try (#1237)", () => {
     expect(() => save(file, load(file).project, undefined, rename, platform)).toThrow();
     expect(tried.count).toBe(1);
   }
+});
+
+test("renameOver replaces a file that's let go after a moment, as a save does (#1239)", () => {
+  const dir = temp();
+  writeFileSync(join(dir, "new"), "new");
+  writeFileSync(join(dir, "old"), "old");
+  const { tried, rename } = refused(2, "EBUSY");
+  renameOver(join(dir, "new"), join(dir, "old"), rename, "win32");
+  expect(tried.count).toBe(3);
+  expect(readFileSync(join(dir, "old"), "utf8")).toBe("new");
+  expect(readdirSync(dir)).toEqual(["old"]);
 });

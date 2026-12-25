@@ -17,19 +17,19 @@ punchy reaction can be cut harder than an explanation. See
 - `pauses` (mockingbird's tool) gives each pause in the sound as `start end
   length`, in seconds of the source: quieter than `noise` dB (default −35)
   for at least `shortest` seconds (default 0.25). In a noisy room, use −30.
-  Then it gives `render`'s `clips` as JSON: everything between pauses of at
+  Then it gives the clips as JSON: everything between pauses of at
   least `minPause` seconds, keeping `margin` seconds into each pause. A
   stretch too short to stand alone is joined to the next, pause and all, so
   no word is lost. `from` and `to` keep it to one stretch. The pauses and
   clips come 100 pauses a call: join the clips across calls (call again with the
-  `from` it gives) before `render`.
+  `from` it gives), then `add` them to a project with `edit`, in one call.
 - `transcribe` with `words: true` gives each word's start and end, 400 words
   a call. A longer stretch ends with the `from` to call again with.
 
 Cut from both. Whisper's word times smear across silences (a word's end runs
 into the pause after it), so pauses come from `pauses`, and the words tell
-you what's being said where. In a project, `cut_words` does this for you: it
-cuts words by quoting them, with each cut placed in the measured pause.
+you what's being said where. In the project, `edit`'s `cut_words` does this for
+you: it cuts words by quoting them, with each cut placed in the measured pause.
 
 ## Settings
 
@@ -70,7 +70,7 @@ Cutting a pause out of one continuous shot makes the head jump. Alternate
 cut reads as a deliberate punch-in. Save bigger zooms (1.4–1.6) for the one
 line that matters most.
 
-In a project, a clip's `moves` push in or across while it plays: a slow
+A clip's `moves` push in or across while it plays: a slow
 push from `zoom` 1 to 1.15 over a long point keeps a still shot alive
 without a cut. A `transition` is for a change of place or time, a
 `fadeblack` between chapters; a cut inside one talk stays a cut.

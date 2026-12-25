@@ -64,6 +64,20 @@ export function useMoving(key: string): boolean {
 }
 
 /**
+ * How many times the LUT `lut` names was replaced by another while it was shown (#1224): its
+ * colours are asked for again. `luts` is `Timeline.luts`. One picked and not saved yet has no mark
+ * there, and its first mark isn't a change; one gone meanwhile is `lutsGone`'s.
+ */
+export function useReplaced(lut: string | undefined, luts?: Record<string, string>): number {
+  const mark = lut && luts?.[lut];
+  const [s, set] = useState({ lut, mark, times: 0 });
+  if (s.lut === lut && s.mark === mark) return s.times;
+  const times = s.times + (s.lut === lut && s.mark && mark ? 1 : 0);
+  set({ lut, mark, times });
+  return times;
+}
+
+/**
  * The graded still of `still` for `g`, asked of the engine one request at a
  * time. A grade that moves on while one is out waits, and only the newest
  * waiting goes next, so the picture never steps back to an older grade. A
@@ -75,7 +89,8 @@ export function useMoving(key: string): boolean {
  * for every moment, so that one is always of the playhead's. `gone` when the clip's file can't be
  * found, as `error` says, and `onGone` is told. While the last ask failed a new `video` asks
  * again: the file may be back (#909), or the grade's LUT (#1191). So it does when the LUT is
- * gone (`lutGone`) from under the picture on screen, which says so in `error`.
+ * gone (`lutGone`) from under the picture on screen, which says so in `error`. `replaced` is
+ * `useReplaced`'s.
  */
 export function usePreview(
   still: string | undefined,
@@ -85,6 +100,7 @@ export function usePreview(
   video?: unknown,
   onGone?: () => void,
   lutGone?: boolean,
+  replaced = 0,
 ) {
   const [got, setGot] = useState<{ src: string; shot: string; at: number }>();
   const [error, setError] = useState<string>();
@@ -164,8 +180,8 @@ export function usePreview(
   const grade = changed(g);
   const moving = useMoving(JSON.stringify(grade));
   // Settled, only a grade with a fine LUT looks any different, so only that is asked for again.
-  const key = `${clip}|${still}|${JSON.stringify(grade)}|${moving && fine(g)}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the clip, the still and the grade.
+  const key = `${clip}|${still}|${JSON.stringify(grade)}|${moving && fine(g)}|${replaced}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the clip, the still, the grade and its LUT.
   useEffect(() => {
     if (!still) return;
     // Back to the picture on screen, A to B to A, makes a refusal of B moot, with a request out or not.

@@ -6,7 +6,7 @@ import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
-import { fitted, soundOf } from "./clip-sound.ts";
+import { alike, fitted, soundOf } from "./clip-sound.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
@@ -70,6 +70,7 @@ export function renderGraph(
   const apart = clips.some((c) => c.sound);
   // A split takes its areas from the whole picture, so its clips aren't framed
   // one by one, only brought to one size if they're from different sources.
+  const same = alike(clips);
   const parts = clips.map((clip, i) => {
     const speed = clip.speed && clip.speed !== 1 ? `,setpts=PTS/${clip.speed}` : "";
     // Slow motion made of new frames, not repeats (#200): motion-compensated, after the
@@ -127,8 +128,8 @@ export function renderGraph(
     const own = clip.sound ?? clip;
     const has = (own.to - own.from) / (clip.speed ?? 1);
     const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard)}[a${i}]`;
+      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
+      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard)}${same}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
@@ -213,7 +214,7 @@ export function renderGraph(
     // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
     const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
     if (!box && !blend && !effects.length && !moves?.length) {
-      const shaped = `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
+      const shaped = `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
       return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
     }
     // A box is a picture in the picture: the insert filled to the box, laid at its corner.
@@ -224,30 +225,30 @@ export function renderGraph(
       : "";
     const blended = blend && blend !== "normal";
     const steps = [
-      `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
+      `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(
         effects,
         `[ib${i}]`,
         `[ie${i}]`,
-        // A blend mode covers the whole frame and drops what's see-through, so there's none to keep.
-        {
-          ...ctx,
-          width: bw,
-          height: bh,
-          clear: blended ? undefined : !!layer.clear,
-          rgb: layer.rgb,
-        },
+        { ...ctx, width: bw, height: bh, clear: !!layer.clear, rgb: layer.rgb },
         `i${i}`,
       ),
       `[ie${i}]${placed}[i${i}]`,
     ];
     if (blended) {
-      // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue.
+      // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue. Then laid
+      // over the picture as see-through as the insert is, or its clear parts blend as black (#907).
       return [
         ...steps,
-        `${label(i)}format=gbrp[ig${i}]`,
-        `[i${i}]format=gbrp[ih${i}]`,
-        `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
+        `${label(i)}split[ik${i}][iu${i}]`,
+        `[iu${i}]format=gbrp[ig${i}]`,
+        `[i${i}]format=gbrap,split[ih${i}][ia${i}]`,
+        `[ih${i}]format=gbrp[ic${i}]`,
+        `[ia${i}]alphaextract[im${i}]`,
+        `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when}[ir${i}]`,
+        // Kept in RGB: as YUV, an insert with no colour tag took the tag off the whole video.
+        `[ir${i}][im${i}]alphamerge,format=gbrap[il${i}]`,
+        `[ik${i}][il${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
     const since = `(t-${num(start + 0.5 / fps)})`;

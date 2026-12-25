@@ -20,11 +20,13 @@ export const toJpeg = (w: number | string) =>
   `scale=${w}:-2:out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp`;
 
 /**
- * Whether an edit with a picture over it is made BT.709 for its clips with no tag, by its clips'
- * matrices in order: ffmpeg made a PNG BT.601 over one (#1138). Not when a BT.601 clip is first:
- * the file is BT.601 then, the PNG is right in it, and the untagged clip would be changed.
+ * Whether an edit is made BT.709 for its clips with no tag, by its clips' matrices in order, and
+ * whether anything's drawn `over` them: ffmpeg made a PNG BT.601 over one (#1138), captions and
+ * texts too, and changed the clips when only some had a tag (#1212). Not when a BT.601 clip is
+ * first: the file is BT.601 then, a PNG is right in it, and the untagged clip would be changed.
  */
-export const needs709 = (matrices: string[]) => matrices.some(untagged) && !is601(matrices[0]);
+export const needs709 = (matrices: string[], over: boolean) =>
+  matrices.some(untagged) && !is601(matrices[0]) && (over || !matrices.every(untagged));
 
 type Effects = { name: string; [k: string]: unknown }[] | undefined;
 
@@ -47,7 +49,7 @@ export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
 export const TO_709 =
   "scale=out_color_matrix=bt709:flags=neighbor+accurate_rnd+full_chroma_int+full_chroma_inp";
 /** An untagged one labelled as what it's read as, its pixels left alone. */
-const LABEL = "setparams=colorspace=bt709";
+export const LABEL = "setparams=colorspace=bt709";
 
 /**
  * The filters a picture in an edit that's BT.709 starts with, by its tag: a BT.601 one is

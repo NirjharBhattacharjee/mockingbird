@@ -56,6 +56,25 @@ test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there
     expect(asked).toHaveLength(1);
   }));
 
+test("a page's sound from after its insert ends isn't played (#948)", () =>
+  withPage(async (page, dir) => {
+    const wav = join(dir, "hit.wav");
+    writeFileSync(wav, "");
+    const draw = async (options: object) => {
+      writeFileSync(String((options as { out: string }).out), "");
+      return `${JSON.stringify({ sounds: [0, 3.9, 4, 8].map((at) => ({ path: wav, at })) })}\n`;
+    };
+    const look = { size: "320x180", fps: 30 };
+    const heard = async (more: object) => {
+      const insert = { path: page, from: 10, to: 14, ...more };
+      const { sounds } = await overlays([insert], look, () => {}, undefined, draw);
+      return sounds.map((s) => s.at);
+    };
+    expect(await heard({})).toEqual([10, 13.9]);
+    // Its first 4 s cut off, it shows the page's next 4: the sound at 8 s is past them.
+    expect(await heard({ trimmed: 4 })).toEqual([10, 10, 10]);
+  }));
+
 test("a trimmed page insert draws each frame it's on screen for, or none (#654, #835)", () =>
   withPage(async (page) => {
     for (const [fps, trimmed, shown, none] of [

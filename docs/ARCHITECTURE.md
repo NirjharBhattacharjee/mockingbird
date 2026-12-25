@@ -169,6 +169,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Word cache: each source's words and pauses | `~/.mockingbird/cache/words/` | `transcribe(project)`, `edit`'s `cut_words`, `render(project)` with captions |
 | Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
 | Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace; or its sound, if its clock starts again (#1170) |
+| A PNG of each HEIC, AVIF and one-frame GIF photo used, which ffmpeg reads as a video (#898) | `~/.mockingbird/cache/photos/`, held to 1 GB | whatever first reads it: the workspace's library, `render`, `frames`, a colour match |
 | Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
 | Music beds: a project's generated sounds, and a copy of looped music with the holes in its sound filled | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator; `render` and `motion` with looped music that has a hole |
 | Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB; their drawn caption lines in `cache/captions/`, held to 256 MB; whether a video's frames are on its stated rate, or the rate they run at, a few bytes a file, in `cache/grids/`, held to about 1,000 files | `render(project)`, and with `draft: true` |
@@ -279,11 +280,11 @@ the same function. The old `data.db` is migrated: its words stay, learned
 ones included, and the dictation tables go ([DATABASE.md](./DATABASE.md)).
 
 **When the stub goes:** `agent.ts`, `retire.ts` and the `retire` step in
-`install.sh` and `mockingbird uninstall` stay in every 0.x release and are
-deleted in v1.0.0. A Mac that skips straight from v0.3.2 to v1.0.0 would keep
-a launchd agent pointing at a missing file and a changed Fn setting, so the
-v1.0.0 release notes tell anyone on v0.3.2 or earlier to install v0.4.2
-first (it retires dictation on install), or to run
+`install.sh` and `mockingbird uninstall` were to be deleted in v1.0.0, and
+v1.0.0 still ships them. They go in a later release, whose notes will warn:
+a Mac that skips straight from v0.3.2 to it would keep a launchd agent
+pointing at a missing file and a changed Fn setting. Anyone on v0.3.2 or
+earlier can install v0.4.2 first (it retires dictation on install), or run
 `launchctl bootout gui/$(id -u)/com.mockingbird.agent`,
 `rm ~/Library/LaunchAgents/com.mockingbird.agent.plist`,
 `lsregister -u ~/.mockingbird/bin/mockingbird.app` (from

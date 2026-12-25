@@ -99,7 +99,6 @@ type GradeNumbers = {
 export type Grade = GradeTexts & GradeNumbers;
 
 export type GradeNumber = keyof GradeNumbers;
-export type GradeText = keyof GradeTexts;
 export type GradeCurve =
   | "curve"
   | "curveR"
@@ -293,8 +292,7 @@ export function checkGrade(raw: unknown): GradeCheck {
 }
 
 /**
- * What a reference match reads a clip through and keeps (docs/COLOUR_PLAN.md
- * F1): its input and light settings, the rest the identity.
+ * What a reference match reads a clip through and keeps: its input and light settings, the rest the identity.
  */
 export const correction = (g: Grade): Grade => ({
   ...GRADE_DEFAULTS,

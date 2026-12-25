@@ -17,6 +17,7 @@ const run = (...args: string[]) => {
   return p.stdout;
 };
 const vpx = (name: string) =>
+  !!Bun.which("ffmpeg") &&
   new RegExp(` ${name} `).test(Bun.spawnSync(["ffmpeg", "-encoders"]).stdout.toString());
 
 test.skipIf(!vpx("libvpx"))("VP8 gets the colour tag back that libvpx leaves out (#983)", () => {
