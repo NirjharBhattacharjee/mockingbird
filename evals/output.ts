@@ -16,11 +16,12 @@ import { findPauses } from "../apps/daemon/src/inspect/pauses.ts";
 import { probe } from "../apps/daemon/src/inspect/probe.ts";
 import { findWhisperServer } from "../apps/daemon/src/install/whisper.ts";
 import { transcribe } from "../apps/daemon/src/transcript/transcribe.ts";
-import { compile, load } from "../packages/timeline/src/index.ts";
+import { compile, load, type Project } from "../packages/timeline/src/index.ts";
 import {
   type Check,
   cuts,
   type Edge,
+  fades,
   frames,
   heardText,
   type Kind,
@@ -49,11 +50,15 @@ async function detect(video: string, seconds: number) {
   return parseDetect(log, seconds);
 }
 
-/** How far off a pause each clip edge lands, from a 2 s window of its source around the edge. */
-async function edges(projectFile: string): Promise<Edge[]> {
+/** The project at `file`. */
+function open(file: string): Project {
   // load() makes an empty project for a missing file; a typo must not read as "nothing to check".
-  if (!existsSync(projectFile)) throw new Error(`No project at ${projectFile}`);
-  const { project } = load(projectFile);
+  if (!existsSync(file)) throw new Error(`No project at ${file}`);
+  return load(file).project;
+}
+
+/** How far off a pause each clip edge lands, from a 2 s window of its source around the edge. */
+async function edges(project: Project, projectFile: string): Promise<Edge[]> {
   const compiled = compile(project, dirname(projectFile));
   const sources = new Map<string, { audio: boolean; seconds: number }>();
   const out: Edge[] = [];
@@ -94,6 +99,8 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
   if (found) process.env.MOCKINGBIRD_WHISPER_SERVER = found;
   process.env.MOCKINGBIRD_HOME = home;
   try {
+    const file = o.project && resolve(o.project);
+    const project = file ? open(file) : undefined;
     const p = await probe(video);
     const [w, h] = p.size.split("x").map(Number);
     const kind = o.kind ?? ((h ?? 0) > (w ?? 0) ? "short" : "long");
@@ -102,7 +109,7 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
     const settled = await Promise.allSettled([
       p.audio ? audioStats(video, {}, home).then(parseAudioStats) : undefined,
       p.video ? detect(video, p.seconds) : undefined,
-      o.project ? edges(resolve(o.project)) : undefined,
+      file && project ? edges(project, file) : undefined,
       o.said && p.audio ? transcribe(video, (m) => said.push(m)).then(heardText) : undefined,
     ]);
     const failed = settled.find((r) => r.status === "rejected");
@@ -131,7 +138,7 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
           : { name: "loudness", topic: "3.3", verdict: "fail", measured: "no sound" },
       stats ? musicUnder(stats) : skip("music under voice", "3.3", "no sound"),
       ...(scan
-        ? frames(kind, scan)
+        ? frames(scan, project && fades(project.clips))
         : [skip("black frames", "3.3", "no picture"), skip("freezes", "3.3", "no picture")]),
       cutEdges ? cuts(cutEdges) : skip("cuts in pauses", "3.3", "no --project"),
       o.said && heard !== undefined

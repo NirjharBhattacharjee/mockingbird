@@ -2,6 +2,7 @@ import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 import { CircleAlert } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { moveTo, slot } from "@/lib/hand";
+import { onBar } from "@/lib/on-bar";
 import { cn } from "@/lib/utils";
 import { blocks, clock } from "@/lib/video";
 
@@ -44,7 +45,9 @@ export function Row(props: {
   const at = Math.min(100, Math.max(0, (props.time / tl.length) * 100));
   const seekTo = (e: MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    onSeek(((e.clientX - box.left) / box.width) * tl.length);
+    const id = (e.target as Element).closest<HTMLElement>("[data-bar]")?.dataset.bar;
+    const on = props.bars.find((b) => b.id === id);
+    onSeek(onBar(on, ((e.clientX - box.left) / box.width) * tl.length));
   };
 
   return (
@@ -121,7 +124,7 @@ export function Row(props: {
               // A keyboard press has no pointer position, so it goes to the block's start.
               if (e.detail !== 0) return;
               e.stopPropagation();
-              onSeek(bar.start);
+              onSeek(onBar(bar, bar.start));
             }}
           >
             {bar.missing && (

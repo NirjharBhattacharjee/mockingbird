@@ -13,6 +13,7 @@ import type { V3 } from "@mockingbird/grade/inputs";
 import { FACE_SIDE, type FaceFinder } from "@mockingbird/matte/faces";
 import { even, probe } from "../inspect/probe.ts";
 import { MANY, type SampleOptions, samples } from "../inspect/samples.ts";
+import { seekable } from "../inspect/stream.ts";
 
 export type Shot = {
   /** What to call it: a clip's id. */
@@ -71,7 +72,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /** Reads `shot`, with `faces` to find who's in it: without one, skin is read by its colour. Nothing back if it has no picture. */
 export async function see(shot: Shot, faces?: FaceFinder): Promise<Seen | undefined> {
-  const info = await probe(shot.path, { grid: false });
+  const info = await probe(await seekable(shot.path), { grid: false });
   if (!info.video) return;
   const size = shot.crop?.size ?? info.size;
   const [w = 1, h = 1] = size.split("x").map(Number);

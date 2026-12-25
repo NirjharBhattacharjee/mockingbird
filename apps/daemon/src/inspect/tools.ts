@@ -13,6 +13,7 @@ import { findPauses, measure, pauseReport } from "./pauses.ts";
 import { probe, scopeFilters, sounded } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
+import { seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
 
@@ -53,11 +54,12 @@ export const inspectTools: [
   {
     name: "scopes",
     description:
-      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, how far skin sits from the skin-tone line, each with its unit, and whether the footage looks like log, Rec.709 or can't be told apart (then ask the user; never guess). `targets: true` adds what a graded talking head usually shows beside each number. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. `grade` (the `grade` effect's settings) measures the picture as that grade leaves it, before you save it. `detail: true` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. `reference` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs and the aims for a match. `images: true` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
+      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, how far skin sits from the skin-tone line, each with its unit, and whether the footage looks like log, Rec.709 or can't be told apart (then ask the user; never guess). `targets: true` adds what a graded talking head usually shows beside each number. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. `grade` (the `grade` effect's settings) measures the picture as that grade leaves it, before you save it. `detail: true` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. `reference` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs. `images: true` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
     inputSchema: INPUT.scopes,
     run: async (a) => {
       const file = requireFile(resolve(String(a.path)), "File");
-      const info = await probe(file);
+      // An MPEG-TS's copy is what's measured, and as long as its picture (#900).
+      const info = await probe(await seekable(file));
       if (!info.video) throw new Error(`${file} has no video, only audio.`);
       const from = seconds(a.from) ?? 0;
       const g = a.grade === undefined ? undefined : checkGrade(a.grade);
@@ -145,7 +147,7 @@ export const inspectTools: [
     inputSchema: INPUT.track,
     run: async (a) => {
       const path = requireFile(resolve(String(a.path)), "File");
-      const source = await probe(path);
+      const source = await probe(await seekable(path));
       const from = within(a.from, 0, source.seconds, "from", 0);
       // Two minutes at most: every frame is held at 320 wide, about 330 MB for a 9:16 window.
       const end = Math.min(source.seconds, from + 120);

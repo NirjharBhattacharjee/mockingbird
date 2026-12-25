@@ -13,6 +13,7 @@ import {
   type Look,
   type Pt,
   progress,
+  RTL,
   type Style,
   type Tone,
 } from "./look.ts";
@@ -204,7 +205,7 @@ function make(ctx: any, t: number, m: any): Look {
     nail(cx, cy - h / 2 + 4 * u, at, 2.6);
   }
 
-  /** Seven-segment digits strung between nails, centred on (cx, cy). Returns the width. */
+  /** Seven-segment digits strung between nails, centred on (cx, cy). */
   function digits(s: string, cx: number, cy: number, size: number, at: number, color: string) {
     const dw = size * 0.5 * u;
     const dh = size * u;
@@ -220,9 +221,8 @@ function make(ctx: any, t: number, m: any): Look {
         : ch === "." || ch === "," || ch === " "
           ? gap * 0.8
           : ctx.measureText(ch).width + gap;
-    const width = graphemes(s).reduce((sum, ch) => sum + advance(ch), 0);
+    let x = cx - graphemes(s).reduce((sum, ch) => sum + advance(ch), 0) / 2;
     ctx.restore();
-    let x = cx - width / 2;
     const top = cy - dh / 2;
     for (const [k, ch] of graphemes(s).entries()) {
       const when = at + k * 0.05;
@@ -318,7 +318,6 @@ function make(ctx: any, t: number, m: any): Look {
         x += advance(ch);
       }
     }
-    return width;
   }
 
   return {
@@ -434,7 +433,8 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const value = count ? counting(t, at, dur, count) + s : s;
       const col = tone === "ink" || tone === "accent" ? THREAD.good : THREAD[tone];
-      digits(value, X(x), Y(y), size * 0.85, at, col);
+      if (RTL.test(s)) tag(value, X(x), Y(y), size * 0.7, tone, at);
+      else digits(value, X(x), Y(y), size * 0.85, at, col);
       if (sub) tag(sub, X(x), Y(y) - size * 0.85 * u, size * 0.28, "ink", at + 0.1);
     },
     mark(kind, x, y, o = {}) {

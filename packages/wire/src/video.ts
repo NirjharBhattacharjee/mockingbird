@@ -72,7 +72,7 @@ export type Output = {
   bytes: number;
   draft: boolean;
   video?: string;
-  /** True when its video's project file changed after it was made (#403): it's of an earlier edit. */
+  /** True when its video's project file, or a file that plays, changed after it was made (#403, #1113): it's of an earlier edit. */
   stale?: boolean;
   /** A look board from `look` (#420), or a full render of a video; a draft is neither. */
   board?: true;
@@ -148,6 +148,17 @@ export type Bar = {
   id: string;
   start: number;
   length: number;
+  /**
+   * The player's times at its first and last frame in the render, for a clip, a text and an overlay
+   * (#1145): the render puts each on whole frames, so its first can be one after `start`. Absent
+   * when the timeline's `fps` is.
+   */
+  seen?: [first: number, last: number];
+  /**
+   * When a clip's first frame starts in the render (#1145), up to a frame before or after `start`:
+   * from here on it's the clip shown. Absent when `seen` is.
+   */
+  shownFrom?: number;
   label: string;
   still?: string;
   /** The name of its file when that can't be found (#909). It has no `still` then. */
