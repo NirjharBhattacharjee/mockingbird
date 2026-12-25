@@ -21,15 +21,22 @@ const STEADIED = (() => {
  * (`first`). A place in the finished video is whole frames, up to a frame and a half longer than
  * its sound, and the silence there was a hole in the room tone (#1154). This way the tone goes on,
  * meets itself without a click, and has nothing in it from past the cut, where a word may have been
- * cut out.
+ * cut out. `fade` makes it 9 dB quieter 2 ms from where it meets the clip: room tone goes on, and a
+ * consonant right at the cut isn't as loud again.
  */
-const mirrored = (tag: string, cut: string, first = false) =>
-  `,asplit[${tag}a][${tag}b];[${tag}b]atrim=${cut},areverse,asetpts=N/SR/TB[${tag}c];` +
+const mirrored = (tag: string, cut: string, fade = "", first = false) =>
+  `,asplit[${tag}a][${tag}b];[${tag}b]atrim=${cut},areverse,asetpts=N/SR/TB${fade}[${tag}c];` +
   `${first ? `[${tag}c][${tag}a]` : `[${tag}a][${tag}c]`}concat=n=2:v=0:a=1`;
+const QUIETER = "d=0.002:curve=exp:silence=0.35";
 
-/** A sound of `has` seconds, or a few hundredths less, at least `by` longer. */
-const longer = (tag: string, has: number, by: number) =>
-  mirrored(tag, `start=${num(Math.max(0, has - by - 0.05))}`);
+/**
+ * A sound that should last `has` seconds, `by` longer. One whose file's sound stops before that is
+ * silent up to there first, or its end would come again inside the clip. The times are counted
+ * anew: `areverse` leaves ones that don't match the samples.
+ */
+const longer = (tag: string, has: number, by: number, fade = "") =>
+  `,apad=whole_dur=${num(has)},asetpts=N/SR/TB` +
+  mirrored(tag, `start=${num(Math.max(0, has - by))}`, fade);
 
 /**
  * Clip `i`'s sound as the render hears it, from input `i`: its own stretch
@@ -49,12 +56,13 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
     clip.piece || clip.sound || clip.held !== undefined
       ? `atrim=start=${num(heard.from - from)}:duration=${num(heard.to - heard.from)},`
       : "";
-  // atempo drops up to 0.05 s of the end of what it slows down, so it gets more than that after it.
+  // atempo drops up to 0.05 s of the end of what it's given, so it gets more than that after it.
   const long = heard.to - heard.from;
-  const slowed = (by: number) =>
-    `${longer(`s${i}`, long, 0.1)},${tempo(by)},atrim=duration=${num(long / by)}`;
   const { speed: by = 1 } = clip;
-  const speed = by === 1 ? "" : by < 1 ? slowed(by) : `,${tempo(by)}`;
+  const speed =
+    by === 1
+      ? ""
+      : `${longer(`s${i}`, long, 0.1 * Math.max(1, by))},${tempo(by)},atrim=duration=${num(long / by)}`;
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }
@@ -68,10 +76,16 @@ export const fitted = (i: number, has: number, seconds: number, hush = 0) => {
     by === "0"
       ? ""
       : hush > 0
-        ? mirrored(`h${i}`, `end=${by}`, true)
+        ? mirrored(
+            `h${i}`,
+            `end=${by}`,
+            `,afade=t=in:st=${num(Math.max(0, hush - 0.002))}:${QUIETER}`,
+            true,
+          )
         : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
   const short = seconds - has - hush;
-  const end = short > 1e-6 ? longer(`f${i}`, has + hush, short) : "";
+  const end =
+    short > 1e-6 ? longer(`f${i}`, has + hush, short, `,afade=t=out:st=0:${QUIETER}`) : "";
   // Where a clip has no sound at all, apad's silence has no times, and music over it isn't cut (#879).
   return `${start}${end},apad=whole_dur=${num(seconds)},asetpts=N/SR/TB,atrim=duration=${num(seconds)}`;
 };

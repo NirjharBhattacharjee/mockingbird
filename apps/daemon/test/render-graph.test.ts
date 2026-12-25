@@ -137,7 +137,9 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   expect(graph).toContain("[a0][a1]acrossfade=d=0.5[ja1]");
   // The third clip at 2x: half the frames, the sound sped up to match.
   expect(graph).toContain(`[2:v]${own(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
-  expect(graph).toContain(`[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,atempo=2,${fit(1)}[a2]`);
+  expect(graph).toContain(
+    `[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,${more("s2", 2, 1.8)},atempo=2,atrim=duration=1,${fit(1)}[a2]`,
+  );
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
     "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
@@ -292,6 +294,12 @@ test("a caption track goes at its own row and never makes the video longer (#864
   );
 });
 
+/** A sound of `has` seconds with what's from `start` on after it again, backwards (#1154). */
+const more = (tag: string, has: number, start: number, fade = "") =>
+  `apad=whole_dur=${has},asetpts=N/SR/TB,asplit[${tag}a][${tag}b];` +
+  `[${tag}b]atrim=start=${start},areverse,asetpts=N/SR/TB${fade}[${tag}c];` +
+  `[${tag}a][${tag}c]concat=n=2:v=0:a=1`;
+
 test("the speech is measured as the render hears it, gain and J cut included (#257)", () => {
   const clip = {
     path: "/a.mp4",
@@ -303,21 +311,19 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   };
   // A project's level puts a gain on each clip: measuring without it would lift the speech twice.
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB`,
+    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,${more("s0", 2.5, 2.3)},atempo=2,atrim=duration=1.25,volume=15dB`,
   );
-  // atempo drops the end of what it slows down, so it gets some of it again, backwards (#1154).
+  // atempo drops the end of what it's given, so it gets some of it again, backwards (#1154).
   expect(
     soundOf({ from: 2, to: 4, speed: 0.5 }, 0, { width: 1, height: 1, fps: 30, length: 4 }),
   ).toBe(
-    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,asplit[s0a][s0b];` +
-      "[s0b]atrim=start=1.85,areverse,asetpts=N/SR/TB[s0c];[s0a][s0c]concat=n=2:v=0:a=1," +
-      "atempo=0.5,atrim=duration=4",
+    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,${more("s0", 2, 1.9)},atempo=0.5,atrim=duration=4`,
   );
 });
 
 test("a clip's end goes on over the rest of its place, backwards (#1154)", () => {
   expect(fitted(3, 1, 1.03)).toBe(
-    ",asplit[f3a][f3b];[f3b]atrim=start=0.92,areverse,asetpts=N/SR/TB[f3c];[f3a][f3c]concat=n=2:v=0:a=1" +
+    `,${more("f3", 1, 0.97, ",afade=t=out:st=0:d=0.002:curve=exp:silence=0.35")}` +
       ",apad=whole_dur=1.03,asetpts=N/SR/TB,atrim=duration=1.03",
   );
 });
@@ -328,7 +334,7 @@ test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
     ",apad=whole_dur=1,asetpts=N/SR/TB,atrim=duration=1",
   );
   expect(fitted(0, 0.4 - 1 / 60, 0.4, 1 / 60)).toBe(
-    ",asplit[h0a][h0b];[h0b]atrim=end=0.016667,areverse,asetpts=N/SR/TB[h0c];[h0c][h0a]concat=n=2:v=0:a=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
+    ",asplit[h0a][h0b];[h0b]atrim=end=0.016667,areverse,asetpts=N/SR/TB,afade=t=in:st=0.014667:d=0.002:curve=exp:silence=0.35[h0c];[h0c][h0a]concat=n=2:v=0:a=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
   expect(fitted(0, 0.4 + 1 / 60, 0.4, -1 / 60)).toBe(
     ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
