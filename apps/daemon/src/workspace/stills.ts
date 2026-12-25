@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
+import { EARLY, nearestOf } from "../inspect/held.ts";
 import { is601, to709, toJpeg } from "../inspect/matrix.ts";
 import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
@@ -89,13 +90,12 @@ async function known(
   // Few files start anywhere else, so only those are read twice.
   if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
   const times = (packets as { pts_time?: string }[]).map((p) => Number(p.pts_time) - zero);
-  const held =
-    t > 0 && !steady(times.filter(Number.isFinite), t, picture)
-      ? await heldFrom(real, t, zero, ONLY)
-      : undefined;
+  const shown = times.filter(Number.isFinite);
+  const even = t > 0 && steady(shown, t, picture);
+  const held = t > 0 && !even ? await heldFrom(real, t, zero, ONLY) : undefined;
   const on = held === undefined ? undefined : onScreen(t, held);
   return {
-    seek: on?.seek ?? seek(t),
+    seek: on?.seek ?? seek(even ? nearestOf(shown, t, picture?.r_frame_rate) - EARLY : t),
     first: [on?.filters, as].flatMap((f) => (f ? [`${f},`] : [])).join(""),
     ...(!hdr && { old: is601(picture?.color_space) }),
   };
@@ -156,10 +156,10 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame in a gap, before #1169. */
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame, before #1152, not the nearest or in a gap the one on screen. */
 const made = (real: string, t: number) => [
   ...(isStream(real) || isHeif(real) ? ["copy"] : []),
-  ...(t > 0 ? ["held"] : []),
+  ...(t > 0 ? ["nearest"] : []),
 ];
 
 /** A still that's kept already needs nothing known. */

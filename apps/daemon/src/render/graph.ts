@@ -86,15 +86,17 @@ export function renderGraph(
         : `,${rate},${kept},${moving(clip, size, fps)}`;
     const tb = chained ? `,settb=1/${fps}` : "";
     // The input opens the picture's and the sound's stretches together; each takes its own.
-    // A frame that starts at `to` is the next shot's, and ffmpeg's own -t can let it in. The first
-    // is kept whenever it starts: a screen recording has none while nothing on it moves.
-    const start = clip.from - opened(clip).from;
-    const late = start + clip.to - clip.from - 1e-3;
+    // A frame that starts at `to`, or less than half a frame of the video before it (#1152), is the
+    // next shot's, and ffmpeg's own -t lets it in. The first is kept whenever it starts: a screen recording has none while nothing on it moves.
+    const from = opened(clip).from;
+    const start = Math.max(0, (clip.shown?.from ?? clip.from) - from);
+    const half = (0.5 * (clip.speed ?? 1)) / fps;
+    const late = (clip.shown?.to ?? clip.to - (clip.held === undefined ? 1e-3 : half)) - from;
     const select = `select='eq(n,0)+lt(t,${num(late)})',`;
     // Off a grid, its first frame is the one on screen at `from` (a J cut's sound opens the input
     // sooner), then each is shown from its own time, to the microsecond, until the next (#846,
     // #851). Held for the clip's length: one that starts after the source's last frame has only that one.
-    const first = clip.held === undefined ? 0 : Math.max(0, clip.held - 1e-3 - opened(clip).from);
+    const first = clip.held === undefined ? 0 : Math.max(0, clip.held - 1e-3 - from);
     const cut =
       clip.held === undefined
         ? `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}${select}setpts=PTS-STARTPTS${speed},`
@@ -129,7 +131,7 @@ export function renderGraph(
     const has = (own.to - own.from) / (clip.speed ?? 1);
     const a = clip.silent
       ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard)}${same}[a${i}]`;
+      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard, clip.hush)}${same}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
