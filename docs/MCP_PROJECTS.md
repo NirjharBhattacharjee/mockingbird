@@ -202,7 +202,7 @@ like b-roll, under the captions. The page is written as for `motion`
 ([HTML pages](./MCP_MOTION.md#html-pages)), without `path`: it gets `mockingbird.width`,
 `height`, `fps`, `duration` and `frame`, and anything it doesn't paint
 shows the video. Its `mockingbird.audio` joins the project's sound, timed
-from the overlay's start. Each rendered overlay is kept in
+from the overlay's start; one timed after the overlay ends isn't played (#948). Each rendered overlay is kept in
 `~/.mockingbird/cache/overlays/`, by the page's folder (each file's name,
 size and time) and the size, rate and length, so a render after an edit
 draws only the overlays that changed. Project files in that folder and the
@@ -289,7 +289,8 @@ Whisper put "create" 0.5 s early, inside the pause before it, so cutting
 
 Each source is heard once and kept in `~/.mockingbird/cache/words/`, keyed by
 the file's path, size and modified time, the model and the language, so a
-changed file or another model is heard again. Only the stretches a project
+changed file or another model is heard again. So is an MPEG-TS whose clock
+starts again, heard at the wrong times before #1170. Only the stretches a project
 uses are decoded and heard: a short from an hour-long podcast hears the
 minute it uses (decoding a stretch of an hour-long source took 25 MB and
 0.03 s, against 264 MB and 0.59 s for the whole file). Two calls filling one

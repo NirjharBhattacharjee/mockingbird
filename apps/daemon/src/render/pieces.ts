@@ -1,4 +1,5 @@
-import { firstOf, type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
+import { firstOf } from "../inspect/held.ts";
+import { type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
 import { soundFrames } from "../inspect/sound-frames.ts";
 import type { Placed } from "./place.ts";
 import type { Shaped } from "./types.ts";

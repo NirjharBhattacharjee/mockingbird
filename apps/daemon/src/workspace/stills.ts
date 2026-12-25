@@ -4,8 +4,9 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
+import { EARLY } from "../inspect/held.ts";
 import { is601 } from "../inspect/matrix.ts";
-import { EARLY, heldFrom, SQUARE, steady } from "../inspect/probe.ts";
+import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
 

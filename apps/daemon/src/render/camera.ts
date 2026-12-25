@@ -1,5 +1,6 @@
 import { lengthOf } from "@mockingbird/timeline";
-import { EARLY, firstOf, type Grid } from "../inspect/probe.ts";
+import { EARLY, firstOf } from "../inspect/held.ts";
+import type { Grid } from "../inspect/probe.ts";
 import type { Area, Clip } from "./types.ts";
 
 /**
