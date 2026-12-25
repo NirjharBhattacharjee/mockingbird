@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onClock } from "@mockingbird/audio";
+import { cancellable } from "@mockingbird/motion/children";
 import { audioStats } from "../src/inspect/audio-stats.ts";
 import { findPauses } from "../src/inspect/pauses.ts";
 import { render } from "../src/render/cut.ts";
+import { onTime } from "../src/render/mix.ts";
 import { BEEPS, beeps, FLASHES, ffmpeg, near, X264 } from "./beeps.ts";
 
 /** Music whose sound starts after its picture (#1117), and ranges with no sound in them (#1122). */
@@ -25,8 +27,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     for (const type of ["ts", "mkv"]) make("atrim=start=1.9:end=7", `late.${type}`);
     for (const type of ["ts", "mkv", "mp4"]) {
       make("aselect='not(between(t,3.3,5.7))'", `gap.${type}`);
+      make("aselect='not(between(t,3.3,5.7))',atrim=end=7.2", `short.${type}`);
     }
     ffmpeg("-i", at("late.mkv"), "-an", "-c", "copy", at("mute.mp4"));
+    ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x64:r=30:d=20", ...X264, at("gray.mp4"));
   });
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
@@ -55,6 +59,47 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
           const what = `${type}, ${JSON.stringify({ ...look, loop, skip })}`;
           near(what, beeps(out).slice(0, 3), [first, first + 1, first + 2], 0.03);
         }
+      }
+    },
+    60_000,
+  );
+
+  test.each(["ts", "mkv", "mp4"])(
+    "a loop whose music has a hole in it plays to the end, each round as long: %s",
+    async (type) => {
+      const drawn = { effects: [{ name: "vignette" }] };
+      const ways = [
+        ["draft", { draft: true }, {}, undefined],
+        ["draft", { draft: true }, {}, 1.5],
+        ["final", { draft: false }, drawn, undefined],
+        ["copied", { draft: false }, {}, undefined],
+        ["cached", { cache: true, draft: true }, drawn, 1.5],
+      ] as const;
+      // Beeps at 1, 2, 3, 6 and 7 s of its 7.2, less than its picture's 8, and at none of its
+      // start, which a round begins with.
+      for (const [way, look, fx, skip] of type === "mkv" ? ways : ways.slice(0, 2)) {
+        const out = at("loop.mp4");
+        rmSync(out, { force: true });
+        const music = {
+          path: at(`short.${type}`),
+          at: 0,
+          volume: 1,
+          loop: true,
+          duck: false,
+          skip,
+        };
+        const clip = { from: 0, to: 20, ...fx };
+        await render(at("gray.mp4"), [clip], { ...look, fps: 30, sounds: [music], out });
+        const want = [0, 7.2, 14.4]
+          .flatMap((round) => [0, 1, 2, 3, 6, 7].map((t) => round + t - (skip ?? 0)))
+          .filter((t) => t > 0.1 && t < 19.95);
+        near(
+          `${way}, ${skip}`,
+          beeps(out).filter((t) => t > 0.1),
+          want,
+          // A .ts keeps whole AAC frames, 21 ms each, so its rounds come out a little longer.
+          type === "ts" ? 0.04 : 0.012,
+        );
       }
     },
     60_000,
@@ -110,7 +155,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
 
   test("a file with no sound track, and a range past the end, still say so", async () => {
     const range = { from: 0, to: 1 };
-    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow("couldn't measure");
+    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow(
+      "has no sound; use frames",
+    );
     await expect(findPauses(at("mute.mp4"), range)).rejects.toThrow("couldn't read the sound");
     const past = audioStats(at("gap.mp4"), { from: 20, to: 21 }, dir);
     await expect(past).rejects.toThrow("has no sound there");
@@ -135,6 +182,127 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
         quiet = v ? 0 : quiet + 1;
       }
       near(name, [onset / 48000, samples.length / 48000], [back, 6], 0.005);
+    }
+  });
+
+  test("a short hole is found late in a file whose clock is off, and a wobble isn't one", async () => {
+    ffmpeg("-f", "lavfi", "-i", "sine=r=48000:d=300", "-c:a", "aac", at("clock.m4a"));
+    for (const [hole, off, wobble] of [
+      [0.1, 0.9995, 0],
+      [0, 1.0005, 0.012],
+    ]) {
+      const cut = `noise=amount=0:drop='gte(pts*tb,250)*lt(pts*tb,${250 + (hole as number)})'`;
+      const times = `setts=ts='TS*${off}+${wobble}*sin(N*1.7)/TB'`;
+      ffmpeg("-i", at("clock.m4a"), "-c", "copy", "-bsf:a", `${cut},${times}`, at("clock.ts"));
+      const loop = { path: at("clock.ts"), at: 0, volume: 1, loop: true, duck: false };
+      const [read] = await onTime([loop]);
+      expect([hole, read?.path !== loop.path]).toEqual([hole, hole !== 0]);
+    }
+  });
+
+  test("the filled copy of a loop is made once, and a cancel leaves none half made", async () => {
+    const music = { path: at("long.mkv"), at: 0, volume: 1, loop: true, duck: false };
+    const long = ["-f", "lavfi", "-i", "sine=r=48000:d=1200", "-ac", "2", "-c:a", "pcm_s16le"];
+    ffmpeg(...long, "-af", "aselect='not(between(t,3,5))'", music.path);
+    const folder = at("home/cache/music");
+    rmSync(folder, { recursive: true, force: true });
+    const spawned = spyOn(Bun, "spawn");
+    const fills = () => spawned.mock.calls.filter(([cmd]) => String(cmd).includes("pcm_f32le"));
+    const begun = async (n: number) => {
+      while (fills().length < n) await Bun.sleep(1);
+    };
+    try {
+      const alone = new AbortController();
+      const stopped = cancellable(alone.signal, () => onTime([music]));
+      await begun(1);
+      alone.abort();
+      await expect(stopped).rejects.toThrow();
+      expect(readdirSync(folder)).toEqual([]);
+
+      // One of three asking at once is stopped: the others still get it, from one more try.
+      const one = new AbortController();
+      const first = cancellable(one.signal, () => onTime([music]));
+      const others = [onTime([music]), onTime([music])];
+      await begun(2);
+      one.abort();
+      await expect(first).rejects.toThrow();
+      const [a, b] = (await Promise.all(others)).map((sounds) => sounds[0]?.path);
+      expect(a).toBe(b as string);
+      expect(readdirSync(folder).map((name) => join(folder, name))).toEqual([a as string]);
+      await onTime([music]);
+      expect(fills().length).toBe(3);
+    } finally {
+      spawned.mockRestore();
+    }
+  }, 60_000);
+
+  test.each([
+    [50, 450],
+    [500, 60],
+    [-500, 60],
+  ])(
+    "a clock %d parts in a million off leaves no hole, and real gaps stay (#1140)",
+    (ppm, length) => {
+      const off = 1 + ppm / 1e6;
+      const read = (hole: number) => {
+        const file = at(`off${ppm}.nut`);
+        const [from, to] = [length - 20, length - 20 + hole];
+        const cut = `asetnsamples=n=32,aselect='not(gte(t,${from})*lt(t,${to}))',asetpts='PTS*${off}'`;
+        const tone = `sine=f=1000:r=8000:d=${length}`;
+        ffmpeg("-f", "lavfi", "-i", tone, "-af", cut, "-c:a", "pcm_s16le", file);
+        const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
+        const raw = ffmpeg("-copyts", "-i", file, ...as);
+        const samples = new Float32Array(new Uint8Array(raw).buffer);
+        // Every silence of over 1 ms, and where each whole wave of the tone starts.
+        const silences: [number, number][] = [];
+        const waves: number[] = [];
+        let quiet = 0;
+        for (const [i, v] of samples.entries()) {
+          const before = samples[i - 1] ?? 0;
+          if (Math.abs(v) < 1e-3) quiet++;
+          else {
+            if (quiet > 8) silences.push([(i - quiet) / 8000, i / 8000]);
+            quiet = 0;
+          }
+          if (before <= 0 && v > 0) waves.push(i - v / (v - before));
+        }
+        near("its length", [samples.length / 8000], [length * off], 0.01);
+        return { silences, waves };
+      };
+      const { silences, waves } = read(0);
+      expect(silences).toEqual([]);
+      // 100 waves, 800 samples, last as long as they do to within 1%.
+      for (let i = 100; i < waves.length - 100; i += 100) {
+        const long = (waves[i] as number) - (waves[i - 100] as number);
+        expect(Math.abs(long / 800 - 1)).toBeLessThan(0.01);
+      }
+      for (const hole of [0.028, 1.004]) {
+        const found = read(hole).silences;
+        expect(found.length).toBe(1);
+        near("back after a gap", [found[0]?.[1] ?? 0], [(length - 20 + hole) * off], 0.005);
+      }
+    },
+  );
+
+  test("a clock too far off to stretch over keeps the sound within 40 ms of its time", () => {
+    const tone = ["-f", "lavfi", "-i", "sine=f=1000:r=8000:d=100"];
+    ffmpeg(...tone, "-af", "asetpts=PTS*1.004", "-c:a", "pcm_s16le", at("far.nut"));
+    const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
+    const long = ffmpeg("-copyts", "-i", at("far.nut"), ...as).length / 4 / 8000;
+    near("its length", [long], [100.4], 0.042);
+  });
+
+  test("an ordinary file's samples are left as they are", () => {
+    const noise = ["-f", "lavfi", "-i", "anoisesrc=d=30:r=44100:seed=1"];
+    for (const [name, codec] of [
+      ["plain.m4a", "aac"],
+      ["plain.mkv", "aac"],
+      ["plain.wav", "pcm_s16le"],
+    ] as const) {
+      ffmpeg(...noise, "-c:a", codec, at(name));
+      const raw = (filter: string) =>
+        ffmpeg("-i", at(name), "-af", filter, "-f", "f32le", "-").toString("latin1");
+      expect([name, raw(onClock()) === raw("anull")]).toEqual([name, true]);
     }
   });
 });
