@@ -37,13 +37,20 @@ export const offFrameWatch = `
     let work = 0, spare = 0;
     let tracks = new Map();
     const past = [];
-    /** The texts seen at rest and whole, by key. */
-    const wholes = new Set();
+    /** The texts seen at rest and whole, by key: how long the longest was. A small number that fits says nothing of a big one. */
+    const wholes = new Map();
+    const wasWhole = ({ key, text }) => text.length <= (wholes.get(key) ?? 0);
+    /** Whether it gave up on this page, which the answer says. */
+    let crowded = false;
+    const giveUp = () => {
+      on = false;
+      crowded = true;
+    };
     /** Counts \`n\` steps of work, and gives up on a page that takes too many. */
     const spend = (n) => {
       work += n;
       if (!looking) spare += n;
-      if (work > MOST) on = false;
+      if (work > MOST) giveUp();
     };
     const boxOf = (m, l, t, r, b) => {
       const xs = [], ys = [];
@@ -80,7 +87,7 @@ export const offFrameWatch = `
         // A glow draws the same text on itself again and again: that costs less, and isn't more text,
         // nor is a layer drawn on another.
         const again = !isNew && had.kept.get(x.text).length < COPIES;
-        if (written && !again && ++had.count > TEXTS) on = false;
+        if (written && !again && ++had.count > TEXTS) giveUp();
         spend(again ? 0.3 : 1);
       }
     };
@@ -183,7 +190,7 @@ export const offFrameWatch = `
         const text = n.textContent.replace(/\\s+/g, " ").trim();
         if (!text || !el || el.closest("script, style, noscript, template, canvas")) continue;
         if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-        if (++count > TEXTS) return (on = false), [];
+        if (++count > TEXTS) return giveUp(), [];
         range.selectNodeContents(n);
         const at = range.getBoundingClientRect();
         // A line is taller than its letters.
@@ -257,16 +264,17 @@ export const offFrameWatch = `
           const most = Math.max(3, ((0.03 * Math.max(W, H)) * (ms - before)) / 1000);
           const still = had === x && box.every((v, i) => Math.abs(v - x.box[i]) <= most);
           if (!sides.length) {
-            if (still) wholes.add(key);
+            if (still) wholes.set(key, Math.max(text.length, wholes.get(key) ?? 0));
             x.since = undefined;
           } else if (!still || x.since === undefined) x.since = still ? before : ms;
-          else if (ms - x.since >= REST && !x.cut) x.cut = { key, text, at: x.since / 1000, sides };
+          else if (ms - x.since >= REST && !(x.cut && !wasWhole(x.cut))) x.cut = { key, text, at: x.since / 1000, sides };
           now.set(key, Object.assign(x, { box, seen: ms }));
         }
         for (const [key, x] of tracks) if (!now.has(key)) past.push(x);
         tracks = now;
       },
-      cut: () => [...past, ...tracks.values()].flatMap(({ cut }) => (cut && !wholes.has(cut.key) ? [cut] : [])),
+      cut: () => [...past, ...tracks.values()].flatMap(({ cut }) => (cut && !wasWhole(cut) ? [cut] : [])),
+      crowded: () => crowded,
     };
   })();
 `;

@@ -265,6 +265,7 @@ export function pageClock(
       for (const k of Object.keys(last))
         if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
+      if (offFrame.crowded()) warnings.add("This page has too many texts to check for ones that run off the frame.");
       return { fonts: [...fontsSeen].sort(), warnings: [...warnings], cut: offFrame.cut(), undrawn: !drew && document.scripts.length > 0 };
     },
     // For every tab but one, when each sees every frame.

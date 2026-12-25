@@ -170,9 +170,9 @@ there. On Linux and Windows, WebGL is drawn in software.
   five times a second, which doesn't change its picture. No
   warning isn't a promise that nothing is cut: a text that was whole at rest and is
   cut later isn't named, as when a camera zooms in or it moves half out and stays,
-  and a page with more than about a thousand texts at once isn't looked at. Nor is
-  text in `::before` or a shadow root seen, or on a layer passed on as an ImageBitmap
-  or a pattern. `clip()` and `clip-path` aren't read, so a text one hides can be named.
+  and a page with more than about a thousand texts at once isn't looked at
+  from then on, which the answer says. Nor is text in `::before` or a shadow root
+  seen, or on a layer passed on as an ImageBitmap or a pattern. `clip()` and `clip-path` aren't read, so a text one hides can be named.
 - **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
   as the page loads. Several tabs share a render: each draws every frame and
   keeps the ones it captures.

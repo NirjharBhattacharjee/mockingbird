@@ -11,7 +11,11 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const FONT =
   "@font-face { font-family: T; src: local('Helvetica'), local('Arial'), local('DejaVu Sans'), local('Liberation Sans'); }";
 /** What the render of a 320x180 page of 1.5 s says about text off the frame. */
-async function said(body: string, more: object = {}): Promise<string[]> {
+async function said(
+  body: string,
+  more: object = {},
+  which = /runs off the frame/,
+): Promise<string[]> {
   const page = join(dir, "page.html");
   writeFileSync(
     page,
@@ -23,7 +27,7 @@ async function said(body: string, more: object = {}): Promise<string[]> {
     ...{ chrome: chrome(), out: join(dir, "out.mp4"), onWarning: (w: string) => warnings.push(w) },
     ...more,
   });
-  return warnings.filter((w) => /off the frame/.test(w));
+  return warnings.filter((w) => which.test(w));
 }
 /** A page that runs \`code\` for each frame, with a canvas's context \`x\`, cleared, and the time \`t\`. */
 const canvas = (code: string, before = "") =>
@@ -106,6 +110,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text off the frame (#1124
     expect(count).toEqual([
       `Text runs off the frame: "95 people here" (right, from 0.0 s). If that's meant, leave it.`,
     ]);
+  }, 60_000);
+
+  test("a big number that's cut is named, whatever fitted before it", async () => {
+    const grow = `x.fillText(t < 0.6 ? "7" : "$1,234,567,890", 150, 90);`;
+    expect((await said(canvas(grow)))[0]).toContain('"$1,234,567,890" (right, from 0.6');
+    // Cut small, whole, then cut big.
+    const between = `x.fillText(t < 0.4 ? "12" : t < 0.8 ? "345" : "$1,234,567,890", t < 0.4 ? 300 : 150, 90);`;
+    expect((await said(canvas(between)))[0]).toContain('"$1,234,567,890" (right');
+  }, 60_000);
+
+  test("a page with too many texts says it wasn't checked, once", async () => {
+    const busy = canvas(`for (let i = 0; i < 1100; i++) x.fillText("w" + i, i % 300, 90);`);
+    const notes = await said(busy, {}, /too many texts/);
+    expect(notes).toEqual([
+      "This page has too many texts to check for ones that run off the frame.",
+    ]);
+    expect(await said(canvas(`x.fillText("Fits", 20, 90);`), {}, /too many texts/)).toEqual([]);
   }, 60_000);
 
   test("marks that turn text around aren't in the answer", async () => {
