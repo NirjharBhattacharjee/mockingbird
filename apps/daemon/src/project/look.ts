@@ -1,13 +1,15 @@
-import { existsSync } from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
+import { basename, dirname, extname } from "node:path";
 import {
   apply,
+  hasGraphics,
   load,
   lookBy,
-  lookGate,
+  needsYes,
   type Project,
   type ProjectLook,
+  saveYes,
 } from "@mockingbird/timeline";
+import { saveVersion } from "@mockingbird/versions";
 import { portableLook, threadOf } from "./thread.ts";
 
 /** Asks the user, through their app and not the agent, a yes-or-no question. */
@@ -30,6 +32,12 @@ const same = (a?: ProjectLook, b?: ProjectLook) =>
   !!a?.approved === !!b?.approved &&
   !!a?.skipped === !!b?.skipped;
 
+/** The question for a project's graphics when it isn't about one look (#964). */
+const seen = (file: string) => {
+  const stem = basename(file, extname(file));
+  return `Use the titles and graphics you've seen in "${stem === "project" ? basename(dirname(file)) : stem}"?`;
+};
+
 /**
  * The question in a conversation of the workspace, whose user never needs to know where a file
  * is (#405): the look by its mood and the video by its name, no path. Only the words change.
@@ -44,22 +52,33 @@ function plainly(file: string, look: ProjectLook): string {
   return `Use ${mood} for ${video}? Every title and graphic is drawn in it. Say yes only if you've seen its look board and want it.`;
 }
 
-/** Who settles `look` for the project in `file`: the user if they accept, else the batch fails. */
-async function askUser(file: string, look: ProjectLook, ask?: Ask): Promise<"user" | "agent"> {
+/** Who settles `look` for the project in `file`: the user if they accept, else the edit, or the `final` render, fails. */
+async function askUser(
+  file: string,
+  look: ProjectLook,
+  ask?: Ask,
+  final = false,
+): Promise<"user" | "agent"> {
   if (!ask || process.env.MOCKINGBIRD_LOOK_CONFIRM === "off") return "agent";
-  const question = threadOf()
-    ? plainly(file, look)
-    : look.skipped
-      ? `Your AI assistant asked mockingbird to skip the look for ${file}: its titles and graphics won't be drawn in a look made for this video. Skip the look?`
-      : `Your AI assistant asked mockingbird to mark the look ${look.file}${look.mood ? ` (${look.mood})` : ""} as approved for ${file}. Every title and graphic is drawn in it. Approve it only if you've seen its look board and want it.`;
+  const question =
+    final || (!look.file && !look.skipped)
+      ? seen(file)
+      : threadOf()
+        ? plainly(file, look)
+        : look.skipped
+          ? `Your AI assistant asked mockingbird to skip the look for ${file}: its titles and graphics won't be drawn in a look made for this video. Skip the look?`
+          : `Your AI assistant asked mockingbird to mark the look ${look.file}${look.mood ? ` (${look.mood})` : ""} as approved for ${file}. Every title and graphic is drawn in it. Approve it only if you've seen its look board and want it.`;
   // The look's file stem only tells the page which board to show beside the question.
   const stem = !look.skipped && look.file ? basename(look.file, extname(look.file)) : undefined;
   const answer = await ask(question, stem);
   if (answer === "accept") return "user";
+  const [what, nothing, again] = final
+    ? ["titles and graphics", "nothing was rendered", "render"]
+    : ["look", "nothing in this edit was saved", "send the edit"];
   throw new Error(
     answer === "decline"
-      ? "The user said no to the look in mockingbird's question, so nothing in this edit was saved. Ask them what should change."
-      : "The user's app cancelled mockingbird's question about the look, so nothing in this edit was saved. Ask the user in the chat, and send the edit again once they say yes. If it's cancelled again, their app can't show the question (a non-interactive run cancels every one): stop sending it, and tell them they can turn the question off by setting MOCKINGBIRD_LOOK_CONFIRM=off in mockingbird's server environment.",
+      ? `The user said no to the ${what} in mockingbird's question, so ${nothing}. Ask them what should change.`
+      : `The user's app cancelled mockingbird's question about the ${what}, so ${nothing}. Ask the user in the chat, and ${again} again once they say yes. If it's cancelled again, their app can't show the question (a non-interactive run cancels every one): stop sending it, and tell them they can turn the question off by setting MOCKINGBIRD_LOOK_CONFIRM=off in mockingbird's server environment.`,
   );
 }
 
@@ -68,7 +87,8 @@ async function askUser(file: string, look: ProjectLook, ask?: Ask): Promise<"use
  * batch that newly approves or skips the look asks the user through `ask`
  * first and fails unless they accept; with no way to ask, or
  * MOCKINGBIRD_LOOK_CONFIRM=off, it's the agent's word. A `by` the agent sent
- * is never kept: the engine writes it.
+ * is never kept: the engine writes it. The user's yes to the project's graphics
+ * outlives a new look, unless the edit takes it back (#964).
  */
 export async function confirmLook(file: string, ops: unknown[], ask?: Ask): Promise<unknown[]> {
   if (!ops.some(setsLook)) return ops;
@@ -84,27 +104,39 @@ export async function confirmLook(file: string, ops: unknown[], ask?: Ask): Prom
     const [was, now] = [project.look, next].map((l) => l && portableLook(file, l));
     const kept = same(was, now) && project.look?.by === "user";
     by = kept ? "user" : await askUser(file, next as ProjectLook, ask);
+  } else if (project.look?.by === "user") {
+    const { skipped } = project.look;
+    const back = ops.some(
+      (o) =>
+        setsLook(o) &&
+        (!o.look || o.look.approved === false || (skipped && o.look.skipped === false)),
+    );
+    if (!back) by = "user";
   }
   return ops.map((o) => (setsLook(o) && o.look ? { ...o, look: { ...o.look, by } } : o));
 }
 
 /**
- * Whether the project in `file` may be rendered as far as its look goes:
- * throws why not (#264), else a note for render's result when the look
- * wasn't settled by the user (#321). The sound alone draws nothing.
+ * A final render's own check (#964): a project with graphics needs the user's yes, once. It's
+ * asked for here if their app can show the question. If it can't, a look settled on the
+ * agent's word renders with a note that says so (#321), and one nobody settled is refused.
  */
-export function lookCheck(project: Project, file: string, soundOnly: boolean): string | undefined {
-  if (soundOnly) return;
-  // A draft waits too, since it has every text and overlay in it.
-  const gate = lookGate(project);
-  if (gate) throw new Error(gate);
-  const look = project.look;
-  if (!look || !settled(look)) return;
-  const path = look.approved && look.file ? resolve(dirname(file), look.file) : undefined;
-  if (path && !existsSync(path)) {
+export async function finalYes(
+  project: Project,
+  file: string,
+  ask?: Ask,
+): Promise<string | undefined> {
+  const { look } = project;
+  if (!hasGraphics(project) || look?.by === "user") return;
+  if ((await askUser(file, { ...look, approved: true }, ask, true)) === "user") {
+    // Read again: the project can have changed, or gone, while the user was asked.
+    if (saveYes(file)) saveVersion(dirname(file));
+    return;
+  }
+  if (needsYes(project)) {
     throw new Error(
-      `The approved look ${path} isn't there. Draw it again with \`look\` and get the user's yes before rendering.`,
+      "This project has titles or graphics: its final render needs the user's own yes.",
     );
   }
-  if (look.by !== "user") return `Look ${look.skipped ? "skipped" : "approved"} ${lookBy(look)}.`;
+  if (look) return `Look ${look.skipped ? "skipped" : "approved"} ${lookBy(look)}.`;
 }

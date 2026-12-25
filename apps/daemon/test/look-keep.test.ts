@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import { initProject, keep, newThread, removeThread, saveVersion } from "@mockingbird/versions";
-import { lookCheck } from "../src/project/look.ts";
+import { finalYes } from "../src/project/look.ts";
 import { projectTools } from "../src/project/tools.ts";
 
 /** An approved look is kept with its video, so a later thread can still render it (#865). */
@@ -85,7 +85,7 @@ for (const [how, named] of [
     await removeThread(dir, "one");
     expect(existsSync(one)).toBe(false);
     const { file, project: later } = film(thread("two"));
-    expect(lookCheck(later, file, false)).toBeUndefined();
+    expect(await finalYes(later, file)).toBeUndefined();
     expect(readFileSync(join(dir, FILM, "look.ts"), "utf8")).toBe("export const look = 1;");
   });
 }
@@ -100,7 +100,8 @@ test("an edit mends a look an older project named through a thread that's gone",
   saveVersion(dir);
   const two = thread("two");
   const a = agent(two);
-  expect(() => lookCheck(film(two).project, film(two).file, false)).toThrow("isn't there");
+  // The user said yes: a look that's gone doesn't stop the video (#964).
+  expect(await finalYes(film(two).project, film(two).file)).toBeUndefined();
   await a.edit([{ op: "set", id: "t1", text: "Hello" }]);
   expect(film(two).project.look).toEqual({
     file: "look.ts",
@@ -109,7 +110,7 @@ test("an edit mends a look an older project named through a thread that's gone",
     by: "user",
   });
   expect(a.asked()).toBe(0);
-  expect(lookCheck(film(two).project, film(two).file, false)).toBeUndefined();
+  expect(await finalYes(film(two).project, film(two).file)).toBeUndefined();
 });
 
 test("clearing or skipping a look in a thread still works", async () => {
@@ -150,7 +151,7 @@ test("a look in a folder of its video's is kept, and one outside the video is re
   keep(one, "One");
   await removeThread(dir, "one");
   const { file, project: later } = film(thread("two"));
-  expect(lookCheck(later, file, false)).toBeUndefined();
+  expect(await finalYes(later, file)).toBeUndefined();
 });
 
 test("a video already saved with a look outside its folder opens and takes other edits", async () => {
@@ -178,7 +179,7 @@ test("a look no version can hold stays named as it was saved, through other edit
   expect(film(one).project.look).toEqual(look);
   keep(one, "One");
   const { file, project: later } = film(thread("two"));
-  expect(lookCheck(later, file, false)).toBeUndefined();
+  expect(await finalYes(later, file)).toBeUndefined();
   expect(film(dir).project.texts[0]?.text).toBe("Hello");
 });
 

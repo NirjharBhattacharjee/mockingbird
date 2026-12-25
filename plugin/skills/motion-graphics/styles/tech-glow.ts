@@ -9,12 +9,12 @@ import {
   curve,
   expo,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
   type Style,
+  singles,
   spring,
   type Tone,
   trace,
@@ -330,7 +330,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${SANS}`;
         ctx.textAlign = "center";
         ctx.fillStyle = GLOW[tone][0];
-        ctx.fillText(`• ${graphemes(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
+        ctx.fillText(`• ${singles(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
       }
       ctx.restore();
     },

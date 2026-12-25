@@ -360,10 +360,9 @@ flowchart LR
   is a request with more than 50 operations. So the page can't add a file by
   its path, change an effect, or set the project's size or look, or anything
   of its captions but where they sit.
-  It never takes the look's approval. That stays the user's yes in the
-  conversation, and the engine that renders the draft afterwards is started
-  with no way to ask for it, so a video whose look isn't approved gets no
-  draft. Both this route and the one that asks for a draft need the token
+  It can't set the look or its approval. Asking for the full video is itself
+  the user's yes to that video's titles and graphics, and is saved as theirs
+  (#964); a draft needs none. Both this route and the one that asks for a draft need the token
   and are refused while the agent is working.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries

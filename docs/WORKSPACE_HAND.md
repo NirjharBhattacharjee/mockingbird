@@ -76,7 +76,9 @@ one version, so a change by hand is gone back to like any other. The server
 then renders a draft for the page. It starts the thread's own engine the way
 an agent gets it and calls its `render` tool with `draft: true`. `POST
 /api/threads/:id/render` asks for a draft with no change, or with `full` the
-full video (#427): `render` without `draft`, behind the same look gate. A
+full video (#427): `render` without `draft`. Pressing that button is the
+user's yes to the video's titles and graphics (#964): the server saves it in the
+project before the engine starts, and the agent's own finals don't ask again. A
 thread has one on its way at a time. A new change by hand stops a draft
 running and starts again. It doesn't stop the full video: its draft waits
 for that to finish, the newest change's only, and the page says "Your change
@@ -88,9 +90,8 @@ draft waiting for it. A message to the agent stops it too, before the
 turn starts, since both render in one folder and leftovers are told apart
 only by age. Closing the workspace stops them all, ffmpeg included. The page
 hears `render` messages on the socket: started, how far along (from the
-`render` tool's progress, shown as a percentage), done or why it failed. Both routes wait while the agent is working. A video with titles
-or graphics needs its look approved in the conversation before either is
-made, and the page can't approve one. A finished full render, the page's or
+`render` tool's progress, shown as a percentage), done or why it failed. Both routes wait while the agent is working. A draft
+needs no yes. A finished full render, the page's or
 the agent's, is copied once to the project's `renders/` (where the project
 is when it finishes) under its video's name, and the library is told. One the
 user removes or moves from there isn't copied back (#960). A

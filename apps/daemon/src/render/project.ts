@@ -5,7 +5,7 @@ import { cutCaptions } from "../captions/cues.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
-import { lookCheck } from "../project/look.ts";
+import { type Ask, finalYes } from "../project/look.ts";
 import { render } from "./cut.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
 import { beds } from "./music.ts";
@@ -28,13 +28,16 @@ export async function renderProject(
   progress?: Fraction,
   /** SRT in place of the captions the project's words make (#635). */
   given?: string,
+  /** Asks the user for the yes a final render with graphics needs once (#964). */
+  ask?: Ask,
 ) {
   const { project, created } = load(file);
   if (created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
-  const lookNote = lookCheck(project, file, soundOnly);
   const cut = compile(project, dirname(file));
   const first = cut.clips[0]?.path;
   if (!first) throw new Error(`${file} has no clips yet; add some with \`edit\`.`);
+  // The sound alone draws nothing, and a draft is how the user sees the graphics.
+  const lookNote = draft || soundOnly ? undefined : await finalYes(project, file, ask);
   let levelled = "";
   if (project.level) {
     const gains = await levelGains(
