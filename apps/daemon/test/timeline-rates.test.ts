@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
-import { rates, withRate } from "../src/workspace/timeline-view.ts";
+import { rates, timeline, withRate } from "../src/workspace/timeline-view.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "mb-rates-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -53,4 +53,37 @@ test("a sound whose path can't be read keeps its full bar and the list still loa
   } as Timeline;
   const out = await withRate(tl, join(dir, "project.json"), p);
   expect(out.sound.map((s) => s.length)).toEqual([8]);
+});
+
+test("a clip, a text and an overlay say which times show them, on the render's frames (#1145)", async () => {
+  const file = join(dir, "project.json");
+  const lengths = [1.013, 0.771, 0.529, 1.137];
+  const clips = lengths.map((l, i) => ({ id: `c${i}`, path: "a.mp4", from: 0, to: l }));
+  for (const fps of [24, 30000 / 1001, 30, 60]) {
+    const over = { clip: "c2", from: 0, to: 0.4 };
+    const p = check({
+      ...{ version: 1, fps, clips },
+      texts: [{ id: "t1", text: "Hi", ...over }],
+      inserts: [{ id: "i1", path: "b.png", ...over }],
+    });
+    const tl = await withRate(timeline({ id: "t", dir } as never, "Film", file, p), file, p);
+    // Neither file is there: the project's own rate is enough, and each bar still says its file is gone.
+    expect([tl.clips[0]?.missing, tl.inserts[0]?.missing]).toEqual(["a.mp4", "b.png"]);
+    const frame = (t: number) => Math.floor(t * fps);
+    let next = 0;
+    for (const c of tl.clips) {
+      const [first, last] = c.seen as [number, number];
+      // One clip's frames start where the last one's ended, a frame at most from its time.
+      expect(frame(first)).toBe(next);
+      expect(c.shownFrom).toBeCloseTo(next / fps, 9);
+      expect(Math.abs(next / fps - c.start) * fps).toBeLessThanOrEqual(1);
+      next = frame(last) + 1;
+    }
+    expect(frame(tl.texts[0]?.seen?.[0] ?? 0)).toBe(frame(tl.clips[2]?.seen?.[0] ?? -1));
+    expect(tl.inserts[0]?.seen).toEqual(tl.texts[0]?.seen);
+  }
+  // With no rate of its own there's none to read either: the bars come without.
+  const p = check({ version: 1, clips });
+  const tl = await withRate(timeline({ id: "t", dir } as never, "Film", file, p), file, p);
+  expect(tl.clips.map((c) => [c.missing, c.seen])).toEqual(clips.map(() => ["a.mp4", undefined]));
 });

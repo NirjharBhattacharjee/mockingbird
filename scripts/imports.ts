@@ -35,7 +35,7 @@ export const DOMAINS: Record<string, string[]> = {
   captions: ["transcript", "motion", "install"],
   project: ["transcript", "captions", "inspect", "install"],
   render: ["effects", "captions", "motion", "project", "transcript", "inspect", "install"],
-  workspace: ["colour", "inspect", "install"],
+  workspace: ["colour", "render", "inspect", "install"],
 };
 
 const ENTRIES = [`${D}cli.ts`, `${D}agent.ts`, `${D}motion/runner.ts`];
