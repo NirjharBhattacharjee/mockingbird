@@ -261,7 +261,7 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 - **[RENDER.md](./RENDER.md)** — how `render`, `motion` and `music` build a video:
   filter graph, ffmpeg, stream copy, the segment cache, the motion sandbox.
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — stack, how an edit flows,
-  layout, packaging, CI and the roadmap.
+  layout, packaging and CI.
 - **[SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)** — threat model, data
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.

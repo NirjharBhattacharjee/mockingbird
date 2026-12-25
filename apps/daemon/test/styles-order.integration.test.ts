@@ -70,8 +70,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
           const { fillText } = OffscreenCanvasRenderingContext2D.prototype;
           OffscreenCanvasRenderingContext2D.prototype.fillText = function (s, ...at) {
             said.push([s, this.direction]);
+            if (/[\\u0590-\\u06FF]/.test(s)) fonts.push(this.font);
             return fillText.call(this, s, ...at);
           };
+          let fonts = [];
           const plain = (s, direction) => {
             const c = canvas();
             c.font = '60px "Noto Sans Arabic", "Inter"';
@@ -103,8 +105,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
             };
             for (const id of Object.keys(STYLES)) {
               for (const text of ${JSON.stringify(STATS)}) check(id, text, 9);
-              for (const [to, text] of ${JSON.stringify(COUNTS)})
-                for (const t of [0.35, 0.6, 9]) check(id, text, t, { count: [to / 9, to], dur: 1 });
+              for (const [to, text] of ${JSON.stringify(COUNTS)}) {
+                const seen = new Set();
+                for (const t of [0.35, 0.6, 9]) {
+                  fonts = [];
+                  check(id, text, t, { count: [to / 9, to], dur: 1 });
+                  seen.add([...new Set(fonts)].sort().join());
+                }
+                // One font and one size from the first of its count to the last (#1199).
+                if (seen.size > 1) bad.push(id + " changes type as it counts to " + to + text + ": " + [...seen].join(" / "));
+              }
             }
             // light-painting shows a line through a window, which mustn't cut a digit at its end.
             const { clip } = OffscreenCanvasRenderingContext2D.prototype;
