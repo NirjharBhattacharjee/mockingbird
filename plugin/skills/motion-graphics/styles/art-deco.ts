@@ -10,11 +10,11 @@ import {
   easeIn,
   expo,
   frame,
-  graphemes,
   type Look,
   type Pt,
   progress,
   type Style,
+  singles,
   type Tone,
   text,
   trace,
@@ -97,7 +97,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.save();
     ctx.font = font(size, w);
     ctx.letterSpacing = `${Math.round(size * 0.12 * u)}px`;
-    const [full, chars] = [ctx.measureText(str).width, graphemes(str)];
+    const [full, chars] = [ctx.measureText(str).width, singles(str)];
     const start = align === "center" ? x - full / 2 : align === "right" ? x - full : x;
     let left = start;
     ctx.textBaseline = "middle";

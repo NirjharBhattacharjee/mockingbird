@@ -26,11 +26,12 @@ import { away, footage, within } from "./footage.ts";
 import { withGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
+import { tagsOf } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
-import { colourTags, still } from "./stills.ts";
+import { still } from "./stills.ts";
 import { fontsOf, timeline, withRate } from "./timeline-view.ts";
 
 /**
@@ -249,7 +250,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // Its range and matrix tags, which the live view needs to read it as the engine does (#639).
       if (what === "tags") {
         if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
-        const tags = await colourTags(real).catch(() => {
+        const tags = await tagsOf(real).catch(() => {
           throw new Refuse(400, "That video's colour tags can't be read.");
         });
         return Response.json(tags);
