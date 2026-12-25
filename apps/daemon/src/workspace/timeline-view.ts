@@ -79,7 +79,7 @@ function seenIn(tl: Timeline, file: string, p: Project, fps: number) {
   return {
     clips: tl.clips.map((bar, i) => {
       const { at, frames } = clips[i] as (typeof clips)[number];
-      return { ...bar, seen: seen(at, at + frames) };
+      return { ...bar, seen: seen(at, at + frames), shownFrom: at / fps };
     }),
     texts: over(tl.texts, cut.texts),
     inserts: over(tl.inserts, cut.inserts),

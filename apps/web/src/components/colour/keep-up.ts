@@ -1,5 +1,5 @@
 import type { Bar } from "@mockingbird/wire";
-import { clipAt } from "@/lib/clip-at";
+import { clipAt, shownFrom } from "@/lib/clip-at";
 
 /** A clip's still address (`Bar.still`) as the address of its whole file; none for a still not the engine's. */
 const sourceOf = (still: string) => {
@@ -21,7 +21,8 @@ export function fileAt(clips: readonly Bar[], time: number) {
 /** The moment `clip` stops being the one at the playhead: its end, or earlier where the next overlaps it. */
 export function endOf(clips: readonly Bar[], clip: Bar) {
   const next = clips[clips.indexOf(clip) + 1];
-  return Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
+  // Up to a frame past its own end, where the next one's cut is that much later (#1145).
+  return next ? shownFrom(next) : clip.start + clip.length;
 }
 
 /** How far from the player's moment, in seconds, a frame may be and still be called live. */

@@ -75,6 +75,7 @@ test("a clip, a text and an overlay say which times show them, on the render's f
       const [first, last] = c.seen as [number, number];
       // One clip's frames start where the last one's ended, a frame at most from its time.
       expect(frame(first)).toBe(next);
+      expect(c.shownFrom).toBeCloseTo(next / fps, 9);
       expect(Math.abs(next / fps - c.start) * fps).toBeLessThanOrEqual(1);
       next = frame(last) + 1;
     }

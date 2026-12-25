@@ -352,7 +352,9 @@ player, or beside it where the tab is wide (a container query).
   each cut on a whole frame, up to a frame from its time on the timeline. So
   the server sends the times of a bar's first and last frames with it
   (`Bar.seen`, from the render's own `place`), and a click on a clip, a text,
-  an overlay or a caption's word keeps the player between them.
+  an overlay or a caption's word keeps the player between them. The clip under
+  the playhead, which Colour grades and S splits, goes by those frames too
+  (`Bar.shownFrom`, `lib/clip-at.ts`).
 - **Keys** (`lib/keys.ts`), listed in the ? button beside "All rows"
   (`components/video/shortcuts.tsx`): it opens a small list, and Esc, a
   click elsewhere or Tab out of it closes it, with Esc giving the focus back
