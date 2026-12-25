@@ -1,6 +1,6 @@
 ---
 name: color-grade
-description: Grade a video's colour as a film's colourist does. One call, `color_grade`, grades a whole project scene by scene and shows it before and after; this page is how to judge those pictures, what only somebody looking can tell the tool (a lamp or a camera set wrong, a face in shade or dark skin), grading by hand, one look across cuts, matching a reference frame, and finishing with grain and glow. Use on every edit before the final render, when the user asks for a grade, a look or a film feel or gives a reference, or when the reviewer reports a video's colour.
+description: A video's colour, worked on as a film's colourist does. One call, `color_grade`, grades a whole project scene by scene and shows it before and after; this page is how to judge those pictures, what only somebody looking can tell the tool (a lamp or a camera set wrong, a face in shade or dark skin), grading by hand, one look across cuts, matching a reference frame, and finishing with grain and glow. Helps with any footage's colour, when the user asks for a grade, a look or a film feel or gives a reference, or when the reviewer reports a video's colour.
 ---
 
 # Colour grade

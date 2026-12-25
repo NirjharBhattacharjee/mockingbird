@@ -9,6 +9,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
+import { oneFile } from "@mockingbird/versions";
 import type { LibraryKind } from "@mockingbird/wire";
 import { folderOf, NO_HARD_LINKS } from "./library.ts";
 import { plainText, Refuse } from "./runs.ts";
@@ -96,8 +97,8 @@ export function rename(
   const dest = join(dirname(here), to);
   const there = fs.lstatSync(dest, { throwIfNoEntry: false });
   // On a disk that ignores case, "Take.mp4" is this same file: only its spelling changes. The
-  // names are compared too, as two Windows file ids can round to the same `ino`.
-  if (spelling(to) === spelling(name) && there?.ino === fs.lstatSync(here).ino) {
+  // names are compared too, so a hard link under another name is taken, not renamed over.
+  if (spelling(to) === spelling(name) && there && oneFile(dest, here)) {
     tried(name, "renamed", () => fs.renameSync(here, dest));
     return to;
   }

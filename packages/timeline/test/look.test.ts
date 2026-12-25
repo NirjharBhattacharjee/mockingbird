@@ -50,5 +50,9 @@ describe("the yes a final render needs (#264, #964)", () => {
     expect(said({ skipped: true, by: "user" })).toContain("look skipped by the user");
     expect(said({ approved: true, by: "user" })).toContain("look approved by the user");
     expect(said({ mood: "calm" })).toContain("look not approved yet");
+    // Redrawn after a yes: an agent told "not approved" would ask again (#966).
+    expect(said({ mood: "calm", by: "user" })).toContain(
+      "look changed since the user's yes, which still counts",
+    );
   });
 });

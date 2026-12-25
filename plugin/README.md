@@ -85,7 +85,7 @@ so Claude doesn't see every tool twice.
 | `retention-editing` | Cutting pauses and retakes, where to cut, punch-ins, pace |
 | `captions` | Word-by-word captions or an SRT, spelled right, placed clear of faces and buttons |
 | `motion-graphics` | Animation as code for mockingbird's `motion` tool: a design kit, templates for shorts and explainers, and sound effects, set from a frame-by-frame study of twenty professional edits |
-| `look` | A look made for each video: read the transcript, settle the mood, write a style for this video using the 86 explainer styles as references, show it as a look board, and edit only once the user approves |
+| `look` | Making a look for one video: settling the mood with the user, writing a style of the video's own with the 86 explainer styles as references, seeing it on a look board, and saving the user's yes |
 | `music` | Background music written as code: five generators, an energy curve drawn from the edit, mixed and ducked under the speech |
 | `color-grade` | Grading a whole project in one call, `color_grade`, each scene from its own picture as a film's colourist would; then judging it before and after, saying what only an eye can (a lamp or a wrong white balance, shade or dark skin), and matching a reference |
 | `style-match` | Measure a video that worked and match its pace and colour |
@@ -93,18 +93,22 @@ so Claude doesn't see every tool twice.
 
 ## Privacy
 
-Your video is cut and rendered on your computer and never uploaded. Claude reads
-the transcript and the stills it looks at, which go to Anthropic like anything
-else you show Claude. See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
+Your video is cut and rendered on your computer and never uploaded. Your agent
+reads the transcript and the stills it looks at, and they go to that agent's
+provider (Anthropic, for Claude) like anything else you show it. Don't use this
+on footage you wouldn't show your agent. See
+[SECURITY_PRIVACY.md](../docs/SECURITY_PRIVACY.md).
+
+## Plugin or engine
+
+Anything another editor could reuse, such as a new render option or faster
+transcription, goes in the engine. Anything that's an editing opinion goes in
+the plugin. The plugin depends on neither Remotion nor HyperFrames.
 
 ## Docs
 
-- [ARCHITECTURE.md](./docs/ARCHITECTURE.md): how the plugin and mockingbird
-  split the work.
 - [RESEARCH.md](./docs/RESEARCH.md): what the research says about hooks,
   cutting, captions and long-form attention, and how strong each piece is.
-- [REVERSE-ENGINEERING.md](./docs/REVERSE-ENGINEERING.md): the numbers taken
-  from Remotion's TikTok template and auto-editor.
 - [STYLE-STUDY.md](./docs/STYLE-STUDY.md): twenty professional edits
   watched frame by frame and measured, and what the motion kit takes from
   them.

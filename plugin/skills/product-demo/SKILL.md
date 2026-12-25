@@ -1,6 +1,6 @@
 ---
 name: product-demo
-description: Edit product demos, feature launches and short software walkthroughs from screen recordings, including silent footage. Start with the audience and visible result, select useful screen events, test a short sample, then cut and review the film. Use before viral-short or long-form for this kind of edit, regardless of aspect ratio.
+description: Product demos, feature launches and short software walkthroughs made from screen recordings, silent ones included, in any aspect ratio. Covers the audience and the result they should see, choosing screen events, a short sample, and checking the finished film. Helps with this kind of edit more than viral-short or long-form do.
 ---
 
 # Product demo

@@ -49,6 +49,7 @@ function seen(path: string): Promise<Seen | undefined> | undefined {
   const stamp = `${at.size}\0${at.mtimeMs}`;
   const had = rates.get(path);
   if (had?.stamp === stamp) return had.rate;
+  // An MPEG-TS too: its copy (#900) can take a minute to make, and says the same rate.
   const rate = probe(path).then(
     (x) => ({ video: x.video, fps: x.fps, size: x.size, seconds: x.seconds }),
     () => undefined,

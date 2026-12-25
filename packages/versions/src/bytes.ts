@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 
 /**
  * A file's bytes from its start, 1 MB at a time: renders are too big to read whole. Each chunk
@@ -24,6 +32,21 @@ export function* chunks(file: string | number): Generator<Buffer, void> {
   } finally {
     if (typeof file !== "number") closeSync(fd);
   }
+}
+
+/**
+ * Whether `a` and `b` are one file on disk, however each is spelled, without reading it. The ids
+ * are read as bigints, since two of Windows' can round to one number. An id of 0, which some
+ * network drives give every file, says nothing: then their real paths are compared, which macOS
+ * and Windows give back spelled as the disk has them.
+ */
+export function oneFile(a: string, b: string, stat = lstatSync): boolean {
+  const how = { bigint: true, throwIfNoEntry: false } as const;
+  const x = stat(a, how);
+  const y = stat(b, how);
+  if (!x || !y) return false;
+  if (x.ino && y.ino) return x.dev === y.dev && x.ino === y.ino;
+  return realpathSync.native(a) === realpathSync.native(b);
 }
 
 /**
