@@ -59,6 +59,17 @@ function make(ctx: any, t: number, m: any): Look {
   const snapX = (x: number) => Math.round(x / cw) * cw;
   const snapY = (y: number) => (Math.floor(y / rh) + 0.5) * rh;
 
+  const FONT = `bold ${Math.round(rh * 0.9)}px ${MONO}`;
+  /** How many cells `s` takes: one a character, but Arabic is narrower than that (#1158). */
+  const cells = (s: string) => {
+    if (!RTL.test(s)) return graphemes(s).length;
+    ctx.save();
+    ctx.font = FONT;
+    const n = Math.ceil((ctx.measureText(s).width * 0.96) / ctx.measureText("M").width);
+    ctx.restore();
+    return n;
+  };
+
   /** Text in the character grid, `tall` for double height. Drawn after the mosaic. */
   function say(
     s: string,
@@ -73,11 +84,10 @@ function make(ctx: any, t: number, m: any): Look {
     const k = wide ? 2 : 1;
     words.push(() => {
       ctx.save();
-      const fs = Math.round(rh * 0.9);
-      ctx.font = `bold ${fs}px ${MONO}`;
+      ctx.font = FONT;
       const adv = ctx.measureText("M").width;
-      const chars = graphemes(s);
-      const tw = chars.length * cw * k;
+      const n = cells(s);
+      const tw = n * cw * k;
       let x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
       x0 = snapX(x0);
       const y0 = snapY(y);
@@ -92,19 +102,19 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textAlign = "left";
       if (RTL.test(s)) {
         // Arabic's letters join, and it runs from the right: one string in its cells (#1125).
-        const room = (chars.length * adv) / 0.96;
+        const room = (n * adv) / 0.96;
         ctx.direction = direction(s);
         ctx.textAlign = align as CanvasTextAlign;
         const from = align === "center" ? room / 2 : align === "right" ? room : 0;
         ctx.fillText(s, from, rh * 0.04, room);
       } else {
         // Spread to the grid: one character per cell.
-        for (const [i, ch] of chars.entries())
+        for (const [i, ch] of graphemes(s).entries())
           ctx.fillText(ch, (i * adv) / 0.96, rh * 0.04, adv / 0.96);
       }
       ctx.restore();
     });
-    return graphemes(s).length * cw * k;
+    return cells(s) * cw * k;
   }
   /** Reveal a mosaic shape top-down, two rows at a time. */
   function landing(at: number, dur: number, y0: number, y1: number, draw: () => void) {
@@ -152,21 +162,21 @@ function make(ctx: any, t: number, m: any): Look {
       // Capitals can be longer ("ß" is "SS"), so count those.
       const caps = text.toUpperCase();
       // Anchored by the whole title, so it doesn't slide while it types on.
-      const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
+      const left = leftOf(X(x), cells(caps) * cw, o.align);
       const low = (row / 3 + 1) * rh;
       // Right to left it lands whole: typed on, it would grow from the wrong end.
       if (RTL.test(caps)) say(caps, X(x), low, COL.yellow, true, o.align);
       else say(typed(caps, progress(t, at, dur)), left, low, COL.yellow, true);
     },
     titleBox(text, o = {}) {
-      const w = graphemes(text.toUpperCase()).length * cw;
+      const w = cells(text.toUpperCase()) * cw;
       const left = snapX(leftOf(X(o.x ?? 0.035), w, o.align));
       const top = Math.floor(Y(o.y ?? 0.06) / rh) * rh;
       return { left, right: left + w, top, bottom: top + 2 * rh };
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
-      const wide = graphemes(text).length * cw;
+      const wide = cells(text) * cw;
       const left = snapX(leftOf(X(x), wide, align));
       spans.push({ l: left, r: left + wide, y: snapY(Y(y)) });
       if (t < at) return;

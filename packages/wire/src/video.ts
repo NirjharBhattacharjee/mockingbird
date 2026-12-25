@@ -167,6 +167,8 @@ export type Bar = {
   follows?: true;
   /** A clip's grade, every setting filled in (`checkGrade`); absent when it has none. */
   grade?: Grade;
+  /** The clip's grade has a mask: the render puts it on part of the picture, the previews on all of it (#917). */
+  masked?: true;
   /** A clip's framing as the project has it (`focus`, `zoom`, `moves`), so the page frames its still as the render does. */
   focus?: { x: number; y: number };
   zoom?: number;

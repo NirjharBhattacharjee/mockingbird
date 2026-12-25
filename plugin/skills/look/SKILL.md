@@ -309,6 +309,6 @@ If the user says to skip it ("just cut it", "no graphics", "use the comic
 style"), do that: use a named style straight from `"STYLES"` or no graphics
 at all, and record it with `{ "op": "set", "look": { "skipped": true } }`;
 mockingbird asks them to confirm that too. Only their own words in the chat
-count. `render` won't render a project with graphics until the look is
-approved or skipped. Mention once that a look made for the video is an option, then
+count. A final `render` with graphics needs the user's yes once; a draft
+never does. Mention once that a look made for the video is an option, then
 don't ask again.

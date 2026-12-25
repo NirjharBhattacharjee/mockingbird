@@ -152,9 +152,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       await page.until(`!document.querySelector('img[data-graded="after"]')`);
       await page.until(`Number(${LIVE}.dataset.at) > 2.2`, 10_000);
       // The badge itself: the project is called "Live" too.
-      expect(
-        await page.eval<string>(`document.querySelector('[title^="Colour only"]')?.textContent`),
-      ).toBe("Live");
+      // Waited for: a slow page's view can be behind, and hidden, at any one instant (#1171).
+      await page.until(`document.querySelector('[title^="Colour only"]')?.textContent === "Live"`);
 
       // The player's speed menu (#1132): the live view's video runs at its rate, and what
       // shows is the player's frame or the player's own picture.
@@ -175,20 +174,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
         await page.eval(`document.querySelector("video").play()`);
         await page.until(`window.liveRate === ${speed}`, 10_000);
         const off = await page.eval<number>(`new Promise((done) => {
-          let worst = 0, last = 0;
+          let worst = 0, last = 0, then = performance.now();
           const tick = () => {
-            const v = document.querySelector("video"), c = ${LIVE};
-            const d = c.closest(".invisible") ? 0 : Math.abs(c.dataset.at - v.currentTime);
+            const v = document.querySelector("video"), c = ${LIVE}, now = performance.now();
+            // The page hid or kept the view by the player's time a frame ago, and the player
+            // has since moved on by the speed times that frame: longer on a slow machine (#1171).
+            const moved = ${speed} * (now - then) / 1000;
+            const d = c.closest(".invisible") ? 0 : Math.abs(c.dataset.at - v.currentTime) - moved;
+            then = now;
             // Twice running: a frame drawn just before the page hides it is read once.
             worst = Math.max(worst, Math.min(d, last));
             last = d;
             if (v.currentTime < 3 && !v.paused) requestAnimationFrame(tick);
             else done(worst);
           };
-          tick();
+          requestAnimationFrame(tick);
         })`);
         // 0.3 s (#916), and the frame or two the player's clock is ahead of what's drawn.
-        expect(off).toBeLessThanOrEqual(0.4);
+        expect(off, `at ${speed}x`).toBeLessThanOrEqual(0.4);
       }
       await page.eval(`document.querySelector("video").playbackRate = 1`);
 

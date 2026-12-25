@@ -245,9 +245,10 @@ export function fakeVideo(o: {
       o.emit({ type: "render", thread, video, full, done: true, error });
       return;
     }
-    // A browser test sets window.failFake for a draft the render refuses, as before a look is approved.
+    // A browser test sets window.failFake for a draft the render refuses.
     if ("failFake" in globalThis) {
-      const error = "The user hasn't approved a look for this project yet.";
+      const error =
+        "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.";
       o.emit({ type: "render", thread, video, full, done: true, error });
       return;
     }

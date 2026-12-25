@@ -52,7 +52,7 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
           projectOnly(a);
           const soundOnly = !!(a.soundOnly ?? a.sound);
           const at = resolve(String(a.project));
-          return renderProject(at, log, out, !!a.draft, soundOnly, progress, given);
+          return renderProject(at, log, out, !!a.draft, soundOnly, progress, given, call?.ask);
         }
         if (a.path === undefined) throw new Error("Give a `project`, or a `path` and `clips`.");
         return render(
