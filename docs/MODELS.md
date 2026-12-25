@@ -1,7 +1,7 @@
 # mockingbird — models
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-24 (YuNet finds the faces for `color_grade`, #1072)
+> **Last updated:** 2026-12-25 (shorter notes; licences are in NOTICE.md, #1021, #1022)
 
 Every model mockingbird runs, runs on the user's computer, loaded from
 `~/.mockingbird/models/`, but for one small enough to ship with the engine
@@ -62,15 +62,9 @@ long silences keeps it from dropping or inventing passages.
   release b5454 (v1.9.5), checked against a pinned sha256, into
   `~/.mockingbird/bin`. The CUDA builds are 0.5 GB and need NVIDIA's
   runtime, so they're not pulled. `MOCKINGBIRD_WHISPER_SERVER` points at
-  another. Time to transcribe `bench/fixtures/hello.wav` (4.5 s) with
-  `base.en`, the whole `mockingbird transcribe` command, best of three:
-
-  | System | whisper-server | Time |
-  |---|---|---|
-  | macOS, Apple M3 | Homebrew, Metal | 0.5 s |
-  | Linux x64 (GitHub `ubuntu-latest`, 4 vCPU) | pulled, CPU | 2.1 s |
-  | Linux arm64 (GitHub `ubuntu-24.04-arm`, 4 vCPU) | pulled, CPU | 3.5 s |
-  | Windows x64 (GitHub `windows-latest`, 4 vCPU) | pulled, CPU | 1.9 s |
+  another. Transcribing `bench/fixtures/hello.wav` (4.5 s) with `base.en`
+  takes 0.5 s on an M3, and 1.9 to 3.5 s on GitHub's Linux and Windows
+  runners.
 - **`large-v3` over `large-v3-turbo`, because of names.** Turbo's decoder is
   much smaller, and that's where the knowledge of unusual names lives. On
   synthetic speech naming four people, turbo wrote "Nurj Harbada Charjee"
@@ -121,19 +115,12 @@ transcript and caption is corrected with them
 | `Catppuccin (a colour theme)` | the same, with a note the agent sees in `dictionary_list` |
 | `cat puck => Catppuccin` | that exact phrase is replaced first, for a word Whisper always gets wrong the same way |
 
-**Matched by sound, not spelling** (`correctNames`, `soundOf`). Whisper
-writes an unfamiliar name as it hears it, never the same way twice: "Nurj
-Harbada Charjee", "Nerj Herbata Chargy". `soundOf` reduces a word to its
-consonant skeleton with the distinctions that don't survive mishearing
-folded together (`bh`→`b`, `c`/`k`/`q`, `sh`/`ch`/`j`/`z`/`x`, `v`/`w`), and
-spans of one word fewer to two words more than the term are compared by edit
-distance, at 0.7 similarity or better. Both manglings above resolve to the
-right name, while "llama", "Richard" and "Sid and Ash" are left alone. With
-`words: true`, in captions and in word cuts, a run of words is fixed the same way as a
-line (`spellRun`): a name misheard as two words becomes one, from the first
-one's start to the last one's end (#885). A phrase isn't matched across a
-pause of more than a second. The word cache keeps the words as heard, so a
-changed dictionary shows at once.
+Names are matched by sound, not spelling, so the different ways Whisper
+writes an unfamiliar name all resolve to it, without touching ordinary words
+that look a little like it. The rules are `correctNames` and `soundOf` in
+[dictionary.ts](../packages/store/src/dictionary.ts). A phrase isn't matched
+across a pause of more than a second, and a changed dictionary shows at once,
+because the word cache keeps words as heard.
 
 The dictionary is never given to Whisper as a prompt: measured, the hint
 fixed one name and bent two others the model had right ("Bhattacharjee" →
@@ -214,14 +201,8 @@ Word error is summed over the corpus (total edits over total words).
 | large-v3 | 3095 MB | 2.1 s | 3351 MB | 1620 ms | 1721 ms | 3.2% | 3.9% | 17/32 |
 | small-q5_1 (multilingual, 2026-11-18) | 190 MB | 0.3 s | 329 MB | 309 ms | 346 ms | 6.9% | 7.5% | 4/32 |
 
-Re-run on 2026-11-18, same Mac: every WER and name count above came out the
-same. A run on 2026-11-06 read 27.4% for large-v3-q5_0 and 68.1% en_IN
-(#211). The models hadn't changed: `say` had written about 5 ms of silence
-for all 16 Aman and Tara clips, so every model lost every word in them.
-`say` also gets a single clip wrong now and then (Tara once took 6.6 s of
-babble over a 3.9 s line). The corpus now makes again any clip that's silent,
-won't decode or runs outside 2-5 words a second, cached ones included, and
-stops if `say` keeps getting one wrong. The good clips run at 2.3-4.1.
+A re-run on 2026-11-18 gave the same WER and name counts, and the corpus now
+makes a bad clip from `say` again (#211).
 
 **On a CPU (#202).** On Windows and Linux, whisper-server is whisper.cpp's
 CPU build, and an Intel Mac has no Metal to speak of. On `windows-latest`
@@ -251,59 +232,18 @@ bench:models` when a new model comes out.
 
 ## 7. Adapting Whisper to one voice: no-go
 
-Decided 2026-10-30 in #109.
+Tried and turned down on 2026-10-30
+([#109](https://github.com/NirjharBhattacharjee/mockingbird/issues/109),
+[PR #124](https://github.com/NirjharBhattacharjee/mockingbird/pull/124); the
+script is in a comment on #109). Thirty minutes of reading bought a LoRA on `base.en` 2.3 points
+of WER for that voice and cost another voice 0.5, three minutes made both
+worse, and shipping it would mean shipping a Python training toolchain.
+`small.en` gained 2.4 points over `base.en` with no training at all. It was one
+synthetic voice and one recipe, so it proves nothing about real accents. Look
+again if a user has hours of corrected speech, or if whisper.cpp can load an
+adapter without Python.
 
-**Decision: don't build it.** Fine-tuning Whisper on a user's own recordings
-(a LoRA adapter) needs far more speech than calibration collects. At that
-amount it barely helps, and it makes the model worse for every other voice.
-It would also ship a Python training toolchain. Choosing the model and the
-VAD threshold (#107) and the names page (#108) cost none of that.
-
-**How it was measured.** The voice was `say -v Rishi` (Indian English), with
-pink noise mixed in 10 dB under it, so `base.en` makes real mistakes. That's
-one voice in one room, like a user at their desk. The sentences came from
-PAWS (Wikipedia, 8–22 words, no digits), in three training sets of 3, 15
-and 30 minutes, plus 60 held-out sentences of the same voice (1,009 words).
-Another 60 sentences read clean by `say -v Moira` (Irish English, 1,013
-words) checked other voices. The LoRA was rank 32 on the attention `q_proj`
-and `v_proj` of `openai/whisper-base.en`, trained with Hugging Face
-`transformers` + `peft` on the M3's GPU (MPS), batch 4, learning rate 5e-4,
-with at least 150 steps per set. Word error rate (WER), lower is better.
-One point on each test set is about 10 words.
-
-| Trained on | Steps | Training time | Same voice, held out | Other voice |
-|---|---|---|---|---|
-| nothing (base.en) | — | — | 15.6% | 9.7% |
-| 3 min (one calibration run) | 153 | 2.2 min | 16.7% | 12.2% |
-| 15 min | 152 | 2.3 min | 15.0% | 12.5% |
-| 30 min | 231 | 7.5 min | 13.3% | 10.2% |
-
-What this says, question by question from #109:
-
-- **Data.** One calibration run makes the model worse for both voices.
-  Thirty minutes, ten runs of reading, buys 2.3 points for that voice and
-  costs the other 0.5. In #107's measurements, with pink noise 14 dB under
-  the voice, switching from `base.en` to `small.en` gained 2.4 points with
-  no training at all. Real accents vary
-  more than a synthetic voice does, so real users would likely need more
-  audio than this, not less.
-- **Tooling.** The training environment was 921 MB (Python 3.12, torch,
-  transformers, peft), and the base weights another 281 MB in Hugging Face
-  format, not ggml. The adapter would also have to be merged and converted
-  to ggml for whisper-server (whisper.cpp's `convert-h5-to-ggml.py`, which
-  needs whisper.cpp's source and OpenAI's `whisper` repo). That step wasn't
-  tried. The installer would have to fetch all of it, through
-  `mockingbird models pull`, the one download allowed.
-- **Cost.** 5.25 GB of GPU memory at peak for `base.en`, and a 4.5 MB
-  adapter. The default model, `large-v3`, is about 20 times the size of
-  `base.en`. It wouldn't train in 16 GB this way.
-- **Caveats.** It's one synthetic voice, one noise level, one model size and
-  one recipe, with no hyperparameter search. A better recipe might do better.
-  It won't fix needing ten times the audio, or the other voice getting worse.
-
-Revisit only if a user has hours of their own corrected dictation and asks
-for it, or whisper.cpp learns to load an adapter without a Python toolchain.
-The spike's script is on #109.
+---
 
 ## 8. Acquisition, storage & integrity
 
@@ -335,20 +275,13 @@ The spike's script is on #109.
 
 ## 9. Licensing
 
-mockingbird's code is [MIT](../LICENSE). The models and tools it runs have
-their own terms:
+[NOTICE.md](../NOTICE.md#models-and-downloads) lists every model and download
+with its licence. mockingbird uses the system's ffmpeg and ships none; its
+licence is LGPL or GPL, depending on the build. Check a model's card before
+adding it to `MODEL_FILES`: weights and the code that runs them often carry
+different licenses.
 
-| Component | License |
-|---|---|
-| `whisper.cpp` | MIT |
-| Whisper weights | MIT (OpenAI) |
-| Silero VAD | MIT |
-| YuNet | MIT (Shiqi Yu; from OpenCV Zoo) |
-| MODNet | Apache-2.0 (ZHKKKe/MODNet; the ONNX export from Xenova/modnet) |
-| ffmpeg | LGPL or GPL depending on the build; mockingbird uses the system's and ships none |
-
-Check a model's card before adding it to `MODEL_FILES`: weights and the code
-that runs them often carry different licenses.
+---
 
 ## 10. Subject masks — MODNet
 

@@ -1,7 +1,16 @@
-import { onClock, startsOf, TRACK } from "@mockingbird/audio";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { holed, onClock, startsOf, TRACK } from "@mockingbird/audio";
+import { removeFile } from "@mockingbird/motion/children";
+import { hit } from "../install/cache.ts";
+import { mockingbirdHome } from "../runtime.ts";
+import { serially } from "../transcript/words.ts";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
+import { ffmpeg } from "./run.ts";
+import { stamp } from "./stamp.ts";
 
 /** A sound laid under the speech, from `at` seconds into the finished video. */
 export type Sound = {
@@ -19,14 +28,48 @@ export type Sound = {
 /**
  * `sounds`, each with how `late` its file's own sound starts when the mix has to
  * put that back (#1117): ffmpeg loses it in an MPEG-TS, and a loop has no clock.
+ * A loop whose sound stops and goes on is read from a copy with the hole
+ * filled, or each time round would come out short (#1142).
  */
 export async function onTime<S extends Sound & { path: string }>(sounds: S[]): Promise<S[]> {
   return await Promise.all(
     sounds.map(async (s) => {
       const { sound, lost } = await startsOf(s.path);
-      return sound > 0.02 && (s.loop || lost) ? { ...s, late: sound } : s;
+      return {
+        ...s,
+        ...(sound > 0.02 && (s.loop || lost) && { late: sound }),
+        ...(s.loop && (await holed(s.path)) && { path: await filled(s.path) }),
+      };
     }),
   );
+}
+
+/**
+ * `path`'s sound from its first sample, with silence in its holes, as a WAV made once and kept in
+ * ~/.mockingbird/cache/music/. Looping it inside ffmpeg took 1.2 GB for 45 minutes of it, and
+ * failed past 58.
+ */
+async function filled(path: string): Promise<string> {
+  const args = ["-map", `0:${TRACK}`, "-af", `asetpts=PTS-STARTPTS,${onClock()}`];
+  const key = createHash("sha256")
+    .update(JSON.stringify([stamp(path), args]))
+    .digest("hex")
+    .slice(0, 32);
+  const file = join(mockingbirdHome(), "cache", "music", `${key}.wav`);
+  await serially(file, async () => {
+    if (hit(file)) return;
+    mkdirSync(dirname(file), { recursive: true });
+    const part = `${file.slice(0, -4)}.${process.pid}-${randomUUID()}.part.wav`;
+    try {
+      // Floating point, as the mix is; RF64 once it's past the 4 GB a WAV can say.
+      const wav = ["-c:a", "pcm_f32le", "-rf64", "auto", part];
+      await ffmpeg(["-i", path, ...args, ...wav], `fill the holes in ${path}'s sound`);
+      renameSync(part, file);
+    } finally {
+      await removeFile(part);
+    }
+  });
+  return file;
 }
 
 /** ffmpeg's inputs for `sounds`, in their order. */

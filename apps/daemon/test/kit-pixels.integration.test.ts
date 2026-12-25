@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /** What the kit draws, read back from rendered pages, where only the picture shows a bug (#939). */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("kit pixels (integration)", () => {
@@ -33,7 +33,7 @@ ${after}
       height: H,
       fps: 10,
       duration: draws.length / 10,
-      fonts: fontFaces(),
+      fonts: pinnedFonts(),
     });
     const args = ["-v", "error", "-i", out, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"];
     const raw = Bun.spawnSync(["ffmpeg", ...args]).stdout;

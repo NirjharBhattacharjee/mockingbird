@@ -77,7 +77,7 @@ jobs:
             GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
               go build -trimpath -ldflags "-s -w -X main.release=$TAG" -o "../../$name" .
           done
-      # The Claude Desktop bundle (docs/MCPB.md §4.4). Its version is the tag
+      # The Claude Desktop bundle (docs/MCPB.md). Its version is the tag
       # without its `v`, or 0.0.0-staging-<sha7> for a staging build. The
       # bundle test runs against this very file before it's uploaded.
       - name: Pack and test the Claude Desktop bundle

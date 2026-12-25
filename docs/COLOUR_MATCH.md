@@ -174,6 +174,9 @@ and with them sparing skin:
 ![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
 ![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
 
+Film frames: *Tears of Steel*, (CC) Blender Foundation | mango.blender.org,
+CC-BY 3.0. Interview: NASA, public domain ([NOTICE.md](../NOTICE.md#pictures-in-the-docs)).
+
 The interview's backdrop goes from near-black to a dark olive-amber with
 no rings, close to the film's shadows; with the wheels left out (#616) it
 was a dark warm grey. The suit stays blue and the face stays close to its

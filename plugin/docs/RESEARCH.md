@@ -136,7 +136,18 @@ All *weak*: useful as defaults to test, not as truths.
 - **Word-by-word captions with the spoken word highlighted** (the style
   popularised by Alex Hormozi's clips) are a convention, not a finding.
   mockingbird's defaults come from Remotion's TikTok template instead; see
-  [REVERSE-ENGINEERING.md](./REVERSE-ENGINEERING.md).
+  [Where the defaults come from](#where-the-defaults-come-from).
+
+## Where the defaults come from
+
+The caption and cutting defaults were read from the behaviour of
+[Remotion's TikTok template](https://github.com/remotion-dev/template-tiktok)
+and [auto-editor](https://github.com/WyattBlue/auto-editor). No code was
+copied. Where ours differ:
+
+- Captions sit at 0.7 of the height, not the template's 0.82, to clear the
+  app's buttons.
+- Silence is below −35 dB (about 1.8% of full volume), not auto-editor's 4%.
 
 [covington]: https://research.google/pubs/deep-neural-networks-for-youtube-recommendations/
 [goodrow]: https://blog.youtube/inside-youtube/on-youtubes-recommendation-system/

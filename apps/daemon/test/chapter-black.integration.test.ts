@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { THEMES } from "../../../plugin/skills/motion-graphics/kit/themes.ts";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /**
  * #800: a chapter card has no black frame from its first frame to its last. The exit fades the card
@@ -85,7 +85,7 @@ ${script}
     height: 360,
     fps: 30,
     duration: 1.5,
-    fonts: fontFaces(),
+    fonts: pinnedFonts(),
     alpha,
     video,
   });
@@ -168,7 +168,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("chapter card (integration
       height: 360,
       fps: 30,
       duration: 1.5,
-      fonts: fontFaces(),
+      fonts: pinnedFonts(),
     });
     const r = ffmpeg(out, "blackdetect=d=0");
     expect(r.stderr.toString().match(/black_start:[\d.]+/g) ?? []).toEqual([]);

@@ -3,7 +3,13 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { GRADE_DEFAULTS, MATCH_RANGES } from "@mockingbird/grade";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
-import type { ColourInfo, ColourReference, MatchAsk, Matched } from "@mockingbird/wire";
+import {
+  type ColourInfo,
+  type ColourReference,
+  goneSaid,
+  type MatchAsk,
+  type Matched,
+} from "@mockingbird/wire";
 import { listLuts, pendingLuts } from "../colour/library.ts";
 import { matchFiles, Unreadable } from "../colour/match.ts";
 import { userLuts } from "../guide.ts";
@@ -205,7 +211,7 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
         throw new Refuse(400, "That part of the timeline isn't there any more. Reload the page.");
       }
       const path = resolve(dirname(file), clip.path);
-      if (!existsSync(path)) throw new Refuse(400, "That clip's footage can't be found.");
+      if (!existsSync(path)) throw new Refuse(400, goneSaid([basename(path)]));
       return slow(
         colourEngine
           .match({
