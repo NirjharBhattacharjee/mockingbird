@@ -24,6 +24,8 @@ export type Clip = {
   effects?: Effect[];
   /** Set by render, never given: when the frame on screen at `from` starts, in a source without a grid (#846, #851). Its input opens there, and each frame is timed from it. */
   held?: number;
+  /** Set by render, never given: the stretch its picture's frames are in, on a source's grid (#1152). See `stretch`. */
+  shown?: { from: number; to: number };
 };
 
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */
@@ -44,6 +46,8 @@ export type Shaped = Clip & {
   frames?: number;
   heard?: { from: number; to: number };
   piece?: boolean;
+  /** Of a clip's first piece, how long its picture is on before its sound starts, in seconds. */
+  hush?: number;
 };
 
 /** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */

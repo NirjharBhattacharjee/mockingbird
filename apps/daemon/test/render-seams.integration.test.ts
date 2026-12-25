@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { probe } from "../src/inspect/probe.ts";
 import { findChrome } from "../src/install/chrome.ts";
-import { timeline } from "../src/render/camera.ts";
+import { stretch, timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
 import { onePass } from "../src/render/pass.ts";
 import { onClips, place } from "../src/render/place.ts";
@@ -268,7 +268,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     const files = (name: string) => join(dir, `${name}.mp4`);
     /** All of `cut` in one ffmpeg, which render itself does only up to 100 clips. */
     const whole = async (cut: Clip[], name: string, bare = false) => {
-      const placed = place(cut, 30);
+      // Each clip's own frames, as render finds them before a pass (#1152).
+      const grid = { rate: 30, start: 0 };
+      const placed = place(
+        cut.map((c) => ({ ...c, shown: stretch(grid, c, 30) })),
+        30,
+      );
       return await onePass(file, placed, {
         ...{ ...small, audio: true, captionsY: 0.7, captionStyle: captionStyle(undefined) },
         ...{ texts: [], inserts: [], adjust: [], sounds: sounds.map(onClips(placed, 30).sound) },
@@ -283,13 +288,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     await made(graded, "batched-graded", false);
     expect(await made(graded, "cached", true)).toMatch(/0 of \d+ segments reused/);
     // With no grade its frames can be copied, all but the ends of each clip and what's zoomed.
-    // Each clip starts on a frame here: from between two, a copy opens on the nearest one and an
-    // encode on the next, so their pictures are a frame apart inside the clip.
-    const onFrames = clips.map((c) => ({ ...c, from: Math.round(c.from * 30) / 30 }));
-    await whole(onFrames, "encoded");
-    await whole(onFrames, "copied", true);
-    // A clip given a frame more than it has: a copy holds its last, an encode shows the source's next.
-    const lasts = new Set(place(onFrames, 30).map(({ at, frames }) => at + frames - 1));
+    await whole(clips, "encoded");
+    await whole(clips, "copied", true);
     // It falls back to encoding in silence, so look for the source's own frames in it, as they're
     // stored and without the headers each container adds.
     const bare = "h264_mp4toannexb,filter_units=remove_types=6-9";
@@ -313,9 +313,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
         const q = y[i] as Uint8Array;
         return p.reduce((s, v, k) => s + Math.abs(v - (q[k] as number)), 0) / p.length;
       });
-      const off = far.flatMap((v, i) =>
-        v < 2 || (b === "copied" && lasts.has(i)) ? [] : [[i, v]],
-      );
+      const off = far.flatMap((v, i) => (v < 2 ? [] : [[i, v]]));
       expect([b, off]).toEqual([b, []]);
       const [s, t] = [sound(files(a)), sound(files(b))];
       expect([b, Math.abs(s.length - t.length) <= 48]).toEqual([b, true]);
