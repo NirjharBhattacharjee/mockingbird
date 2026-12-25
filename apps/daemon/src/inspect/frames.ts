@@ -90,7 +90,9 @@ export async function frames(
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
-  const stop = Math.min(to ?? source.seconds, source.seconds);
+  // A picture has no length: it's one still, at 0 (#898).
+  const seconds = source.seconds || (/\.png$/i.test(file) ? 1e-3 : 0);
+  const stop = Math.min(to ?? seconds, seconds);
   const times: number[] = [];
   for (let i = 0; i < MOST && from + i * every < stop; i++) times.push(from + i * every);
   const end = Math.min(stop, from + MOST * every);
@@ -108,8 +110,14 @@ export async function frames(
     const { grid } = source;
     const nearest = (t: number) => (grid ? grid.start + firstOf(grid, { from: t }) / grid.rate : t);
     const open = Math.max(0, grid ? nearest(from) - EARLY : from);
+    // The nearest to the last time can be half a frame after `end`.
+    const last = grid ? end + 0.5 / grid.rate + EARLY : end;
     // From that frame, the one nearest each time is the first from half a frame before it.
     const early = grid ? Math.max(0, 0.5 / grid.rate - (from - nearest(from)) - 3e-6) : 0;
+    // On its place to the microsecond: a Matroska file's times are rounded to the millisecond.
+    const placed = grid
+      ? `settb=AVTB,setpts='round((PTS-STARTPTS)*TB*${grid.rate})/${grid.rate}/TB',`
+      : "";
     if (held !== undefined && every <= denseLimit(source.size)) {
       const { seek, filters } = onScreen(from, held, every, end - from);
       await ffmpeg(path, [
@@ -124,13 +132,8 @@ export async function frames(
       // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
       // measured without it, so adding it means measuring the cutoff again.
       await ffmpeg(path, [
-        ...["-ss", String(open), "-t", String(end - open), "-i", file],
-        ...[
-          "-vf",
-          `${grid ? "setpts=PTS-STARTPTS," : ""}${oncePass(every, list, early)},${scale}`,
-          "-fps_mode",
-          "passthrough",
-        ],
+        ...["-ss", String(open), "-t", String(last - open), "-i", file],
+        ...["-vf", `${placed}${oncePass(every, list, early)},${scale}`, "-fps_mode", "passthrough"],
         // A fixed quality, what a seek's still gets from HD footage: left to itself,
         // the encoder lowers it still by still (55 KB to 19 KB over ten).
         ...["-q:v", "5", join(dir, "pass-%d.jpg")],

@@ -129,11 +129,9 @@ export function renderGraph(
     const heard = (clip.heard.to - clip.heard.from) / fps;
     const own = clip.sound ?? clip;
     const has = (own.to - own.from) / (clip.speed ?? 1);
-    // A clip's first piece has its sound from the clip's start, which can be a little into its first frame.
-    const hush = clip.piece && clip.shown ? own.from - clip.from - 0.5 / fps : 0;
     const a = clip.silent
       ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard, Math.max(0, hush))}${same}[a${i}]`;
+      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard, clip.hush)}${same}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");

@@ -1,0 +1,218 @@
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Imported, Library, State } from "@mockingbird/wire";
+import { matchFiles } from "../src/colour/match.ts";
+import { frames } from "../src/inspect/frames.ts";
+import { seekable } from "../src/inspect/stream.ts";
+import { render } from "../src/render/cut.ts";
+import { still } from "../src/workspace/stills.ts";
+import { cleanup, setup } from "./workspace-setup.ts";
+
+setDefaultTimeout(60_000);
+
+/**
+ * Four flat colours, 192x128, as a phone saves a photo: 64-pixel tiles, turned to stand, in
+ * Display P3. ffmpeg writes no HEIC, so it's kept here:
+ * `heif-enc --cut-tiles 64 -q 60 --rotate-cw 90`, from a PNG `sips` moved to Display P3.
+ */
+const PHONE =
+  "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAABRFtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAABBpZGF0AAABAgDAAIAAAACwaWxvYwEAAABEQAAIAAEAAQAAAAAAAAABAAAAAAAAAAgAAgAAAAAAAAU1AAEAAAAAAAAAHgADAAAAAAAABVMAAQAAAAAAAAAtAAQAAAAAAAAFgAABAAAAAAAAAB0ABQAAAAAAAAWdAAEAAAAAAAAAHgAGAAAAAAAABbsAAQAAAAAAAAAsAAcAAAAAAAAF5wABAAAAAAAAAB0ACAAAAAAAAAYEAAEAAAAAAAAAPAAAALZpaW5mAAAAAAAIAAAAFWluZmUCAAAAAAEAAGdyaWQAAAAAFWluZmUCAAABAAIAAGh2YzEAAAAAFWluZmUCAAABAAMAAGh2YzEAAAAAFWluZmUCAAABAAQAAGh2YzEAAAAAFWluZmUCAAABAAUAAGh2YzEAAAAAFWluZmUCAAABAAYAAGh2YzEAAAAAFWluZmUCAAABAAcAAGh2YzEAAAAAFWluZmUCAAABAAgAAEV4aWYAAAAADnBpdG0AAAAAAAEAAAMuaXBycAAAAuVpcGNvAAAAFGlzcGUAAAAAAAAAwAAAAIAAAAB4aHZjQwEDcAAAAAAAAAAAAB7wAPz9+PgAAA8DYAABABhAAQwB//8DcAAAAwCQAAADAAADAB66AkBhAAEAK0IBAQNwAAADAJAAAAMAAAMAHqAggQWW6kkprm4CGgwIAAADAMgAAAMACEBiAAEAB0QBwXKwIkAAAAIkY29scnByb2YAAAIYYXBwbAQAAABtbnRyUkdCIFhZWiAH5gABAAEAAAAAAABhY3NwQVBQTAAAAABBUFBMAAAAAAAAAAAAAAAAAAAAAAAA9tYAAQAAAADTLWFwcGwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApkZXNjAAAA/AAAADBjcHJ0AAABLAAAAFB3dHB0AAABfAAAABRyWFlaAAABkAAAABRnWFlaAAABpAAAABRiWFlaAAABuAAAABRyVFJDAAABzAAAACBjaGFkAAAB7AAAACxiVFJDAAABzAAAACBnVFJDAAABzAAAACBtbHVjAAAAAAAAAAEAAAAMZW5VUwAAABQAAAAcAEQAaQBzAHAAbABhAHkAIABQADNtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADQAAAAcAEMAbwBwAHkAcgBpAGcAaAB0ACAAQQBwAHAAbABlACAASQBuAGMALgAsACAAMgAwADIAMlhZWiAAAAAAAAD21QABAAAAANMsWFlaIAAAAAAAAIPfAAA9v////7tYWVogAAAAAAAASr8AALE3AAAKuVhZWiAAAAAAAAAoOAAAEQsAAMi5cGFyYQAAAAAAAwAAAAJmZgAA8qcAAA1ZAAAT0AAACltzZjMyAAAAAAABDEIAAAXe///zJgAAB5MAAP2Q///7ov///aMAAAPcAADAbgAAABRpc3BlAAAAAAAAAEAAAABAAAAAEHBpeGkAAAAAAwgICAAAAAlpcm90AwAAAEFpcG1hAAAAAAAAAAcAAQQBhQOGAAIEggMEBQADBIIDBAUABASCAwQFAAUEggMEBQAGBIIDBAUABwSCAwQFAAAAMmlyZWYAAAAAAAAAGGRpbWcAAQAGAAIAAwAEAAUABgAHAAAADmNkc2MACAABAAEAAAETbWRhdAAAABooAa8J4CE5dV//+Gl///KAXIfoixHQcw9fgAAAACkoAa8J4CE5dV//+Gl///KAXIfoiw2f//pB+R33aD//jWCPVf1//iI/wAAAABkoAa8J4CE5dV///hw///z5n/6yedBzD1+AAAAAGigBrwngITl1X1/9ZH///ifByHyNEnQcw9fgAAAAKCgBrwngITl1X1/9ZH///ifByHyNEWf//d8UnfORH/991o9V/X/9Rv8AAAAZKAGvCeAhOXVfX+/x///UUX//SoIdBzD1+AAAAABNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAACoAIABAAAAAEAAADAoAMABAAAAAEAAACAAAAAAA==";
+/** 64x48, clear on the left and red on the right: `avifenc -q 60`. */
+const LOGO =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHMAAAAJAACAAAAAQAAAa4AAAAeAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABKbWRhdBIACgYYFX+9hUAyEhZAGGEAtQfEROWL2iFDeMbHgBIACgY4FX+9gkAyGBZABhhhhAC0g+4+A0lqWwxjqfjmqhc72A==";
+
+type Rgb = number[];
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as video", () => {
+  let dir = "";
+  const at = (name: string) => join(dir, name);
+  const run = (...args: string[]) => {
+    const p = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
+    if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+    return p.stdout;
+  };
+  /** The pixel of `file` a share of the way across and down, `t` seconds in. */
+  const pixel = (file: string, x: number, y: number, t = 0): Rgb => [
+    ...run(
+      ...[...(t ? ["-ss", String(t)] : []), "-i", file, "-frames:v", "1"],
+      ...["-vf", `format=rgba,crop=1:1:iw*${x}:ih*${y}`, "-f", "rawvideo", "-"],
+    ),
+  ];
+  /** Every channel within `off`: these are 8-bit colours, some through a JPEG or a video. */
+  const near = (got: Rgb, want: Rgb, off = 6) => {
+    const far = want.some((v, i) => !(Math.abs((got[i] ?? Number.NaN) - v) <= off));
+    if (far) expect(got.slice(0, want.length)).toEqual(want);
+  };
+  /** The phone photo's colours, standing: what it was made from, turned a quarter clockwise. */
+  const standing = (file: string, off?: number, t?: number) => {
+    near(pixel(file, 0.25, 0.2, t), [220, 180, 30], off);
+    near(pixel(file, 0.75, 0.2, t), [220, 60, 30], off);
+    near(pixel(file, 0.25, 0.8, t), [40, 180, 30], off);
+    near(pixel(file, 0.75, 0.8, t), [40, 60, 30], off);
+  };
+  const size = (file: string) =>
+    Bun.spawnSync([
+      ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+      ...["-show_entries", "stream=width,height", "-of", "csv=p=0", file],
+    ])
+      .stdout.toString()
+      .trim();
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "mb-photos-"));
+    writeFileSync(at("phone.heic"), Buffer.from(PHONE, "base64"));
+    writeFileSync(at("logo.avif"), Buffer.from(LOGO, "base64"));
+    writeFileSync(at("broken.heic"), Buffer.from(PHONE, "base64").subarray(0, 700));
+    run("-f", "lavfi", "-i", "color=0x20B000:s=64x48", "-frames:v", "1", at("still.gif"));
+    run("-f", "lavfi", "-i", "testsrc=s=64x48:r=10:d=1", at("moving.gif"));
+    run("-f", "lavfi", "-i", "color=0x303030:s=320x240:r=30:d=2", "-qp", "0", at("grey.mp4"));
+  });
+  afterAll(async () => {
+    await cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a phone's HEIC is whole, turned and in a video's colours, and made once", async () => {
+    const home = at("home");
+    const png = await seekable(at("phone.heic"), home);
+    expect(size(png)).toBe("128,192");
+    standing(png);
+    expect(await seekable(at("phone.heic"), home)).toBe(png);
+    expect(readdirSync(join(home, "cache", "photos"))).toHaveLength(1);
+    // Changed on disk, it's another picture.
+    utimesSync(at("phone.heic"), new Date(), new Date(1e12));
+    expect(await seekable(at("phone.heic"), home)).not.toBe(png);
+  });
+
+  test("an AVIF's clear parts stay clear, and only a GIF of one frame is made a still", async () => {
+    const logo = await seekable(at("logo.avif"));
+    near(pixel(logo, 0.25, 0.5).slice(3), [0]);
+    near(pixel(logo, 0.75, 0.5), [200, 60, 40, 255]);
+    expect(await seekable(at("still.gif"))).toEndWith(".png");
+    expect(await seekable(at("moving.gif"))).toBe(at("moving.gif"));
+  });
+
+  test("a HEIC of an odd size is read, and one tile of it isn't taken for it", async () => {
+    // The phone's, said to be a pixel smaller each way, in its grid and in the size it gives.
+    const odd = Buffer.from(PHONE, "base64");
+    for (const [was, is] of [
+      ["00c00080", "00bf007f"],
+      ["000000c000000080", "000000bf0000007f"],
+    ]) {
+      const from = odd.indexOf(Buffer.from(was as string, "hex"));
+      odd.set(Buffer.from(is as string, "hex"), from);
+    }
+    writeFileSync(at("odd.heic"), odd);
+    const png = await seekable(at("odd.heic"));
+    expect(["126,190", "127,191"]).toContain(size(png)); // ffmpeg rounds down to an even size
+    standing(png);
+    // A bigger picture than its tiles make.
+    odd.set(
+      Buffer.from("0000017f000000ff", "hex"),
+      odd.indexOf(Buffer.from("000000bf0000007f", "hex")),
+    );
+    writeFileSync(at("tile.heic"), odd);
+    await expect(seekable(at("tile.heic"))).rejects.toThrow("of a bigger picture");
+  });
+
+  test("`frames` gives a photo's one still, at 0", async () => {
+    for (const name of ["phone.heic", "logo.avif", "still.gif"])
+      for (const every of [undefined, 1]) {
+        const said = await frames(at(name), every ?? 60);
+        expect(said).toStartWith("[00:00] ");
+        expect(said.split("\n")).toHaveLength(1);
+        if (name === "phone.heic") standing(said.slice(8), 14);
+      }
+    await expect(frames(at("phone.heic"), 1, { from: 2 })).rejects.toThrow("No stills from 2s");
+  });
+
+  test("an SVG insert says what to do", async () => {
+    writeFileSync(
+      at("mark.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48"/></svg>',
+    );
+    const inserts = [{ path: at("mark.svg"), from: 0, to: 1 }];
+    const drawn = render(at("grey.mp4"), [{ from: 0, to: 1 }], { inserts, out: at("svg.mp4") });
+    const why = await drawn.then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    // Some builds of ffmpeg draw one.
+    const draws = /svg/.test(
+      Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], {
+        stderr: "ignore",
+      }).stdout.toString(),
+    );
+    if (!draws) expect(why).toContain("because it's a drawing (SVG). Save it as a PNG");
+  });
+
+  test("a photo ffmpeg can't read says what to do", async () => {
+    await expect(seekable(at("broken.heic"))).rejects.toThrow(
+      "can't read broken.heic. Save it as a JPEG or a PNG",
+    );
+  });
+
+  test("each has a thumbnail, and a HEIC is a colour reference", async () => {
+    const home = at("home");
+    standing((await still(home, at("phone.heic"), 0, 128)) ?? "", 14);
+    standing((await still(home, at("phone.heic"), 1, 128)) ?? "", 14); // a photo has no later frame
+    expect(await still(home, at("logo.avif"), 0, 64)).toBeDefined();
+    const files = { reference: { path: at("phone.heic") }, clip: { path: at("grey.mp4") } };
+    expect((await matchFiles(files)).grade).toBeDefined();
+  });
+
+  test("each stays on screen to its insert's end", async () => {
+    /** 96x96 of the 320x240 video, `x` of the way across. */
+    const box = (path: string, x: number) => ({
+      ...{ path: at(path), from: 0, to: 2 },
+      ...{ box: { x, y: 0, w: 0.3, h: 0.4 } },
+    });
+    const out = at("out.mp4");
+    await render(at("grey.mp4"), [{ from: 0, to: 2 }], {
+      inserts: [box("phone.heic", 0), box("logo.avif", 0.3), box("still.gif", 0.6)],
+      out,
+    });
+    for (const t of [0.1, 1.5]) {
+      near(pixel(out, 0.24, 0.08, t), [220, 60, 30], 16);
+      near(pixel(out, 0.35, 0.2, t), [48, 48, 48], 16); // clear, so the video shows
+      near(pixel(out, 0.55, 0.2, t), [200, 60, 40], 16);
+      near(pixel(out, 0.75, 0.2, t), [32, 176, 0], 16);
+    }
+  });
+
+  test("the library takes a HEIC and shows it, and says why it won't take a broken one or an SVG", async () => {
+    const s = await setup();
+    const get = (path: string) =>
+      fetch(s.base + path, { headers: { authorization: `Bearer ${s.r.token}` } });
+    const project = ((await (await get("/api/state")).json()) as State).projects[0];
+    if (!project) throw new Error("no project");
+    const library = `/api/projects/${project.id}/library`;
+    writeFileSync(at("logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const sent = ["phone.heic", "broken.heic", "logo.svg"].map(at);
+    const [phone, broken, svg] = (await s.call(library, { files: sent })).json.files as Imported[];
+    expect(phone).toMatchObject({ kind: "pictures", name: "phone.heic" });
+    expect(broken).toMatchObject({ error: expect.stringContaining("Save it as a JPEG") });
+    expect(svg).toMatchObject({ error: expect.stringContaining("Save it as a PNG") });
+    const pictures = join(project.dir, "assets", "pictures");
+    expect(existsSync(join(pictures, "broken.heic"))).toBe(false);
+    // One put there by hand, or brought in before, is still listed and draws itself.
+    mkdirSync(pictures, { recursive: true });
+    writeFileSync(join(pictures, "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const { items } = (await (await get(library)).json()) as Library;
+    const [heic, mark] = ["phone.heic", "mark.svg"].map((n) => items.find((i) => i.name === n));
+    expect((await get(heic?.thumb ?? "")).headers.get("content-type")).toBe("image/jpeg");
+    // No browser but Safari draws a HEIC.
+    expect((await get(heic?.url ?? "")).headers.get("content-type")).toBe("image/png");
+    expect(mark?.thumb).toBe(mark?.url as string);
+  });
+});

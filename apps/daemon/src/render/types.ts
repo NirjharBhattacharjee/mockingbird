@@ -49,6 +49,8 @@ export type Shaped = Clip & {
   piece?: boolean;
   /** A piece's: where the frames of its file's sound are, when their times are rounded (#1148). */
   soundFrames?: SoundFrames;
+  /** Of a clip's first piece, how long its picture is on before its sound starts, in seconds. */
+  hush?: number;
 };
 
 /** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */
