@@ -40,6 +40,8 @@ export type Area = { x: number; y: number; w: number; h: number };
  */
 export type Shaped = Clip & {
   silent?: boolean;
+  /** Its source's sound channels, as probe gives them. */
+  sides?: { layout: string; channels: number };
   sdr?: string;
   at?: number;
   frames?: number;

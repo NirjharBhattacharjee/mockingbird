@@ -6,7 +6,7 @@ import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
-import { fitted, soundOf } from "./clip-sound.ts";
+import { alike, fitted, soundOf } from "./clip-sound.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
@@ -70,6 +70,7 @@ export function renderGraph(
   const apart = clips.some((c) => c.sound);
   // A split takes its areas from the whole picture, so its clips aren't framed
   // one by one, only brought to one size if they're from different sources.
+  const same = alike(clips);
   const parts = clips.map((clip, i) => {
     const speed = clip.speed && clip.speed !== 1 ? `,setpts=PTS/${clip.speed}` : "";
     // Slow motion made of new frames, not repeats (#200): motion-compensated, after the
@@ -125,8 +126,8 @@ export function renderGraph(
     if (!audio) return v;
     const heard = (clip.heard.to - clip.heard.from) / fps;
     const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(heard)}[a${i}]`;
+      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
+      : `${soundOf(clip, i, ctx)}${fitted(heard)}${same}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
@@ -211,7 +212,7 @@ export function renderGraph(
     // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
     const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
     if (!box && !blend && !effects.length && !moves?.length) {
-      const shaped = `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
+      const shaped = `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
       return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
     }
     // A box is a picture in the picture: the insert filled to the box, laid at its corner.
@@ -222,7 +223,7 @@ export function renderGraph(
       : "";
     const blended = blend && blend !== "normal";
     const steps = [
-      `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
+      `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(
         effects,
         `[ib${i}]`,

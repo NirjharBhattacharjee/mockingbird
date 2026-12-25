@@ -56,18 +56,22 @@ export async function probe(
   matrix: string;
   /** Whether a WebM's VP8 or VP9 picture is see-through, which its pixel format doesn't say (#1083). */
   alpha: boolean;
+  /** How its sound's channels are laid out, as ffmpeg names it ("mono", "5.1(side)"), and how many: 0 for no sound. */
+  sides: { layout: string; channels: number };
   /** Its HDR transfer, or undefined for SDR. */
   transfer?: Transfer;
   /** Its frames' grid, for a picture at one rate throughout: see Grid. */
   grid?: Grid;
   /** The file's start time, which `-ss` counts from. */
   zero: number;
+  /** When its picture ends, counted from there: before `seconds` where the sound runs on (#948). */
+  pictureEnd: number;
 }> {
   const proc = spawn(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_tags=alpha_mode:stream_side_data=side_data_type,rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,channels,channel_layout:stream_tags=alpha_mode,DURATION:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -92,10 +96,14 @@ export async function probe(
     avg_frame_rate?: string;
     r_frame_rate?: string;
     start_time?: string;
+    duration?: string;
+    channels?: number;
+    channel_layout?: string;
     side_data_list?: { side_data_type?: string; rotation?: number }[];
   };
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
+  const sound: Stream | undefined = streams.find((s: Stream) => s.codec_type === "audio");
   const { width: w = 0, height: h = 0 } = picture ?? {};
   const [num, den] = (picture?.sample_aspect_ratio ?? "1:1").split(":").map(Number);
   const sar = num && den ? num / den : 1;
@@ -122,18 +130,25 @@ export async function probe(
       : await timing(path, Math.abs(fn / fd / said - 1) < 0.01 ? said : 0);
   const rate = own.grid ?? 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
+  const seconds = Number(format?.duration ?? 0);
+  // A Matroska file says it in a tag, "00:00:02.000000000".
+  const [hours, minutes, secs] = (picture?.tags?.DURATION ?? "").split(":").map(Number);
+  const lasts =
+    Number(picture?.duration) || (hours ?? 0) * 3600 + (minutes ?? 0) * 60 + (secs ?? 0);
   return {
     fps: Number((rate || own.running || fps).toFixed(3)),
     ...(rate && { grid: { rate, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     matrix: picture?.color_space ?? "",
-    // Its only tag asked for, in capitals in some files.
+    // In capitals in some files. The other tag asked for is a length.
     alpha: Object.values(picture?.tags ?? {}).includes("1"),
+    sides: { layout: sound?.channel_layout ?? "", channels: sound?.channels ?? 0 },
     transfer: transferOf(picture?.color_transfer),
     video: has("video"),
     audio: has("audio"),
-    seconds: Number(format?.duration ?? 0),
+    seconds,
+    pictureEnd: lasts > 0 ? start + lasts : seconds,
     zero: Number(format?.start_time) || 0,
     side: Math.min(width, height),
     size: `${width}x${height}`,
@@ -272,6 +287,23 @@ export async function heldFrom(path: string, t: number, zero: number): Promise<n
     if (first) return;
     first = !from;
   }
+}
+
+/**
+ * The frame a clip of `path` from `t` opens at when it isn't the first at or after `t`: the one on
+ * screen there off a grid, the picture's first if it starts later (#879), or its last if the
+ * sound runs on past it (#948).
+ */
+export async function heldAt(
+  path: string,
+  t: number,
+  { grid, zero, seconds, pictureEnd }: Awaited<ReturnType<typeof probe>>,
+): Promise<number | undefined> {
+  if (!grid) return heldFrom(path, t, zero);
+  const frame = 1 / grid.rate;
+  if (pictureEnd > seconds - frame || t < pictureEnd - 2 * frame) return firstAfter(grid, t);
+  const last = await heldFrom(path, seconds, zero);
+  return last !== undefined && last < t - ON_TIME ? last : undefined;
 }
 
 /**

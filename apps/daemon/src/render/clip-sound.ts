@@ -51,6 +51,21 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${faded}${fx ? `,${fx}` : ""}`;
 }
 
+/**
+ * What brings each of `clips`' sounds to the widest channel layout among them before they're
+ * joined. ffmpeg takes the first's, so a mono clip first made the stereo ones mono too (#948).
+ */
+export function alike(clips: Pick<Shaped, "silent" | "sides">[]): string {
+  // The silence a clip with no sound gets is stereo.
+  const all = clips.flatMap((c) =>
+    c.silent ? { layout: "stereo", channels: 2 } : (c.sides ?? []),
+  );
+  if (new Set(all.map((s) => s.channels)).size < 2) return "";
+  const { layout } = all.reduce((a, b) => (b.channels > a.channels ? b : a));
+  // A recorder's file can leave its layout out, or say only "4 channels".
+  return `,aformat=channel_layouts=${/^[\w.()]+$/.test(layout) && layout !== "unknown" ? layout : "stereo"}`;
+}
+
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */
 export const fitted = (seconds: number, hush = 0) => {
   // atrim reads a duration of 0 as no limit at all.

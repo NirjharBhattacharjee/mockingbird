@@ -11,7 +11,7 @@ import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
-import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
+import { heldAt, probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
@@ -207,6 +207,7 @@ async function renderCut(
     ...c,
     path: copies.get(c.path ?? path),
     silent: audio && !of(c).audio,
+    sides: of(c).sides,
     sdr: toSdrFor(of(c).transfer) ?? as709(c, i),
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
@@ -230,8 +231,7 @@ async function renderCut(
   // opened at the frame on screen at its start (#846, #851). A proxy says which.
   await inBatches(shaped, 8, async (c) => {
     if ("held" in c) return;
-    const { grid, zero } = of(c);
-    const held = grid ? firstAfter(grid, c.from) : await heldFrom(c.path ?? path, c.from, zero);
+    const held = await heldAt(c.path ?? path, c.from, of(c));
     if (held !== undefined) c.held = held;
   });
   await inBatches(shaped, 8, (c, i) =>
@@ -298,7 +298,8 @@ async function renderCut(
       draft,
       language,
       progress,
-      grid: (c) => of(c).grid,
+      // A clip well past its picture's end stays whole: a piece from there has no frame (#948).
+      grid: (c) => (c.to > of(c).pictureEnd + 0.1 ? undefined : of(c).grid),
     });
     if (made) return made;
   }
