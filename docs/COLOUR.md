@@ -481,8 +481,8 @@ and both write the same flat `grade`.
   WebGL2 or a playable file. A new still replaces the last once loaded (#811).
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
   full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
-  `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips
-  and the shader maps the browser's read to the engine's. BT.2020 isn't
+  `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips,
+  however late they load (#1259), and the shader maps the browser's read to the engine's. BT.2020 isn't
   calibrated; a file decoded another way (HEVC, ProRes, a tiny one) may be off.
 
 On the integration fixtures the page's still is 1.58 in 255 off a full
