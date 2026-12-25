@@ -48,6 +48,12 @@ export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
  */
 export const TO_709 =
   "scale=out_color_matrix=bt709:flags=neighbor+accurate_rnd+full_chroma_int+full_chroma_inp";
+/**
+ * An RGB picture made BT.709 (#1248). Left to itself ffmpeg makes it BT.601, with no tag to say so,
+ * and players read that as BT.709: a red came out 240, 57, 21. Its colour isn't halved yet, as the
+ * picture may still be cropped.
+ */
+export const RGB_709 = `${TO_709}:out_range=tv,format=yuv444p|yuv444p10le`;
 /** An untagged one labelled as what it's read as, its pixels left alone. */
 export const LABEL = "setparams=colorspace=bt709";
 
