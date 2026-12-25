@@ -24,7 +24,7 @@ Three kinds of evidence, each for what it can show:
   a stop of a neutral light, so a strong reading is a real lamp or a camera
   set wrong, and nothing in the pixels says which.
 - **Blind rankings.** Judges who don't know which grade is which put the
-  versions of a still in order ([COLOUR_BENCH.md](./COLOUR_BENCH.md)). They
+  versions of a still in order ([the blind comparison](#the-blind-comparison)). They
   settled how far each aim goes. Clean whites, open blacks and moderate
   contrast win. A cast, burnt whites and crushed shade lose. They ranked the
   colourist of Tears of Steel low for its yellow and teal, so being near
@@ -112,7 +112,7 @@ the scene's light: five of the ten fail before any grade. So part of the fall
 is a real fault that `light: "white"` is there for, and part is taste. The
 first grade was fitted to this colourist, whose finish blind judges ranked
 last of six on other shots of the same film. They rank `natural` over the
-first grade 83% of the time ([COLOUR_BENCH.md](./COLOUR_BENCH.md)).
+first grade 83% of the time ([the blind comparison](#the-blind-comparison)).
 
 A shot has to pass every check of a score to count. `film: "off"` only puts
 the camera's faults right, so it isn't meant to pass *good*.
@@ -134,6 +134,42 @@ balance is lamplight or dusk, and an underexposed day is night. Whoever sees
 the picture says which with `light` or `white`, and sets `exposure` for a day
 that's too dark. `bun evals/blind/faults.ts` measures the same on ordinary
 camera videos ([evals/README.md](../evals/README.md)).
+
+### The blind comparison
+
+`bun run eval:blind` asks which grade people would pick. Judges get a still
+graded six ways, unlabelled and in a new order each time, and rank them
+([evals/README.md](../evals/README.md) has the method).
+`natural` is `color_grade`'s default, `warm` another of its films, `apple`
+Apple's auto-enhance and `camera` the picture untouched. `pr981` is the first
+film grade and `staging` what came before it, the automatic balance and the
+`clean` look. The last test, on 29 videos nobody had tuned on, with the
+engine as it is now (24 December 2026):
+
+| Against | natural was ranked higher |
+|---|---|
+| apple | 66% (53 to 78) |
+| warm | 78% (66 to 88) |
+| pr981 | 83% (71 to 93) |
+| camera | 83% (72 to 91) |
+| staging | 86% (76 to 95) |
+
+| Version | Mean place | First | Last | Deliver as it is | Send back |
+|---|---|---|---|---|---|
+| natural | 2.05 (1.78 to 2.34) | 40% | 0% | 71% (59 to 83) | 2% |
+| apple | 2.78 (2.43 to 3.14) | 26% | 2% | 40% (28 to 52) | 7% |
+| warm | 3.05 (2.66 to 3.43) | 16% | 7% | 43% (31 to 55) | 5% |
+| pr981 | 4.12 (3.59 to 4.62) | 10% | 24% | 22% (10 to 36) | 33% |
+| camera | 4.26 (3.90 to 4.64) | 3% | 22% | 10% (2 to 21) | 21% |
+| staging | 4.74 (4.28 to 5.19) | 5% | 45% | 12% (5 to 21) | 57% |
+
+"Deliver" and "send back" are the judge's verdict on that still alone. The
+ranges are 95%, over videos. The judges were Claude Sonnet 5.6 agents, not
+people, and each still had one judge.
+
+`natural`'s faults in their notes are highlights that run hot and shadows
+that are heavy in a picture with hard light. It was sent back once, for a
+phone video of trees that was harsh before it was graded.
 
 ## 4. What the numbers can't see
 
