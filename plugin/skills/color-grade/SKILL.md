@@ -208,7 +208,10 @@ The user gives a frame, a still or a video that has the look they want
    Nothing is saved yet.
 3. **Read the reply.**
    - `before` and `after`: the first line is the distance in JNDs (a
-     just-noticeable difference, 0.02 in Oklab). Under 1 it isn't noticeable.
+     just-noticeable difference, 0.02 in Oklab). Use it to compare two tries
+     on the same clip, not as a mark to reach. A graded copy of the same shot
+     can land under 1, but good matches between different scenes have measured
+     6.7 and 10.6.
    - `residual`: ΔE2000 between the settings alone and the full match.
      Under 1, the settings are the match and the LUT adds little. Over
      about 3, much of the look is in the LUT: fine, but the person can't tune
@@ -227,7 +230,9 @@ The user gives a frame, a still or a video that has the look they want
      to a film with no blue), so only the global numbers moved.
 4. **Look.** A lower distance never makes up for a picture that looks wrong:
    `scopes` with the new `grade` and the `reference`, then a frame of the
-   result beside the reference, before you save it.
+   result beside the reference, before you save it. The match is done when the
+   zones and the skin have moved the right way, nothing clips or bands, and
+   that frame looks right beside the reference.
 5. **Adjust.** `contentTolerance` up when the reference shows other things
    than the clip (a green field in the reference makes the clip's grass too
    green at 0, and ignores it at 1); `skinLock` (degrees skin's hue may move,

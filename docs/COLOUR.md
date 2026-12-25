@@ -399,8 +399,8 @@ twelve 30° OkLCh hue sectors (pixels under 0.01 chroma left out).
 `reference: { path, from?, to? }` reads 60 frames of a video or a still
 and prints `compare` in words: per zone the hue turn toward a named hue
 (when both sides have 0.02 chroma), chroma, a as greener or more magenta,
-b as yellower or bluer, and L, each left out under a small threshold; with
-the aims from COLOUR_RESEARCH.md §8. `images: true` writes waveform, RGB
+b as yellower or bluer, and L, each left out under a small threshold. Skin
+and the tone curve have aims (COLOUR_RESEARCH.md §8), the distance none. `images: true` writes waveform, RGB
 parade, vectorscope with the skin-tone line at 123°, and histogram PNGs,
 each averaged over the measured frames with `tmix`, to a new temp folder.
 

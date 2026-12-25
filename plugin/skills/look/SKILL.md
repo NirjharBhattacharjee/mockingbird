@@ -71,8 +71,8 @@ What makes a look work:
 
 - **Text that reads.** Labels of 28 units or more, about 4.5:1 contrast against
   what's behind them, and nothing important under a bright spot.
-- **The same frame every time, quickly.** `hash` in place of `Math.random`, no
-  network and no files to load. Cache an expensive texture in an
+- **The same frame every time, quickly.** `t` and `hash` give that. Files load
+  from the page's folder; there's no network. Cache an expensive texture in an
   `OffscreenCanvas` on `globalThis`, keyed by size.
 - **Any shape of video.** Positions are 0 to 1 of the frame and sizes are units,
   so it draws at 1920x1080 and 1080x1920.
