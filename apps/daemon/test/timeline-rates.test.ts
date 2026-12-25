@@ -67,6 +67,8 @@ test("a clip, a text and an overlay say which times show them, on the render's f
       inserts: [{ id: "i1", path: "b.png", ...over }],
     });
     const tl = await withRate(timeline({ id: "t", dir } as never, "Film", file, p), file, p);
+    // Neither file is there: the project's own rate is enough, and each bar still says its file is gone.
+    expect([tl.clips[0]?.missing, tl.inserts[0]?.missing]).toEqual(["a.mp4", "b.png"]);
     const frame = (t: number) => Math.floor(t * fps);
     let next = 0;
     for (const c of tl.clips) {
@@ -79,4 +81,8 @@ test("a clip, a text and an overlay say which times show them, on the render's f
     expect(frame(tl.texts[0]?.seen?.[0] ?? 0)).toBe(frame(tl.clips[2]?.seen?.[0] ?? -1));
     expect(tl.inserts[0]?.seen).toEqual(tl.texts[0]?.seen);
   }
+  // With no rate of its own there's none to read either: the bars come without.
+  const p = check({ version: 1, clips });
+  const tl = await withRate(timeline({ id: "t", dir } as never, "Film", file, p), file, p);
+  expect(tl.clips.map((c) => [c.missing, c.seen])).toEqual(clips.map(() => ["a.mp4", undefined]));
 });

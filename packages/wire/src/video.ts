@@ -18,6 +18,8 @@ export type ThreadVideo = {
   count?: number;
   /** The thread's folder can't be found (#568): it has no versions or timeline to show. */
   missing?: true;
+  /** The project's folder can't be found (#950). Its versions are in it, so none are listed until it is. */
+  away?: true;
   /** Each video in the project, as the thread has it now. */
   timelines: Timeline[];
   /** The fonts a text can be set in (#461), by name: the pinned families, then the library's. */
@@ -154,6 +156,8 @@ export type Bar = {
   seen?: [first: number, last: number];
   label: string;
   still?: string;
+  /** The name of its file when that can't be found (#909). It has no `still` then. */
+  missing?: string;
   from?: number;
   to?: number;
   speed?: number;
