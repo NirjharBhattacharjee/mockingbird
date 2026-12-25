@@ -1,4 +1,4 @@
-# Scratch: how to run the Windows unit tests faster (#1246). Not for the PR.
+# Scratch: what slows the Windows unit tests (#1246). Not for the PR.
 name: windows-try
 on:
   push:
@@ -10,18 +10,39 @@ concurrency:
   cancel-in-progress: true
 jobs:
   try:
-    strategy:
-      fail-fast: false
-      matrix:
-        args: ["--shard=1/2", "--shard=2/2", "--parallel=4", "--parallel=2"]
-    name: try ${{ matrix.args }}
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SOME: packages/versions/test/versions.test.ts packages/versions/test/pictures.test.ts packages/versions/test/keep-names.test.ts apps/daemon/test/workspace-back.test.ts
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: echo "$env:NUMBER_OF_PROCESSORS processors"
-      - run: bun run test ${{ matrix.args }}
+      - name: Machine
+        run: |
+          echo "temp $env:TEMP, runner temp $env:RUNNER_TEMP, here $pwd"
+          Get-Volume | Format-Table DriveLetter, FileSystemType, Size
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AntivirusEnabled
+          (Get-Command git -All).Source
+          $n = Measure-Command { 1..40 | ForEach-Object { git --version | Out-Null } }
+          echo "git --version: $($n.TotalMilliseconds / 40) ms"
+          $real = "C:\Program Files\Git\mingw64\bin\git.exe"
+          $n = Measure-Command { 1..40 | ForEach-Object { & $real --version | Out-Null } }
+          echo "mingw64 git --version: $($n.TotalMilliseconds / 40) ms"
+      - name: A, as now
+        run: bun test --timeout 20000 $env:SOME.Split(" ")
+      - name: B, temp folder on the runner's drive
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP; $env:TMP = $env:RUNNER_TEMP
+          bun test --timeout 20000 $env:SOME.Split(" ")
+      - name: C, git without its wrapper
+        run: |
+          $env:PATH = "C:\Program Files\Git\mingw64\bin;$env:PATH"
+          bun test --timeout 20000 $env:SOME.Split(" ")
+      - name: A again
+        run: bun test --timeout 20000 $env:SOME.Split(" ")
