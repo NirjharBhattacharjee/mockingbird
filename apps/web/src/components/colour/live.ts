@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { shownFrom } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
-import { useMoving } from "@/lib/use-grade";
+import { useMoving, useReplaced } from "@/lib/use-grade";
 import { fixFor, follows } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
@@ -82,7 +82,10 @@ export function useLive(
   const settled = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
   const moving = useMoving(settled ?? "");
-  const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  const sized = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  // The engine goes by the grade alone; the number makes it another address, so it's asked again.
+  const replaced = useReplaced(grade?.lut, tl?.luts);
+  const lut = sized && replaced ? `${sized}&replaced=${replaced}` : sized;
   const lutGone = !!grade?.lut && !!tl?.lutsGone?.includes(grade.lut);
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
