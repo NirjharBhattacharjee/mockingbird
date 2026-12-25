@@ -82,11 +82,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still of the finished v
     if (got.exitCode) throw new Error(got.stderr.toString());
     return new Uint8Array(got.stdout);
   };
-  const grey = (file: string) =>
-    run(
-      ...["ffmpeg", "-v", "error", "-i", file, "-vf", `scale=${W}:${H},format=gray`],
+  /** The green of each pixel, which says how bright it is, as a player shows it: a JPEG is BT.601, a render BT.709. */
+  const grey = (file: string) => {
+    const matrix = file.endsWith(".jpg") ? "bt601" : "bt709";
+    const vf = `scale=${W}:${H}:in_color_matrix=${matrix},format=gbrp,extractplanes=g`;
+    return run(
+      ...["ffmpeg", "-v", "error", "-i", file, "-vf", vf],
       ...["-fps_mode", "passthrough", "-f", "rawvideo", "-"],
     );
+  };
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "mb-ends-"));

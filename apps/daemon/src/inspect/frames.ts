@@ -6,6 +6,7 @@ import { clock, fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
+import { to709, toJpeg } from "./matrix.ts";
 import { heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
 import { seekable } from "./stream.ts";
 
@@ -87,7 +88,7 @@ export async function frames(
   const source = await probe(file);
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
-  const sdr = toSdrFor(source.transfer);
+  const as = toSdrFor(source.transfer) ?? to709(source.matrix, false);
   const clear = overGrey(source);
   const stop = Math.min(to ?? source.seconds, source.seconds);
   const times: number[] = [];
@@ -96,7 +97,7 @@ export async function frames(
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
-  const scale = `${clear?.grey ?? ""}${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
+  const scale = `${clear?.grey ?? ""}${as ? `${as},` : ""}${toJpeg("'min(1280,iw)'")}`;
   const made: number[] = [];
   try {
     // On screen at a time: in a gap the frame before it, unless every frame is on a grid (#1169).

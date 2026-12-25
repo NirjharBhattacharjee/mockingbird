@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
-import { is601 } from "../inspect/matrix.ts";
+import { is601, to709, toJpeg } from "../inspect/matrix.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
@@ -45,8 +45,6 @@ export const LIMIT = 100 * 1024 * 1024;
  */
 const FRAMES_LIMIT = 40 * 1024 * 1024;
 
-const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
-
 /**
  * In every still's key, so a still made before stills were `SQUARE`d (anamorphic footage, #570)
  * or brought to SDR by `sdr` is made again.
@@ -83,7 +81,7 @@ async function known(
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
-  const filters = toSdrFor(transferOf(picture?.color_transfer));
+  const hdr = toSdrFor(transferOf(picture?.color_transfer));
   const zero = Number(format?.start_time) || 0;
   // Few files start anywhere else, so only those are read twice.
   if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
@@ -95,8 +93,10 @@ async function known(
   const on = held === undefined ? undefined : onScreen(t, held);
   return {
     seek: on?.seek ?? seek(t),
-    first: [on?.filters, filters].flatMap((f) => (f ? [`${f},`] : [])).join(""),
-    ...(!filters && { old: is601(picture?.color_space) }),
+    first: [on?.filters, hdr ?? to709(picture?.color_space ?? "", false)]
+      .flatMap((f) => (f ? [`${f},`] : []))
+      .join(""),
+    ...(!hdr && { old: is601(picture?.color_space) }),
   };
 }
 
@@ -160,6 +160,9 @@ const made = (real: string, t: number) => [
   ...(isStream(real) ? ["copy"] : []),
   ...(t > 0 ? ["held"] : []),
 ];
+
+/** A picture file: its plain still had its colours before #1213, so it's made as it was and keeps its key. */
+const PICTURE = /\.(jpe?g|png|gif|bmp)$/i;
 
 /** A still that's kept already needs nothing known. */
 const FOUND: Awaited<ReturnType<typeof known>> = { first: "", seek: [] };
@@ -263,7 +266,8 @@ async function place(home: string, real: string, t: number, w: number, grade?: s
   const { size, mtimeMs } = statSync(real);
   const clear = await clearly(real, size, mtimeMs, turn);
   const by = [...made(real, t), ...greyed(clear)];
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
+  const exact = !grade && PICTURE.test(real) ? [] : ["exact-601"];
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by, ...exact]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, clear, key, folder, file: join(folder, `${key}.jpg`) };
 }
@@ -279,10 +283,11 @@ async function stillAt(
   const { size, mtimeMs, clear, key, folder, file } = await place(home, real, t, w, by);
   if (!grade) {
     const read = await opened(home, real, t, file);
+    const to = PICTURE.test(real) ? `scale=${w}:-2` : toJpeg(w);
     const { first, seek } = existsSync(file) ? FOUND : await known(read, t);
     return make(key, folder, LIMIT, file, (part) => [
       ...[...seek, ...(clear?.open ?? []), "-i", read, "-frames:v", "1"],
-      ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},${to}`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fineClock } from "../src/clock.ts";
 import { DENSE, denseLimit, frames, oncePass } from "../src/inspect/frames.ts";
+import { to709, toJpeg } from "../src/inspect/matrix.ts";
 
 test("close stills come from one pass that numbers each still (#326)", () => {
   expect(oncePass(2, "/t/stills.txt")).toBe(
@@ -44,7 +45,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("frames (integration)", ()
       const [, label, got] = line.match(/^\[(.+)\] (.+)$/) ?? [];
       expect(label).toBe(fineClock(Math.round(t * 1000)));
       const want = join(dir, "seek.jpg");
-      run(["-y", "-ss", String(at(t)), "-i", file, "-frames:v", "1", "-q:v", "5", want]);
+      const vf = `${to709("", false)},${toJpeg(320)}`;
+      run([
+        ...["-y", "-ss", String(at(t)), "-i", file, "-frames:v", "1"],
+        ...["-vf", vf, "-q:v", "5", want],
+      ]);
       expect([t, readFileSync(got as string).equals(readFileSync(want))]).toEqual([t, true]);
     }
   };

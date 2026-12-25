@@ -11,6 +11,15 @@ export const is601 = (matrix = "") => matrix === "smpte170m" || matrix === "bt47
 const untagged = (matrix: string) => !matrix || matrix === "unknown";
 
 /**
+ * A picture scaled to `w` wide for a JPEG, which every viewer reads as full-range BT.601. ffmpeg
+ * leaves BT.709 as it is there, and red came out 233, 0, 2 (#1213). Its usual rounding makes a grey
+ * 2 levels darker on the way, and exact rounding takes no longer. For a picture with no tag,
+ * `to709` goes first, or ffmpeg takes it for BT.601.
+ */
+export const toJpeg = (w: number | string) =>
+  `scale=${w}:-2:out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp`;
+
+/**
  * Whether an edit with a picture over it is made BT.709 for its clips with no tag, by its clips'
  * matrices in order: ffmpeg made a PNG BT.601 over one (#1138). Not when a BT.601 clip is first:
  * the file is BT.601 then, the PNG is right in it, and the untagged clip would be changed.
