@@ -5,7 +5,6 @@
  * grade is kept); `color_lut` imports
  * into it and lists it (F5).
  */
-
 import { createHash } from "node:crypto";
 import {
   existsSync,

@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { renameOver } from "@mockingbird/timeline";
 import { PLUGIN } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
 import { requireFile } from "../runtime.ts";
@@ -163,7 +162,7 @@ export async function lookBoard(
     );
     // Only a look that drew becomes the one the edit's pages import, moved in
     // whole so a render reading it never sees half a file.
-    renameOver(mine, module);
+    renameSync(mine, module);
   } catch (error) {
     rmSync(sheet, { force: true });
     rmSync(target, { force: true });

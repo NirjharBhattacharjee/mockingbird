@@ -4,7 +4,6 @@
  * are listed. A config is edited, never replaced: one that can't be read
  * is left alone, with what to add by hand.
  */
-
 import {
   chmodSync,
   existsSync,
