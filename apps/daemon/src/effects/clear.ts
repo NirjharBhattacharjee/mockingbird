@@ -5,9 +5,6 @@
  * line round the subject.
  */
 
-/** The pixel formats that can be see-through, as ffprobe names them; a palette can be too. */
-export const CLEAR = /^(yuva|gbrap|rgba|bgra|argb|abgr|ya\d|ayuv|vuya|pal8)/;
-
 /** The pixel formats that are RGB. */
 export const RGB = /rgb|bgr|gbr|pal8/;
 /**

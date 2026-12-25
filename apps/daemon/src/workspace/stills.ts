@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
+import { overGrey } from "../inspect/clear.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
 import { SQUARE } from "../inspect/probe.ts";
@@ -80,6 +81,38 @@ async function sdr(real: string): Promise<{ hdr: string; old?: boolean }> {
   const filters = toSdrFor(transferOf(transfer));
   return filters ? { hdr: `${filters},` } : { hdr: "", old: is601(matrix) };
 }
+
+/** Footage that's never see-through, so nothing is asked of it. */
+const SOLID = /\.(mp4|m4v|jpe?g|ts|mts|m2ts)$/i;
+/** What `clearly` found, by file: a page asks for many stills of one. */
+const known = new Map<string, { stamp: string; clear: Promise<ReturnType<typeof overGrey>> }>();
+
+/** How to draw the clear parts of `real` as grey, or undefined when it can't be see-through (#997). */
+function clearly(real: string, size: number, mtimeMs: number) {
+  if (SOLID.test(real) || !Bun.which("ffprobe")) return;
+  const stamp = `${size} ${mtimeMs}`;
+  const had = known.get(real);
+  if (had?.stamp === stamp) return had.clear;
+  const clear = turn(async () => {
+    const proc = Bun.spawn(
+      [
+        ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+        ...["-select_streams", "v:0", "-show_entries"],
+        ...["stream=codec_name,pix_fmt:stream_tags=alpha_mode", "-of", "json", real],
+      ],
+      { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
+    );
+    const out = await new Response(proc.stdout).text();
+    if ((await proc.exited) !== 0) return;
+    const s = JSON.parse(out).streams?.[0] ?? {};
+    const alpha = Object.values(s.tags ?? {}).includes("1");
+    return overGrey({ pix: s.pix_fmt ?? "", codec: s.codec_name ?? "", alpha });
+  });
+  known.set(real, { stamp, clear });
+  return clear;
+}
+/** In a see-through file's keys: before #997 its stills showed the colours under its clear parts. */
+const greyed = (clear?: object) => (clear ? ["grey"] : []);
 
 /**
  * ffmpeg's seek to `t`. None at the start: a seek to 0 finds nothing in a photo
@@ -166,7 +199,9 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...copied(real)]);
+  const clear = await clearly(real, size, mtimeMs);
+  const by = [...copied(real), ...greyed(clear)];
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...by]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
   const read = await opened(home, real, t, file);
@@ -174,8 +209,8 @@ async function frame(
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
-    ...[...seek(t), "-i", read, "-frames:v", "1"],
-    ...["-vf", `${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
+    ...[...seek(t), ...(clear?.open ?? []), "-i", read, "-frames:v", "1"],
+    ...["-vf", `${clear?.grey ?? ""}${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -224,7 +259,7 @@ export async function still(
     end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
   // Kept under t's own key too, so the next ask for t finds it and runs neither ffmpeg nor ffprobe.
-  const { file } = place(home, real, t, w, by);
+  const { file } = await place(home, real, t, w, by);
   const part = `${file}.${process.pid}.part`;
   copyFileSync(last, part);
   renameSync(part, file);
@@ -232,11 +267,13 @@ export async function still(
 }
 
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
-function place(home: string, real: string, t: number, w: number, grade?: string) {
+async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...copied(real)]);
+  const clear = await clearly(real, size, mtimeMs);
+  const by = [...copied(real), ...greyed(clear)];
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");
-  return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
+  return { size, mtimeMs, clear, key, folder, file: join(folder, `${key}.jpg`) };
 }
 
 async function stillAt(
@@ -247,13 +284,21 @@ async function stillAt(
   grade?: string,
   by?: string,
 ): Promise<string | undefined> {
-  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
+  const { size, mtimeMs, clear, key, folder, file } = await place(home, real, t, w, by);
   if (!grade) {
     const read = await opened(home, real, t, file);
     const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(read);
     return make(key, folder, LIMIT, file, (part) => [
-      ...[...seek(t), "-i", read],
-      ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...[...seek(t), ...(clear?.open ?? []), "-i", read],
+      ...[
+        "-frames:v",
+        "1",
+        "-vf",
+        `${clear?.grey ?? ""}${hdr}${SQUARE},scale=${w}:-2`,
+        "-q:v",
+        "4",
+        part,
+      ],
     ]);
   }
   if (existsSync(file)) return file;

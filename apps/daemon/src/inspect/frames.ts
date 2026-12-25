@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
 import { clock, fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
+import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
 import { probe, quoted } from "./probe.ts";
 import { seekable } from "./stream.ts";
@@ -70,6 +71,7 @@ export async function frames(
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
+  const clear = overGrey(source);
   const stop = Math.min(to ?? source.seconds, source.seconds);
   const times: number[] = [];
   for (let i = 0; i < MOST && from + i * every < stop; i++) times.push(from + i * every);
@@ -77,7 +79,7 @@ export async function frames(
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
-  const scale = `${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
+  const scale = `${clear?.grey ?? ""}${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
   const made: number[] = [];
   try {
     if (every <= denseLimit(source.size)) {
@@ -86,7 +88,7 @@ export async function frames(
       // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
       // measured without it, so adding it means measuring the cutoff again.
       await ffmpeg(path, [
-        ...["-ss", String(from), "-t", String(end - from), "-i", file],
+        ...["-ss", String(from), "-t", String(end - from), ...(clear?.open ?? []), "-i", file],
         ...["-vf", `${oncePass(every, list)},${scale}`, "-fps_mode", "passthrough"],
         // A fixed quality, what a seek's still gets from HD footage: left to itself,
         // the encoder lowers it still by still (55 KB to 19 KB over ten).
@@ -113,7 +115,8 @@ export async function frames(
     } else {
       for (const [i, t] of times.entries()) {
         await ffmpeg(path, [
-          ...["-hwaccel", "auto", "-ss", String(t), "-i", file],
+          ...(clear?.open ?? ["-hwaccel", "auto"]),
+          ...["-ss", String(t), "-i", file],
           ...["-frames:v", "1", "-vf", scale, name(i)],
         ]);
         // A time in the last moments, after the final frame, gives no still.
@@ -133,5 +136,10 @@ export async function frames(
       `${made.length} stills; a call reads at most ${MOST} times, so call again with from: ${rest} for the rest.`,
     );
   }
+  if (clear) lines.push("This file can be see-through: any clear part is drawn mid grey here.");
+  else if (source.alpha)
+    lines.push(
+      "This file is see-through in places, but this ffmpeg has no libvpx to read that, so it's drawn solid here.",
+    );
   return lines.join("\n");
 }
