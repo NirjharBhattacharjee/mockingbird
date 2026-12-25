@@ -310,7 +310,7 @@ cut holds another clip's words), so a file replaced at the same path gets a new 
 draft, so it needs no yes to the video's graphics (#964). Three are made at once, apart from the plain stills' three, so a slow one doesn't hold up the others. Each side says when its picture is being made; when one can't be
 made, the row says so and keeps the change's words. One whose render took over two minutes isn't tried again until its version or a file it draws from changes, or the workspace starts again (#1196). A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
-video's project file, or a file that plays (footage, a picture, a LUT, an overlay page
+video's project file, or a file that plays (footage, a picture, a LUT, one of the library's that a grade names (#1219) too, an overlay page
 and what it shows), last changed says `stale`, and the page labels it
 "from before the last change" (#403, #1113); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
