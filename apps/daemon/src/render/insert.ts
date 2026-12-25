@@ -3,13 +3,15 @@ import { RGB } from "../effects/clear.ts";
 import { CLEAR, decoderFor, labelled } from "../inspect/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, to709 } from "../inspect/matrix.ts";
+import { notDrawn } from "../inspect/photo.ts";
 import { probe } from "../inspect/probe.ts";
+import { asPng } from "../inspect/stream.ts";
 import type { Insert } from "./types.ts";
 
 /** How an insert's file is read (#252, #887, #1080, #1083). */
 
-/** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
-export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
+/** Files ffmpeg reads as one still picture, which then has to be repeated to last. Any other photo is made one (`asPng`). */
+export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 
 /** An insert as the graph takes it: `sdr`, its first filters; whether it's see-through and RGB; the decoder it needs. */
 export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
@@ -19,11 +21,17 @@ export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; deco
  * edit that's `bt709`, one with no tag is labelled so too, as the clips are: ffmpeg took it for
  * BT.601 there, and changed its colours.
  */
-export async function read(insert: Insert, bt709: boolean): Promise<Read> {
+export async function read(given: Insert, bt709: boolean): Promise<Read> {
+  // A photo ffmpeg can't repeat is read from its PNG (#898).
+  // ponytail: not held, so a render over an hour can lose it to a full cache, as it can an overlay.
+  const insert = { ...given, path: await asPng(given.path) };
   const still = STILL.test(insert.path);
   const fx = !!insert.effects?.length;
   if (still && !fx) return insert;
   const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
+  // An ffmpeg that draws SVG knows its pixels.
+  const drawing = /^(unknown)?$/.test(pix) && notDrawn(basename(given.path));
+  if (drawing) throw new Error(drawing);
   const decoder = alpha ? decoderFor(codec) : undefined;
   const sdr = [
     labelled(decoder, matrix),
