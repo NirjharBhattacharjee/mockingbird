@@ -22,12 +22,14 @@ instead.
 ## Before you start
 
 - Call `status`. If mockingbird's tools are missing, the user needs mockingbird
-  v0.3.0 or newer (`brew install nirjharbhattacharjee/mockingbird/mockingbird`,
-  then `mockingbird models pull`). If `render` doesn't list `focus`, `split`,
-  `texts`, `inserts` and `audio`, or there's no `pauses` tool, mockingbird
-  is older: tell the user to update (`brew upgrade mockingbird`) and stop. The `motion` tool is needed
-  only for step 7; without it (an older mockingbird, or an Intel Mac), make
-  a plain captioned short and say why it isn't animated.
+  v0.3.0 or newer: call `install_mockingbird` if you have it, or follow the
+  [install guide](https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/AGENT_INSTALL.md).
+  If `render` doesn't list `focus`, `split`, `texts`, `inserts` and `audio`, or
+  there's no `pauses` tool, mockingbird is older: tell the user to run the
+  installer again (`brew upgrade mockingbird` if they installed it with
+  Homebrew) and stop. The `motion` tool is needed only for step 7; without it
+  (an older mockingbird, or Linux on ARM without `MOCKINGBIRD_CHROME`), make a
+  plain captioned short and say why it isn't animated.
 - Use absolute paths. Renders land beside the source as `<name>-short-N.mp4`
   unless you pass `out`; mockingbird never overwrites a file.
 - If the user didn't say what kind of video this is or what they want from
@@ -35,9 +37,8 @@ instead.
   sets the framing, pace, graphics and music this playbook leaves open.
 - If the user gave a reference video they want to match, run **style-match**
   on it first.
-- If the short will have graphics or titles, run **look** first (`guide("look")`):
-  design this video's look with the user, and start cutting only after they
-  approve it. Skip it when they say to.
+- If the short will have several graphics that should belong together, **look**
+  (`guide("look")`) covers making a look for it.
 
 ## Steps
 
@@ -69,22 +70,21 @@ instead.
    `split`), or a project per short from `edit`, with `set` giving it
    `size: "1080x1920"` and `captions: {}`. A project takes clips from more
    than one video and makes its own captions when it renders, so it doesn't
-   see the SRT you fixed in step 4: add each misheard name with
-   `dictionary_add` first. Either way, b-roll only where the speech names
+   see the SRT you fixed in step 4: fix each misheard word with `edit`'s
+   `fix_word`, or pass that SRT as `captions` with the project. Either way, b-roll only where the speech names
    something worth seeing, music low and ducked, and a sound effect only on
    a beat that matters. For a plain captioned short (or where `motion` isn't
    available), pass the captions here and go to step 8. For anything that moves, leave captions
    and titles out and go on.
 7. **Animate.** Per **motion-graphics**: a script from its short template
    (a hook that slams in, a new framing every couple of seconds, punch-ins
-   and pops on the keywords, two or three callouts, pill captions, a sound
-   on each beat), run with `motion` over the cut and the SRT from step 4.
-   If the user approved a look (**look**), draw the hook, callouts and
+   and pops on the keywords, two or three callouts, pill captions, sounds
+   on the hits), run with `motion` over the cut and the SRT from step 4.
+   If the video has its own look (**look**), draw the hook, callouts and
    titles with it instead of the template's `THEMES.punch`: import the built
    look the `look` tool named and call its pieces (`title`, `label`, `stat`
    and any of its own). The template's pill captions keep `THEMES.punch`;
-   the look doesn't style them yet. Keep the template's hook, callouts and
-   titles only when the look was skipped.
+   the look doesn't style them yet.
 8. **Review.** Hand the file to the **reviewer** agent with what the short
    is meant to be. Fix what it finds and render again (a new file each time);
    don't argue with a failed check.

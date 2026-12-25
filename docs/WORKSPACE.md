@@ -2,8 +2,8 @@
 
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
 > conversation with an agent, each project's library and the agents view
-> are built, in a desktop window or a browser ([§6](#6-running-it)).
-> Versions in pictures, the preview and the timeline aren't yet. Each phase in
+> are built, in a desktop window or a browser ([§6](#6-running-it)),
+> with versions in pictures, the preview and the timeline. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com

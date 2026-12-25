@@ -12,7 +12,7 @@ import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
-import { trimCache } from "../install/cache.ts";
+import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
@@ -24,6 +24,7 @@ import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
 import { framesOf, onClips, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
 import { segmented } from "./segmented.ts";
+import { readSources, sourcesOf } from "./sources.ts";
 import { subjectMasks } from "./subjects.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
 
@@ -72,11 +73,6 @@ function checkFx(effects: unknown, what: string, picture = false) {
     if (typeof e.file === "string") requireFile(e.file, "LUT");
   }
 }
-
-/** The files `clips` are cut from, `path` first, each once. */
-const sourcesOf = (path: string, clips: Clip[]) => [
-  ...new Set([path, ...clips.map((c) => c.path ?? path)]),
-];
 
 /** Every clip, insert and layer checked before anything is read, and each file they name there. */
 function checkCut(
@@ -131,7 +127,9 @@ export async function render(...args: Parameters<typeof renderCut>): Promise<str
   // Ducking is a compressor keyed on the speech, so a cut with no sound has nothing to duck under.
   const [path, clips] = args;
   const files = new Set(clips.map((c) => c.path ?? path));
-  const speech = (await Promise.all([...files].map((f) => probe(f)))).some((p) => p.audio);
+  const speech = (await Promise.all([...files].map((f) => probe(f, { grid: false })))).some(
+    (p) => p.audio,
+  );
   const ducked = speech ? o.sounds?.find((s) => s.duck) : undefined;
   return (
     said +
@@ -169,7 +167,9 @@ async function renderCut(
   requireFile(path, "File");
   checkCut(path, clips, { inserts, adjust, sounds });
   const files = sourcesOf(path, clips);
-  const probes = new Map(await Promise.all(files.map(async (f) => [f, await probe(f)] as const)));
+  // MPEG-TS footage is read from its copy (#900). What's said of it names the file.
+  const { copies, probes } = await readSources(files);
+  using _ = hold([...copies.values()].filter(isCached));
   const of = (c: Clip) => probes.get(c.path ?? path) as Awaited<ReturnType<typeof probe>>;
   const source = probes.get(path) as Awaited<ReturnType<typeof probe>>;
   for (const c of clips) {
@@ -184,7 +184,8 @@ async function renderCut(
     }
     // A clip past the end would come out short, and captions timed to it would drift. A hair
     // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
-    if (tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
+    // A draft's proxy was checked when it was made: `held` is there, if only as undefined.
+    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
@@ -204,6 +205,7 @@ async function renderCut(
   };
   const shaped = clips.map((c, i) => ({
     ...c,
+    path: copies.get(c.path ?? path),
     silent: audio && !of(c).audio,
     sdr: toSdrFor(of(c).transfer) ?? as709(c, i),
   }));
@@ -225,15 +227,16 @@ async function renderCut(
     }
   }
   // A source without a grid of frames can have gaps, or frames off their places: each clip is
-  // opened at the frame on screen at its start (#846, #851). A draft's proxy was checked
-  // already: `held` is there, if only as undefined.
+  // opened at the frame on screen at its start (#846, #851). A proxy says which.
   await inBatches(shaped, 8, async (c) => {
     if ("held" in c) return;
     const { grid, zero } = of(c);
     const held = grid ? firstAfter(grid, c.from) : await heldFrom(c.path ?? path, c.from, zero);
     if (held !== undefined) c.held = held;
   });
-  await inBatches(shaped, 8, (c) => checkLeft(c, c.path ?? path, of(c)));
+  await inBatches(shaped, 8, (c, i) =>
+    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c)),
+  );
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
