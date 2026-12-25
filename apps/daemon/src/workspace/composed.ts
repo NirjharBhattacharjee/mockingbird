@@ -19,6 +19,7 @@ import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
 import { type Grid, probe } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
 import { place } from "../render/place.ts";
 import type { AskEngine } from "./engine.ts";
@@ -136,7 +137,10 @@ async function cutDown(p: Project, at: number, dir: string) {
   const first = p.clips[0];
   if (!first) return;
   // One that can't be read has no grid: the render says so, or shows it by its times.
-  const read = (path: string) => probe(resolve(dir, path)).catch(() => undefined);
+  const read = (path: string) =>
+    seekable(resolve(dir, path))
+      .then((file) => probe(file))
+      .catch(() => undefined);
   const fps = p.fps ?? ((await read(first.path))?.fps || 30);
   const clock = { fps, places: place(compile(p, dir).clips, fps) };
   const shown = excerpt(p, at, dir, clock)?.project.clips ?? [];
