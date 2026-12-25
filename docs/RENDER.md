@@ -78,6 +78,13 @@ transparency, so one that says it has some (`alpha_mode`) is opened with
 colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
 solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
+With a blend mode, the blended picture is laid over the untouched one as
+see-through as the insert is, so a logo's clear parts change nothing (#907).
+
+**Sources that differ (#948).** Clips are joined at the widest channel layout among
+them, so a mono clip first doesn't make a stereo one mono, and a mono-only edit stays
+mono. A stereo edit with one 5.1 or 4-channel clip comes out as 5.1 or 4 channels. An insert's pixels are made square first, as a clip's are. Where a source's sound
+runs on past its picture, a clip from there shows its last frame.
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
 captions, text or inserts), there's no split or draft, and no clip has a
@@ -272,8 +279,8 @@ with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of 
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
-`effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
-`render/{batch,camera,caption-track,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
+`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
+`render/{batch,camera,caption-track,clip-sound,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
 frame, and its length is its frames, not its file's length: an .mkv rounds
