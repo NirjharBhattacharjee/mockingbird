@@ -59,11 +59,18 @@ jobs:
 
   # Linux and Windows (#151): macOS-only parts (Core Text, sandbox-exec,
   # launchctl) skip there until they're ported. A failure fails the run (#466).
+  # Windows runs the unit tests in three parts on three machines (#1246): most of
+  # their time is starting git, 30 to 40 ms a run there. Four files at a time on
+  # one machine took as long as half of them, and tests ran past their limits.
   check-other:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -74,7 +81,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun run test
+      - run: bun run test ${{ matrix.part && format('--shard={0}', matrix.part) }}
 
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,

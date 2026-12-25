@@ -123,7 +123,7 @@ project file the agent builds up with `edit`.
 ## 5. The tools
 
 The MCP server (`apps/daemon/src/mcp/`) serves each domain's `tools.ts`
-([STRUCTURE.md](./STRUCTURE.md)). Each tool, with its options, is documented in [MCP.md](./MCP.md).
+([STRUCTURE.md](./STRUCTURE.md)). [MCP.md](./MCP.md) says what each tool is for, and the server's own tool list has the options.
 
 ## 6. Transcription
 

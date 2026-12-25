@@ -1,6 +1,5 @@
 /**
- * What a reference's grade is, told apart from its content
- * (docs/COLOUR_RESEARCH.md §4.1 to §4.3 and §5): pixels in Oklab, cues per
+ * What a reference's grade is, told apart from its content: pixels in Oklab, cues per
  * shot (tone, the tint of near-neutral pixels by zone, chroma about that
  * neutral, skin), and their agreement across shots shrinking each cue
  * toward no change.
@@ -158,7 +157,7 @@ export type Sym = V3;
 
 export const SECTORS = 12;
 
-/** One shot's cues (§5). */
+/** One shot's cues. */
 export type Cues = {
   /** How many pixels: shots weigh by their length. */
   count: number;

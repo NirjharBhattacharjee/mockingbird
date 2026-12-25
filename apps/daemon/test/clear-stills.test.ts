@@ -69,6 +69,7 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through fi
       files.push("gap.webm");
     }
     run("-f", "lavfi", "-i", `testsrc2=s=${W}x${H}:r=10:d=1`, "-c:v", "prores_ks", at("solid.mov"));
+    run("-i", at("solid.mov"), "-frames:v", "1", "-pix_fmt", "rgb24", at("solid.png"));
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -111,16 +112,15 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through fi
     }
   }, 60_000);
 
-  test("a solid clip's still has the name and bytes it had", async () => {
-    const jpg = (await still(at("home"), at("solid.mov"), 0.5, W)) as string;
+  test("a solid picture's still has the name and bytes it had", async () => {
+    const jpg = (await still(at("home"), at("solid.png"), 0, W)) as string;
     const vf = `scale='trunc(iw*sar/2)*2':ih,setsar=1,scale=${W}:-2`;
-    run("-ss", "0.5", "-i", at("solid.mov"), "-frames:v", "1", "-vf", vf, "-q:v", "4", at("w.jpg"));
+    run("-i", at("solid.png"), "-frames:v", "1", "-vf", vf, "-q:v", "4", at("w.jpg"));
     expect(readFileSync(jpg).equals(readFileSync(at("w.jpg")))).toBe(true);
-    const { size, mtimeMs } = await Bun.file(at("solid.mov")).stat();
-    const key = [at("solid.mov"), size, mtimeMs, 0.5, W, undefined, "square-pixels,hdr-to-sdr"];
-    // `undefined` twice, as the plain still's key has always had it; "held-2" since #1229.
-    const name = new Bun.CryptoHasher("sha256");
-    name.update(JSON.stringify([...key, undefined, "held-2"]));
+    const { size, mtimeMs } = await Bun.file(at("solid.png")).stat();
+    const key = [at("solid.png"), size, mtimeMs, 0, W, undefined, "square-pixels,hdr-to-sdr"];
+    // `undefined` twice, as the plain still's key has always had it.
+    const name = new Bun.CryptoHasher("sha256").update(JSON.stringify([...key, undefined]));
     expect(basename(jpg)).toBe(`${name.digest("hex")}.jpg`);
     expect(await frames(at("solid.mov"), 1)).not.toContain("see-through");
   });

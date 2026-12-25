@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fineClock } from "../src/clock.ts";
 import { DENSE, denseLimit, frames, oncePass } from "../src/inspect/frames.ts";
+import { to709, toJpeg } from "../src/inspect/matrix.ts";
 
 test("close stills come from one pass that numbers each still (#326)", () => {
-  const at = (t: string) => `(round((${t}+3)*10)/10+-3.9994)`;
+  const at = (t: string) => `(round((${t}+3)*10)/10+${-4 + (0.5 - 1e-6) / 10})`;
   expect(oncePass(2, "/t/stills.txt", { rate: 10, start: 0 }, 4, 3)).toBe(
     `select='gte(${at("t")},ld(0)*2)*st(0,floor(${at("t")}/2)+1)',` +
       `setpts='floor(${at("T")}/2)/TB',settb=1,metadata=add:still:1,metadata=print:file=/t/stills.txt`,
@@ -45,14 +46,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("frames (integration)", ()
       const [, label, got] = line.match(/^\[(.+)\] (.+)$/) ?? [];
       expect(label).toBe(fineClock(Math.round(t * 1000)));
       const want = join(dir, "seek.jpg");
-      run(["-y", "-ss", String(at(t)), "-i", file, "-frames:v", "1", "-q:v", "5", want]);
+      const vf = `${to709("", false)},${toJpeg(320)}`;
+      run([
+        ...["-y", "-ss", String(at(t)), "-i", file, "-frames:v", "1"],
+        ...["-vf", vf, "-q:v", "5", want],
+      ]);
       expect([t, readFileSync(got as string).equals(readFileSync(want))]).toEqual([t, true]);
     }
   };
 
-  test("one pass gives the stills a seek to each time gives (#326)", async () => {
+  test("one pass gives the stills a seek to the frame nearest each time gives (#326, #1152)", async () => {
     expect(0.7).toBeLessThanOrEqual(DENSE);
-    await same(clip("steady.mp4", "null"), 0.7, (t) => t);
+    await same(clip("steady.mp4", "null"), 0.7, (t) => Math.round(t * 10 + 1e-6) / 10 - 0.001);
   });
 
   test("in a recording with gaps each is the frame on screen, in one pass or by seeks (#1169)", async () => {

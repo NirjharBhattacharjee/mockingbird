@@ -14,7 +14,7 @@ import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
-import { opened, timeline } from "./camera.ts";
+import { opened, stretch, timeline } from "./camera.ts";
 import { colours } from "./colours.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import { read, solidNote } from "./insert.ts";
@@ -214,12 +214,13 @@ async function renderCut(
       );
     }
   }
-  // A source without a grid of frames can have gaps, or frames off their places: each clip is
-  // opened at the frame on screen at its start (#846, #851). A proxy says which.
+  // Off a grid of frames there can be gaps: a clip opens on the frame on screen (#846, #851). A proxy says which.
   await inBatches(shaped, 8, async (c) => {
     if ("held" in c) return;
+    const { grid } = of(c);
     const held = await heldAt(c.path ?? path, c.from, of(c));
     if (held !== undefined) c.held = held;
+    else if (grid) c.shown = stretch(grid, c, rate);
   });
   for (const [i, c] of shaped.entries())
     checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate);
@@ -227,7 +228,8 @@ async function renderCut(
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
     masked.map((c) => ({
-      ...{ path: c.path ?? path, from: c.from, to: c.to, size: of(c).size, fps: of(c).fps },
+      ...{ path: c.path ?? path, from: c.shown?.from ?? c.from, to: c.shown?.to ?? c.to },
+      ...{ size: of(c).size, fps: of(c).fps },
       prefix: `${c.sdr ? `${c.sdr},` : ""}${SQUARE},`,
       home: mockingbirdHome(),
     })),
