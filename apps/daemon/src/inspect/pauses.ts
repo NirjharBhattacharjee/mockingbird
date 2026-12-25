@@ -9,6 +9,7 @@
 
 import { onClock, soundInput, startsOf, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
+import { probe } from "./probe.ts";
 
 /** A pause, in seconds of the source, rounded to hundredths as the scripts printed. */
 export type Pause = { start: number; end: number; length: number };
@@ -148,35 +149,9 @@ export async function findPauses(
   return parseSilence(err, from, end);
 }
 
-/** A file's length in seconds, and its picture's size as `WxH` (undefined with no picture). */
-async function probeFile(path: string): Promise<{ seconds: number; size?: string }> {
-  const { out } = await run(
-    [
-      ...[
-        "ffprobe",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration:stream=codec_type,width,height",
-      ],
-      ...["-of", "json", path],
-    ],
-    `ffprobe couldn't read ${path}`,
-  );
-  const { format, streams = [] } = JSON.parse(out) as {
-    format?: { duration?: string };
-    streams?: { codec_type: string; width?: number; height?: number }[];
-  };
-  const picture = streams.find((s) => s.codec_type === "video");
-  return {
-    seconds: Number(format?.duration ?? 0),
-    size: picture?.width ? `${picture.width}x${picture.height}` : undefined,
-  };
-}
-
 /** A finished video's size, length and loudness (EBU R128 integrated, true peak), for `style-match`. */
 export async function measure(path: string): Promise<string> {
-  const { seconds, size } = await probeFile(path);
+  const { video, seconds, size } = await probe(path, { grid: false });
   // A video with no sound still has a size and a length.
   const heard = await run(
     [
@@ -201,7 +176,7 @@ export async function measure(path: string): Promise<string> {
   const integrated = summary.match(/I:\s+(-?[\d.]+|-inf) LUFS/)?.[1] ?? "?";
   const peak = summary.match(/Peak:\s+(-?[\d.]+|-inf) dBFS/)?.[1] ?? "?";
   return [
-    `size ${size ?? "no picture"}`,
+    `size ${video ? size : "no picture"}`,
     `length ${seconds.toFixed(1)}s`,
     heard ? `loudness ${integrated} LUFS, true peak ${peak} dBTP` : "loudness: no sound",
     "cuts: call `scenes` on the same file",

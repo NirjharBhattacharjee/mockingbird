@@ -133,7 +133,7 @@ export async function probe(
     transfer: transferOf(picture?.color_transfer),
     video: has("video"),
     audio: has("audio"),
-    seconds: Number(format?.duration ?? 0),
+    seconds: Number(format?.duration) || (await packetsEnd(path, Number(format?.start_time) || 0)),
     zero: Number(format?.start_time) || 0,
     side: Math.min(width, height),
     size: `${width}x${height}`,
@@ -141,6 +141,25 @@ export async function probe(
     asStored:
       sar === 1 && !picture?.side_data_list?.some((d) => d.side_data_type === "Display Matrix"),
   };
+}
+
+/**
+ * How long a file is that doesn't say (#883), as a browser's recording doesn't: to the end of its
+ * last packet, listed without decoding. 0 for one that can't be told, and for a picture file,
+ * whose one packet isn't a length.
+ */
+async function packetsEnd(path: string, zero: number): Promise<number> {
+  const entries = ["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"];
+  const proc = spawn(["ffprobe", "-v", "error", ...entries, path], { stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  let end = 0;
+  for (const line of out.split("\n")) {
+    const [pts, lasts] = line.split(",").map(Number.parseFloat);
+    const at = (pts as number) + (lasts || 0) - zero;
+    if (at > end) end = at;
+  }
+  return end > 0.1 ? Number(end.toFixed(3)) : 0;
 }
 
 /**

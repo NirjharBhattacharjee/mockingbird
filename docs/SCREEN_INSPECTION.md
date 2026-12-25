@@ -115,7 +115,9 @@ Full-resolution extraction and OCR also accept at most 320 million source
 pixels per call, counting each distinct frame once.
 Increase `every` or choose a shorter range when a sample limit is reached.
 One call has a five-minute deadline, and each subprocess has a 90-second
-limit. Long or complex footage can reach those limits. The tools return an
+limit. Long or complex footage can reach those limits. Every frame's time is
+read first, whatever the range: four minutes of 4K at 60 fps took 69 s on a
+busy M3 Mac, so for more than that, cut out the part you need first (#882). The tools return an
 error instead of silently reducing coverage.
 
 Outputs never replace an existing file or directory. Each call uses its own
