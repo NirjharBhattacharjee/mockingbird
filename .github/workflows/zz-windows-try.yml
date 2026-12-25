@@ -1,0 +1,27 @@
+# Scratch: how to run the Windows unit tests faster (#1246). Not for the PR.
+name: windows-try
+on:
+  push:
+    branches: [agent/windows-tests]
+permissions:
+  contents: read
+concurrency:
+  group: windows-try
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ["--shard=1/2", "--shard=2/2", "--parallel=4", "--parallel=2"]
+    name: try ${{ matrix.args }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: echo "$env:NUMBER_OF_PROCESSORS processors"
+      - run: bun run test ${{ matrix.args }}
