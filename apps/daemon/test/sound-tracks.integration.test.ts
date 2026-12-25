@@ -1,14 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadAudio } from "@mockingbird/audio";
+import { edit } from "@mockingbird/timeline";
 import { measureAudio } from "../src/inspect/measure-audio.ts";
 import { findPauses, measure } from "../src/inspect/pauses.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 import { trackNote } from "../src/inspect/tracks.ts";
 import { render } from "../src/render/cut.ts";
 import { loudness } from "../src/render/loudness.ts";
+import { renderTools } from "../src/render/tools.ts";
+import { transcriptTools } from "../src/transcript/tools.ts";
 import { BEEPS, beeps, FLASHES, ffmpeg, LENGTH, near, onsets, seconds, X264 } from "./beeps.ts";
 
 /** Files with several sound tracks (#880): every tool hears the one the render plays, the first. */
@@ -17,14 +20,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   () => {
     let dir = "";
     const saved = process.env.MOCKINGBIRD_HOME;
+    const savedModel = process.env.MOCKINGBIRD_ASR_MODEL;
     const at = (name: string) => join(dir, name);
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "mb-tracks-"));
+      // The real models in a home of its own, for `transcribe`.
+      const real = saved ?? join(homedir(), ".mockingbird");
+      mkdirSync(at("home"));
+      for (const d of ["models", "bin"]) symlinkSync(join(real, d), join(at("home"), d));
       process.env.MOCKINGBIRD_HOME = at("home");
+      process.env.MOCKINGBIRD_ASR_MODEL = "ggml-base.en.bin";
     });
     afterAll(() => {
       if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
       else process.env.MOCKINGBIRD_HOME = saved;
+      if (savedModel === undefined) delete process.env.MOCKINGBIRD_ASR_MODEL;
+      else process.env.MOCKINGBIRD_ASR_MODEL = savedModel;
       rmSync(dir, { recursive: true, force: true });
     });
 
@@ -83,9 +94,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     test("the tools say there are two, and that the one used is silent (#1100)", async () => {
       const file = twoTracks("said.mov", `anullsrc=r=48000:cl=stereo:d=${LENGTH}`);
       const note = "has 2 sound tracks. Only the first is used, and it's silent.";
-      for (const tool of inspectTools.filter((t) => ["measure", "audio_stats"].includes(t.name))) {
-        expect(await tool.run({ path: file })).toContain(note);
+      const said = (answer: string) => expect(answer.split(note).length).toBe(2); // exactly once
+      for (const tool of inspectTools) {
+        if (["measure", "audio_stats", "pauses"].includes(tool.name)) {
+          said(await tool.run({ path: file }));
+        }
+        if (tool.name === "sync") said(await tool.run({ paths: [file, file], window: 10 }));
       }
+      const [transcribe] = transcriptTools(
+        () => {},
+        () => Promise.reject(new Error("no project here")),
+      );
+      said(await transcribe.run({ path: file }));
+      const [rendering] = renderTools(() => {});
+      said(await rendering.run({ path: file, clips: [{ from: 0, to: 3 }], draft: true }));
+      const project = at("project.json");
+      edit(project, [{ op: "add", type: "clip", path: "said.mov", from: 0, to: 3 }]);
+      said(await rendering.run({ project, draft: true }));
       expect(await trackNote(twoTracks("heard.mov"))).toContain("Only the first is used. To");
       ffmpeg("-i", file, "-map", "0:v", "-map", "0:a:1", "-c", "copy", at("one.mov"));
       expect(await trackNote(at("one.mov"))).toBe("");
