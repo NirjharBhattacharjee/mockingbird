@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "@mockingbird/timeline";
 import { frames } from "../src/inspect/frames.ts";
+import { probe } from "../src/inspect/probe.ts";
 import { renderProject } from "../src/render/project.ts";
 import { still } from "../src/workspace/stills.ts";
+
+const SLOW = ["one-0.mp4", "one-3.mp4", "half-0.mp4", "half-3.mp4"];
 
 /** Stills inside a recording's gaps against the frame a clip cut there opens on (#1169). */
 
@@ -39,6 +42,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
     made("gaps.mkv", "select='not(between(t,1.48,1.72))*not(between(t,4,5.5))'");
     // One whose clock starts well past 0.
     run("-i", at("steady.mp4"), "-c", "copy", "-output_ts_offset", "7.3", at("late.mkv"));
+    // A time lapse: a second or two a frame, some stored ahead of the ones shown before them.
+    for (const [rate, fps] of Object.entries({ one: "1", half: "1/2" }))
+      for (const ahead of ["0", "3"])
+        run(
+          ...["-f", "lavfi", "-i", `color=black:s=64x36:r=${fps}:d=24,format=yuv420p`],
+          ...["-vf", "geq=lum='20+mod(N*7,200)':cb=128:cr=128,scale=640:360"],
+          ...["-c:v", "libx264", "-bf", ahead, "-b_strategy", "0", "-qp", "4"],
+          at(`${rate}-${ahead}.mp4`),
+        );
+    // One with gaps: each frame is held a while, or a long while.
+    run(
+      ...["-f", "lavfi", "-i", "color=black:s=64x36:r=1:d=40,format=yuv420p"],
+      ...[
+        "-vf",
+        "geq=lum='20+mod(N*7,200)':cb=128:cr=128,scale=640:360,select='not(mod(n,3))+lt(n,9)'",
+      ],
+      ...["-fps_mode", "vfr", "-c:v", "libx264", "-bf", "3", "-b_strategy", "0", "-qp", "4"],
+      at("slides.mp4"),
+    );
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -48,6 +70,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
       ...{ "screen.mp4": all, "steady.mp4": all, "late.mkv": all },
       // In the last frame before each gap, and in the gap.
       "gaps.mkv": [1.47, 1.495, 1.6, 3.98, 4.2, 5],
+      ...Object.fromEntries(SLOW.map((f) => [f, [0.4, 2, 5.2, 9.9, 13, 16.6, 22.5]])),
+      "slides.mp4": [2.5, 7.2, 10, 13.5, 20.9, 30.1],
     };
     for (const [file, times] of Object.entries(files)) {
       const got: Record<string, number[]> = {};
@@ -69,5 +93,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
       );
       expect([file, off]).toEqual([file, []]);
     }
-  }, 120_000);
+  }, 240_000);
+
+  test("a video of a frame a second or two is steady (#1229)", async () => {
+    const grids = await Promise.all(SLOW.map(async (f) => (await probe(at(f))).grid?.rate));
+    expect(grids).toEqual([1, 1, 0.5, 0.5]);
+  });
 });

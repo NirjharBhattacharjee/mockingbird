@@ -118,8 +118,9 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through fi
     expect(readFileSync(jpg).equals(readFileSync(at("w.jpg")))).toBe(true);
     const { size, mtimeMs } = await Bun.file(at("solid.mov")).stat();
     const key = [at("solid.mov"), size, mtimeMs, 0.5, W, undefined, "square-pixels,hdr-to-sdr"];
-    // `undefined` twice, as the plain still's key has always had it; "held" since #1169.
-    const name = new Bun.CryptoHasher("sha256").update(JSON.stringify([...key, undefined, "held"]));
+    // `undefined` twice, as the plain still's key has always had it; "held-2" since #1229.
+    const name = new Bun.CryptoHasher("sha256");
+    name.update(JSON.stringify([...key, undefined, "held-2"]));
     expect(basename(jpg)).toBe(`${name.digest("hex")}.jpg`);
     expect(await frames(at("solid.mov"), 1)).not.toContain("see-through");
   });

@@ -221,9 +221,8 @@ async function renderCut(
     const held = await heldAt(c.path ?? path, c.from, of(c));
     if (held !== undefined) c.held = held;
   });
-  await inBatches(shaped, 8, (c, i) =>
-    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c)),
-  );
+  for (const [i, c] of shaped.entries())
+    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate);
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(

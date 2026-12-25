@@ -4,11 +4,13 @@ import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
+import { rateOf, steady } from "../inspect/held.ts";
 import { is601 } from "../inspect/matrix.ts";
 import { isHeif } from "../inspect/photo.ts";
-import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
+import { heldFrom, SQUARE } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
+import { turns } from "./in-turn.ts";
 import { clearly, FORMATS, greyed } from "./see-through.ts";
 
 /**
@@ -16,22 +18,6 @@ import { clearly, FORMATS, greyed } from "./see-through.ts";
  * before-and-after pictures. Kept on disk by what the frame depends on, so a
  * page opened again draws them without ffmpeg.
  */
-
-/** Runs `work` with at most `n` running together; the rest wait their turn. */
-export function turns(n: number) {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(work: () => Promise<T>): Promise<T> => {
-    if (running >= n) await new Promise<void>((r) => waiting.push(r));
-    running++;
-    try {
-      return await work();
-    } finally {
-      running--;
-      waiting.shift()?.();
-    }
-  };
-}
 
 /** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
 const turn = turns(3);
@@ -69,10 +55,11 @@ async function known(
   real: string,
   t: number,
   start = 0,
+  far = 1.2,
 ): Promise<{ first: string; old?: boolean; seek: string[] }> {
   if (!Bun.which("ffprobe")) return { first: "", seek: seek(t) };
   // ffprobe counts from 0, whatever time the file starts at, and `-ss` from its start.
-  const near = t > 0 ? ["-read_intervals", `${start + Math.max(0, t - 1)}%${start + t + 1.2}`] : [];
+  const near = t > 0 ? ["-read_intervals", `${start + Math.max(0, t - 1)}%${start + t + far}`] : [];
   const proc = Bun.spawn(
     [
       ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", "v:0", ...near, "-show_entries"],
@@ -86,8 +73,9 @@ async function known(
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
   const filters = toSdrFor(transferOf(picture?.color_transfer));
   const zero = Number(format?.start_time) || 0;
-  // Few files start anywhere else, so only those are read twice.
-  if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
+  // Few files start anywhere else or are this slow, their next frame further on (#1229): read twice.
+  const next = Math.max(far, 12 / (rateOf(picture?.r_frame_rate) || 12));
+  if (t > 0 && (Math.abs(zero - start) > 0.1 || next > far)) return known(real, t, zero, next);
   const times = (packets as { pts_time?: string }[]).map((p) => Number(p.pts_time) - zero);
   const held =
     t > 0 && !steady(times.filter(Number.isFinite), t, picture)
@@ -156,10 +144,10 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame in a gap, before #1169. */
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame in a gap, before #1169, or of another in a slow video, before #1229. */
 const made = (real: string, t: number) => [
   ...(isStream(real) || isHeif(real) ? ["copy"] : []),
-  ...(t > 0 ? ["held"] : []),
+  ...(t > 0 ? ["held-2"] : []),
 ];
 
 /** A still that's kept already needs nothing known. */

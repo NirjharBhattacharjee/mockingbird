@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { onRate, steady } from "../src/inspect/probe.ts";
+import { steady } from "../src/inspect/held.ts";
+import { onRate } from "../src/inspect/probe.ts";
 import { inPieces } from "../src/render/pieces.ts";
 import { place } from "../src/render/place.ts";
 

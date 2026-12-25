@@ -199,7 +199,8 @@ stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
 and the workspace's trim limits read the copy too (#1170): in the file, a
 stretch after the join was heard seconds off. `startsAgain` finds that out
 from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
-or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. Without room
+or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. The workspace's library asks ffmpeg how long a
+restarted one plays, and makes no copy for that (#1232). Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.
@@ -226,15 +227,16 @@ its picture played early by the gap's length while its sound started on
 time, and on a phone's video a frame stamped a tick after its place was
 shown a frame early. So for a source without one frame rate throughout (no
 `grid`), render reads the packets near each clip's `from` (`heldFrom` in
-`inspect/probe.ts`, eight clips at a time), half a second past the window,
-so B-frames shown inside it aren't missed, and opens the clip at the frame
+`inspect/probe.ts`, eight clips at a time), half a second past the window
+(further in a slow video), so B-frames shown inside it aren't missed, and opens the clip at the frame
 on screen at `from`: the last one at or before it, 0.1 ms after counting as
 on it, since timestamps are rounded. The graph times every frame from that
 one to the microsecond (`settb=AVTB`), and `fps=start_time=0:round=up` shows
 each from its own time until the next one's, as a player would. Before the
 source's first frame the clip waits for it. After its last frame, where the
 sound runs on, `tpad` holds that frame for the clip's length. A source at
-one rate is read and rendered as before. Copying the picture is turned off
+one rate is read and rendered as before, but for a clip from inside its last frame,
+which holds that frame: seconds of a time lapse (#1229). Copying the picture is turned off
 for such a clip. A large source's draft proxy starts at that frame too and
 keeps every frame's time to the source's tick (`-enc_time_base demux`), and
 render takes the proxy's answer without reading it again. On an

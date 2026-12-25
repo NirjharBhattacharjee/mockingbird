@@ -1,7 +1,7 @@
 import { overGrey } from "../inspect/clear.ts";
 import { isHeif } from "../inspect/photo.ts";
 import { asPng } from "../inspect/stream.ts";
-import type { turns } from "./stills.ts";
+import type { turns } from "./in-turn.ts";
 
 /** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
 export const FORMATS =
