@@ -240,7 +240,7 @@ export function useLive(
           draw();
         })
         // A grade the engine can't bake keeps the last LUT, and the still says what's wrong. It
-        // isn't asked for again until the grade changes or its LUT is back: that would never stop.
+        // isn't asked for again until the grade changes or the video is fetched: that would never stop.
         .catch(() => {
           if (st.next === url) st.next = undefined;
         })
@@ -250,7 +250,7 @@ export function useLive(
         });
     };
     pump();
-  }, [lut, on, lutGone]);
+  }, [lut, on, tl]);
 
   return { canvas, ready: ready && !covered && near(), on };
 }

@@ -113,6 +113,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       await quiet();
       await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 20_000);
 
+      // Gone and back before the page has looked, with the grade changed in between: the live view
+      // was refused that grade's LUT once, and gets it.
+      renameSync(lut, `${lut}.away`);
+      await page.eval(`(() => {
+        const ask = window.fetch;
+        window.fetch = async (...a) => {
+          const r = await ask(...a);
+          if (!r.ok && String(a[0]).startsWith("/api/lut")) window.refused = a[0];
+          return r;
+        };
+        const s = document.querySelector('[role="slider"][aria-label="Exposure"]');
+        s.focus();
+        for (const type of ["keydown", "keyup"])
+          s.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: "ArrowRight", shiftKey: true }));
+      })()`);
+      await page.until(`window.refused?.includes("exposure")`, 20_000);
+      renameSync(`${lut}.away`, lut);
+      await back();
+      await page.until(`${LIVE}?.dataset.lut?.includes("exposure")`, 20_000);
+      await quiet();
+
       // Gone and back once a render has named it: both stop.
       renameSync(lut, `${lut}.away`);
       await render();
