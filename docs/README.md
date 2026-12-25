@@ -48,6 +48,7 @@ Or with Homebrew on an Apple Silicon Mac:
 ```sh
 brew install nirjharbhattacharjee/mockingbird/mockingbird
 mockingbird models pull
+mockingbird models pull chrome
 ```
 
 **2. Give it to your agents**
@@ -137,6 +138,7 @@ git clone https://github.com/NirjharBhattacharjee/mockingbird.git
 cd mockingbird
 bun install
 bun apps/daemon/src/cli.ts models pull
+bun apps/daemon/src/cli.ts models pull chrome
 (cd apps/cli && go build -o mockingbird .)
 mkdir -p ~/.local/bin
 ln -sf "$PWD/apps/cli/mockingbird" ~/.local/bin/mockingbird
@@ -259,13 +261,13 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 - **[RENDER.md](./RENDER.md)** — how `render`, `motion` and `music` build a video:
   filter graph, ffmpeg, stream copy, the segment cache, the motion sandbox.
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — stack, how an edit flows,
-  layout, packaging, CI and the roadmap.
+  layout, packaging and CI.
 - **[SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)** — threat model, data
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
 - **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
-  (projects, threads, versions) and its rules. Not built yet.
+  (projects, threads, versions) and its rules.
   [WORKSPACE_HAND.md](./WORKSPACE_HAND.md) is its part on changes by hand.
   [WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md) is its part on agents.
 

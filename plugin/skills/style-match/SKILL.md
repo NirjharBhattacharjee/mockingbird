@@ -46,7 +46,7 @@ Then with mockingbird:
 | Caption height | `captionsY` |
 | B-roll every N seconds | `inserts` spacing (only where the speech supports it) |
 | Loudness | nothing: mockingbird renders at −14 LUFS regardless |
-| Colour | `color_match` with the reference as `reference` and each clip as `clip`: it fits the clip's `grade` to the reference's look, content aside (**color-grade**, "Match a reference"). Send its `effect` with `edit`, then check with `scopes` and `reference` set: under 1 JND is a match. For a reference that is only numbers, grade the clip on its own first (`color_grade`), then move `exposure`, `curve` and `saturation` to land within about 0.05 of its mean luma and spread and 0.03 of its saturation |
+| Colour | `color_match` with the reference as `reference` and each clip as `clip`: it fits the clip's `grade` to the reference's look, content aside (**color-grade**, "Match a reference"). Send its `effect` with `edit`, then check with `scopes` and `reference` set, and look at a frame beside the reference: the distance only compares two tries on the same clip. For a reference that is only numbers, grade the clip on its own first (`color_grade`), then move `exposure`, `curve` and `saturation` to land within about 0.05 of its mean luma and spread and 0.03 of its saturation |
 
 Render, run `measure`, `scenes` and `scopes` (with `reference` set to the
 reference video) on your render, and compare. Within about 20% on

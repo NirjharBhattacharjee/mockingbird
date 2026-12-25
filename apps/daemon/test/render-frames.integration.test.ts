@@ -138,8 +138,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || !chrome)(
             if ("cache" in way) expect(said).toContain("0 of 2 segments reused");
             const got = shown(out);
             expect(got.map(([from, n]) => [from, n])).toEqual(want);
-            // No black frame flashes, and an insert's own frames come in order from its first.
-            expect(Math.min(...got.flatMap(([, , v]) => v))).toBeGreaterThan(47);
+            // No black frame flashes, and an insert's own frames come in order from its first. The
+            // grey is 47 or 48, by the system: labelled BT.709 (#1138), it's a hair under 47 on Windows.
+            expect(Math.min(...got.flatMap(([, , v]) => v))).toBeGreaterThan(46);
             for (const [, , luma] of [got[1], got[8]] as [number, number, number[]][]) {
               luma.forEach((v, i) => {
                 // From the frame before: a repeat adds 0 and a skip 8, in any ffmpeg's rounding.

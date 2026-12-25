@@ -215,7 +215,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   kept as a one-frame FFV1 `.mkv` in `<home>/cache/frames/`, apart from the
   stills. Each new grade of that moment runs only the LUT and the scale on
   it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
-  filter, which names the LUT's hash. A bad grade is a 400.
+  filter, which names the LUT's hash. A bad grade is a 400, one whose LUT is gone a 422.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the text of the `.cube` `render` and the still read, a
   pending match's LUT included (§11), from memory: it writes no file (#891).
@@ -399,8 +399,8 @@ twelve 30° OkLCh hue sectors (pixels under 0.01 chroma left out).
 `reference: { path, from?, to? }` reads 60 frames of a video or a still
 and prints `compare` in words: per zone the hue turn toward a named hue
 (when both sides have 0.02 chroma), chroma, a as greener or more magenta,
-b as yellower or bluer, and L, each left out under a small threshold; with
-the aims from COLOUR_RESEARCH.md §8. `images: true` writes waveform, RGB
+b as yellower or bluer, and L, each left out under a small threshold. Skin
+and the tone curve have aims (COLOUR_RESEARCH.md §8), the distance none. `images: true` writes waveform, RGB
 parade, vectorscope with the skin-tone line at 123°, and histogram PNGs,
 each averaged over the measured frames with `tmix`, to a new temp folder.
 

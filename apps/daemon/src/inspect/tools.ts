@@ -16,6 +16,7 @@ import { extras, scopes } from "./scopes.ts";
 import { seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
+import { trackNote, trackNotes } from "./tracks.ts";
 
 /** The tools that read a file's picture, sound or motion and change nothing. */
 export const inspectTools: [
@@ -54,7 +55,7 @@ export const inspectTools: [
   {
     name: "scopes",
     description:
-      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, how far skin sits from the skin-tone line, each with its unit, and whether the footage looks like log, Rec.709 or can't be told apart (then ask the user; never guess). `targets: true` adds what a graded talking head usually shows beside each number. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. `grade` (the `grade` effect's settings) measures the picture as that grade leaves it, before you save it. `detail: true` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. `reference` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs and the aims for a match. `images: true` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
+      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, how far skin sits from the skin-tone line, each with its unit, and whether the footage looks like log, Rec.709 or can't be told apart (then ask the user; never guess). `targets: true` adds what a graded talking head usually shows beside each number. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. `grade` (the `grade` effect's settings) measures the picture as that grade leaves it, before you save it. `detail: true` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. `reference` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs. `images: true` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
     inputSchema: INPUT.scopes,
     run: async (a) => {
       const file = requireFile(resolve(String(a.path)), "File");
@@ -102,11 +103,12 @@ export const inspectTools: [
       const shortest = within(a.shortest, 0.01, 10, "shortest", 0.25);
       const noise = within(a.noise, -90, 0, "noise", -35);
       const found = await sounded(file, () => findPauses(file, { from, to: end, noise, shortest }));
-      return pauseReport(found, from, end, {
+      const report = pauseReport(found, from, end, {
         shortest,
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
         margin: within(a.margin, 0, 5, "margin", 0.15),
       });
+      return report + (await trackNote(file));
     },
   },
   {
@@ -114,14 +116,21 @@ export const inspectTools: [
     description:
       "A finished video's picture size (WxH), length and loudness (EBU R128 integrated LUFS and true peak), to match a reference's style or check a render. Its cuts come from `scenes`.",
     inputSchema: INPUT.measure,
-    run: (a) => measure(requireFile(String(a.path), "File")),
+    run: async (a) => {
+      const file = requireFile(String(a.path), "File");
+      return (await measure(file)) + (await trackNote(file));
+    },
   },
   {
     name: "audio_stats",
     description:
       "Measure a file's sound, since you can't listen to it: integrated loudness (aim for -14 LUFS), loudness range, true and sample peak (clipping), and noise floor. With speech: how much of it is speech, and how far under the voice the sound between phrases sits (music under speech: 18 to 24 dB under) and how much of the 1 to 4 kHz speech band it fills. The beat (tempo and where beats fall, to cut on) when there's a steady one: measure the music file itself, since speech over it hides the beat; and the sections where the energy changes for a while. `from`/`to` (seconds) measure one stretch; times come back from the start of the file.",
     inputSchema: INPUT.audio_stats,
-    run: (a) => audioStats(resolve(String(a.path)), { from: seconds(a.from), to: seconds(a.to) }),
+    run: async (a) => {
+      const file = resolve(String(a.path));
+      const said = await audioStats(file, { from: seconds(a.from), to: seconds(a.to) });
+      return said + (await trackNote(file));
+    },
   },
   {
     name: "sync",
@@ -137,7 +146,8 @@ export const inspectTools: [
             ? `${d.path}: the reference`
             : `${d.path}: offset ${d.offset >= 0 ? "+" : ""}${d.offset.toFixed(3)} s (score ${d.score.toFixed(2)}${d.score < 0.3 ? ", a guess" : ""})`,
         )
-        .join("\n");
+        .join("\n")
+        .concat(await trackNotes(paths));
     },
   },
   {

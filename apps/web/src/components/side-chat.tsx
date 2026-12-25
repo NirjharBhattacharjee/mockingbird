@@ -1,7 +1,7 @@
 import type { Project, Thread } from "@mockingbird/wire";
 import { LoaderCircle, MessagesSquare } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
-import { useDraft } from "@/lib/drafts";
+import { useDraft, withExample } from "@/lib/drafts";
 import { useItems } from "@/lib/use-items";
 import { Composer } from "./composer";
 import { Conversation } from "./conversation";
@@ -82,7 +82,7 @@ function Chat({ thread, project }: { thread: Thread; project: Project }) {
                   key={s}
                   type="button"
                   className="tile px-3 py-1.5 text-left text-sm"
-                  onClick={() => setDraft((d) => (d.sending ? d : { ...d, text: s }))}
+                  onClick={() => setDraft((d) => withExample(d, s))}
                 >
                   {s}
                 </button>

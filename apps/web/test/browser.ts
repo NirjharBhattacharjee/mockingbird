@@ -1,11 +1,28 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { removeDir } from "../../../packages/versions/src/remove.ts";
 
 export { removeDir };
+
+/**
+ * Moves a file or a folder. Windows won't while something has it, or a file in it, open: the
+ * ffmpeg making a still of a clip, or the server listing a project's versions. So it's tried
+ * again for five seconds.
+ */
+export async function move(from: string, to: string): Promise<void> {
+  for (let tries = 50; ; tries--) {
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      const { code = "" } = error as NodeJS.ErrnoException;
+      if (!tries || !["EBUSY", "EPERM", "EACCES"].includes(code)) throw error;
+      await Bun.sleep(100);
+    }
+  }
+}
 
 /**
  * The pinned headless Chrome, driven over its DevTools pipe, for the page's
