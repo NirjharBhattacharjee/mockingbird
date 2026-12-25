@@ -1,5 +1,5 @@
 /**
- * Distances between two clouds of colours (docs/COLOUR_RESEARCH.md §8):
+ * Distances between two clouds of colours:
  * sliced Wasserstein-2 over fixed directions, and W1 and Kolmogorov-Smirnov
  * between two sets of numbers. Plain maths on arrays, no randomness.
  */

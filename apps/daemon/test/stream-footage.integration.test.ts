@@ -101,7 +101,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("footage in an MPEG-TS (in
     const s = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
     let n = 0;
     for (let i = 1; i < s.length; i++) if ((s[i - 1] as number) < 0 && (s[i] as number) >= 0) n++;
-    return Math.round((n * 10 - 300) / 40);
+    return Math.round((n * 10 - 300) / 40) || 0; // a crossing short of second 0 is -0
   };
   let n = 0;
   const cut = async (file: string, clips: object[], more: object = {}) => {
