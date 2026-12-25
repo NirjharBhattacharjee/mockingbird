@@ -220,6 +220,8 @@ export async function overlays(
     }
     for (const [i, t] of (Array.isArray(sounds) ? sounds : []).map((v) => v ?? {}).entries()) {
       const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
+      // The overlay is off screen by then (#948).
+      if (at >= insert.to - insert.from) continue;
       heard.push({
         path: requireFile(String(t.path), `${basename(page)}'s audio[${i}]`),
         at: insert.from + Math.max(0, at),

@@ -6,7 +6,7 @@ import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
 import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
 import { frameAt, num, opened, seekClips } from "./camera.ts";
-import { fitted } from "./clip-sound.ts";
+import { alike, fitted } from "./clip-sound.ts";
 import { renderGraph } from "./graph.ts";
 import { mixGraph, type Sound, soundFiles } from "./mix.ts";
 import { framesOf, type Placed } from "./place.ts";
@@ -190,12 +190,13 @@ export async function copyRender(
   const hasSound = audio || sounds.length > 0;
   const sound = join(dir, "sound.mkv");
   if (hasSound) {
+    const same = alike(cut);
     const speech = audio
       ? [
           ...cut.map((c, i) =>
             c.silent
-              ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}[a${i}]`
-              : `[${i}:${TRACK}]${onClock(i)},atrim=start=${num(c.from - opened(c).from)},asetpts=PTS-STARTPTS${fitted(i, c.to - c.from, c.seconds, c.hush)}[a${i}]`,
+              ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}${same}[a${i}]`
+              : `[${i}:${TRACK}]${onClock(i)},atrim=start=${num(c.from - opened(c).from)},asetpts=PTS-STARTPTS${fitted(i, c.to - c.from, c.seconds, c.hush)}${same}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]

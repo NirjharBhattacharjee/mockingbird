@@ -28,7 +28,8 @@ inode, times and size. On a disk that says 0 for the inode or the change
 time, the hash is read again each time (#619). It answers per file, so
 one that can't come in doesn't lose the others. A refusal is a sentence
 that names the file: one that isn't a file here, isn't video, sound, a
-picture or a font, is empty, or is footage ffprobe can't read. A name
+picture or a font, is empty, is footage ffprobe can't read, is a HEIC or AVIF photo
+this ffmpeg can't read, or is a drawing (SVG), which has to be a PNG (#898). A name
 loses a first dot, and the page says when a file came in under another
 name. The desktop app gives the page a file's path. A plain
 browser uploads it first, and that copy is removed once the file is in or refused (`keep: true`
@@ -59,7 +60,8 @@ opened.
 
 `GET /api/projects/:id/library/file?path=` serves a library file and `.../video?name=` a finished
 video, both with `Range`, and `.../thumb?path=` or `?video=` a 480-pixel still of its first frame,
-made and cached like a thread's. A drawing (SVG) is its own thumbnail. A file ffmpeg can't read, or
+made and cached like a thread's. A HEIC is sent as its PNG ([RENDER.md](./RENDER.md)), since
+only Safari draws one. A drawing (SVG) that's there already is its own thumbnail. A file ffmpeg can't read, or
 no ffmpeg, gives no picture, and the page shows a plain tile. What these routes will and won't read
 is in [SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is drawn in itself on
 the page. `POST .../library/remove` and `.../rename` take `{ kind, name, to? }`, refused while a

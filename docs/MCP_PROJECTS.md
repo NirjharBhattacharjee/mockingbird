@@ -202,7 +202,7 @@ like b-roll, under the captions. The page is written as for `motion`
 ([HTML pages](./MCP_MOTION.md#html-pages)), without `path`: it gets `mockingbird.width`,
 `height`, `fps`, `duration` and `frame`, and anything it doesn't paint
 shows the video. Its `mockingbird.audio` joins the project's sound, timed
-from the overlay's start. Each rendered overlay is kept in
+from the overlay's start; one timed after the overlay ends isn't played (#948). Each rendered overlay is kept in
 `~/.mockingbird/cache/overlays/`, by the page's folder (each file's name,
 size and time) and the size, rate and length, so a render after an edit
 draws only the overlays that changed. Project files in that folder and the

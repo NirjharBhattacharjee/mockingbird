@@ -2,15 +2,18 @@ import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
+import { isHeif } from "../inspect/photo.ts";
+import { seekable } from "../inspect/stream.ts";
 import { cameIn, noteCameIn } from "./came-in.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { lengthsIn } from "./lengths.ts";
-import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
-import { type Probed, read, seed } from "./probe.ts";
+import { folderOf, importFile, KINDS, library, linkThreads } from "./library.ts";
+import { seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { render, kindOf as renderKind, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
+import { takes, unreadable } from "./takes.ts";
 import { usedBy, usedNow } from "./uses.ts";
 
 /**
@@ -235,7 +238,11 @@ export function files(ctx: Context & { home: string }) {
       if (what === "") return Response.json(await list(p));
       if (what === "file") {
         const found = file(p, q.get("path"));
-        return send(found.real, typeOf(found.name), req);
+        // No browser but Safari draws a HEIC, so its PNG is sent (#898).
+        const drawn = isHeif(found.real)
+          ? await seekable(found.real, ctx.home).catch(() => found.real)
+          : found.real;
+        return send(drawn, typeOf(drawn === found.real ? found.name : drawn), req);
       }
       if (what === "video") {
         const name = q.get("name");
@@ -281,34 +288,18 @@ export function files(ctx: Context & { home: string }) {
       const had = new Set(library(p.dir).map((i) => i.path));
       const one = async (source: string): Promise<Imported> => {
         const name = basename(source);
-        const stat = isAbsolute(source) ? statSync(source, { throwIfNoEntry: false }) : undefined;
-        if (!stat?.isFile()) {
-          return { file: source, error: `${name} isn't a file on this computer.` };
-        }
-        const kind = kindOf(source);
-        if (!kind) {
-          return {
-            file: source,
-            error: `mockingbird can't use ${name}. It takes video, sound, pictures and fonts.`,
-          };
-        }
-        if (stat.size === 0)
-          return { file: source, error: `${name} is empty, so it wasn't added.` };
-        // Without ffprobe a file is let in unread: degrade, don't break.
-        let seen: Probed;
-        if (kind === "footage" && Bun.which("ffprobe")) {
-          seen = await read(source);
-          if (!seen?.streams) {
-            return {
-              file: source,
-              error: `mockingbird can't read ${name} as a video. It may be damaged, or not a video.`,
-            };
-          }
-        }
+        const fit = await takes(source);
+        if ("error" in fit) return { file: source, error: fit.error };
         try {
           const done = await importFile(p.dir, source);
-          if (seen) seed(join(p.dir, done.path), seen);
+          const here = join(p.dir, done.path);
+          if (fit.seen) seed(here, fit.seen);
           const already = had.has(done.path);
+          const error = await unreadable(here, ctx.home);
+          if (error) {
+            if (!already) remove(here, basename(here));
+            return { file: source, error };
+          }
           had.add(done.path);
           if (!already) {
             note(p, (m) => {
