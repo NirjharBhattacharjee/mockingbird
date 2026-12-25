@@ -289,7 +289,8 @@ Whisper put "create" 0.5 s early, inside the pause before it, so cutting
 
 Each source is heard once and kept in `~/.mockingbird/cache/words/`, keyed by
 the file's path, size and modified time, the model and the language, so a
-changed file or another model is heard again. Only the stretches a project
+changed file or another model is heard again. So is an MPEG-TS whose clock
+starts again, heard at the wrong times before #1170. Only the stretches a project
 uses are decoded and heard: a short from an hour-long podcast hears the
 minute it uses (decoding a stretch of an hour-long source took 25 MB and
 0.03 s, against 264 MB and 0.59 s for the whole file). Two calls filling one

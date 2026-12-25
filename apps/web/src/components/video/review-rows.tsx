@@ -79,7 +79,14 @@ function Pair(props: { change?: Changed }) {
 export function Large(props: { change: Changed; words?: boolean }) {
   const { before, after, text } = props.change;
   const [failed, setFailed] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState<string[]>([]);
+  const load = (s: string) => setLoaded((l) => (l.includes(s) ? l : [...l, s]));
   const ok = (s?: string) => (s && !failed.includes(s) ? s : undefined);
+  // A frame of the video can take seconds to make, or fail (#1196): each side says so.
+  const name = (side: string, s?: string) =>
+    s && !loaded.includes(s) ? `${side}: being made…` : side;
+  const names = { before: name("Before", before), after: name("After", after) };
+  const lost = [before && !ok(before) && "before", after && !ok(after) && "after"].filter(Boolean);
   // Asked for once more, since git may only have been slow (#1092).
   const tried = useRef(new Set<string>());
   const fail = (s: string) => {
@@ -98,6 +105,8 @@ export function Large(props: { change: Changed; words?: boolean }) {
           text={text}
           className="w-[min(100%,calc(16rem*var(--shape)))]"
           onError={fail}
+          onLoad={load}
+          names={names}
         />
       ) : (
         one && (
@@ -106,14 +115,24 @@ export function Large(props: { change: Changed; words?: boolean }) {
               src={one}
               alt={text}
               loading="lazy"
+              onLoad={() => load(one)}
               onError={() => fail(one)}
               className="max-h-64 w-fit max-w-full rounded-md bg-viewer object-contain"
             />
             <figcaption className="text-xs text-muted-foreground">
-              {one === ok(after) ? "After" : "Before"}
+              {one === ok(after) ? names.after : names.before}
             </figcaption>
           </figure>
         )
+      )}
+      {lost.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {before && after
+            ? lost.length === 2
+              ? "The before and after pictures couldn't be made."
+              : `The ${lost[0]} picture couldn't be made.`
+            : "The picture couldn't be made."}
+        </p>
       )}
       {props.words && <p className="text-sm">{text}</p>}
       <Stale change={props.change} />

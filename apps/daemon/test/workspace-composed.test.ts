@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import { type Composed, composed } from "../src/workspace/composed.ts";
+import { TOO_LONG } from "../src/workspace/engine.ts";
 
 /**
  * The composed frame (#608) with the engine faked: its render copies the clip's footage
@@ -92,6 +93,43 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(asked).toEqual([]);
   });
 
+  test("one that ran out of time isn't tried again until what it's of changes (#1196)", async () => {
+    let tries = 0;
+    const fails = (message: string) => async () => {
+      tries++;
+      throw new Error(message);
+    };
+    const slow = o({ at: 0.8, ask: fails(TOO_LONG) });
+    expect(await composed(slow)).toBeUndefined();
+    expect(await composed(slow)).toBeUndefined();
+    expect(tries).toBe(1);
+    // Its footage changes, so it's another picture.
+    expect(ffmpeg("yellow", join(dir, "footage", "a.mp4"))).toBe(0);
+    await composed(slow);
+    expect(tries).toBe(2);
+    // One that failed in another way may work the next time.
+    const broken = o({ at: 0.9, ask: fails("The engine stopped before it answered.") });
+    await composed(broken);
+    await composed(broken);
+    expect(tries).toBe(4);
+  });
+
+  test("two slow ones leave room for a third, and no more than three are made at once (#1196)", async () => {
+    const open: (() => void)[] = [];
+    const ask = async () => {
+      await new Promise<void>((r) => open.push(r));
+      return "";
+    };
+    const all = [0.11, 0.12, 0.13, 0.14].map((at) => composed(o({ at, ask })));
+    while (open.length < 3) await Bun.sleep(10);
+    await Bun.sleep(300);
+    expect(open).toHaveLength(3);
+    open[0]?.();
+    while (open.length < 4) await Bun.sleep(10);
+    for (const go of open) go();
+    await Promise.all(all);
+  }, 20_000);
+
   test("with captions on, another clip's footage replaced gets a new frame", async () => {
     // At a transition or a J or L cut a caption line holds the other clip's words.
     expect(ffmpeg("green", join(dir, "footage", "b.mp4"))).toBe(0);
@@ -107,6 +145,21 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(ffmpeg("white", join(dir, "footage", "b.mp4"))).toBe(0);
     await composed(o({ version: both, at: 0.6 }));
     expect(asked.length).toBeGreaterThan(once);
+
+    // The words not heard in time are asked for again (#1196): what was heard by then is kept.
+    let late = true;
+    const { ask } = o();
+    const captioned = o({
+      version: both,
+      at: 0.65,
+      ask: async (a) => {
+        if (a.name === "captions" && late) throw new Error(TOO_LONG);
+        return a.name === "captions" ? "" : ask(a);
+      },
+    });
+    expect(await composed(captioned)).toBeUndefined();
+    late = false;
+    expect(await composed(captioned)).toBeString();
   });
 
   test("a project with a title nobody has approved is drawn too (#964)", async () => {

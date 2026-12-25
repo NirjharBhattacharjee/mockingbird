@@ -1,10 +1,11 @@
 # mockingbird — architecture
 
-> **Status:** pivot step 1 done (#135): dictation is gone, and mockingbird is a
-> video editing engine for AI agents, served over MCP, on macOS, Linux and
-> Windows. The plan for the rest is [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134).
+> **Status:** mockingbird is a video editing engine for AI agents, served over
+> MCP, on macOS, Linux and Windows. Every step of the plan in
+> [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134) is built
+> except the self-hosted cloud.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08
+> **Last updated:** 2026-12-25
 
 This document is the single source of truth for what mockingbird is, what it's
 built from, and why. When architecture changes, this file changes in the same
@@ -117,17 +118,12 @@ sequenceDiagram
 ```
 
 `render` can take the whole edit in its parameters, as above, or render a
-project file the agent builds up with `edit` (pivot step 5, #148): clips
-from any number of sources, with texts, b-roll and sounds attached to the
-clips they belong to, so changing the cut doesn't break their timing.
+project file the agent builds up with `edit`.
 
 ## 5. The tools
 
-The MCP server (`apps/daemon/src/mcp/`) serves the product's surface: each domain's `tools.ts`
+The MCP server (`apps/daemon/src/mcp/`) serves each domain's `tools.ts`
 ([STRUCTURE.md](./STRUCTURE.md)). Each tool, with its options, is documented in [MCP.md](./MCP.md).
-
-`mockingbird transcribe`, `dictionary`, `models` and `status` are the same
-functions as plain commands.
 
 ## 6. Transcription
 
@@ -172,7 +168,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Headless Chrome | `~/.mockingbird/bin/chrome-headless-shell-<version>/` | `mockingbird models pull chrome` |
 | Word cache: each source's words and pauses | `~/.mockingbird/cache/words/` | `transcribe(project)`, `edit`'s `cut_words`, `render(project)` with captions |
 | Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
-| Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace |
+| Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace; or its sound, if its clock starts again (#1170) |
 | Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
 | Music beds: a project's generated sounds, and a copy of looped music with the holes in its sound filled | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator; `render` and `motion` with looped music that has a hole |
 | Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB; their drawn caption lines in `cache/captions/`, held to 256 MB; whether a video's frames are on its stated rate, or the rate they run at, a few bytes a file, in `cache/grids/`, held to about 1,000 files | `render(project)`, and with `draft: true` |
@@ -214,39 +210,13 @@ Chrome download only warns, since transcribe and render work without it.
 
 ## 10. Repository layout
 
-```
-mockingbird/
-├── apps/
-│   ├── daemon/src/          the engine (the name predates the pivot)
-│   ├── web/ · desktop/      the workspace's page · the Electron window on it
-│   └── cli/                 `mockingbird`, the Go command
-├── packages/
-│   ├── audio/               file decoding through ffmpeg, WAV, PCM helpers,
-│   │                        levels, the speech band, tempo, sections
-│   ├── vad/ · agents/       Silero ONNX wrapper · the user's agent CLIs, one interface
-│   ├── matte/ · privacy/    MODNet and YuNet ONNX wrappers: a frame's subject matte, its faces · turns off other makers' telemetry
-│   ├── asr/                 whisper-server adapter, word diff (WER)
-│   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
-│   ├── motion/              HTML pages and Web Audio music in headless Chrome,
-│   │                        to MP4 and WAV
-│   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions (the edit and the pictures its pages show) and threads, on git
-│   ├── grade/ · wire/       the colour grade's settings · what the workspace's server and page say
-│   ├── video/               source metadata, frame timing and decoding
-│   └── store/               data.db, the dictionary's parsing and name matching
-├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
-│                            the motion kit, templates, sound effects, research
-├── .claude-plugin/ · mcpb/   the marketplace file that points at plugin/ · the Claude Desktop bundle's manifest and icon
-├── bench/, evals/           Whisper model comparison and the colour bench; checks on a finished render
-├── scripts/                 install.sh, fixture generation, the bundle's packer
-└── .github/workflows/       ci.yml, release.yml
-```
+- `apps/daemon`: the engine. Its name is older than the project's change of direction.
+- `apps/web`: the workspace's page.
+- `apps/desktop`: the Electron window on it.
+- `apps/cli`: `mockingbird`, the Go command.
 
-Two rules, load-bearing (all the import rules and the domain map: [STRUCTURE.md](./STRUCTURE.md)):
-
-1. `packages/*` never imports from `apps/*`.
-2. Platform-specific code stays inside `packages/*` (`audio`, `captions`,
-   `motion`) so the Linux and Windows ports in step 4 touch those and
-   nothing else.
+The reusable pieces are in `packages/*`. Where code goes and what may import what is in
+[STRUCTURE.md](./STRUCTURE.md).
 
 ## 11. Packaging
 
@@ -324,21 +294,7 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 
 ## 14. CI/CD pipeline
 
-**`ci.yml`**, on pull requests and pushes to `main` and `staging` (a newer push
-cancels a PR's or staging's older run; a PR takes one macOS runner, a push two):
-
-1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
-   `bun run lint` (Biome), `bun run test`. `web` (macOS, Linux, Windows) runs the
-   page's Chrome, fonts and motion-network tests, and on macOS (pushes only)
-   what `bundle`, `desktop` and `cli` test; the rest need local models.
-2. `cli` (Linux): `gofmt`, `go vet`, `go test -race` in `apps/cli`.
-3. `check-other` (Linux, Windows) and `cli-other` (Windows) run the same. [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows) lists what each OS skips.
-4. `transcribe-other` (Linux x64 and arm64, Windows): `models pull
-   whisper-server`, base.en, the whisper-server and transcribe tests.
-   `bundle`, `desktop` (Linux, Windows): the `.mcpb` and window smoke tests.
-   `edit-windows`: the render, motion and music tests. `plugin-windows`: the plugin's launcher.
-5. `dco` (pull requests): every commit carries a `Signed-off-by` line for
-   its author ([CONTRIBUTING.md §11](../CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
+`ci.yml` says what each job does and which can fail the run.
 
 **`release.yml`**, on a `v*.*.*` tag (the `production` environment) or for
 `staging` (its own environment, #205), started by `ci.yml` once `check` passes. A
@@ -366,12 +322,6 @@ again, then publishes. `MOCKINGBIRD_CHANNEL=staging` makes the installers check 
 it's out). Each build has its own tag, as moving one would make `git fetch --tags`
 fail in every clone that has it. `production` deploys only from `v*` tags.
 
-**`desktop-dist.yml`**, when `apps/desktop` changes: builds and smoke-tests the installers.
-
-**`install.yml`**, on a pull request that changes an installer or what it
-runs: `install.sh` on clean Linux x64 and arm64 runners and `install.ps1`
-on Windows (PowerShell 5.1), from the clone, then `mockingbird status`.
-
 **Production is a release from `main`; staging is the `staging` branch,**
 where open PRs are merged together to be tried for a few days. Rulesets require a pull
 request, squash merges, green `check`, `cli` and `dco`, and resolved threads on
@@ -379,23 +329,12 @@ request, squash merges, green `check`, `cli` and `dco`, and resolved threads on
 
 ## 15. Roadmap
 
-From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), each step shippable on its own:
-
-1. ~~Delete dictation~~ (#135).
-2. Render speed on today's engine: hardware encoding, parallel segments.
-3. Plugin and install: mockingbird-studio moves into `plugin/`; `setup`, `doctor`, `record`, `guide` over MCP; model and language per call.
-4. Linux and Windows.
-5. The timeline: `project.json` and edit verbs.
-6. Render pipeline: segment cache, smart stream copy, proxies.
-7. The HTML motion engine in a pinned headless Chrome, and Web Audio music.
-8. Effects catalog, phase 1: color, scopes, transitions, speed, audio cleanup.
-9. Effects catalog, phase 2: keying, masks, stabilization; FCPXML and OTIO export.
-10. Self-hosted cloud.
-11. Effects catalog, phase 3: tracking, AI masks, multicam.
-12. The workspace ([WORKSPACE.md](./WORKSPACE.md), [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)).
+Every step of the plan in [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134)
+is built except the self-hosted cloud.
 
 ## 16. Known gaps
 
+- **No self-hosted cloud yet** ([#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134)).
 - **`record` is macOS only for now.** Transcription, `render` (captions and
   texts included, drawn in Chrome), `motion` and the other commands work on
   Linux and Windows.
@@ -411,4 +350,4 @@ From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), eac
   [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md), [WORKSPACE.md](./WORKSPACE.md))
   in the same PR.
 - Releases follow semver on the git tag. The `0.x` series can still change
-  any tool's parameters; the timeline in step 5 will.
+  any tool's parameters.

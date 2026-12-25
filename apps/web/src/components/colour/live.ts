@@ -64,7 +64,14 @@ export function useLive(
   const shapeOf = useRef(shape);
   shapeOf.current = shape;
   const [ready, setReady] = useState(false);
-  const { clip, at, speed, source: file } = fileAt(tl?.clips ?? [], time);
+  /** Where each file's frames are, by its address, once its tags have come. */
+  const [frames, setFrames] = useState<Record<string, SourceTags["frames"]>>({});
+  const fileOf = (t: number) => {
+    const clips = tl?.clips ?? [];
+    const { source } = fileAt(clips, t);
+    return fileAt(clips, t, tl?.fps, source ? frames[source] : undefined);
+  };
+  const { clip, at, first, speed, source: file } = fileOf(time);
   const source = grade && file;
   const covered = tl?.inserts.some((i) => !i.box && time >= i.start && time < i.start + i.length);
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
@@ -76,11 +83,12 @@ export function useLive(
   // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
   const moving = useMoving(settled ?? "");
   const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  const lutGone = !!grade?.lut && !!tl?.lutsGone?.includes(grade.lut);
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
-    const t = clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / speed;
+    const t = shownFrom(clip) + ((s.current.media ?? v.currentTime) - first) / speed;
     const moment = Math.min(Math.max(t, shownFrom(clip)), endOf(tl?.clips ?? [], clip) - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
@@ -174,7 +182,7 @@ export function useLive(
     if (!playing) {
       st.aim = undefined;
       if (!v.paused) v.pause();
-      if (Math.abs(v.currentTime - at) > 0.01) seek(at);
+      if (Math.abs(v.currentTime - at) > 1e-3) seek(at);
       return;
     }
     v.playbackRate = speed * rate;
@@ -184,7 +192,7 @@ export function useLive(
       ...{ time, now: v.currentTime, speed, rate, took: st.took, aim: st.aim },
       end: clip && endOf(tl?.clips ?? [], clip),
       file: (t) => {
-        const f = fileAt(tl?.clips ?? [], t);
+        const f = fileOf(t);
         return f.source === source ? f.at : undefined;
       },
     });
@@ -206,6 +214,7 @@ export function useLive(
     fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
       .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))
       .then(async (tags) => {
+        setFrames((had) => ({ ...had, [source]: tags.frames }));
         const f = await follows();
         if (gone || s.current !== st || !st.view) return;
         st.view.fix(fixFor(f, tags, input));
@@ -223,6 +232,8 @@ export function useLive(
   // biome-ignore lint/correctness/useExhaustiveDependencies: `lut` stands for the grade.
   useEffect(() => {
     s.current.next = lut;
+    // Back in the library it can be another LUT, or the first this view gets (#1191).
+    if (lutGone) s.current.shown = "";
     const pump = () => {
       const st = s.current;
       const url = st.next;
@@ -236,15 +247,18 @@ export function useLive(
           st.shown = url;
           draw();
         })
-        // A grade the engine can't bake keeps the last LUT, and the still says what's wrong.
-        .catch(() => {})
+        // A grade the engine can't bake keeps the last LUT, and the still says what's wrong. It
+        // isn't asked for again until the grade changes or the video is fetched: that would never stop.
+        .catch(() => {
+          if (st.next === url) st.next = undefined;
+        })
         .finally(() => {
           st.out = false;
           if (s.current === st) pump();
         });
     };
     pump();
-  }, [lut, on]);
+  }, [lut, on, tl]);
 
   return { canvas, ready: ready && !covered && near(), on };
 }

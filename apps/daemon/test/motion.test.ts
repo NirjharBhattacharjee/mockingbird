@@ -111,6 +111,19 @@ test("motion fills in a page's `from \"KIT\"` with the kit's file URL, beside th
     expect(readFileSync(withKit(lit), "utf8")).toBe(
       `<script type="module">import * as THREE from ${JSON.stringify(THREE_URL)}; import { OutputPass } from ${JSON.stringify(THREE_ADDONS_URL)};</script>`,
     );
+    // A name in an import map is filled in too, and the same word elsewhere isn't (#967).
+    const mapped = join(dir, "mapped.html");
+    for (const tag of [
+      '<script type="importmap">',
+      "<script type='importmap'>",
+      "<script id=a type=importmap nonce=b>",
+    ]) {
+      // A page's own "THREE" stays its own.
+      const map = (three: string) =>
+        `${tag}{ "imports": { "three": ${three}, "THREE": "./mine.js" } }</script><p title="THREE">`;
+      writeFileSync(mapped, map('"THREE"'));
+      expect(readFileSync(withKit(mapped), "utf8")).toBe(map(JSON.stringify(THREE_URL)));
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

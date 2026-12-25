@@ -179,7 +179,7 @@ export async function copyRender(
   const list = join(dir, "pieces.txt");
   writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
   // The sound over the same whole frames, with the sounds mixed under it. The frames can
-  // start before the clip or run on past it by half of one, and what's there was cut: silence.
+  // start before the clip or run on past it by half of one, and what's there was cut: `fitted` fills it.
   // Opened with what `given` holds, or sound from before the picture is seeked past (#879).
   const cut = clips.map((c, i) => {
     const [first, end] = [frameAt(c.from, rate) / rate, frameAt(c.to, rate) / rate];
@@ -196,7 +196,7 @@ export async function copyRender(
           ...cut.map((c, i) =>
             c.silent
               ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}${same}[a${i}]`
-              : `[${i}:${TRACK}]${onClock(i)},atrim=start=${num(c.from - opened(c).from)},asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}${same}[a${i}]`,
+              : `[${i}:${TRACK}]${onClock(i)},atrim=start=${num(c.from - opened(c).from)},asetpts=PTS-STARTPTS${fitted(i, c.to - c.from, c.seconds, c.hush)}${same}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]

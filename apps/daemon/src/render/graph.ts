@@ -125,9 +125,11 @@ export function renderGraph(
       : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
     if (!audio) return v;
     const heard = (clip.heard.to - clip.heard.from) / fps;
+    const own = clip.sound ?? clip;
+    const has = (own.to - own.from) / (clip.speed ?? 1);
     const a = clip.silent
       ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(heard)}${same}[a${i}]`;
+      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard)}${same}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");

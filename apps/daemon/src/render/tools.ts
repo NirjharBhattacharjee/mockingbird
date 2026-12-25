@@ -3,6 +3,7 @@ import { captionStyle } from "@mockingbird/captions";
 import type { MusicParams } from "@mockingbird/motion";
 import { CAPTIONS_Y, lookCaptions } from "../captions/style.ts";
 import { checkEffects } from "../effects/filters.ts";
+import { trackNotes } from "../inspect/tracks.ts";
 import { area, items, projectOnly, srtText, stretch, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { MOTION_MAX_SECONDS } from "../motion/run.ts";
@@ -42,7 +43,7 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
         "Render an `edit` project to MP4 (`project`), or cut clips out of one video and join them (`path` and `clips`), for a Short, Reel or long-form video. You choose the clips (cut on word ends from `transcribe` with `words: true`) and write the captions; this runs ffmpeg on the Mac. A project's captions are made from its clips' words when it renders. Returns the new file's path and length. It never overwrites a file.",
       inputSchema: RENDER_INPUT,
       // Absolute paths, since ffmpeg runs in a temp folder.
-      run: (a, call) => {
+      run: async (a, call) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));
         if (out && !a.draft) notDraft(out);
         const given = srtText(a.captions);
@@ -55,67 +56,68 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
           return renderProject(at, log, out, !!a.draft, soundOnly, progress, given, call?.ask);
         }
         if (a.path === undefined) throw new Error("Give a `project`, or a `path` and `clips`.");
-        return render(
-          resolve(String(a.path)),
-          items(a.clips).map((c, i) => {
-            const focus = c.focus as Record<string, unknown> | undefined;
-            return {
-              ...stretch(c, `clips[${i}]`),
-              ...(focus && {
-                focus: {
-                  x: within(focus.x, 0, 1, `clips[${i}].focus.x`, 0.5),
-                  y: within(focus.y, 0, 1, `clips[${i}].focus.y`, 0.5),
-                },
-              }),
-              zoom: within(c.zoom, 1, 4, `clips[${i}].zoom`, 1),
-              ...(c.effects === undefined
-                ? {}
-                : { effects: checkEffects(c.effects, `clips[${i}].effects`) }),
-            };
-          }),
-          {
-            // Vertical is the 9:16 frame a project would ask for by size.
-            size: a.vertical ? "1080x1920" : undefined,
-            split: a.split
-              ? {
-                  top: area((a.split as Record<string, unknown>).top, "split.top"),
-                  bottom: area((a.split as Record<string, unknown>).bottom, "split.bottom"),
-                }
-              : undefined,
-            captions: given,
-            captionsY: within(a.captionsY, 0, 1, "captionsY", CAPTIONS_Y),
-            captionStyle: captionStyle(lookCaptions(a.captionStyle)),
-            texts: items(a.texts).map((t, i) => ({
-              text: String(t.text ?? ""),
-              ...stretch(t, `texts[${i}]`),
-              y: within(t.y, 0, 1, `texts[${i}].y`, CAPTIONS_Y),
-            })),
-            inserts: items(a.inserts).map((t, i) => ({
-              path: resolve(String(t.path)),
-              ...stretch(t, `inserts[${i}]`),
-              ...(t.box === undefined ? {} : { box: tracked(t.box, `inserts[${i}].box`) }),
-              ...(t.blend === undefined ? {} : { blend: String(t.blend) }),
-              ...(t.effects === undefined
-                ? {}
-                : { effects: checkEffects(t.effects, `inserts[${i}].effects`) }),
-            })),
-            adjust: items(a.adjust).map((t, i) => ({
-              ...stretch(t, `adjust[${i}]`),
-              effects: checkEffects(t.effects ?? [], `adjust[${i}].effects`),
-            })),
-            sounds: items(a.audio).map((t, i) => ({
-              path: resolve(String(t.path)),
-              at: within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0),
-              volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
-              loop: !!t.loop,
-              duck: !!t.duck,
-              ...(a.ducking === undefined ? {} : { ducking: duckFrom(a.ducking) }),
-            })),
-            out,
-            draft: !!a.draft,
-            progress,
-          },
-        );
+        const path = resolve(String(a.path));
+        const clips = items(a.clips).map((c, i) => {
+          const focus = c.focus as Record<string, unknown> | undefined;
+          return {
+            ...stretch(c, `clips[${i}]`),
+            ...(focus && {
+              focus: {
+                x: within(focus.x, 0, 1, `clips[${i}].focus.x`, 0.5),
+                y: within(focus.y, 0, 1, `clips[${i}].focus.y`, 0.5),
+              },
+            }),
+            zoom: within(c.zoom, 1, 4, `clips[${i}].zoom`, 1),
+            ...(c.effects === undefined
+              ? {}
+              : { effects: checkEffects(c.effects, `clips[${i}].effects`) }),
+          };
+        });
+        const sounds = items(a.audio).map((t, i) => ({
+          path: resolve(String(t.path)),
+          at: within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0),
+          volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
+          loop: !!t.loop,
+          duck: !!t.duck,
+          ...(a.ducking === undefined ? {} : { ducking: duckFrom(a.ducking) }),
+        }));
+        const said = await render(path, clips, {
+          // Vertical is the 9:16 frame a project would ask for by size.
+          size: a.vertical ? "1080x1920" : undefined,
+          split: a.split
+            ? {
+                top: area((a.split as Record<string, unknown>).top, "split.top"),
+                bottom: area((a.split as Record<string, unknown>).bottom, "split.bottom"),
+              }
+            : undefined,
+          captions: given,
+          captionsY: within(a.captionsY, 0, 1, "captionsY", CAPTIONS_Y),
+          captionStyle: captionStyle(lookCaptions(a.captionStyle)),
+          texts: items(a.texts).map((t, i) => ({
+            text: String(t.text ?? ""),
+            ...stretch(t, `texts[${i}]`),
+            y: within(t.y, 0, 1, `texts[${i}].y`, CAPTIONS_Y),
+          })),
+          inserts: items(a.inserts).map((t, i) => ({
+            path: resolve(String(t.path)),
+            ...stretch(t, `inserts[${i}]`),
+            ...(t.box === undefined ? {} : { box: tracked(t.box, `inserts[${i}].box`) }),
+            ...(t.blend === undefined ? {} : { blend: String(t.blend) }),
+            ...(t.effects === undefined
+              ? {}
+              : { effects: checkEffects(t.effects, `inserts[${i}].effects`) }),
+          })),
+          adjust: items(a.adjust).map((t, i) => ({
+            ...stretch(t, `adjust[${i}]`),
+            effects: checkEffects(t.effects ?? [], `adjust[${i}].effects`),
+          })),
+          sounds,
+          out,
+          draft: !!a.draft,
+          progress,
+        });
+        // A clip here has no path of its own: they are all cut from `path`.
+        return said + (await trackNotes([path, ...sounds.map((s) => s.path)]));
       },
     },
     {

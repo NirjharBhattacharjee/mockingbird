@@ -7,7 +7,7 @@ import { load } from "@mockingbird/timeline";
 import { type Rendering, type ServerMessage, unmadeSaid } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
 import { away } from "./footage.ts";
-import { goneFrom } from "./gone.ts";
+import { goneFrom, lutsGoneFrom } from "./gone.ts";
 import { FOLDER_GONE } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { older, publish, remove, renders } from "./renders.ts";
@@ -79,18 +79,20 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
   };
 };
 
-/** The files the project in `file` uses that are gone; none when it can't be read, which is said elsewhere. */
-function goneIn(file: string): string[] {
+/** The files the project in `file` uses, and the LUTs, that are gone; none when it can't be read, which is said elsewhere. */
+function goneIn(file: string): { files: string[]; luts: string[] } {
   try {
-    return goneFrom(load(file).project, file);
+    const { project } = load(file);
+    return { files: goneFrom(project, file), luts: lutsGoneFrom(project) };
   } catch {
-    return [];
+    return { files: [], luts: [] };
   }
 }
 
 /**
  * Why a draft of the project in `file` failed, for the user: the engine's own words are written
- * for an agent. `gone` when it's that a file it uses can't be found, or its project's folder (`lost`).
+ * for an agent. `gone` when it's that a file or a LUT it uses can't be found, or its
+ * project's folder (`lost`).
  */
 function why(
   error: unknown,
@@ -112,8 +114,8 @@ function why(
   console.error(`mockingbird: a draft failed: ${message}`);
   // The disk is asked, not the message, which names one file at most, and by its path (#909).
   if (lost) return { error: FOLDER_GONE, gone: true };
-  const gone = goneIn(file);
-  if (gone.length) return { error: unmadeSaid(gone, full), gone: true };
+  const { files, luts } = goneIn(file);
+  if (files.length || luts.length) return { error: unmadeSaid(files, full, luts), gone: true };
   return {
     error: said(
       "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",

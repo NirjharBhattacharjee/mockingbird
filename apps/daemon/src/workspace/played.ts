@@ -1,12 +1,15 @@
 import { statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { namedIn, plays } from "@mockingbird/versions";
-import { share } from "./gone.ts";
+import { lutPath } from "../colour/library.ts";
+import { share } from "../runtime.ts";
+import { lutsOf } from "./gone.ts";
 import { readProject } from "./projects.ts";
 
 /**
  * What the video in `file`, of the thread at `dir`, is made from, each file with its size and when
- * it last changed (#1113): its project file, what that plays, and what its overlay pages show or load.
+ * it last changed (#1113): its project file, what that plays, the library LUTs its grades use
+ * (#1219), and what its overlay pages show or load.
  * Not a page only a finished clip was drawn from. One that isn't there has neither.
  */
 export function played(
@@ -17,6 +20,7 @@ export function played(
   const files = new Set([file]);
   // By full path too, which `plays` leaves out.
   for (const { path } of project ? namedIn(project) : []) files.add(resolve(dirname(file), path));
+  for (const lut of project ? lutsOf(project) : []) files.add(lutPath(lut));
   const loads = (inside: string) => files.add(join(dir, inside));
   const name = relative(dir, file).split(sep).join("/");
   for (const { inside } of plays(dir, [name], { loads })) loads(inside);

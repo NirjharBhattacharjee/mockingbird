@@ -73,8 +73,9 @@ export function useMoving(key: string): boolean {
  * `shot` is the frame as shot that the picture was made from and `at` its moment, both as they
  * were when it was asked for: the playhead may have moved on since. A picture clip has one still
  * for every moment, so that one is always of the playhead's. `gone` when the clip's file can't be
- * found, as `error` says, and `onGone` is told. While there's no picture a new `video` asks for
- * one again: the file may be back (#909).
+ * found, as `error` says, and `onGone` is told. While the last ask failed a new `video` asks
+ * again: the file may be back (#909), or the grade's LUT (#1191). So it does when the LUT is
+ * gone (`lutGone`) from under the picture on screen, which says so in `error`.
  */
 export function usePreview(
   still: string | undefined,
@@ -83,6 +84,7 @@ export function usePreview(
   clip?: string,
   video?: unknown,
   onGone?: () => void,
+  lutGone?: boolean,
 ) {
   const [got, setGot] = useState<{ src: string; shot: string; at: number }>();
   const [error, setError] = useState<string>();
@@ -144,6 +146,8 @@ export function usePreview(
     } catch (e) {
       if (alive.current && ask.clip === clipNow.current && !back()) {
         setError(e instanceof Error ? e.message : String(e));
+        // The picture on screen can't be made again: going back to it asks, and says why (#1191).
+        if (ask.key === lastKey.current) lastKey.current = "";
         setMissing(noPicture(e));
         setGone(isGone(e));
         // Once for each still: the video it brings asks again, and would go round.
@@ -176,7 +180,7 @@ export function usePreview(
   }, [key]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `video` asks again; the rest is as it is then.
   useEffect(() => {
-    if (!still || !missing) return;
+    if (!still || !(error || lutGone)) return;
     next.current = { still, at, key, grade, clip, moving };
     void pump();
   }, [video]);

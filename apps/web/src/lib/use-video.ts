@@ -33,11 +33,12 @@ export type VideoState = {
 /** Each thread's video as it was last fetched, shown at once when it's opened again (#570). */
 const seen = new Map<string, ThreadVideo>();
 
-/** Why the last draft failed, as `video` is now: nothing once every file it needed is back. */
+/** Why the last draft failed, as `video` is now: nothing once every file and LUT it needed is back. */
 function stillFailed({ failed, lost }: Pick<VideoState, "failed" | "lost">, video: ThreadVideo) {
   if (!lost || video.away) return { failed, lost };
-  const names = video.timelines.filter((tl) => tl.name === lost.video).flatMap(goneOn);
-  return names.length ? { failed: unmadeSaid(names, lost.full), lost } : {};
+  const its = video.timelines.filter((tl) => tl.name === lost.video);
+  const [names, luts] = [its.flatMap(goneOn), its.flatMap((tl) => tl.lutsGone ?? [])];
+  return names.length || luts.length ? { failed: unmadeSaid(names, lost.full, luts), lost } : {};
 }
 
 /** How many more versions each `older` lists: the server's own first page. */

@@ -6,6 +6,7 @@ import { detectSpeech, SileroVad } from "@mockingbird/vad";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { measureAudio } from "./measure-audio.ts";
 import { sounded } from "./probe.ts";
+import { oneClock } from "./stream.ts";
 
 /** Seconds as m:ss.s, or with `places` decimals, for times an agent cuts on. */
 const time = (s: number, places = 1) =>
@@ -63,7 +64,9 @@ export async function audioStats(
 ): Promise<string> {
   requireFile(path, "File");
   const start = from ?? 0;
-  const { levels, audio } = await sounded(path, () => measureAudio(path, from, to));
+  const { levels, audio } = await sounded(path, async () =>
+    measureAudio(await oneClock(path), from, to),
+  );
   if (!audio.samples.length) throw new Error(`${path} has no sound there.`);
   const seconds = audio.samples.length / audio.sampleRate;
   const lines = [
