@@ -118,6 +118,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
     return COLOURS.indexOf(rgb.map((n) => (n > 127 ? "ff" : "00")).join(""));
   };
 
+  /** The clip the Colour tab says it's on, once the page has drawn the seek. */
+  const graded = () =>
+    page.eval<string>(`(async () => {
+      for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
+      return [...document.querySelectorAll("h3")].find((h) => h.textContent.startsWith("Colour of"))?.textContent;
+    })()`);
+
   const each = LENGTHS.map((_, i) => i);
   /** What shows after each clip is pressed by the keyboard, at its first pixel and at its last. */
   const pressed = async () => {
@@ -165,17 +172,51 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
       // The colour tab's strip.
       await dockShows(page, "Colour");
       await page.until(`document.querySelectorAll('[aria-label="Clips"] li button').length === 7`);
-      const strip: number[] = [];
+      const strip: [number, string][] = [];
       for (const i of each) {
         await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 3}`);
         await page.eval(
           `document.querySelectorAll('[aria-label="Clips"] li button')[${i}].click()`,
         );
-        strip.push(await shown());
+        strip.push([await shown(), await graded()]);
       }
-      expect(strip).toEqual(each);
+      expect(strip).toEqual(each.map((i) => [i, `Colour of ${i}`]));
     }, 120_000);
   }
+
+  // Lengths that put cuts both a frame before their times and a frame after, so a short clip shows
+  // before its own start, or still shows past the next one's.
+  test("a clip of one frame, and Colour grades the one pressed", async () => {
+    const { edit } = await import("../../../packages/timeline/src/index.ts");
+    const short = [1.065, 0.633, 0.975, 0.044, 0.477, 1.017, 1.025];
+    const trims = (to: number[]) =>
+      edit(
+        file,
+        to.map((l, i) => ({ op: "trim", id: `c${i + 1}`, to: 1 + l })),
+      );
+    trims(short);
+    try {
+      await open(24, 1440);
+      await page.until(`${CLIPS}.length === ${short.length} && ${rendered("")}`, 20_000);
+      expect(await pressed()).toEqual({ key: each, first: each, last: each });
+      await dockShows(page, "Colour");
+      await page.until(`document.querySelectorAll('[aria-label="Clips"] li button').length === 7`);
+      for (const how of [
+        `${CLIPS}`,
+        `document.querySelectorAll('[aria-label="Clips"] li button')`,
+      ]) {
+        const got: [number, string][] = [];
+        for (const i of each) {
+          await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 1.6}`);
+          await page.eval(`${how}[${i}].click()`);
+          got.push([await shown(), await graded()]);
+        }
+        expect(got).toEqual(each.map((i) => [i, `Colour of ${i}`]));
+      }
+    } finally {
+      trims(LENGTHS);
+    }
+  }, 120_000);
 
   test("on a phone's screen", async () => {
     await open(30, 390);

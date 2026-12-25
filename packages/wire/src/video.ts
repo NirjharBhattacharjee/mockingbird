@@ -154,6 +154,11 @@ export type Bar = {
    * when the timeline's `fps` is.
    */
   seen?: [first: number, last: number];
+  /**
+   * When a clip's first frame starts in the render (#1145), up to a frame before or after `start`:
+   * from here on it's the clip shown. Absent when `seen` is.
+   */
+  shownFrom?: number;
   label: string;
   still?: string;
   /** The name of its file when that can't be found (#909). It has no `still` then. */
