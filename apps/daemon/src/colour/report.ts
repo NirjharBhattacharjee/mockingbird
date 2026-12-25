@@ -1,4 +1,4 @@
-/** A match's metrics in words (docs/COLOUR.md §10): what to read to decide whether to adjust. */
+/** A match's metrics in words (docs/COLOUR.md §9): what to read to decide whether to adjust. */
 import { type Metrics, ZONES } from "@mockingbird/grade";
 import type { Tones } from "@mockingbird/grade/film-read";
 import { footageWords } from "@mockingbird/grade/footage";
