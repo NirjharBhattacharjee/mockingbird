@@ -82,7 +82,8 @@ async function known(
   if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
   const hdr = toSdrFor(transferOf(picture?.color_transfer));
-  const as = hdr ?? to709(picture?.color_space ?? "", false);
+  // A picture with no tag, as a GIF or a BMP, is RGB: a BT.709 label would only turn its JPEG BT.709.
+  const as = hdr ?? (PICTURE.test(real) ? undefined : to709(picture?.color_space ?? "", false));
   const zero = Number(format?.start_time) || 0;
   // Few files start anywhere else, so only those are read twice.
   if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);

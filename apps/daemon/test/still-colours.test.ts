@@ -102,4 +102,19 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colour
         }
     }
   }, 60_000);
+
+  test("are a picture's own, plain and with a grade that does nothing", async () => {
+    const grade = graded(GRADE_DEFAULTS, undefined, { width: W, tag: "s" });
+    const red = [224, 40, 24];
+    for (const name of ["a.png", "a.gif", "a.bmp", "a.jpg"]) {
+      // A palette of its own, or ffmpeg dots a GIF with the nearest of its 256 usual colours.
+      const own = name.endsWith("gif") ? ",split[a][b];[a]palettegen[p];[b][p]paletteuse" : "";
+      const src = `color=0xe02818:s=640x360:r=1:d=1,format=gbrp${own}`;
+      run("-f", "lavfi", "-i", src, "-frames:v", "1", at(name));
+      for (const by of [undefined, grade]) {
+        const got = seen(await still(at("home"), at(name), 0, W, by));
+        expect([name, got, off(got, [red, red, red, red]) <= 4]).toEqual([name, got, true]);
+      }
+    }
+  });
 });
