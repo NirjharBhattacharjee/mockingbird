@@ -20,7 +20,9 @@ type Job = {
   if?: string;
   needs?: string | string[];
   permissions?: Record<string, string>;
-  strategy?: { matrix: { os?: string | string[] } };
+  strategy?: {
+    matrix: { os?: string | string[]; include?: { os: string; part?: string }[] };
+  };
   steps: { id?: string; run?: string }[];
 };
 type Workflow = {
@@ -51,6 +53,18 @@ test("a PR takes one macOS machine and a push two (#870)", () => {
   expect(mac("ci", "push")).toEqual(["check", "web"]);
   expect(mac("release", "push")).toEqual([]);
   expect(mac("release", "pull_request")).toEqual([]);
+});
+
+test("Windows runs every part of the unit tests, and Linux all of them at once (#1246)", () => {
+  const job = workflow("ci").jobs["check-other"];
+  const parts = (os: string) =>
+    job?.strategy?.matrix.include?.filter((m) => m.os === os).map((m) => m.part);
+  expect(parts("ubuntu-latest")).toEqual([undefined]);
+  const windows = parts("windows-latest") ?? [];
+  expect(windows.length).toBeGreaterThan(0);
+  expect(windows).toEqual(windows.map((_, i) => `${i + 1}/${windows.length}`));
+  // A part nobody reads would run everything twice.
+  expect(job?.steps.at(-1)?.run).toMatch(/^bun run test .*--shard=.*matrix\.part/);
 });
 
 /** What starts a run, as the `github` context has it. */
