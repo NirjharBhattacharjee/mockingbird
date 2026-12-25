@@ -60,7 +60,7 @@ using the system ffmpeg is that its version differs between machines, so
 (`libx264`, `sidechaincompress`, `aevalsrc`, `ebur128`, `alimiter`).
 
 **A file's colours (#1080).** A `grade` reads and writes BT.709, so `render`
-reads each picture's YUV matrix tag (`inspect/matrix.ts`). In an edit with a
+reads each picture's YUV matrix tag (`render/colours.ts`). In an edit with a
 grade, a BT.601 clip or insert that's graded is made BT.709 first, one with no tag
 is labelled the BT.709 it's read as, its pixels left alone, and a solid PNG is
 made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left to
