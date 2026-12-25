@@ -6,6 +6,7 @@ import { spawn } from "@mockingbird/motion/children";
 import { samples } from "./samples.ts";
 import { SCOPE_IMAGES, scopeImages } from "./scope-images.ts";
 import { comparison, detail, pct } from "./scope-words.ts";
+import { seekable } from "./stream.ts";
 
 /** The skin-tone line on a vectorscope, in degrees from +Cb toward +Cr. */
 const SKIN_LINE = 123;
@@ -146,7 +147,7 @@ export async function scopes(
       ...["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", String(from), "-t", String(span)],
       ...[
         "-i",
-        path,
+        await seekable(path),
         "-an",
         "-vf",
         `fps=1/${step},${sdr ? `${sdr},` : ""}scale=${width}:${height}:out_range=tv,format=yuv444p`,

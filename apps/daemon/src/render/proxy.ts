@@ -3,10 +3,12 @@ import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeFile } from "@mockingbird/motion/children";
 import { firstAfter, heldFrom, probe } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { inBatches } from "./batch.ts";
 import { num, opened } from "./camera.ts";
+import { pastEnd, tooFar } from "./past-end.ts";
 import { ffmpeg } from "./run.ts";
 import type { Clip } from "./types.ts";
 
@@ -33,28 +35,33 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
   const made = new Map<string, Promise<void>>();
   const out: Clip[] = [];
   await inBatches(clips, 2, async (c, i) => {
-    const path = c.path as string;
+    const own = c.path as string;
+    const path = await seekable(own);
     if (!probes.has(path)) probes.set(path, probe(path));
     const p = await (probes.get(path) as ReturnType<typeof probe>);
     if (p.side <= PROXY_OVER) {
       out[i] = c;
       return;
     }
+    // Render can't tell from the proxy.
+    if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
     const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
     const { from, to } = opened({ ...c, held, past: c.sound ? PAST_SOUND * (c.speed ?? 1) : 0 });
-    const { size, mtimeMs } = statSync(path);
+    const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
-    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0);
+    // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).
+    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4);
     const key = createHash("sha256")
-      .update(JSON.stringify([kind, path, size, mtimeMs, from, to]))
+      .update(JSON.stringify([kind, own, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
     if (!made.has(file)) made.set(file, makeProxy(path, from, to, file, !p.grid));
     await made.get(file);
-    // The proxy starts where the clip's input opened, and can end a frame short of it.
-    const length = (await probe(file)).seconds;
+    // The proxy starts where the clip's input opened, and can end a frame short of it. Off a grid
+    // it ends with its last frame, seconds short on a still screen: render holds that one (#899).
+    const length = p.grid ? (await probe(file)).seconds : Number.POSITIVE_INFINITY;
     const moved = (r: { from: number; to: number }) => ({
       from: r.from - from,
       to: Math.min(r.to - from, length),

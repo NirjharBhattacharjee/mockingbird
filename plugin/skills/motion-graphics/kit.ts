@@ -6,7 +6,7 @@
 //
 // What it's built from is in docs/STYLE-STUDY.md: depth (parallax, blur,
 // vignette), light (gradients, glow), texture (grain), a camera that never
-// stops, soft staggered reveals, and a sound on every beat.
+// stops, soft staggered reveals, and sounds.
 
 import { annotations } from "./kit/annotations.ts";
 import { atmosphere } from "./kit/atmosphere.ts";

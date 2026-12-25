@@ -85,7 +85,7 @@ so Claude doesn't see every tool twice.
 | `retention-editing` | Cutting pauses and retakes, where to cut, punch-ins, pace |
 | `captions` | Word-by-word captions or an SRT, spelled right, placed clear of faces and buttons |
 | `motion-graphics` | Animation as code for mockingbird's `motion` tool: a design kit, templates for shorts and explainers, and sound effects, set from a frame-by-frame study of twenty professional edits |
-| `look` | A look made for each video: read the transcript, settle the mood, write a style for this video using the 86 explainer styles as references, show it as a look board, and edit only once the user approves |
+| `look` | Making a look for one video: settling the mood with the user, writing a style of the video's own with the 86 explainer styles as references, seeing it on a look board, and saving the user's yes |
 | `music` | Background music written as code: five generators, an energy curve drawn from the edit, mixed and ducked under the speech |
 | `color-grade` | Grading a whole project in one call, `color_grade`, each scene from its own picture as a film's colourist would; then judging it before and after, saying what only an eye can (a lamp or a wrong white balance, shade or dark skin), and matching a reference |
 | `style-match` | Measure a video that worked and match its pace and colour |
