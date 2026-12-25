@@ -25,6 +25,12 @@ export function head(path: string, most: number): Buffer {
   }
 }
 
+/** What the user reads for a drawing, `name`, that can't be shown, or undefined for any other file. */
+export const notDrawn = (name: string) =>
+  /\.svg$/i.test(name)
+    ? `mockingbird can't put ${name} in a video, because it's a drawing (SVG). Save it as a PNG and add that.`
+    : undefined;
+
 /** Whether `path` is a HEIC or AVIF photo, by what it says it is, or else by its name. A moving one (`avis`, `hevc`) is a video. */
 export function isHeif(path: string): boolean {
   const start = head(path, 12).toString("latin1");
@@ -136,8 +142,9 @@ export async function toPng(path: string, file: string, same: () => void): Promi
     await run(path, [...READ, "-i", path, ...png, plain]);
     const said = meta(path);
     const [w, h] = [16, 20].map((at) => head(plain, 24).readUInt32BE(at)) as [number, number];
-    // An ffmpeg that can't join a photo's tiles gives one of them. A cropped photo is meant to be smaller.
-    if (w * h < whole(said) && !said.includes("clap")) {
+    // An ffmpeg that can't join a photo's tiles gives one of them. One that can leaves off the last
+    // row or column of an odd size. A cropped photo is meant to be smaller.
+    if ((w + 1) * (h + 1) < whole(said) && !said.includes("clap")) {
       throw unread(path, `it read ${w}x${h} of a bigger picture`);
     }
     const { colour, clear } = await needs(path, said);

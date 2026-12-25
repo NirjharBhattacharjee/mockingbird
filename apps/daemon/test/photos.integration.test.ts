@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
 import { matchFiles } from "../src/colour/match.ts";
+import { frames } from "../src/inspect/frames.ts";
 import { seekable } from "../src/inspect/stream.ts";
 import { render } from "../src/render/cut.ts";
 import { still } from "../src/workspace/stills.ts";
@@ -49,7 +50,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
   ];
   /** Every channel within `off`: these are 8-bit colours, some through a JPEG or a video. */
   const near = (got: Rgb, want: Rgb, off = 6) => {
-    const far = want.some((v, i) => Math.abs((got[i] as number) - v) > off);
+    const far = want.some((v, i) => !(Math.abs((got[i] ?? Number.NaN) - v) <= off));
     if (far) expect(got.slice(0, want.length)).toEqual(want);
   };
   /** The phone photo's colours, standing: what it was made from, turned a quarter clockwise. */
@@ -101,8 +102,62 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     expect(await seekable(at("moving.gif"))).toBe(at("moving.gif"));
   });
 
+  test("a HEIC of an odd size is read, and one tile of it isn't taken for it", async () => {
+    // The phone's, said to be a pixel smaller each way, in its grid and in the size it gives.
+    const odd = Buffer.from(PHONE, "base64");
+    for (const [was, is] of [
+      ["00c00080", "00bf007f"],
+      ["000000c000000080", "000000bf0000007f"],
+    ]) {
+      const from = odd.indexOf(Buffer.from(was as string, "hex"));
+      odd.set(Buffer.from(is as string, "hex"), from);
+    }
+    writeFileSync(at("odd.heic"), odd);
+    const png = await seekable(at("odd.heic"));
+    expect(["126,190", "127,191"]).toContain(size(png)); // ffmpeg rounds down to an even size
+    standing(png);
+    // A bigger picture than its tiles make.
+    odd.set(
+      Buffer.from("0000017f000000ff", "hex"),
+      odd.indexOf(Buffer.from("000000bf0000007f", "hex")),
+    );
+    writeFileSync(at("tile.heic"), odd);
+    await expect(seekable(at("tile.heic"))).rejects.toThrow("of a bigger picture");
+  });
+
+  test("`frames` gives a photo's one still, at 0", async () => {
+    for (const name of ["phone.heic", "logo.avif", "still.gif"])
+      for (const every of [undefined, 1]) {
+        const said = await frames(at(name), every ?? 60);
+        expect(said).toStartWith("[00:00] ");
+        expect(said.split("\n")).toHaveLength(1);
+        if (name === "phone.heic") standing(said.slice(8), 14);
+      }
+    await expect(frames(at("phone.heic"), 1, { from: 2 })).rejects.toThrow("No stills from 2s");
+  });
+
+  test("an SVG insert says what to do", async () => {
+    writeFileSync(
+      at("mark.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48"/></svg>',
+    );
+    const inserts = [{ path: at("mark.svg"), from: 0, to: 1 }];
+    const drawn = render(at("grey.mp4"), [{ from: 0, to: 1 }], { inserts, out: at("svg.mp4") });
+    const why = await drawn.then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    // Some builds of ffmpeg draw one.
+    const draws = /svg/.test(
+      Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], {
+        stderr: "ignore",
+      }).stdout.toString(),
+    );
+    if (!draws) expect(why).toContain("because it's a drawing (SVG). Save it as a PNG");
+  });
+
   test("a photo ffmpeg can't read says what to do", async () => {
-    expect(seekable(at("broken.heic"))).rejects.toThrow(
+    await expect(seekable(at("broken.heic"))).rejects.toThrow(
       "can't read broken.heic. Save it as a JPEG or a PNG",
     );
   });

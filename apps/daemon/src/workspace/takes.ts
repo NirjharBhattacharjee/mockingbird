@@ -1,17 +1,11 @@
 import { statSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { kindOf, type LibraryKind } from "@mockingbird/wire";
-import { isHeif } from "../inspect/photo.ts";
+import { isHeif, notDrawn } from "../inspect/photo.ts";
 import { seekable } from "../inspect/stream.ts";
 import { type Probed, read } from "./probe.ts";
 
 /** What the library takes, and the sentence for the user when it doesn't. */
-
-/** Why the library doesn't take `name`, whatever's in it, or undefined. */
-export const notDrawn = (name: string) =>
-  /\.svg$/i.test(name)
-    ? `mockingbird can't put ${name} in a video, because it's a drawing (SVG). Save it as a PNG and add that.`
-    : undefined;
 
 /** What `source` is and what ffprobe says of it, or why it can't come in. */
 export async function takes(

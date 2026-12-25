@@ -130,7 +130,9 @@ export const stills = (cut: Compiled, fps: number, info: (path: string) => Sourc
     cut.length + Math.max(0, ...cut.inserts.map((i) => (i.trimmed ? i.trimmed + 1 / fps : 0)));
   return (path: string): Source => {
     const s = info(path);
-    return /\.(png|jpe?g|webp|gif|bmp|tiff?|hei[cf]|avif)$/i.test(path)
+    // An AVIF that moves has a length of its own.
+    return /\.(png|jpe?g|webp|gif|bmp|tiff?|hei[cf])$/i.test(path) ||
+      (/\.avif$/i.test(path) && !s.seconds)
       ? { ...s, seconds: Math.max(s.seconds, seconds) }
       : s;
   };
