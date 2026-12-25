@@ -112,7 +112,9 @@ takes, and its tone (`ink`, `accent`, `good`, `bad`, `muted`), which the
 style turns into its own colours. Positions are 0 to 1 of the frame.
 A `title` too long for the frame shrinks a little, or goes on two or three
 lines in letters as large as fit. Give it a `size` and it's drawn at that size,
-on one line, even if it runs off the frame.
+on one line, even if it runs off the frame; `motion`'s answer names a text that
+does. Give a long title a `size` when the page slides or moves it: without one
+it's fitted to the room where it stands, so its lines can change on the way.
 
 Start from [templates/styles.html](./templates/styles.html): it imports
 `page` from `"KIT"` and `style` from `"STYLES"` (motion fills both in),

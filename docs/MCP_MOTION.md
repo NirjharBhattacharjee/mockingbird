@@ -159,6 +159,20 @@ there. On Linux and Windows, WebGL is drawn in software.
   first frame or `everyFrame` isn't `true` or `false`, and when it has a script
   but never moved. The result of `motion` says so, and `render`'s does for an
   insert, also when the insert was drawn before.
+- **Text that runs off the frame is named** (#1124), with the side and the second:
+  `Text runs off the frame: "A long title" (right, from 1.2 s). If that's meant, leave it.`
+  It's what's still cut once it has come to rest. A text that slides in or out, a
+  ticker, and one cut by its own box aren't named. A big word meant to be cut is:
+  nothing in the page tells it from a title that's too large. HTML text and a 2D
+  canvas's `fillText` and `strokeText` are seen, on layers too. Text in WebGL isn't,
+  nor letters drawn as shapes, as `cross-stitch`, `ascii-render` and `vector-arcade`
+  draw theirs, nor a canvas drawn once beside one that moves. The page is looked at
+  five times a second, which doesn't change its picture. No
+  warning isn't a promise that nothing is cut: a text that was whole at rest and is
+  cut later isn't named, as when a camera zooms in or it moves half out and stays,
+  and a page with more than about a thousand texts at once isn't looked at
+  from then on, which the answer says. Nor is text in `::before` or a shadow root
+  seen, or on a layer passed on as an ImageBitmap or a pattern. `clip()` and `clip-path` aren't read, so a text one hides can be named.
 - **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
   as the page loads. Several tabs share a render: each draws every frame and
   keeps the ones it captures.
