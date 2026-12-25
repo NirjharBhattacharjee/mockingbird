@@ -100,9 +100,10 @@ that should belong together, **look** covers making a look for them.
     watch time, so honest beats extreme. Write thumbnail text as three words
     or fewer; the user puts it on in their own tool.
 12. **Review.** Hand the render to the **reviewer** agent. Fix and re-render.
-13. **Report.** The length before and after, what
-    you cut and why, the chapters, the titles and stills, and a description
-    draft with the chapters in it.
+13. **Report.** The length before and after, what you cut and why, the
+    chapters, the titles and stills, and a description draft with the chapters
+    in it. Outside mockingbird's workspace, also where the video and the `.srt`
+    are.
 
 ## The bar
 

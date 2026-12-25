@@ -92,8 +92,8 @@ instead.
 8. **Review.** Hand the file to the **reviewer** agent with what the short
    is meant to be. Fix what it finds and render again (a new file each time);
    don't argue with a failed check.
-9. **Report.** For each short: its length, what it covers, its hook,
-   and what you'd test next.
+9. **Report.** For each short: its length, what it covers, its hook, and what
+   you'd test next, and outside mockingbird's workspace, where the file is.
 
 ## The bar
 
