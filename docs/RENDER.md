@@ -297,7 +297,7 @@ with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of 
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
-`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
+`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{held,matrix,probe,track}.ts`, `png.ts`,
 `render/{batch,camera,caption-track,clip-sound,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
