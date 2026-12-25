@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { check } from "../src/check.ts";
 import { apply, outline, type Project } from "../src/index.ts";
-import { lookGate } from "../src/look.ts";
+import { needsYes } from "../src/look.ts";
 
 describe("look (#262)", () => {
   const empty: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
@@ -21,43 +21,34 @@ describe("look (#262)", () => {
     expect(() => check({ ...empty, look: { file: "/p/a.ts", aproved: true } })).toThrow(
       "look has no aproved",
     );
-    expect(() => check({ ...empty, look: { mood: "calm" } })).toThrow("look.file");
   });
 });
 
-describe("the look gate (#264)", () => {
+describe("the yes a final render needs (#264, #964)", () => {
   const base: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
-  const text = { id: "t1", text: "Hi", from: 0, to: 1 };
+  const graphics = { ...base, texts: [{ id: "t1", text: "Hi", from: 0, to: 1 }] };
+  const over = (path: string) => ({ ...base, inserts: [{ id: "o", path, from: 0, to: 1 }] });
 
-  test("a plain cut with no graphics renders without a look", () => {
-    expect(lookGate(base)).toBeUndefined();
-    expect(
-      lookGate({ ...base, inserts: [{ id: "b", path: "/p/broll.mp4", from: 0, to: 1 }] }),
-    ).toBeUndefined();
+  test("graphics need one, a plain cut doesn't", () => {
+    expect([base, over("/p/broll.mp4")].map(needsYes)).toEqual([false, false]);
+    expect([graphics, over("/p/title.html")].map(needsYes)).toEqual([true, true]);
+    expect(needsYes({ ...graphics, look: { file: "/p/l.ts", approved: false } })).toBe(true);
   });
 
-  test("graphics without an approved look are refused, with what to ask", () => {
-    const why = lookGate({ ...base, texts: [text] }) ?? "";
-    expect(why).toContain("What vibe should this video have?");
-    expect(why).toContain("Should I edit with this look, or what should change?");
-    expect(
-      lookGate({ ...base, inserts: [{ id: "o", path: "/p/title.html", from: 0, to: 1 }] }),
-    ).toBeDefined();
-    expect(
-      lookGate({ ...base, texts: [text], look: { file: "/p/l.ts", approved: false } }),
-    ).toBeDefined();
+  test("a settled look, or the user's yes to the project's graphics, is enough", () => {
+    for (const look of [
+      { file: "/p/l.ts", approved: true },
+      { approved: true },
+      { skipped: true },
+      { file: "/p/new.ts", by: "user" },
+    ] as const)
+      expect(needsYes({ ...graphics, look })).toBe(false);
   });
 
-  test("an approved look, or the user's word to skip, lets it render", () => {
-    expect(
-      lookGate({ ...base, texts: [text], look: { file: "/p/l.ts", approved: true } }),
-    ).toBeUndefined();
-    expect(lookGate({ ...base, texts: [text], look: { skipped: true } })).toBeUndefined();
-  });
-
-  test("a skipped look needs no file, and the outline says it was skipped", () => {
-    const p = check({ ...base, look: { skipped: true, by: "user" } });
-    expect(outline(p, "p.json")).toContain("look skipped by the user");
-    expect(() => check({ ...base, look: { mood: "calm" } })).toThrow("look.file");
+  test("a look needs no file, and the outline says who settled it", () => {
+    const said = (look: object) => outline(check({ ...base, look }), "p.json");
+    expect(said({ skipped: true, by: "user" })).toContain("look skipped by the user");
+    expect(said({ approved: true, by: "user" })).toContain("look approved by the user");
+    expect(said({ mood: "calm" })).toContain("look not approved yet");
   });
 });

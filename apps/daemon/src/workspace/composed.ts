@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
-import { lookGate, type Project } from "@mockingbird/timeline";
+import type { Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
@@ -27,8 +27,7 @@ import { LIMIT, turns } from "./stills.ts";
  * A frame of the composed video at a past version (#608), for a change a
  * frame of the source can't show: a text moved, a clip zoomed, an overlay's
  * box. The version's project file is cut down to that moment (`excerpt`)
- * and the thread's engine renders it as a draft, so the look gate holds as
- * it does for any render, and a project it would refuse isn't sent. The
+ * and the thread's engine renders it as a draft, which needs no yes (#964). The
  * frame is kept under the version, the moment and the size and time of each
  * file it draws from, which live outside git and can be replaced.
  */
@@ -101,8 +100,7 @@ async function draw(o: Composed): Promise<string | undefined> {
     git(o.dir, ["--no-optional-locks", "show", `${o.version}:${o.file}`]),
   );
   const p = shown.ok ? read(shown.out) : undefined;
-  // The render would refuse it: no engine for that, every time the card shows.
-  if (!p || lookGate(p)) return;
+  if (!p) return;
   const dir = dirname(join(o.dir, o.file));
   const got = excerpt(p, o.at, dir);
   if (!got) return;
