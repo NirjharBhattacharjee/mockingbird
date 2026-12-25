@@ -34,9 +34,10 @@ does not make a landscape demo a vertical social short.
 2. **Sound.** mockingbird's `audio_stats` on the video.
    A sample peak at full scale is clipped, which fails, and so does a video
    that's silent all through. The aim is −14 LUFS ±1 with a true peak at or
-   below −1 dBTP. A quiet source can come out below −15 LUFS
-   (mockingbird#127), and a re-render won't change it. With music under
-   speech, the aim between phrases is 18 to 24 dB under the voice. Music
+   below −1 dBTP. A render below −15 LUFS usually means the source was under
+   −44 LUFS, where the gain stops at +30 dB, and `render`'s result says so
+   (`gain clamped at +30 dB`). With music under speech, the aim between
+   phrases is 18 to 24 dB under the voice. Music
    closer than that may rise in the pauses on purpose; if it covers words,
    lower its `volume` or turn on `duck`. Report the 1 to 4 kHz share and the
    noise floor as they are; a
@@ -56,7 +57,8 @@ does not make a landscape demo a vertical social short.
    project's `.html` insert or a transparent overlay.
    Report a freeze of half a second or more with its time.
 4. **Stills.** mockingbird's `frames`: a short every 1 s; long-form every 1 s
-   over the first 30 s and every 15 s after. Read the stills and check:
+   over the first 30 s and every 15 s after. For a transition or a title
+   landing, `sheet: true` with `every: 0.08` over that second. Check:
    - Every word on screen is spelled right (compare names with
      `dictionary_list`), stays long enough to read, and isn't covered or cut
      off, by captions or anything else. A miss fails.
@@ -156,8 +158,8 @@ speech sounds clear. Return `preview`, with the missing checks, rather than
 
 A line per check: `pass`, `fail`, `report`, `unverified` or `not applicable`
 (with its reason). For each fail and each report, give the time in the video,
-what you saw or measured, and the fix (`captionsY` to 0.62; clip 3's `focus.x`
-to 0.4; cut 0.3 s off the start of clip 1). End with `fix` if a check failed,
+what you saw or measured, and the fix (the project's `captions.y` to
+0.62; clip 3's `focus.x` to 0.4; cut 0.3 s off the start of clip 1). End with `fix` if a check failed,
 `preview` if required checks remain unverified, or `ship` otherwise. A report
 never makes it `fix`.
 Don't fix anything yourself.
