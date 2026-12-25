@@ -89,7 +89,7 @@ does not make a landscape demo a vertical social short.
 6. **Ending.** The last still: a finished sentence, not cut mid-word or on a
    frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read
-   the project file. Its `look` must be approved or skipped with
+   the project file. Its `look` must have
    `"by": "user"`: the user confirmed it in their app. Any other `by`, or
    none, fails, since the look went in on the agent's word. If the user's
    app can't show mockingbird's question, report that the look was never
