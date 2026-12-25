@@ -199,9 +199,9 @@ use the file itself.
 phone's HEIC as a grid of tiles no filter takes, so an insert of one failed or was
 gone after its first frame. `inspect/photo.ts` makes a PNG of it under
 `cache/photos/` once for each path, size and time, and inserts, clips, `frames`,
-colour matching and the workspace's library read that. It's the whole picture,
-turned as the photo says, with its clear parts kept (but not in a photo saved in
-tiles). Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
+colour matching and the workspace's library read that. It's the whole picture
+(ffmpeg leaves a pixel off a tiled one with an odd size), turned as the photo says,
+with its clear parts kept (but not in a photo saved in tiles). Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
 within 2 of 255 of what macOS makes, and a colour sRGB doesn't have is clipped. An
 HDR one (PQ, HLG) is brought to SDR as footage is. A GIF of one frame gets a PNG too. One
 that moves, and a moving AVIF, stay videos. A 12-megapixel photo takes 1 to 3 s on
