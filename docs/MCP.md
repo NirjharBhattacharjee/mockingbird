@@ -368,7 +368,10 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
 - **The first sound track** is the one every tool reads and `render` plays
   (#880): in a recording with the microphone and the desktop apart, or an
   iPhone's spatial audio, the others aren't heard, whichever is flagged
-  default.
+  default. A file with more than one says so (#1100): `transcribe`, `pauses`,
+  `measure`, `audio_stats`, `sync` and `render` end their answer with how many
+  it has, that the first is used, whether that one is silent (nothing over
+  -60 dBFS) and how to make a copy with another.
 - **Times are the file's own** (#879). Sound that starts after the picture,
   or stops for a while in the middle, has silence there in `transcribe`,
   `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file,
