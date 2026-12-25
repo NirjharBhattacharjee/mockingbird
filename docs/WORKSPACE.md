@@ -286,13 +286,17 @@ box or a clip's framing, would show nothing in a frame of the source (#425).
 A clip graded by hand is the exception to a source frame: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568).
 Other such changes' pictures are that moment of the composed video at each side's version
 instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
-file from git, cuts it down to the clip on screen then, trimmed to 0.2 s, with
-what's laid over it and no sound (`excerpt` in packages/timeline), and the
-engine renders that as a draft in a temp folder, one at a time, unless the
-page asking has gone. What's laid over it includes a text or overlay tied to
+file from git, cuts it down to what's on screen then, with what's laid over it
+and no sound (`excerpt` in packages/timeline), and the engine renders that as a
+draft in a temp folder, one at a time, unless the page asking has gone. That's
+0.2 s of the clip; in a transition, both clips from just before it starts; and
+with a freeze or reverse in a mask, the clip from its start, which takes as
+long as a draft of it (#1183). It's cut on the render's own frames and rate
+(`place`), so the picture is the frame the video shows. What's laid over it
+includes a text or overlay tied to
 an earlier clip that runs on into this one (#635). With captions on, the
-engine's `captions` for the whole version gives the lines on screen in those
-0.2 s, every word of each, and the draft draws those in place of the few
+engine's `captions` for the whole version gives the lines on screen in that
+stretch, every word of each, and the draft draws those in place of the few
 words said in the excerpt (#635); it hears every clip's source, from the word
 cache when it's there. When that call fails there's no picture, since the
 excerpt's words alone would be the wrong caption, and it's asked for again the

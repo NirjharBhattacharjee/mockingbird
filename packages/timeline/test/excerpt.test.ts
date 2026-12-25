@@ -217,7 +217,8 @@ test("a freeze or reverse in a mask plays the clip from its start (#1183)", () =
   // To the end of a zoom that's still going, which a trim would drop.
   const moves = [{ at: 4, zoom: 2 }];
   expect(at([freeze], { moves })?.moves).toEqual(moves);
-  expect(at([freeze], { moves })?.to).toBeCloseTo(14, 2);
+  // And a frame more.
+  expect(at([freeze], { moves })?.to).toBeCloseTo(14 + 1 / 30, 5);
   expect(at([reverse])).toMatchObject({ from: 10, to: 16 });
   expect(at([{ name: "reverse" }, freeze])).toMatchObject({ from: 10, to: 16 });
 });
@@ -225,16 +226,17 @@ test("a freeze or reverse in a mask plays the clip from its start (#1183)", () =
 test("in a transition both clips play, from just before it starts (#1183)", () => {
   // c2 comes in at 3 s, over the last second of c1.
   const got = excerpt(p, 3.5, "/p");
-  expect(got?.from).toBe(2.8);
-  expect(got?.seconds).toBeCloseTo(1.4);
+  expect(got?.from).toBeCloseTo(3 - 1 / 30);
   const [a, b] = got?.project.clips ?? [];
-  expect(a).toMatchObject({ id: "c1", from: 2.8, to: 4 });
-  expect(b).toMatchObject({ id: "c2", from: 10, transition: { type: "fade", duration: 1 } });
-  expect(b?.to).toBeCloseTo(11.2);
+  expect(a).toMatchObject({ id: "c1", to: 4 });
+  expect(a?.from).toBeCloseTo(3 - 1 / 30);
+  expect(b).toMatchObject({ id: "c2", from: 10, transition: { type: "fade" } });
+  expect(b?.transition?.duration).toBeCloseTo(1);
+  expect(b?.to).toBeCloseTo(11 + 1 / 30);
   // What's laid over them keeps its time in the video, whichever it's tied to.
   expect(got?.project.texts.map((t) => [t.id, t.from, t.to])).toEqual([
     ["t1", 0.5, 3],
-    ["t2", 0, 1.4],
+    ["t2", 0, 1.067],
   ]);
   // Once it's over, the clip alone.
   expect(excerpt(p, 4.1, "/p")?.project.clips.map((c) => c.id)).toEqual(["c2"]);
@@ -258,4 +260,31 @@ test("a clip still coming in when the next one does brings the one before it (#1
   ]);
   // On a frame of the video.
   expect(((got?.from ?? 0) * 30) % 1).toBeCloseTo(0, 5);
+});
+
+test("it's cut on the render's frames, at the render's rate (#1183)", () => {
+  // At 24 a second, b starts at 1.02 s, between two frames, and the render puts it on frame 25.
+  const q = check({
+    ...{ version: 1, texts: [], inserts: [], audio: [] },
+    clips: [
+      { id: "a", path: "a.mp4", from: 0, to: 1.02 },
+      { id: "b", path: "b.mp4", from: 5, to: 7 },
+    ],
+  });
+  const places = [
+    { at: 0, frames: 25 },
+    { at: 25, frames: 48 },
+  ];
+  const got = excerpt(q, 1.5, "/p", { fps: 24, places });
+  expect(got?.project.fps).toBe(24);
+  // Frame 36 of the video is b's twelfth, not what's 0.48 s into it.
+  expect(got?.from).toBe(1.5);
+  expect(got?.timed).toBeCloseTo(1.02 + 11 / 24);
+  expect(got?.shows).toBeCloseTo(0.5 / 24);
+  expect(got?.project.clips[0]?.from).toBeCloseTo(5 + 11 / 24);
+
+  // In footage at 30, that's its frame 14 (the last that's nearest to it or before), 5 s in.
+  const grids = new Map([["b", { rate: 30, start: 0 }]]);
+  const on30 = excerpt(q, 1.5, "/p", { fps: 24, places, grids });
+  expect(on30?.project.clips[0]?.from).toBeCloseTo(5 + 14 / 30, 2);
 });

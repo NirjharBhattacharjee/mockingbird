@@ -14,11 +14,13 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
-import type { Project } from "@mockingbird/timeline";
+import { compile, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
+import { type Grid, probe } from "../inspect/probe.ts";
 import { trimSoon } from "../install/cache.ts";
+import { place } from "../render/place.ts";
 import type { AskEngine } from "./engine.ts";
 import { reading } from "./history.ts";
 import { LIMIT, turns } from "./stills.ts";
@@ -102,16 +104,21 @@ async function draw(o: Composed): Promise<string | undefined> {
   const p = shown.ok ? read(shown.out) : undefined;
   if (!p) return;
   const dir = dirname(join(o.dir, o.file));
-  const got = excerpt(p, o.at, dir);
+  const got = await cutDown(p, o.at, dir);
   if (!got) return;
   const cut = got.project;
   const files = [...cut.clips, ...cut.inserts].map((x) => x.path);
   if (cut.look?.file) files.push(cut.look.file);
-  const whole = { full: wholePaths(p, dir), from: got.from, seconds: got.seconds };
+  const whole = {
+    full: wholePaths(p, dir),
+    timed: got.timed,
+    shows: got.shows,
+    seconds: got.seconds,
+  };
   // A caption line can hold another clip's words, at a transition or a J or L cut.
   if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-4"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-5"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
@@ -121,8 +128,31 @@ async function draw(o: Composed): Promise<string | undefined> {
   );
 }
 
-/** The version's whole project, and where in its video the excerpt starts and how long it plays. */
-type Whole = { full: Project; from: number; seconds: number };
+/**
+ * `excerpt`, on the frames the render has: its rate (the project's, or its first clip's footage's),
+ * where it puts each clip, and which of its file's frames each shows.
+ */
+async function cutDown(p: Project, at: number, dir: string) {
+  const first = p.clips[0];
+  if (!first) return;
+  // One that can't be read has no grid: the render says so, or shows it by its times.
+  const read = (path: string) => probe(resolve(dir, path)).catch(() => undefined);
+  const fps = p.fps ?? ((await read(first.path))?.fps || 30);
+  const clock = { fps, places: place(compile(p, dir).clips, fps) };
+  const shown = excerpt(p, at, dir, clock)?.project.clips ?? [];
+  const grids = new Map<string, Grid>();
+  for (const { id, path } of shown) {
+    const grid = (await read(path))?.grid;
+    if (grid) grids.set(id, grid);
+  }
+  return excerpt(p, at, dir, { ...clock, grids });
+}
+
+/**
+ * The version's whole project, where on its timeline the excerpt starts, how far into that the
+ * frame that's asked for is, and how long it plays.
+ */
+type Whole = { full: Project; timed: number; shows: number; seconds: number };
 
 /**
  * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
@@ -141,13 +171,13 @@ async function lines(o: Composed, temp: string, whole: Whole): Promise<string | 
       args,
       limitMs: LIMIT_MS,
     });
-    const end = whole.from + whole.seconds;
+    const end = whole.timed + whole.seconds;
     return toSrt(
       parseSrt(srt)
-        .filter((c) => c.end > whole.from && c.start < end)
+        .filter((c) => c.end > whole.timed && c.start < end)
         .map((c) => ({
-          start: Math.max(0, c.start - whole.from),
-          end: Math.min(whole.seconds, c.end - whole.from),
+          start: Math.max(0, c.start - whole.timed),
+          end: Math.min(whole.seconds, c.end - whole.timed),
           text: c.text,
         })),
     );
@@ -187,13 +217,12 @@ async function render(
     const part = `${jpg}.${process.pid}.part.jpg`;
     // The frame on screen at the moment (#1183): the last one that has come by then, each
     // written over the one before. What's more than a second ahead of it is skipped.
-    const into = Math.max(0, o.at - whole.from);
-    const skipped = Math.max(0, into - 1);
+    const skipped = Math.max(0, whole.shows - 1);
     const out = Bun.spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-copyts"],
         ...["-ss", `${skipped}`, "-i", join(temp, video), "-fps_mode", "passthrough"],
-        ...["-vf", `trim=end=${into + 0.002},scale=${o.w}:-2`, "-update", "1", "-q:v", "4", part],
+        ...["-vf", `trim=end=${whole.shows},scale=${o.w}:-2`, "-update", "1", "-q:v", "4", part],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
     );
