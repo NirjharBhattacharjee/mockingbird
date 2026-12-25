@@ -4,7 +4,8 @@ import { checkGrade, GRADE_DEFAULTS, type Grade, SMALL } from "@mockingbird/grad
 import { bakeSoon, graded, gradeLutSoon, keptLut, passingLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
-import { lutsWith } from "../colour/library.ts";
+import { lutsGoneSaid } from "@mockingbird/wire";
+import { lutGone, lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
 import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -51,16 +52,18 @@ function gradeIn(url: URL): Grade | undefined {
 /** Whether a control is still moving: the page asks for the small LUT, and nothing is kept (#891, #894). */
 const moving = (url: URL) => url.searchParams.get("moving") === "1";
 
-/** What `bake` makes, or a 400 when the grade can't be baked. */
-async function orRefuse<T>(bake: Promise<T>): Promise<T> {
+/** What `bake` makes of `g`, or a 422 when it can't be baked: not a 400, which the page takes for a clip with no picture. */
+async function orRefuse<T>(g: Grade, bake: Promise<T>): Promise<T> {
   try {
     return await bake;
   } catch (e) {
     // Its own words can hold a path, which goes to the log and never the user.
     console.error(`mockingbird: a grade wasn't baked: ${(e as Error).message}`);
     throw new Refuse(
-      400,
-      "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
+      422,
+      g.lut && lutGone(g.lut)
+        ? `${lutsGoneSaid([g.lut])} Import it again or choose another.`
+        : "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
     );
   }
 }
@@ -85,14 +88,14 @@ export async function withGrade<T>(
   // A match not kept yet has its LUT with the pending ones.
   const luts = lutsWith(g.lut);
   if (!moving(url)) {
-    const kept = filter(await orRefuse(gradeLutSoon(g, LOOKS, luts)));
+    const kept = filter(await orRefuse(g, gradeLutSoon(g, LOOKS, luts)));
     // Grading alone never ends a render, which is what trims the cache otherwise (#620). One a
     // render marked used within `GRACE` stays.
     const folder = join(mockingbirdHome(), "cache", "grades");
     trimSoon(folder, CAPS.grades as number, Date.now(), GRACE);
     return make(kept, kept);
   }
-  const { text, name } = await orRefuse(bakeSoon(g, LOOKS, luts, SMALL));
+  const { text, name } = await orRefuse(g, bakeSoon(g, LOOKS, luts, SMALL));
   const lut = passingLut(text);
   try {
     return await make(filter(lut), filter(keptLut(name)));
@@ -116,7 +119,7 @@ export async function lutOf(req: Request, url: URL): Promise<Response> {
   const g = gradeIn(url);
   if (!g) throw new Refuse(400, "A LUT needs a grade.");
   const size = moving(url) ? SMALL : undefined;
-  const { text, name } = await orRefuse(bakeSoon(g, LOOKS, lutsWith(g.lut), size));
+  const { text, name } = await orRefuse(g, bakeSoon(g, LOOKS, lutsWith(g.lut), size));
   const etag = `"${name}"`;
   const headers = { etag, "cache-control": "no-cache" };
   if (req.headers.get("if-none-match") === etag)

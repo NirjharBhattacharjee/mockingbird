@@ -73,8 +73,8 @@ export function useMoving(key: string): boolean {
  * `shot` is the frame as shot that the picture was made from and `at` its moment, both as they
  * were when it was asked for: the playhead may have moved on since. A picture clip has one still
  * for every moment, so that one is always of the playhead's. `gone` when the clip's file can't be
- * found, as `error` says, and `onGone` is told. While there's no picture a new `video` asks for
- * one again: the file may be back (#909).
+ * found, as `error` says, and `onGone` is told. While the last ask failed a new `video` asks
+ * again: the file may be back (#909), or the grade's LUT (#1191).
  */
 export function usePreview(
   still: string | undefined,
@@ -176,7 +176,7 @@ export function usePreview(
   }, [key]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `video` asks again; the rest is as it is then.
   useEffect(() => {
-    if (!still || !missing) return;
+    if (!still || !error) return;
     next.current = { still, at, key, grade, clip, moving };
     void pump();
   }, [video]);

@@ -2,15 +2,18 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { load } from "@mockingbird/timeline";
-import { goneSaid, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
+import { goneSaid, lutsGoneSaid, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
+import { lutPath, saveLut } from "../src/colour/library.ts";
+import { LOOKS } from "../src/guide.ts";
 import { FOLDER_GONE } from "../src/workspace/projects.ts";
 import { NO_FFMPEG } from "../src/workspace/refuse.ts";
-import { cleanup, FIRST, setup, until } from "./workspace-setup.ts";
+import { cleanup, FIRST, ownHome, setup, until } from "./workspace-setup.ts";
 
 /** A file a video uses, its project's folder or ffmpeg, gone: each is named (#909, #950). */
 
 setDefaultTimeout(20_000);
 afterEach(cleanup);
+ownHome(); // the LUT library is in it
 
 /** The project's folder, with the picture and the sound `FIRST` uses in it. */
 async function start(first?: unknown[]) {
@@ -127,6 +130,50 @@ test("a full video refused for a moved folder doesn't keep the user's yes to its
   renameSync(`${s.project} moved`, s.project);
   expect((await full()).status).toBe(200);
   expect(load(s.file).project.look).toEqual({ approved: true, by: "user" });
+});
+
+test("a grade's LUT that's gone from the library is named, until it's back or the grade is changed (#1191)", async () => {
+  const cube = readFileSync(join(LOOKS, "punchy.cube"), "utf8");
+  for (const lut of ["my-look", "night"]) saveLut(lut, cube);
+  const s = await start([CLIP, { ...CLIP, from: 5, to: 8 }]);
+  const grade = (id: string, lut: string) => ({ op: "grade", id, grade: { lut } });
+  expect((await s.hand([grade("c1", "my-look"), grade("c2", "night")])).status).toBe(200);
+  await until(() => s.engine.asked.length > 0);
+  s.engine.asked.at(-1)?.finish();
+  await until(async () => !(await s.video()).rendering);
+  const gone = async () => (await s.video()).timelines[0]?.lutsGone;
+  expect(await gone()).toBeUndefined();
+
+  rmSync(lutPath("my-look"));
+  expect(await gone()).toEqual(["my-look"]);
+  const engine = `the grade's LUT "my-look" isn't in the library: ${lutPath("my-look")}`;
+  expect(await s.fails(engine)).toEqual({
+    words:
+      "The preview couldn't be made. The LUT \"my-look\" isn't in your library. Import it again or change the grade, then try again.",
+    gone: true,
+  });
+  // A clip that's gone as well is said first.
+  const file = join(s.footage, "a.mp4");
+  renameSync(file, `${file}.away`);
+  expect((await s.fails(engine)).words).toStartWith("The preview couldn't be made. a.mp4 can't");
+  renameSync(`${file}.away`, file);
+  // A change to that grade with the LUT still in it is refused, and says which.
+  const kept = await s.hand([{ op: "grade", id: "c1", grade: { lut: "my-look", exposure: 1 } }]);
+  expect([kept.status, kept.json.error]).toEqual([
+    400,
+    'The LUT "my-look" isn\'t in your library. Nothing was changed. Import it again or choose another.',
+  ]);
+
+  saveLut("my-look", cube);
+  expect(await gone()).toBeUndefined();
+  rmSync(lutPath("night"));
+  expect(await gone()).toEqual(["night"]);
+  expect((await s.hand([grade("c2", "my-look")])).status).toBe(200);
+  expect(await gone()).toBeUndefined();
+  expect(lutsGoneSaid(["a", "b", "a"])).toBe('The LUTs "a" and "b" aren\'t in your library.');
+  expect(lutsGoneSaid(["a", "b", "c"])).toBe(
+    'The LUTs "a", "b" and 1 more LUT aren\'t in your library.',
+  );
 });
 
 test("a missing ffmpeg or ffprobe is named by Render and by a still, with how to get it (#950)", async () => {

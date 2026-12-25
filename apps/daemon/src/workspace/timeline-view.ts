@@ -7,7 +7,7 @@ import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timelin
 import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
-import { isThere, share } from "./gone.ts";
+import { isThere, lutsGoneFrom, share } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -120,9 +120,11 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   };
   const lost = (path?: string) =>
     path && there(resolve(base, path)) === false ? { missing: basename(path) } : {};
+  const luts = lutsGoneFrom(p);
   return {
     name,
     length,
+    ...(luts.length > 0 && { lutsGone: luts }),
     clips: p.clips.map((c) => {
       const grade = gradeOf(c);
       return {

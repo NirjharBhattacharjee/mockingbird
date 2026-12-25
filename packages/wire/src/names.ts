@@ -15,15 +15,31 @@ export const folderName = (name: string) =>
 
 /** Which files can't be found (#909), by name: one or two named, any more counted, so it stays one short line. */
 export function goneSaid(names: string[]): string {
-  const [a, b, ...more] = new Set(names);
-  const files = more.length === 1 ? "1 more file" : `${more.length} more files`;
-  const all = more.length ? `${a}, ${b} and ${files}` : b ? `${a} and ${b}` : a;
-  return `${all} can't be found.`;
+  return `${listed(names, "file")} can't be found.`;
 }
 
-/** Why a preview, or the `full` video, couldn't be made when files it uses can't be found (#909). */
-export function unmadeSaid(names: string[], full = false): string {
-  const many = new Set(names).size > 1;
-  const what = full ? "The full video" : "The preview";
-  return `${what} couldn't be made. ${goneSaid(names)} Put ${many ? "them back where they were" : "it back where it was"}, then try again.`;
+/** Which of the LUTs a grade names aren't in the library (#1191), by name, as `goneSaid` has files. */
+export function lutsGoneSaid(names: string[]): string {
+  const quoted = [...new Set(names)].map((n) => `"${n}"`);
+  const many = quoted.length > 1;
+  return `The LUT${many ? "s" : ""} ${listed(quoted, "LUT")} ${many ? "aren't" : "isn't"} in your library.`;
+}
+
+function listed(names: string[], what: string): string {
+  const [a = "", b, ...more] = new Set(names);
+  const rest = `${more.length} more ${what}${more.length === 1 ? "" : "s"}`;
+  return more.length ? `${a}, ${b} and ${rest}` : b ? `${a} and ${b}` : a;
+}
+
+/**
+ * Why a preview, or the `full` video, couldn't be made when files it uses can't be found (#909),
+ * or with every file there, when `luts` its grades name aren't in the library (#1191).
+ */
+export function unmadeSaid(names: string[], full = false, luts: string[] = []): string {
+  const what = `${full ? "The full video" : "The preview"} couldn't be made.`;
+  const many = new Set(names.length ? names : luts).size > 1;
+  const it = many ? "them" : "it";
+  return names.length
+    ? `${what} ${goneSaid(names)} Put ${many ? "them back where they were" : "it back where it was"}, then try again.`
+    : `${what} ${lutsGoneSaid(luts)} Import ${it} again or change the grade, then try again.`;
 }

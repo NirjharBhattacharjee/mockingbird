@@ -266,7 +266,7 @@ function Grading(props: { picture?: boolean }) {
                     : `${clip.missing ? goneSaid([clip.missing]) : preview.error} Put it back where it was to grade this clip.`
                   : !clip.still || preview.missing
                     ? "This clip has no picture to show a grade on, so there is nothing to see here."
-                    : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
+                    : `The graded picture didn't come${src ? ", so the last one is showing" : ""}. ${preview.error}`)}
             </p>
           )}
         </div>

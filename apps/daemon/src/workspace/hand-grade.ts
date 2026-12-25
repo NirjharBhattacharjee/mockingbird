@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { checkGrade } from "@mockingbird/grade";
 import { apply, edit, load, type Project } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
+import { lutsGoneSaid } from "@mockingbird/wire";
 import { keepLut, lutGone, lutPath } from "../colour/library.ts";
 import { changed } from "./grade.ts";
 import { Refuse } from "./runs.ts";
@@ -9,7 +10,11 @@ import { Refuse } from "./runs.ts";
 const UNREAD =
   "That change couldn't be read, so nothing was changed. Reload the page and try again.";
 const GONE = "That part of the timeline isn't there any more. Reload the page.";
-const LUT_GONE = "That match's LUT is gone, so nothing was changed. Match again.";
+/** Why a grade with library LUT `name` isn't kept: a match's is made by matching again, any other is one the user had. */
+const lutLost = (name: string) =>
+  name.startsWith("match-")
+    ? "That match's LUT is gone, so nothing was changed. Match again."
+    : `${lutsGoneSaid([name])} Nothing was changed. Import it again or choose another.`;
 
 /**
  * `{ op: "grade", id, grade }` from the page as the edit tool's `set` of
@@ -33,7 +38,7 @@ export function gradeOp(raw: object, p: Project): unknown {
   }
   const r = checkGrade(grade);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
-  if (r.grade.lut && lutGone(r.grade.lut)) throw new Refuse(400, LUT_GONE);
+  if (r.grade.lut && lutGone(r.grade.lut)) throw new Refuse(400, lutLost(r.grade.lut));
   const main = mainGrade(clip);
   const next = {
     ...{ name: "grade", ...changed(r.grade) },
@@ -62,7 +67,7 @@ export function editKeepingLuts(file: string, ops: unknown[]): void {
   const copied: string[] = [];
   try {
     for (const lut of new Set(luts)) {
-      if (lutGone(lut)) throw new Refuse(400, LUT_GONE);
+      if (lutGone(lut)) throw new Refuse(400, lutLost(lut));
       if (keepLut(lut)) copied.push(lut);
     }
     edit(file, ops);
