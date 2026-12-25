@@ -33,6 +33,13 @@ const PHONE =
 const LOGO =
   "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHMAAAAJAACAAAAAQAAAa4AAAAeAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABKbWRhdBIACgYYFX+9hUAyEhZAGGEAtQfEROWL2iFDeMbHgBIACgY4FX+9gkAyGBZABhhhhAC0g+4+A0lqWwxjqfjmqhc72A==";
 
+/** 1024x576 in four tiles, clear on the left and red on the right: macOS's `sips`, from a PNG. */
+const CUT =
+  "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";
+/** 64x48, clear on the left and half clear red on the right: `avifenc -q 90 --premultiply`. */
+const DARKENED =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGUbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHaAAAAJgACAAAAAQAAAbwAAAAeAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAKGlyZWYAAAAAAAAADnByZW0AAQABAAIAAAAOYXV4bAACAAEAAQAAAMNpcHJwAAAAnWlwY28AAAAUaXNwZQAAAAAAAABAAAAAMAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EgAAAAAAATY29scm5jbHgAAQANAAaAAAAADnBpeGkAAAAAAQgAAAAMYXYxQ4EAHAAAAAA4YXV4QwAAAAB1cm46bXBlZzptcGVnQjpjaWNwOnN5c3RlbXM6YXV4aWxpYXJ5OmFscGhhAAAAAB5pcG1hAAAAAAAAAAIAAQQBAoMEAAIEAQWGBwAAAExtZGF0EgAKBhgVf72FQDISEYAAAQC0c/FtrZbRndAHmyqYEgAKBjgVf72CQDIaEYAAAEC0VVTFO4fQu7OjlLFj3/hLgCAVY3Y=";
+
 type Rgb = number[];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as video", () => {
@@ -79,6 +86,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     dir = mkdtempSync(join(tmpdir(), "mb-photos-"));
     writeFileSync(at("phone.heic"), Buffer.from(PHONE, "base64"));
     writeFileSync(at("logo.avif"), Buffer.from(LOGO, "base64"));
+    writeFileSync(at("cut.heic"), Buffer.from(CUT, "base64"));
+    writeFileSync(at("darkened.avif"), Buffer.from(DARKENED, "base64"));
     writeFileSync(at("broken.heic"), Buffer.from(PHONE, "base64").subarray(0, 700));
     run("-f", "lavfi", "-i", "color=0x20B000:s=64x48", "-frames:v", "1", at("still.gif"));
     run("-f", "lavfi", "-i", "testsrc=s=64x48:r=10:d=1", at("moving.gif"));
@@ -107,6 +116,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     near(pixel(logo, 0.75, 0.5), [200, 60, 40, 255]);
     expect(await seekable(at("still.gif"))).toEndWith(".png");
     expect(await seekable(at("moving.gif"))).toBe(at("moving.gif"));
+  });
+
+  test("a tiled HEIC and a premultiplied AVIF keep their clear parts and colours (#1241)", async () => {
+    const home = at("clear-home");
+    const cut = await seekable(at("cut.heic"), home);
+    expect(size(cut)).toBe("1024,576");
+    near(pixel(cut, 0.25, 0.5).slice(3), [0]);
+    near(pixel(cut, 0.75, 0.5), [220, 60, 40, 255], 8);
+    const soft = await seekable(at("darkened.avif"), home);
+    near(pixel(soft, 0.25, 0.5).slice(3), [0]);
+    // Left darkened, its red is half as bright.
+    near(pixel(soft, 0.75, 0.5), [220, 60, 40, 128], 10);
+    // And as a page's still: grey through the clear part.
+    near(pixel((await still(home, at("cut.heic"), 0, 128)) ?? "", 0.25, 0.5), [128, 128, 128], 4);
+    const inserts = [{ path: at("cut.heic"), from: 0, to: 1, box: { x: 0, y: 0, w: 1, h: 0.2 } }];
+    const out = at("cut.mp4");
+    await render(at("grey.mp4"), [{ from: 0, to: 1 }], { inserts, out });
+    near(pixel(out, 0.25, 0.08, 0.5), [48, 48, 48], 16);
+    near(pixel(out, 0.75, 0.08, 0.5), [220, 60, 40], 16);
   });
 
   test("a HEIC of an odd size is read, and one tile of it isn't taken for it", async () => {
@@ -159,7 +187,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     standing((await still(home, at("phone.heic"), 0, 128)) ?? "", 14);
   });
 
-  test("an SVG insert says what to do", async () => {
+  test("an SVG insert or clip, and its stills, say what to do", async () => {
     writeFileSync(
       at("mark.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48"/></svg>',
@@ -176,7 +204,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
         stderr: "ignore",
       }).stdout.toString(),
     );
-    if (!draws) expect(why).toContain("because it's a drawing (SVG). Save it as a PNG");
+    if (draws) return;
+    const sentence = "because it's a drawing (SVG). Save it as a PNG";
+    expect(why).toContain(sentence);
+    const clip = render(at("mark.svg"), [{ from: 0, to: 1 }], { out: at("clip.mp4") });
+    await expect(clip).rejects.toThrow(sentence);
+    await expect(frames(at("mark.svg"), 1)).rejects.toThrow(sentence);
   });
 
   test("a photo ffmpeg can't read says what to do", async () => {

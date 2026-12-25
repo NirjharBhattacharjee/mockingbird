@@ -101,7 +101,7 @@ const FROM_P3 = (() => {
 })();
 
 /** What a photo still needs once ffmpeg has put it together: its colours made a video's, and the stream its clear parts are in. */
-async function needs(path: string, said: string): Promise<{ colour?: string; clear?: number }> {
+async function needs(path: string, said: string): Promise<{ colour?: string; clear?: string }> {
   if (!said) return {};
   type Of = Record<"pix_fmt" | "color_transfer" | "color_primaries", string | undefined> &
     Record<"index" | "width" | "height", number>;
@@ -115,18 +115,50 @@ async function needs(path: string, said: string): Promise<{ colour?: string; cle
   const p3 =
     said.replaceAll("\0", "").includes("Display P3") || first?.color_primaries === "smpte432";
   const hdr = toSdrFor(transferOf(first?.color_transfer));
-  // ponytail: a photo in tiles that's clear in places loses that; join its second grid when one turns up.
+  const clearSaid = /auxiliary:alpha|auxid:1/.test(said);
+  const sameSize = (s: Partial<Of> | undefined) =>
+    s?.width === first?.width && s?.height === first?.height;
   const clear =
-    streams.length === 2 &&
-    /auxiliary:alpha|auxid:1/.test(said) &&
-    other?.pix_fmt?.startsWith("gray") &&
-    other.width === first?.width &&
-    other.height === first?.height;
+    streams.length === 2 && clearSaid && other?.pix_fmt?.startsWith("gray") && sameSize(other)
+      ? `${other?.index}`
+      : clearSaid
+        ? await clearTiles(path)
+        : undefined;
+  if (clearSaid && clear === undefined) {
+    throw new Unread(
+      `This computer's ffmpeg can't read the clear parts of ${basename(path)}. Save it as a PNG and use that.`,
+    );
+  }
   return {
     ...((hdr || p3) && { colour: hdr ?? FROM_P3 }),
-    ...(clear && { clear: other?.index }),
+    ...(clear !== undefined && { clear }),
   };
 }
+
+/**
+ * The stream group that holds a tiled photo's clear parts (#1241): macOS writes a second grid of
+ * gray tiles the picture's size. Undefined if there's none, or ffprobe is too old to list groups.
+ */
+async function clearTiles(path: string): Promise<string | undefined> {
+  type Group = {
+    components?: { width: number; height: number }[];
+    streams?: { pix_fmt?: string }[];
+  };
+  const out = await ask(["-show_stream_groups", "-of", "json", path]);
+  const [colour, ...others]: Group[] = out ? (JSON.parse(out).stream_groups ?? []) : [];
+  const size = (g?: Group) => `${g?.components?.[0]?.width}x${g?.components?.[0]?.height}`;
+  const at = others.findIndex(
+    (g) => size(g) === size(colour) && g.streams?.[0]?.pix_fmt?.startsWith("gray"),
+  );
+  return at < 0 ? undefined : `g:${at + 1}`;
+}
+
+/**
+ * Each colour divided by how solid its pixel is. ffmpeg's `unpremultiply` does nothing here since
+ * it began tracking a frame's alpha mode (9.0), and `geq` is the same on every version.
+ * ponytail: seconds on a big photo, but premultiplied AVIFs are rare.
+ */
+const UNDARKEN = `,geq=${["r", "g", "b"].map((c) => `${c}='${c}(X,Y)*255/alpha(X,Y)'`).join(":")}:a='alpha(X,Y)'`;
 
 /**
  * Makes `file`, a PNG of the photo `path`: turned as it says, at its full size, in a video's
@@ -159,7 +191,8 @@ export async function toPng(path: string, file: string, same: () => void): Promi
         ? ["-vf", seen.slice("[0:v]".length)]
         : [
             ...[...READ, "-i", path, "-filter_complex"],
-            `${seen}[c];[1:${clear}]format=gray[a];[c][a]alphamerge,format=rgba`,
+            // An AVIF can keep its colours darkened by how clear they are (#1241).
+            `${seen}[c];[1:${clear}]format=gray[a];[c][a]alphamerge${/prem\0/.test(said) ? UNDARKEN : ""},format=rgba`,
           ]),
       ...[...png, done],
     ]);
