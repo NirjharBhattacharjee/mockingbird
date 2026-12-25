@@ -59,9 +59,9 @@ outro:
    `/generators/lofi.js`), `duration` (the edit's length, or a little more),
    `out` (a `.wav` next to the edit), and `tempo`, `key`, `energy`, `seed`
    as you chose. It comes back at about −14 LUFS and says what it reached.
-2. `render` with the bed in `audio`:
-   `{ path, volume: 0.15, duck: true }` under talk (0.1 if the voice is
-   quiet, 0.25 for a section with no speech). `duck` drops it while someone
+2. Add the bed to the project with `edit`, then `render`:
+   `{op: "add", type: "audio", path, volume: 0.15, duck: true}` under talk
+   (0.1 if the voice is quiet, 0.25 for a section with no speech). `duck` drops it while someone
    speaks and brings it back up in the gaps. Don't `loop` a bed made to the
    edit's length; the curve wouldn't line up.
 3. Check it like any render: the **reviewer** measures loudness. Nobody can

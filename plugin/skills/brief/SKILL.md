@@ -90,7 +90,7 @@ The row below sets what they leave open. Pace numbers come from
 |---|---|---|---|---|
 | Talking head | `focus` on the face; punch-ins every 5 to 10 s on a wide/tight alternation (**retention-editing**) | short 2 to 5, long-form 5 to 10 | captions word by word; a hook title; b-roll `inserts` for what's described | none under long-form explanation; a quiet `lofi.js` or `ambient.js` under a short |
 | Interview or podcast | `focus` on whoever is talking, switched at each turn; both faces for a reaction | short 2 to 4 | captions; a lower third naming each person at first appearance | none, or `lofi.js` very low |
-| Screen tutorial | `split` (screen on top, webcam below, `captionsY: 0.5`) for a short; zoom into the part of the screen being used | short 2 to 5, long-form 6 to 10 | highlight boxes and arrows on what's clicked; a checklist of steps (**motion-graphics**) | `ambient.js` or none |
+| Screen tutorial | `split` (screen on top, webcam below, `captions.y` 0.5) for a short; zoom into the part of the screen being used | short 2 to 5, long-form 6 to 10 | highlight boxes and arrows on what's clicked; a checklist of steps (**motion-graphics**) | `ambient.js` or none |
 | Talk or lecture | `focus` on the speaker; cut to the slide when it carries the point | short 3 to 6 | captions; the slide's key line as a title | none |
 | Product demo or launch | the product large, slow drift; theme `studio` or `night` | 2 to 4 | a kinetic title per feature; an end card with the call to action | `corporate.js` or `cinematic.js`, building to the reveal |
 | Vlog | keep the camera's own movement; hard cuts on action | 1.5 to 3 | sparse captions; place names as kickers | `lofi.js` or `electronic.js` |
