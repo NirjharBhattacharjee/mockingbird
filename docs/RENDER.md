@@ -75,6 +75,8 @@ transparency, so one that says it has some (`alpha_mode`) is opened with
 this ffmpeg it's drawn solid, and what `render` returns says so. Every other
 file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
+With a blend mode, the blended picture is laid over the untouched one as
+see-through as the insert is, so a logo's clear parts change nothing (#907).
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
 captions, text or inserts), there's no split or draft, and no clip has a

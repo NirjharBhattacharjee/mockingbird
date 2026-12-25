@@ -227,25 +227,25 @@ export function renderGraph(
         effects,
         `[ib${i}]`,
         `[ie${i}]`,
-        // A blend mode covers the whole frame and drops what's see-through, so there's none to keep.
-        {
-          ...ctx,
-          width: bw,
-          height: bh,
-          clear: blended ? undefined : !!layer.clear,
-          rgb: layer.rgb,
-        },
+        { ...ctx, width: bw, height: bh, clear: !!layer.clear, rgb: layer.rgb },
         `i${i}`,
       ),
       `[ie${i}]${placed}[i${i}]`,
     ];
     if (blended) {
-      // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue.
+      // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue. Then laid
+      // over the picture as see-through as the insert is, or its clear parts blend as black (#907).
       return [
         ...steps,
-        `${label(i)}format=gbrp[ig${i}]`,
-        `[i${i}]format=gbrp[ih${i}]`,
-        `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
+        `${label(i)}split[ik${i}][iu${i}]`,
+        `[iu${i}]format=gbrp[ig${i}]`,
+        `[i${i}]format=gbrap,split[ih${i}][ia${i}]`,
+        `[ih${i}]format=gbrp[ic${i}]`,
+        `[ia${i}]alphaextract[im${i}]`,
+        `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when}[ir${i}]`,
+        // Kept in RGB: as YUV, an insert with no colour tag took the tag off the whole video.
+        `[ir${i}][im${i}]alphamerge,format=gbrap[il${i}]`,
+        `[ik${i}][il${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
     const since = `(t-${num(start + 0.5 / fps)})`;
