@@ -84,6 +84,10 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
 | The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
 | What your agents used: token counts and cost per day, thread, agent and model | Low | `workspace.db`, `usage` | yes, until `workspace.db` is deleted |
+| Workspace conversations: what you wrote, what the agent answered and the tools it ran | High | `workspace.db`, `item` | yes, until the thread is deleted, or `workspace.db` is |
+| Files attached or added to the library from a browser | High | `~/.mockingbird/uploads/` | one a message or a project names stays until you delete it; one nothing names goes at a start once over a day old |
+| The workspace's stills (timeline, before and after) | High | `~/.mockingbird/cache/stills/` | yes, held to 100 MB, the oldest made going first |
+| The frames its graded stills are made from | High | `~/.mockingbird/cache/frames/` | yes, held to 40 MB, the oldest made going first |
 | Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
@@ -151,8 +155,8 @@ failing.
 - `data.db` is unencrypted SQLite holding the dictionary and settings
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
 - Stills go to `mkdtemp` folders under the system temp directory. The
-  workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
-  they're removed.
+  workspace's go in `~/.mockingbird/cache/stills/`, held to 100 MB, and `cache/frames/`,
+  to 40 MB, the oldest made going first.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes the code, the command and what it can fetch or make
   again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,
