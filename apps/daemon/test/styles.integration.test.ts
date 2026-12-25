@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL, STYLES_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /**
  * Every motion style's finished explainer, checked by measuring it: no frame
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
       height: H,
       fps: 1,
       duration: ids.length * PER,
-      fonts: fontFaces(),
+      fonts: pinnedFonts(),
     });
     // The frames as RGB, a style's worth at a time: all of them at once would be gigabytes.
     const ffmpeg = Bun.spawn(
