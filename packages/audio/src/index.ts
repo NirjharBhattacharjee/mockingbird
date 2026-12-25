@@ -14,7 +14,7 @@ export {
   windowLevels,
 } from "./stats.ts";
 export { tempo } from "./tempo.ts";
-export { onClock, soundInput, startsOf, TRACK } from "./track.ts";
+export { holed, onClock, soundInput, startsOf, TRACK } from "./track.ts";
 export {
   decodeWav,
   encodeWav,
