@@ -101,7 +101,8 @@ Fixed, with no nodes:
 10. The finishing filters, after the LUT (§7).
 
 Steps 1 to 9 are the LUT. A new setting slots in between the old ones, so
-a grade made before #560 bakes the same file it did.
+a grade made before #560 bakes the same file it did. Grading in a log space
+(ACEScct) was put off, since it would change the look of every existing grade.
 
 A setting at its default is skipped, so the identity grade bakes an exact
 identity LUT (a test checks it point by point).
@@ -354,7 +355,7 @@ reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 The test that matters is a different film's look on a different clip: a
 NASA interview and the colour-bars fixture matched to Tears of Steel.
 Before #574 the interview's blue suit went grey and its near-black
-backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#6-results) has the
+backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
 numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
@@ -397,8 +398,8 @@ twelve 30° OkLCh hue sectors (pixels under 0.01 chroma left out).
 `reference: { path, from?, to? }` reads 60 frames of a video or a still
 and prints `compare` in words: per zone the hue turn toward a named hue
 (when both sides have 0.02 chroma), chroma, a as greener or more magenta,
-b as yellower or bluer, and L, each left out under a small threshold. Skin
-and the tone curve have aims (COLOUR_RESEARCH.md §8), the distance none. `images: true` writes waveform, RGB
+b as yellower or bluer, and L, each left out under a small threshold. Skin's
+hue has an aim of 3° and the tone curve's shape one of 0.01; the distance has none. `images: true` writes waveform, RGB
 parade, vectorscope with the skin-tone line at 123°, and histogram PNGs,
 each averaged over the measured frames with `tmix`, to a new temp folder.
 
@@ -407,7 +408,7 @@ each averaged over the measured frames with `tmix`, to a new temp folder.
 `color_lut` (`apps/daemon/src/colour/files.ts`) is the way in and out. The
 maths on text is `packages/grade/src/interchange.ts`. The library is
 `<home>/luts/<name>.cube`, a name being lower case, digits and dashes; a
-grade's `lut` names one. A match saves its LUT there as `match-<hash>`.
+grade's `lut` names one and never holds a path. DRX isn't supported: it has no public spec. A match saves its LUT there as `match-<hash>`.
 
 | File | Reads as | Notes |
 |---|---|---|
@@ -441,8 +442,7 @@ costs 0.016 mean and 0.46 max on its own.
 
 ## 11. The colour tab
 
-What
-an agent does with the tools, a person does in the workspace's Colour tab,
+What an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
 
 - **Controls.** Five pages (#665, [WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab)):
