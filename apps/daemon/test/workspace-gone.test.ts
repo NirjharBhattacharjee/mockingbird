@@ -149,7 +149,7 @@ test("a grade's LUT that's gone from the library is named, until it's back or th
   const engine = `the grade's LUT "my-look" isn't in the library: ${lutPath("my-look")}`;
   expect(await s.fails(engine)).toEqual({
     words:
-      "The preview couldn't be made. The LUT \"my-look\" isn't in your library. Import it again or change the grade, then try again.",
+      "The preview couldn't be made. The LUT \"my-look\" isn't in your library. Ask the agent to import it again, or change the grade, then try again.",
     gone: true,
   });
   // A clip that's gone as well is said first.
@@ -161,8 +161,17 @@ test("a grade's LUT that's gone from the library is named, until it's back or th
   const kept = await s.hand([{ op: "grade", id: "c1", grade: { lut: "my-look", exposure: 1 } }]);
   expect([kept.status, kept.json.error]).toEqual([
     400,
-    'The LUT "my-look" isn\'t in your library. Nothing was changed. Import it again or choose another.',
+    'The LUT "my-look" isn\'t in your library. Nothing was changed. Ask the agent to import it again, or choose another.',
   ]);
+
+  // A folder in its place isn't it, to Save grade either.
+  mkdirSync(lutPath("my-look"));
+  expect(await gone()).toEqual(["my-look"]);
+  expect((await s.hand([grade("c1", "my-look")])).json.error).toBe(kept.json.error);
+  rmSync(lutPath("my-look"), { recursive: true });
+  // One the user named like a match's isn't told to match again.
+  const cut = (await s.hand([grade("c1", "match-cut")])).json.error;
+  expect(cut).toStartWith('The LUT "match-cut" isn\'t in your library.');
 
   saveLut("my-look", cube);
   expect(await gone()).toBeUndefined();

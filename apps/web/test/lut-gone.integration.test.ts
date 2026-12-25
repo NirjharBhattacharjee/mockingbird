@@ -4,14 +4,16 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, type Page, removeDir } from "./browser.ts";
-import { ffmpeg } from "./pixels.ts";
+import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
+import { ffmpeg, LIVE as LIVE_VIEW, STILL } from "./pixels.ts";
 
 /** A grade's LUT gone from the library (#1191): the player and the Colour tab name it, on the real server and engine. */
 
 const root = mkdtempSync(join(tmpdir(), "web-lut-gone-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
+
+const LIVE = `document.querySelector("${LIVE_VIEW}")`;
 
 const script: Script = function* (turn) {
   const footage = join(root, "projects", "Harbour", "footage");
@@ -74,39 +76,84 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       const said = (at: string) =>
         `[...document.querySelectorAll('${at} [role="alert"]')].map((a) => a.innerText).join("|")`;
       const LUT = `The LUT "my-look" isn't in your library.`;
-      const player = `The preview couldn't be made. ${LUT} Import it again or change the grade, then try again.`;
+      const player = `The preview couldn't be made. ${LUT} Ask the agent to import it again, or change the grade, then try again.`;
 
-      renameSync(lut, `${lut}.away`);
+      const LAST = `The graded picture didn't come, so the last one is showing. ${LUT} Ask the agent to import it again, or choose another.`;
+      const NONE = LAST.replace(", so the last one is showing", "");
+      const says = (at: string, text: string) =>
+        page.until(`${said(at)} === ${JSON.stringify(text)}`, 30_000);
+      const quiet = () =>
+        page.until(`!(${said("#review-panel")}) && !(${said("#dock-panel")})`, 20_000);
+      const render = () => page.click("Render a preview", "button:not(:disabled)");
+
+      const before = await page.eval<string>(`document.querySelector("video")?.src ?? ""`);
+      await render();
+      await page.until(rendered(before), 60_000);
       await dockShows(page, "Colour");
-      await page.until(said("#dock-panel"), 20_000);
-      // Not that the clip has no picture, and never the path.
-      expect(await page.eval<string>(said("#dock-panel"))).toBe(
-        `The graded picture didn't come. ${LUT} Import it again or choose another.`,
-      );
-      await page.click("Render a preview", "button:not(:disabled)");
-      await page.until(`${said("#review-panel")} === ${JSON.stringify(player)}`, 30_000);
+      await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 30_000);
+
+      // Gone with the tab open: it says so once the page looks, though it still has its picture.
+      renameSync(lut, `${lut}.away`);
+      await back();
+      await says("#dock-panel", LAST);
+      await render();
+      await says("#review-panel", player);
       await shot(page, "lut-gone");
 
-      // Back in the library: both stop saying so, without a reload.
+      // Opened without it: not that the clip has no picture, and never the path.
+      await page.eval("window.old = true; location.reload()");
+      await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+      await page.until(`document.querySelector("#dock-menu")`);
+      await says("#dock-panel", NONE);
+      expect(await page.eval<string>(`${LIVE}?.dataset.lut ?? ""`)).toBe("");
+
+      // Back in the library: it stops saying so without a reload or a render, and the live view has it too.
       renameSync(`${lut}.away`, lut);
       await back();
-      await page.until(`!(${said("#review-panel")}) && !(${said("#dock-panel")})`, 20_000);
-      await page.until(`document.querySelector('img[data-graded="after"]')`, 20_000);
+      await quiet();
+      await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 20_000);
+
+      // Gone and back once a render has named it: both stop.
+      renameSync(lut, `${lut}.away`);
+      await render();
+      await says("#review-panel", player);
+      await says("#dock-panel", LAST);
+      renameSync(`${lut}.away`, lut);
+      await back();
+      await quiet();
 
       // Gone again, and the grade changed to go without it.
       renameSync(lut, `${lut}.away`);
-      await page.click("Render a preview", "button:not(:disabled)");
-      await page.until(`${said("#review-panel")} === ${JSON.stringify(player)}`, 30_000);
+      await render();
+      await says("#review-panel", player);
+      await says("#dock-panel", LAST);
       await page.eval(`(() => {
         const s = document.querySelector('#dock-panel select[aria-label="LUT"]');
         s.value = "";
         s.dispatchEvent(new Event("change", { bubbles: true }));
       })()`);
+      await page.until(`!(${said("#dock-panel")})`, 20_000);
       await page.click("Save grade", "button:not(:disabled)");
-      await page.until(`!(${said("#review-panel")}) && !(${said("#dock-panel")})`, 20_000);
+      await quiet();
+
+      // The longest name there is, with nowhere to break it, stays inside a phone's screen.
+      const [file] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
+      const long = "a".repeat(64);
+      edit(join(home, "threads", file ?? ""), [
+        { op: "set", id: "c1", effects: [{ name: "grade", lut: long }] },
+      ]);
+      await page.view({ width: 390, height: 800 });
+      await back();
+      await page.click("Tabs", "header button");
+      await page.until(`!document.querySelector('[role="progressbar"]')`, 30_000);
+      await render();
+      await page.until(`(${said("#review-panel")}).includes("${long}")`, 30_000);
+      await shot(page, "lut-gone-phone");
+      const over = `[...document.querySelectorAll("#review-panel, #review-panel *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1).length`;
+      expect(await page.eval<number>(over)).toBe(0);
     } finally {
       await chrome.close();
       await server.stop();
     }
-  }, 120_000);
+  }, 180_000);
 });

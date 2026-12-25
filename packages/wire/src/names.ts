@@ -41,5 +41,5 @@ export function unmadeSaid(names: string[], full = false, luts: string[] = []): 
   const it = many ? "them" : "it";
   return names.length
     ? `${what} ${goneSaid(names)} Put ${many ? "them back where they were" : "it back where it was"}, then try again.`
-    : `${what} ${lutsGoneSaid(luts)} Import ${it} again or change the grade, then try again.`;
+    : `${what} ${lutsGoneSaid(luts)} Ask the agent to import ${it} again, or change the grade, then try again.`;
 }

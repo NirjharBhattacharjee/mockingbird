@@ -3,7 +3,7 @@ import { checkGrade } from "@mockingbird/grade";
 import { apply, edit, load, type Project } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
 import { lutsGoneSaid } from "@mockingbird/wire";
-import { keepLut, lutGone, lutPath } from "../colour/library.ts";
+import { isMatch, keepLut, lutGone, lutPath } from "../colour/library.ts";
 import { changed } from "./grade.ts";
 import { Refuse } from "./runs.ts";
 
@@ -12,9 +12,9 @@ const UNREAD =
 const GONE = "That part of the timeline isn't there any more. Reload the page.";
 /** Why a grade with library LUT `name` isn't kept: a match's is made by matching again, any other is one the user had. */
 const lutLost = (name: string) =>
-  name.startsWith("match-")
+  isMatch(name)
     ? "That match's LUT is gone, so nothing was changed. Match again."
-    : `${lutsGoneSaid([name])} Nothing was changed. Import it again or choose another.`;
+    : `${lutsGoneSaid([name])} Nothing was changed. Ask the agent to import it again, or choose another.`;
 
 /**
  * `{ op: "grade", id, grade }` from the page as the edit tool's `set` of

@@ -62,7 +62,7 @@ async function orRefuse<T>(g: Grade, bake: Promise<T>): Promise<T> {
     throw new Refuse(
       422,
       g.lut && lutGone(g.lut)
-        ? `${lutsGoneSaid([g.lut])} Import it again or choose another.`
+        ? `${lutsGoneSaid([g.lut])} Ask the agent to import it again, or choose another.`
         : "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
     );
   }

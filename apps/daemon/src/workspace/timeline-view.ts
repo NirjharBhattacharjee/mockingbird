@@ -7,7 +7,8 @@ import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timelin
 import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
-import { isThere, lutsGoneFrom, share } from "./gone.ts";
+import { isThere, share } from "../runtime.ts";
+import { lutsGoneFrom } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 

@@ -345,6 +345,6 @@ test("a grade whose LUT is gone is refused with no path (#958)", async () => {
   expect(res.status).toBe(422);
   const { error } = (await res.json()) as { error: string };
   expect(error).toBe(
-    'The LUT "nowhere" isn\'t in your library. Import it again or choose another.',
+    'The LUT "nowhere" isn\'t in your library. Ask the agent to import it again, or choose another.',
   );
 });

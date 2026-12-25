@@ -1,24 +1,10 @@
-import { statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import type { Project } from "@mockingbird/timeline";
 import { lutPath } from "../colour/library.ts";
+import { isThere } from "../runtime.ts";
 
 /** The files a video uses that aren't there any more, by name (#909): a clip moved or deleted outside mockingbird. */
-
-/** A network share (`\\server\share` on Windows), never looked at: that would be a call out. */
-export const share = (full: string) =>
-  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
-
-/** Whether a file is at `full`; a folder in its place isn't one. Undefined for one that can't be looked at, which isn't said to be gone. */
-export function isThere(full: string): boolean | undefined {
-  if (share(full)) return;
-  try {
-    return statSync(full, { throwIfNoEntry: false })?.isFile() ?? false;
-  } catch {
-    return; // a folder on the way that can't be read
-  }
-}
 
 /** Every file of `p`, the project in `file`, that's gone: each name once, in the order they're used. */
 export function goneFrom(p: Project, file: string): string[] {
