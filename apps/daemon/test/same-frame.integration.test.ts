@@ -137,8 +137,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip's own frames (inte
         .split("\n")
         .map((l) => numbers(l.replace(/^\[.+?\] /, ""))[0]);
     const source = numbered("ends.mp4", "30");
-    // The nearest frame, 31, starts after 1.02.
-    expect(await stills(source, 1, 1.017, 1.02)).toEqual([31]);
+    // The nearest frame, 31, starts after 1.02: from one pass, and from a seek to each still.
+    for (const every of [1, 999]) expect(await stills(source, every, 1.017, 1.02)).toEqual([31]);
     // Its times are rounded to the millisecond, and 0.05 s is within one of half way.
     const mkv = numbered("half.mkv", "30000/1001");
     const nearest = (t: number) => Math.round((t * 30000) / 1001);
