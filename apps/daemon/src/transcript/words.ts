@@ -13,6 +13,7 @@ import {
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
+import { seekable, startsAgain } from "../inspect/stream.ts";
 import type { Engines } from "../install/whisper.ts";
 import {
   asrChoice,
@@ -137,13 +138,15 @@ export const DEFAULT_SILENCE_DB = -35;
 /**
  * Where a source's words are kept: a file per source, model and language
  * under ~/.mockingbird/cache/words/. A source that changes on disk gets a new
- * one, so its old words are never used.
+ * one, so its old words are never used. `again` is whether its clock starts
+ * again (#1170): words heard before that was known are at the wrong times.
  */
 export function heardFile(
   source: string,
   model: string,
   language: string,
   silence?: number,
+  again = false,
 ): string {
   const { size, mtimeMs } = statSync(source);
   const key = createHash("sha256")
@@ -153,6 +156,7 @@ export function heardFile(
       JSON.stringify([
         ...[5, source, size, mtimeMs, resolve(model), language],
         ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
+        ...(again ? ["one clock"] : []),
       ]),
     )
     .digest("hex")
@@ -201,13 +205,14 @@ export async function sourceWords(
   // and language, and on auto the language map detection picks the model from.
   const settings = (say = log) => asrChoice(say, choiceEnv(choice, process.env));
   const { language } = settings();
-  const keyFor = (source: string) => {
+  const keyFor = (source: string, again: boolean) => {
     const { whisperModel, language: l } = settings(() => {});
     return heardFile(
       source,
       whisperModel,
       l === "auto" ? `auto ${JSON.stringify(languageModels())}` : l,
       choice.silence,
+      again,
     );
   };
   const out = new Map<string, { words: Word[]; gaps: Span[] }>();
@@ -216,7 +221,8 @@ export async function sourceWords(
   let engines: Engines | undefined;
   try {
     for (const [source, spans] of sources) {
-      const file = keyFor(requireFile(source, "File"));
+      const again = await startsAgain(requireFile(source, "File"));
+      const file = keyFor(source, again);
       const heard = await serially(file, async () => {
         let heard: Heard = { covered: [], words: [], gaps: [] };
         try {
@@ -259,6 +265,7 @@ export async function sourceWords(
           // Kept with the words, so a later call says it with no ffprobe (#1100).
           heard.tracks = await tracksOf(source);
           if (info.audio) {
+            const read = again ? await seekable(source) : source;
             const before = heard.covered;
             const fresh = (middle: number, s: Span) =>
               middle >= s.from &&
@@ -269,10 +276,10 @@ export async function sourceWords(
               const around = { from: Math.max(0, s.from - 2), to: s.to + 2 };
               heard.gaps = union([
                 ...heard.gaps,
-                ...(await silences(source, around, choice.silence)),
+                ...(await silences(read, around, choice.silence)),
               ]);
               // Only this stretch decoded: a minute of an 8-hour source isn't 880 MiB of PCM.
-              const piece = await loadAudio(source, { ...around, signal: callSignal() });
+              const piece = await loadAudio(read, { ...around, signal: callSignal() });
               const using = await enginesHere(piece);
               const placed: (Word & { at?: [number, number] })[] = [];
               for await (const c of hear(piece, around.from * 1000, using)) {
@@ -297,7 +304,7 @@ export async function sourceWords(
           heard.words.sort((a, b) => a.start - b.start);
           // Settings changed while these were heard (`models use`): they're this
           // call's, but kept under the old model's name they'd be wrong (#282).
-          if (keyFor(source) !== file) {
+          if (keyFor(source, again) !== file) {
             log(
               "warning: the transcription settings changed while words were heard; they aren't kept",
             );

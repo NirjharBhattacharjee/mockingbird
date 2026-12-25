@@ -5,6 +5,7 @@ import { SENTENCE_END } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe, sounded } from "../inspect/probe.ts";
+import { oneClock } from "../inspect/stream.ts";
 import type { Engines } from "../install/whisper.ts";
 import {
   englishOnly,
@@ -195,15 +196,15 @@ export async function transcribe(
 ): Promise<string> {
   requireFile(path, "File");
   const nothing = async () => {
-    const length = Math.round((await probe(path)).seconds);
+    const length = Math.round((await probe(await oneClock(path))).seconds);
     return new Error(
       `Nothing to transcribe from ${from ?? 0}s to ${to === undefined ? "the end" : `${to}s`}: ${path} is ${length}s.`,
     );
   };
   if (to !== undefined && to <= (from ?? 0)) throw await nothing();
   // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
-  const audio: PcmAudio = await sounded(path, () =>
-    loadAudio(path, {
+  const audio: PcmAudio = await sounded(path, async () =>
+    loadAudio(await oneClock(path), {
       signal: callSignal(),
       ...(from !== undefined && from > 0 ? { from } : {}),
       ...(to === undefined ? {} : { to }),

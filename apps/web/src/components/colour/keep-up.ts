@@ -1,4 +1,4 @@
-import type { Bar } from "@mockingbird/wire";
+import type { Bar, SourceTags } from "@mockingbird/wire";
 import { clipAt, shownFrom } from "@/lib/clip-at";
 
 /** A clip's still address (`Bar.still`) as the address of its whole file; none for a still not the engine's. */
@@ -10,12 +10,39 @@ const sourceOf = (still: string) => {
   return url.pathname + url.search;
 };
 
-/** The file the clip at the timeline's moment `time` plays from, and where in it that moment is. */
-export function fileAt(clips: readonly Bar[], time: number) {
+/**
+ * The file the clip at the timeline's moment `time` plays from, and where in it that moment is
+ * (`at`), counted from `first`, where the clip opens. In a video of `fps`, once the file's `frames`
+ * are known, it's inside the frame the render shows then (#1219), as render/graph.ts picks it: on a
+ * grid the clip opens on the first frame from its start on, and each of the video's frames has the
+ * one nearest to it; off one, each has the frame on screen at its own time.
+ */
+export function fileAt(
+  clips: readonly Bar[],
+  time: number,
+  fps?: number,
+  frames?: SourceTags["frames"],
+) {
   const clip = clipAt(clips, time);
   const speed = clip?.speed ?? 1;
-  const at = clip ? Math.max(0, (clip.from ?? 0) + (time - clip.start) * speed) : 0;
-  return { clip, at, speed, source: clip?.still ? sourceOf(clip.still) : undefined };
+  const source = clip?.still ? sourceOf(clip.still) : undefined;
+  const from = clip?.from ?? 0;
+  const into = clip ? time - shownFrom(clip) : 0;
+  const read = (first: number, at: number) => ({ clip, at: Math.max(0, at), first, speed, source });
+  if (!clip || !fps || !frames) return read(from, clip ? from + into * speed : 0);
+  const { zero, grid } = frames;
+  const frame = Math.floor((into + 1e-4) * fps);
+  // A frame that starts at the clip's end, to a millisecond, is the next shot's.
+  const to = (clip.to ?? Number.POSITIVE_INFINITY) - 1e-3;
+  if (!grid) return read(zero + from, zero + Math.min(from + (frame / fps) * speed + 1e-4, to));
+  const { rate, start } = grid;
+  const first = start + Math.max(0, Math.ceil((from - start) * rate - 1e-4)) / rate;
+  // The last of the file's frames that's nearest to this one or before it, aimed at its middle.
+  const nth = Math.ceil(((frame + 0.5) / fps) * speed * rate - 1e-4) - 1;
+  const ends = Math.ceil((to - first) * rate - 1e-6) - 1;
+  // ponytail: ffmpeg sometimes holds the frame before a clip's last one, 3 clips in 100 at mixed rates; this doesn't.
+  const shown = Math.max(0, Math.min(nth, ends));
+  return read(zero + first, zero + first + (shown + 0.5) / rate);
 }
 
 /** The moment `clip` stops being the one at the playhead: its end, or earlier where the next overlaps it. */
