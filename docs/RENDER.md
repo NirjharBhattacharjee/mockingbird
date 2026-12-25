@@ -187,8 +187,8 @@ stay with the picture. When its clock starts again (two recordings joined, or a
 stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
 and the workspace's trim limits read the copy too (#1170): in the file, a
 stretch after the join was heard seconds off. `startsAgain` finds that out
-from the times in the file's packets, once for each file, in 0.5 s or less for
-1.5 GB. Any other MPEG-TS is heard without a copy. Without room
+from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
+or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.

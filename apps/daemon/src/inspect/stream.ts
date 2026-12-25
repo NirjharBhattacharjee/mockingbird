@@ -118,8 +118,8 @@ const looked = new Map<string, Promise<boolean>>();
 
 /**
  * Whether `path` is an MPEG-TS whose clock starts again partway: two recordings joined, or a stream
- * that dropped. The whole file is read for it once, here and not by ffprobe, which took 7.5 s for
- * the 1.5 GB this reads in 0.5 s or less.
+ * that dropped. The whole file is read for it, once, and here, so an ordinary one starts no
+ * process more.
  */
 export function startsAgain(path: string): Promise<boolean> {
   if (!isStream(path)) return Promise.resolve(false);
@@ -145,10 +145,14 @@ async function readClock(path: string): Promise<boolean> {
     const end = kept + bytesRead;
     let at = 0;
     while (at + 192 < end) {
-      const next = [188, 192].find((size) => byte(at) === 0x47 && byte(at + size) === 0x47);
-      // Where two recordings were joined, one can have stopped in the middle of a packet.
-      if (!next) at++;
-      else {
+      const next = byte(at + 188) === 0x47 ? 188 : 192;
+      if (byte(at) !== 0x47 || byte(at + next) !== 0x47) {
+        // Where two recordings were joined, one can have stopped in the middle of a packet.
+        at++;
+        continue;
+      }
+      // Only a packet that starts a piece of picture or sound has a time.
+      if (byte(at + 1) & 0x40) {
         const track = ((byte(at + 1) & 0x1f) << 8) | byte(at + 2);
         const read = timeIn(bytes.subarray(at, at + 188));
         const before = read && last.get(track);
@@ -159,8 +163,8 @@ async function readClock(path: string): Promise<boolean> {
           // What ffmpeg takes for a new start, so what the copy has put on one clock.
           if (by < -0.1 || (by > 10 && !read.sparse)) return true;
         }
-        at += next;
       }
+      at += next;
     }
     bytes.copy(bytes, 0, at, end);
     kept = end - at;
@@ -174,7 +178,7 @@ async function readClock(path: string): Promise<boolean> {
  */
 function timeIn(packet: Buffer): { time: number; sparse: boolean } | undefined {
   const byte = (at: number) => packet[at] ?? 0;
-  if (!(byte(1) & 0x40 && byte(3) & 0x10)) return undefined;
+  if (!(byte(3) & 0x10)) return undefined;
   const at = 4 + (byte(3) & 0x20 ? 1 + byte(4) : 0);
   const [kind, has] = [byte(at + 3), byte(at + 7)];
   const sparse = kind === 0xbd;
