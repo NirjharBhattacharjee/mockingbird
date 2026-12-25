@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { shownFrom } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
-import { useMoving } from "@/lib/use-grade";
+import { useMoving, useReplaced } from "@/lib/use-grade";
 import { fixFor, follows } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
@@ -64,7 +64,14 @@ export function useLive(
   const shapeOf = useRef(shape);
   shapeOf.current = shape;
   const [ready, setReady] = useState(false);
-  const { clip, at, speed, source: file } = fileAt(tl?.clips ?? [], time);
+  /** Where each file's frames are, by its address, once its tags have come. */
+  const [frames, setFrames] = useState<Record<string, SourceTags["frames"]>>({});
+  const fileOf = (t: number) => {
+    const clips = tl?.clips ?? [];
+    const { source } = fileAt(clips, t);
+    return fileAt(clips, t, tl?.fps, source ? frames[source] : undefined);
+  };
+  const { clip, at, first, speed, source: file } = fileOf(time);
   const source = grade && file;
   const covered = tl?.inserts.some((i) => !i.box && time >= i.start && time < i.start + i.length);
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
@@ -75,13 +82,16 @@ export function useLive(
   const settled = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
   const moving = useMoving(settled ?? "");
-  const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  const sized = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  // The engine goes by the grade alone; the number makes it another address, so it's asked again.
+  const replaced = useReplaced(grade?.lut, tl?.luts);
+  const lut = sized && replaced ? `${sized}&replaced=${replaced}` : sized;
   const lutGone = !!grade?.lut && !!tl?.lutsGone?.includes(grade.lut);
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
-    const t = clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / speed;
+    const t = shownFrom(clip) + ((s.current.media ?? v.currentTime) - first) / speed;
     const moment = Math.min(Math.max(t, shownFrom(clip)), endOf(tl?.clips ?? [], clip) - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
@@ -175,7 +185,7 @@ export function useLive(
     if (!playing) {
       st.aim = undefined;
       if (!v.paused) v.pause();
-      if (Math.abs(v.currentTime - at) > 0.01) seek(at);
+      if (Math.abs(v.currentTime - at) > 1e-3) seek(at);
       return;
     }
     v.playbackRate = speed * rate;
@@ -185,7 +195,7 @@ export function useLive(
       ...{ time, now: v.currentTime, speed, rate, took: st.took, aim: st.aim },
       end: clip && endOf(tl?.clips ?? [], clip),
       file: (t) => {
-        const f = fileAt(tl?.clips ?? [], t);
+        const f = fileOf(t);
         return f.source === source ? f.at : undefined;
       },
     });
@@ -207,6 +217,7 @@ export function useLive(
     fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
       .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))
       .then(async (tags) => {
+        setFrames((had) => ({ ...had, [source]: tags.frames }));
         const f = await follows();
         if (gone || s.current !== st || !st.view) return;
         st.view.fix(fixFor(f, tags, input));

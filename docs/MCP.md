@@ -139,11 +139,8 @@ A project file holds one edit between calls, and `edit` changes it: see [MCP_PRO
 ## Making a short
 
 The server also offers one prompt, `make_short`, which a client lists next to
-its own commands (in Claude Code: `/mcp__mockingbird__make_short <path>`). It
-tells the client's model how to use the tools together: read the transcript,
-pick one to three moments of 15 to 60 seconds, get the word times around each,
-cut on word boundaries, make word-by-word captions with `captions`, frame the
-speaker with `frames`, and `render`.
+its own commands (in Claude Code: `/mcp__mockingbird__make_short <path>`).
+It points the client's model at `guide("viral-short")`.
 
 For the editing itself (hooks, pacing, captions, b-roll, sound), `guide`
 has optional pages. The server's instructions, sent when a client connects, say
@@ -272,9 +269,9 @@ encode after tags the file SDR. That covers a render's video `inserts` as
 well as its clips. In an edit that mixes HDR and SDR sources, the SDR clips
 are labelled BT.709 too, so the file is tagged whichever clip comes first. A
 BT.601 one is made BT.709 (#1080). An SDR-only render keeps its source's tags,
-untagged or not, unless something in it has a `grade`, or an insert is over an edit
-that has a clip with no tag and doesn't start with a BT.601 one (#1138): then it's
-BT.709. The parts of an untagged SD file that the grade or insert leaves alone keep
+untagged or not, unless something in it has a `grade`, or it has a clip with no tag,
+doesn't start with a BT.601 one, and has an insert, captions, texts or a tagged clip
+too (#1138, #1212): then it's BT.709. The parts of an untagged SD file left alone keep
 their values, but a player that would have guessed BT.601 for a file with no tag now
 shows them as BT.709, a little different.
 

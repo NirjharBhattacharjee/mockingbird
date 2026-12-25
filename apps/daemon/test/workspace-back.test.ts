@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { edit } from "@mockingbird/timeline";
 import { saveVersion, walk } from "@mockingbird/versions";
+import { lutPath, saveLut } from "../src/colour/library.ts";
 import { aged, MP4 } from "./workspace-previews.test.ts";
 import { CLIP, cleanup, setup } from "./workspace-setup.ts";
 
@@ -101,5 +103,19 @@ test("a file the edit plays that's changed by hand marks the preview", async () 
   aged(at("warm.cube"), -3_600_000);
   expect(await stale()).toBe(false);
   writeFileSync(at("logo.png"), "two");
+  expect(await stale()).toBe(true);
+});
+
+test("a library LUT replaced marks the preview of a video whose grade uses it, and no other (#1219)", async () => {
+  const { file, previewed, stale } = await film();
+  const luts = ["used", "unused"];
+  for (const name of luts) saveLut(name, "one");
+  edit(file, [{ op: "set", id: "c1", effects: [{ name: "grade", lut: "used" }] }]);
+  previewed();
+  for (const name of luts) aged(lutPath(name), 60_000);
+  expect(await stale()).toBe(false);
+  saveLut("unused", "two");
+  expect(await stale()).toBe(false);
+  saveLut("used", "two");
   expect(await stale()).toBe(true);
 });

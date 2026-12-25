@@ -28,7 +28,7 @@ hasn't said what feel they want, this style is one to offer them.
 | Transitions | hard cut by default; a 2–3 frame white tint into a white card; an 8–10 frame fade into a coloured card |
 | Hook | opens on proof (a view count, a follower count, revenue) in a graphic within 0.5 s. The first face cut lands at 8–10 s, the first screen recording at 1:10–2:20 |
 | Structure | a 60–140 s intro that promises a number of steps, then numbered chapters, each with a title card and an example or a scoreboard. The call to action comes in the last 30–90 s: a subscribe pill a cursor clicks, then a comment prompt |
-| Sound | −14 to −15 LUFS. No music under the teaching |
+| Sound | about −14 LUFS. No music under the teaching |
 
 Every video in the study had its own graphic world (cream cards, white meme
 cards, a blue-sky desktop, a hand-made collage, a doodled mascot on paper),
@@ -82,7 +82,7 @@ between scenes the page only draws the video.
 6. **Screens.** Where the speaker shows a tool, `SHRINKS` puts the face in
    the circle over a still of the screen (its `path`, a PNG or JPEG from
    `frames`) or over a card scene. A video file won't load as `path`; for a
-   moving screen recording, put it in the cut as b-roll with `render` and skip
+   moving screen recording, put it in the cut as b-roll with `edit` and skip
    the circle there.
 7. **Draw it.** Copy [tutorial.html](./tutorial.html) next to the cut,
    fill in its settings block, and run `motion` with `script`, `path` (the

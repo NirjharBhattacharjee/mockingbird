@@ -159,7 +159,9 @@ export async function frames(
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
   const clear = overGrey(source);
-  const stop = Math.min(to ?? source.seconds, source.seconds);
+  // A picture has no length: it's one still, at 0 (#898).
+  const seconds = source.seconds || (/\.png$/i.test(file) ? 1e-3 : 0);
+  const stop = Math.min(to ?? seconds, seconds);
   const times: number[] = [];
   for (let i = 0; i < most && from + i * every < stop - ROUNDED; i++) times.push(from + i * every);
   const end = Math.min(stop, from + most * every);

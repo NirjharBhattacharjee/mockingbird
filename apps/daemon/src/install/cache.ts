@@ -41,6 +41,7 @@ export const CAPS: Record<string, number> = {
   proxies: GB,
   // Whole copies of MPEG-TS footage, as big as the files themselves (#900).
   streams: 4 * GB,
+  photos: GB, // a phone photo as a PNG is 15 to 30 MB (#898)
   masks: GB / 2,
   music: GB / 2,
   captions: GB / 4,

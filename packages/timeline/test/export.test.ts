@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { toFcpxml, toOtio } from "../src/export.ts";
 import { check, compile } from "../src/index.ts";
+import { stills } from "../src/layout.ts";
 
 const source = { seconds: 10, video: true, audio: true, size: "1280x720", fps: 30 };
 const cut = compile(
@@ -395,4 +396,12 @@ test("OTIO counts no handle for a transition it writes as a cut; FCPXML writes t
   expect(toFcpxml(cut, "cut", "1280x720", 30, sized(3.6)).left).toContain(
     "a.mp4 is used 0.40 s past its end (relink a longer file or shorten the clip)",
   );
+});
+
+test("a photo is as long as the cut needs, and an AVIF that moves as long as it is", () => {
+  const long = (path: string, seconds: number) =>
+    stills(cut, 30, () => ({ ...source, seconds }))(path).seconds;
+  for (const path of ["/m/a.heic", "/m/a.heif", "/m/a.avif"])
+    expect(long(path, 0)).toBeGreaterThanOrEqual(cut.length);
+  expect(long("/m/moving.avif", 1)).toBe(1);
 });

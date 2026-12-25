@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Effect } from "../src/effects/catalog.ts";
 import { render } from "../src/render/cut.ts";
+import { BLENDS } from "../src/render/types.ts";
 
 const [W, H] = [320, 180];
 /** The subject: a tan box with soft edges, 160x100 in the middle. */
@@ -223,8 +224,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
     expect(lost).toEqual([]);
   }, 60_000);
 
-  test("a blend mode ignores what's see-through, with no band round the subject (#887)", async () => {
-    // Its hidden colours are black, which screen adds nothing of.
+  test("a blend mode leaves the picture alone where the insert is see-through (#907)", async () => {
+    const bare = (await over("logo.png", []))(10, 90);
+    for (const blend of BLENDS.filter((b) => b !== "normal")) {
+      for (const insert of ["logo.png", "clip.mov"]) {
+        const shot = await over(insert, [], undefined, { blend });
+        const solid = await over("solid.png", [], undefined, { blend });
+        const what = `${blend} ${insert}`;
+        // Beside the subject and above it, then its middle, blended as it would be with no clear part.
+        expect([what, far(shot(10, 90), bare) < 6, far(shot(160, 8), bare) < 6]).toEqual([
+          ...[what, true, true],
+        ]);
+        expect([what, far(shot(160, 90), solid(160, 90)) < 8]).toEqual([what, true]);
+      }
+    }
+    // Half see-through is half blended.
+    made(
+      `color=black:s=${W}x${H}:d=0.1,format=rgba,colorchannelmixer=aa=0.5`,
+      "-frames:v",
+      "1",
+      at("half.png"),
+    );
+    const half = await over("half.png", [], undefined, { blend: "multiply" });
+    expect(
+      far(
+        half(160, 90),
+        bare.map((v) => v / 2),
+      ),
+    ).toBeLessThan(8);
+  }, 120_000);
+
+  test("effects on a blended insert put no band round the subject (#887)", async () => {
     for (const effect of [
       { name: "blur", radius: 3 },
       { name: "sharpen", amount: 1.5 },
@@ -232,17 +262,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
       { name: "grade", bloom: 0.6, bloomThreshold: 0.4 },
       { name: "blur", radius: 3, mask: left },
     ] as Effect[]) {
-      const how = { blend: "screen" };
-      const shot = await over("logo.png", [effect], undefined, how);
-      // The same picture with nothing see-through in it.
-      let most = 0;
-      const solid = await over("solid.png", [effect], undefined, how);
+      // Its hidden colours are black, which would come out darker than the subject does.
+      const shot = await over("logo.png", [effect], undefined, { blend: "multiply" });
+      let darkest = 255;
       for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) most = Math.max(most, far(shot(x, y), solid(x, y)));
+        for (let x = 0; x < W; x++) darkest = Math.min(darkest, shot(x, y)[2] ?? 0);
       }
-      // The two reach yuv420p from other formats, which is worth up to 8.
-      expect([effect.name, most < 14, most]).toEqual([effect.name, true, most]);
+      const subject = shot(160, 90)[2] ?? 0;
+      expect([effect.name, darkest > subject - 16, darkest]).toEqual([effect.name, true, darkest]);
     }
+  }, 60_000);
+
+  test("a blended insert changes neither the video's colour tag nor its length (#907)", async () => {
+    const tag = ["-vf", "setparams=colorspace=bt709", "-colorspace", "bt709"];
+    made(`color=blue:s=${W}x${H}:r=30:d=0.4`, ...tag, ...x264, at("tagged.mp4"));
+    // clip.mov has no tag, and outlasts the part of the video it's laid on.
+    const out = at("tagged-out.mp4");
+    await render(at("tagged.mp4"), [{ from: 0, to: 0.4, effects: [{ name: "vignette" }] }], {
+      inserts: [{ path: at("clip.mov"), from: 0.2, to: 0.4, blend: "multiply" }],
+      out,
+    });
+    const show = "stream=color_space,nb_read_frames";
+    const said = Bun.spawnSync([
+      ...["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames"],
+      ...["-show_entries", show, "-of", "csv=p=0", out],
+    ]);
+    expect(said.stdout.toString().trim()).toBe("bt709,12");
   }, 60_000);
 
   test("a masked effect on a short clip plays it once, as without the mask (#1071)", async () => {

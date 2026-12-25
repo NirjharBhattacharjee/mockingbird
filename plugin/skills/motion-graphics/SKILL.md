@@ -18,10 +18,11 @@ template nor the kit: plain HTML, CSS, SVG, canvas or WebGL all work, and
 
 ## The workflow
 
-1. **Cut first.** `render` makes the cut: clips, framing (`split` for a
-   screen and a face), b-roll `inserts`, music. Leave out its `captions` and
-   `texts`; the kit draws them.
-2. **Caption speech when needed.** `captions` with the same clips and `perCue: 3` gives SRT
+1. **Cut first.** `edit` makes the project: clips, framing (`split` for a
+   screen and a face), b-roll, music. Leave out `captions` and texts, which the
+   kit draws, then `render`.
+2. **Caption speech when needed.** `captions` with the `project` and
+   `perCue: 3` gives SRT
    timed to the cut with the spoken word `*marked*`. It's `motion`'s
    `captions`, and the pages read it as `m.cues`. Silent product footage
    uses the shot ledger and brief instead.

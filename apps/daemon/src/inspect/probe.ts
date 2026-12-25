@@ -57,18 +57,22 @@ export async function probe(
   matrix: string;
   /** Whether a WebM's VP8 or VP9 picture is see-through, which its pixel format doesn't say (#1083). */
   alpha: boolean;
+  /** How its sound's channels are laid out, as ffmpeg names it ("mono", "5.1(side)"), and how many: 0 for no sound. */
+  sides: { layout: string; channels: number };
   /** Its HDR transfer, or undefined for SDR. */
   transfer?: Transfer;
   /** Its frames' grid, for a picture at one rate throughout: see Grid. */
   grid?: Grid;
   /** The file's start time, which `-ss` counts from. */
   zero: number;
+  /** When its picture ends, counted from there: before `seconds` where the sound runs on (#948). */
+  pictureEnd: number;
 }> {
   const proc = spawn(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_tags=alpha_mode:stream_side_data=side_data_type,rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,channels,channel_layout:stream_tags=alpha_mode,DURATION:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -93,11 +97,15 @@ export async function probe(
     avg_frame_rate?: string;
     r_frame_rate?: string;
     start_time?: string;
+    duration?: string;
+    channels?: number;
+    channel_layout?: string;
     side_data_list?: { side_data_type?: string; rotation?: number }[];
   };
   sawTracks(path, streams.filter((s: { codec_type?: string }) => s.codec_type === "audio").length);
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
+  const sound: Stream | undefined = streams.find((s: Stream) => s.codec_type === "audio");
   const { width: w = 0, height: h = 0 } = picture ?? {};
   const [num, den] = (picture?.sample_aspect_ratio ?? "1:1").split(":").map(Number);
   const sar = num && den ? num / den : 1;
@@ -124,18 +132,26 @@ export async function probe(
       : await timing(path, Math.abs(fn / fd / said - 1) < 0.01 ? said : 0);
   const rate = own.grid ?? 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
+  const seconds =
+    Number(format?.duration) || (await packetsEnd(path, Number(format?.start_time) || 0));
+  // A Matroska file says it in a tag, "00:00:02.000000000".
+  const [hours, minutes, secs] = (picture?.tags?.DURATION ?? "").split(":").map(Number);
+  const lasts =
+    Number(picture?.duration) || (hours ?? 0) * 3600 + (minutes ?? 0) * 60 + (secs ?? 0);
   return {
     fps: Number((rate || own.running || fps).toFixed(3)),
     ...(rate && { grid: { rate, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     matrix: picture?.color_space ?? "",
-    // Its only tag asked for, in capitals in some files.
+    // In capitals in some files. The other tag asked for is a length.
     alpha: Object.values(picture?.tags ?? {}).includes("1"),
+    sides: { layout: sound?.channel_layout ?? "", channels: sound?.channels ?? 0 },
     transfer: transferOf(picture?.color_transfer),
     video: has("video"),
     audio: has("audio"),
-    seconds: Number(format?.duration ?? 0),
+    seconds,
+    pictureEnd: lasts > 0 ? start + lasts : seconds,
     zero: Number(format?.start_time) || 0,
     side: Math.min(width, height),
     size: `${width}x${height}`,
@@ -146,14 +162,22 @@ export async function probe(
 }
 
 /**
- * What `scopes` reads the picture through, `grade` alone and `sdr` with an
- * HDR source's tone map (`toSdr`) first: with a grade, square pixels before
- * it, in render's order, so finishing sized for the picture's width (grain,
- * bloom, halation) is measured at the size render gives it (#574).
+ * How long a file is that doesn't say (#883), as a browser's recording doesn't: to the end of its
+ * last packet, listed without decoding. 0 for one that can't be told, and for a picture file,
+ * whose one packet isn't a length.
  */
-export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
-  const squared = grade && `${SQUARE},${grade}`;
-  return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
+async function packetsEnd(path: string, zero: number): Promise<number> {
+  const entries = ["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"];
+  const proc = spawn(["ffprobe", "-v", "error", ...entries, path], { stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  let end = 0;
+  for (const line of out.split("\n")) {
+    const [pts, lasts] = line.split(",").map(Number.parseFloat);
+    const at = (pts as number) + (lasts || 0) - zero;
+    if (at > end) end = at;
+  }
+  return end > 0.1 ? Number(end.toFixed(3)) : 0;
 }
 
 /**
@@ -248,17 +272,6 @@ function onOneClock(times: number[]): number[] {
     last = Math.max(last, t + ahead);
     return t + ahead;
   });
-}
-
-/**
- * When the first frame of a picture on `grid` shows in a clip from `t`, before
- * the picture starts: its own time, less the part of a frame every clip on a
- * grid is early by. Undefined if it starts less than a frame after `t`. The
- * clip holds that frame until then, or the picture would start early (#879).
- */
-export function firstAfter({ rate, start }: Grid, t: number): number | undefined {
-  const frames = Math.floor((start - t) * rate + 1e-6);
-  return frames > 0 ? t + frames / rate : undefined;
 }
 
 /** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */

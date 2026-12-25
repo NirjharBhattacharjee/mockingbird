@@ -20,6 +20,7 @@ import {
   type VersionInfo,
   type Video,
 } from "@mockingbird/wire";
+import { probe } from "../inspect/probe.ts";
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
 import { away, footage, within } from "./footage.ts";
@@ -243,7 +244,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const tags = await tagsOf(real).catch(() => {
           throw new Refuse(400, "That video's colour tags can't be read.");
         });
-        return Response.json(tags);
+        // Read already by the render the page is showing, and kept (inspect/probe.ts).
+        const frames = await probe(real).then(
+          ({ zero, grid }) => ({ zero, grid }),
+          () => undefined,
+        );
+        return Response.json({ ...tags, frames });
       }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const at = Number(url.searchParams.get("t") ?? 0);
