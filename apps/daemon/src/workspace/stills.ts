@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
-import { overGrey } from "../inspect/clear.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
 import { SQUARE } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
+import { clearly, FORMATS, greyed } from "./see-through.ts";
 
 /**
  * One frame of a source file as a JPEG, for the page's timeline and its
@@ -33,10 +33,6 @@ export function turns(n: number) {
 
 /** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
 const turn = turns(3);
-
-/** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
-const FORMATS =
-  "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
 
 /** The most the stills folder holds, in bytes (#426). */
 export const LIMIT = 100 * 1024 * 1024;
@@ -81,38 +77,6 @@ async function sdr(real: string): Promise<{ hdr: string; old?: boolean }> {
   const filters = toSdrFor(transferOf(transfer));
   return filters ? { hdr: `${filters},` } : { hdr: "", old: is601(matrix) };
 }
-
-/** Footage that's never see-through, so nothing is asked of it. */
-const SOLID = /\.(mp4|m4v|jpe?g|ts|mts|m2ts)$/i;
-/** What `clearly` found, by file: a page asks for many stills of one. */
-const known = new Map<string, { stamp: string; clear: Promise<ReturnType<typeof overGrey>> }>();
-
-/** How to draw the clear parts of `real` as grey, or undefined when it can't be see-through (#997). */
-function clearly(real: string, size: number, mtimeMs: number) {
-  if (SOLID.test(real) || !Bun.which("ffprobe")) return;
-  const stamp = `${size} ${mtimeMs}`;
-  const had = known.get(real);
-  if (had?.stamp === stamp) return had.clear;
-  const clear = turn(async () => {
-    const proc = Bun.spawn(
-      [
-        ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
-        ...["-select_streams", "v:0", "-show_entries"],
-        ...["stream=codec_name,pix_fmt:stream_tags=alpha_mode", "-of", "json", real],
-      ],
-      { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
-    );
-    const out = await new Response(proc.stdout).text();
-    if ((await proc.exited) !== 0) return;
-    const s = JSON.parse(out).streams?.[0] ?? {};
-    const alpha = Object.values(s.tags ?? {}).includes("1");
-    return overGrey({ pix: s.pix_fmt ?? "", codec: s.codec_name ?? "", alpha });
-  });
-  known.set(real, { stamp, clear });
-  return clear;
-}
-/** In a see-through file's keys: before #997 its stills showed the colours under its clear parts. */
-const greyed = (clear?: object) => (clear ? ["grey"] : []);
 
 /**
  * ffmpeg's seek to `t`. None at the start: a seek to 0 finds nothing in a photo
@@ -199,7 +163,7 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const clear = await clearly(real, size, mtimeMs);
+  const clear = await clearly(real, size, mtimeMs, turn);
   const by = [...copied(real), ...greyed(clear)];
   const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...by]);
   const folder = join(home, "cache", "frames");
@@ -269,7 +233,7 @@ export async function still(
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const clear = await clearly(real, size, mtimeMs);
+  const clear = await clearly(real, size, mtimeMs, turn);
   const by = [...copied(real), ...greyed(clear)];
   const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");
