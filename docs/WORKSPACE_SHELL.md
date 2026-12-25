@@ -348,6 +348,11 @@ player, or beside it where the tab is wide (a container query).
   rows scroll sideways inside one box (`data-zoom` on it holds the zoom),
   so a clip's drag and a click that seeks still read the row's own
   rectangle. The wheel alone scrolls as it did.
+- **A click shows what was clicked** (`lib/on-bar.ts`, #1145). The render puts
+  each cut on a whole frame, up to a frame from its time on the timeline. So
+  the server sends the times of a bar's first and last frames with it
+  (`Bar.seen`, from the render's own `place`), and a click on a clip, a text,
+  an overlay or a caption's word keeps the player between them.
 - **Keys** (`lib/keys.ts`), listed in the ? button beside "All rows"
   (`components/video/shortcuts.tsx`): it opens a small list, and Esc, a
   click elsewhere or Tab out of it closes it, with Esc giving the focus back

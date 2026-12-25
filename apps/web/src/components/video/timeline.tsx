@@ -324,6 +324,7 @@ export function TimelineView(props: {
             <CaptionWords
               thread={thread}
               video={tl.name}
+              clips={tl.clips}
               version={video.versions[0]?.id}
               fixes={tl.fixes}
               disabled={off}

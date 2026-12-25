@@ -146,6 +146,12 @@ export type Bar = {
   id: string;
   start: number;
   length: number;
+  /**
+   * The player's times at its first and last frame in the render, for a clip, a text and an overlay
+   * (#1145): the render puts each on whole frames, so its first can be one after `start`. Absent
+   * when the timeline's `fps` is.
+   */
+  seen?: [first: number, last: number];
   label: string;
   still?: string;
   from?: number;

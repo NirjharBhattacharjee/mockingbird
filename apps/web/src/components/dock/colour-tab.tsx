@@ -6,6 +6,7 @@ import { useEditor } from "@/lib/editor";
 import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
 import { dropped } from "@/lib/library";
+import { onBar } from "@/lib/on-bar";
 import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Clips, Compare } from "../colour/bar";
@@ -257,7 +258,7 @@ function Grading(props: { picture?: boolean }) {
             clips={tl.clips}
             picked={clip.id}
             unsaved={s.unsavedIds}
-            onPick={(c) => e.seek(c.start)}
+            onPick={(c) => e.seek(onBar(c, c.start))}
           />
         </div>
         <div
