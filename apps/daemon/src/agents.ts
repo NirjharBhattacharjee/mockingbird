@@ -4,6 +4,7 @@
  * are listed. A config is edited, never replaced: one that can't be read
  * is left alone, with what to add by hand.
  */
+
 import {
   chmodSync,
   existsSync,
@@ -12,12 +13,12 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
-  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { renameOver } from "@mockingbird/timeline";
 import { codexEntry, isTable, setCodex, setJson, type Table } from "./agent-configs.ts";
 
 export type Agent = {
@@ -62,7 +63,7 @@ function replace(file: string, text: string) {
   const temp = `${target}.mockingbird-${process.pid}.tmp`;
   writeFileSync(temp, text, { mode });
   chmodSync(temp, mode);
-  renameSync(temp, target);
+  renameOver(temp, target);
 }
 
 const runIt = (argv: string[]) => {
