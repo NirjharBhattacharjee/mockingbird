@@ -71,6 +71,16 @@ test("a grade by hand keeps the mask the agent put on it (#558)", async () => {
   expect(load(file).project.clips[0]?.effects).toEqual([{ name: "grade", exposure: 0.5, mask }]);
 });
 
+test("a masked grade is flagged, so the tab can say the preview shows it everywhere (#917)", async () => {
+  const mask = { shape: "rect", x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  const { video, hand } = await setup({
+    first: [FIRST[0], { op: "set", id: "c1", effects: [{ name: "grade", exposure: 2, mask }] }],
+  });
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBe(true);
+  expect((await hand([{ op: "grade", id: "c1", grade: null }])).status).toBe(200);
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBeUndefined();
+});
+
 test("a grade by hand leaves a window over it as it is, and in its place (#__WINDOW__)", async () => {
   const mask = { shape: "ellipse", x: -0.1, y: 0.1, w: 0.5, h: 1.2, feather: 0.1 };
   const window = { name: "grade", gammaM: 1.3, saturation: 1.1, mask };

@@ -109,13 +109,12 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(asked.length).toBeGreaterThan(once);
   });
 
-  test("a project whose look isn't approved starts no engine", async () => {
+  test("a project with a title nobody has approved is drawn too (#964)", async () => {
     edit(join(dir, "videos", "Film", "project.json"), [
       { op: "add", type: "text", text: "Hello", from: 0, to: 1 },
     ]);
     const texted = commit();
     asked.length = 0;
-    expect(await composed(o({ version: texted, at: 0.7 }))).toBeUndefined();
-    expect(asked).toEqual([]);
+    expect(await composed(o({ version: texted, at: 0.7 }))).toBeString();
   });
 });

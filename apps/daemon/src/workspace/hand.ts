@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { apply, load } from "@mockingbird/timeline";
+import { apply, load, saveYes } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, RenderDraft } from "@mockingbird/wire";
@@ -28,8 +28,8 @@ import type { WordFixes } from "./words.ts";
  * A change made by hand on the timeline (#384) or in the picture (#387), and
  * a draft asked for by hand: the route that applies a change once
  * `hand-check.ts` has checked each operation. Only the shapes of `HandOp`
- * reach the edit tool's `edit`, so nothing else of the project, its look's
- * approval least of all, can be set from here.
+ * reach the edit tool's `edit`, so nothing else of the project can be set from
+ * here. Only asking for the full video says yes to its graphics (#964).
  */
 
 export type { Probe };
@@ -176,7 +176,17 @@ export function hand(
         throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
       const v = videoOf(t, b?.video);
+      // Before the yes below is kept: a refused render keeps nothing.
       if (away(ctx.ws, t)) throw new Refuse(409, FOLDER_GONE);
+      if (full) {
+        // Asking for the full video is the user's yes to its titles and graphics (#964).
+        try {
+          if (saveYes(v.file)) {
+            saveVersion(t.dir);
+            ctx.changed();
+          }
+        } catch {} // a project that can't be read: the render says why
+      }
       drafts.start(t.id, t.dir, v, full ? { project: t.projectId } : undefined);
       return {};
     },

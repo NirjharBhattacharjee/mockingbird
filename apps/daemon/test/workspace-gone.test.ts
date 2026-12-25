@@ -1,6 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { load } from "@mockingbird/timeline";
 import { goneSaid, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
 import { FOLDER_GONE } from "../src/workspace/projects.ts";
 import { NO_FFMPEG } from "../src/workspace/refuse.ts";
@@ -113,6 +114,19 @@ test("a moved project folder is said as that: no empty history, and no render th
   expect(s.renders().at(-1)).toMatchObject({ error: FOLDER_GONE, gone: true });
   renameSync(`${s.project} moved`, s.project);
   expect((await s.video()).away).toBeUndefined();
+});
+
+test("a full video refused for a moved folder doesn't keep the user's yes to its graphics (#964)", async () => {
+  const s = await start(FIRST);
+  const full = () => s.call(`/api/threads/${s.thread}/render`, { video: "Film", full: true });
+  const before = readFileSync(s.file, "utf8");
+  renameSync(s.project, `${s.project} moved`);
+  const refused = await full();
+  expect([refused.status, refused.json.error]).toEqual([409, FOLDER_GONE]);
+  expect(readFileSync(s.file, "utf8")).toBe(before);
+  renameSync(`${s.project} moved`, s.project);
+  expect((await full()).status).toBe(200);
+  expect(load(s.file).project.look).toEqual({ approved: true, by: "user" });
 });
 
 test("a missing ffmpeg or ffprobe is named by Render and by a still, with how to get it (#950)", async () => {

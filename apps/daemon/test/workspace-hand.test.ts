@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
@@ -370,7 +370,6 @@ test("a draft says it started, how far along it is, and that it's done", async (
       "ffmpeg couldn't render /Users/x/project-draft-1.mp4: Invalid data",
       /^The preview couldn't be/,
     ],
-    ["This project has graphics, but the user hasn't approved a look", /look needs your yes/],
     ["/a/project.json has no clips yet; add some with `edit`.", /has no clips yet/],
   ] as const) {
     const n = engine.asked.length;
@@ -549,4 +548,32 @@ test("one change can grade every clip of a video with more clips than the limit 
   );
   expect(saved.length).toBe(n);
   expect((await video()).versions.length).toBe(versions + 1);
+});
+
+test("asking for the full video is the user's yes to its graphics, saved once (#964)", async () => {
+  const { call, thread, file, video, engine } = await setup();
+  const render = async (full: boolean) => {
+    const n = engine.asked.length;
+    const body = { video: "Film", ...(full && { full }) };
+    expect((await call(`/api/threads/${thread}/render`, body)).status).toBe(200);
+    await until(() => engine.asked.length === n + 1);
+    // The yes is in the file before the engine starts.
+    const { look } = load(file).project;
+    engine.asked[n]?.finish();
+    await until(async () => (await video()).rendering === undefined);
+    return look;
+  };
+  expect(await render(false)).toBeUndefined();
+  const before = (await video()).versions.length;
+  // Their preview is still of the video as it is: a yes changes nothing in the picture.
+  const preview = join(dirname(file), "project-draft-1.webm");
+  writeFileSync(preview, "x");
+  const stale = async () => (await video()).outputs.map((o) => o.stale ?? false);
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  utimesSync(preview, 1_700_000_001, 1_700_000_001);
+  expect(await stale()).toEqual([false]);
+  expect(await render(true)).toEqual({ approved: true, by: "user" });
+  expect(await stale()).toEqual([false]);
+  expect(await render(true)).toEqual({ approved: true, by: "user" });
+  expect((await video()).versions.length).toBe(before + 1);
 });

@@ -5,9 +5,7 @@ import { dirname, join } from "node:path";
 import { check } from "@mockingbird/timeline";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
-import { mcpTools } from "../src/mcp/tools.ts";
 import type { Message } from "../src/mcp/types.ts";
-import { lookCheck } from "../src/project/look.ts";
 import { projectTools } from "../src/project/tools.ts";
 
 const tools = projectTools(() => {});
@@ -196,24 +194,6 @@ test("a look's `by` is only user or agent", () => {
   );
 });
 
-test("render notes a look the user didn't confirm, and refuses one not settled", () => {
-  const graphics = check({
-    version: 1,
-    clips: [{ id: "c1", path: "talk.mp4", from: 0, to: 3 }],
-    texts: [{ id: "t1", text: "Hi", from: 0, to: 1 }],
-    inserts: [],
-    audio: [],
-  });
-  expect(() => lookCheck(graphics, project, false)).toThrow("Only the user's own reply counts");
-  expect(lookCheck(graphics, project, true)).toBeUndefined();
-  const skipped = (by?: "user" | "agent") => ({ ...graphics, look: { skipped: true, by } });
-  expect(lookCheck(skipped("agent"), project, false)).toBe(
-    "Look skipped on the agent's word, not confirmed by the user.",
-  );
-  expect(lookCheck(skipped(), project, false)).toContain("agent's word");
-  expect(lookCheck(skipped("user"), project, false)).toBeUndefined();
-});
-
 test("a question still open when the client closes stdin is cancelled, and the server exits", async () => {
   const server = join(import.meta.dir, "../src/mcp/server.ts");
   const script = `import { serveTools } from ${JSON.stringify(server)};
@@ -279,33 +259,4 @@ test("a question asked after the client closed is cancelled without being sent",
   client.close();
   expect(await client.ask?.("yes?")).toBe("cancel");
   expect(sent).toEqual([]);
-});
-
-test("a draft with graphics waits for the look too, and an approved look has to be there (#264)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "mb-gate-"));
-  try {
-    const tool = (name: string) =>
-      mcpTools(
-        async () => ({}),
-        () => {},
-      ).find((t) => t.name === name) as { run: (a: Record<string, unknown>) => Promise<string> };
-    const project = join(dir, "edit.json");
-    await tool("edit").run({
-      project,
-      ops: [
-        { op: "add", type: "clip", path: "talk.mp4", from: 0, to: 3 },
-        { op: "add", type: "text", text: "Hi", clip: "c1", from: 0, to: 1 },
-      ],
-    });
-    await expect(tool("render").run({ project, draft: true })).rejects.toThrow(
-      "hasn't approved a look",
-    );
-    await tool("edit").run({
-      project,
-      ops: [{ op: "set", look: { file: "gone.ts", approved: true } }],
-    });
-    await expect(tool("render").run({ project })).rejects.toThrow("isn't there");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

@@ -1,8 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { edit, load } from "../src/index.ts";
+import { edit, load, save } from "../src/index.ts";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -58,4 +66,17 @@ test("a field nothing knows says a newer mockingbird may have made the project, 
   writeFileSync(file, JSON.stringify({ version: 1 }));
   expect(() => edit(file, [{ op: "trim", id: "c1", soon: 1 }])).toThrow(/has no soon; it takes/);
   expect(() => edit(file, [{ op: "trim", id: "c1", soon: 1 }])).not.toThrow(/newer/);
+});
+
+test("a file saved with the time it had keeps it, unless it has changed since (#964)", () => {
+  const file = join(temp(), "project.json");
+  save(file, load(file).project);
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  const was = statSync(file);
+  save(file, load(file).project, was);
+  expect(statSync(file).mtimeMs).toBe(was.mtimeMs);
+  // Another process's edit, between the reading and the saving: the file is new, and says so.
+  utimesSync(file, 1_700_000_100, 1_700_000_100);
+  save(file, load(file).project, was);
+  expect(statSync(file).mtimeMs).toBeGreaterThan(1_700_000_100_000);
 });

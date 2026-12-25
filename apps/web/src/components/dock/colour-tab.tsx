@@ -205,6 +205,12 @@ function Grading(props: { picture?: boolean }) {
           </div>
         )}
         <div className="grid min-w-0 gap-2 [grid-area:bar]">
+          {clip.masked && (
+            <p className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground">
+              <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+              This grade covers only part of the picture. The preview shows it on all of it.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <ViewTabs view={view} set={setView} g={g} />
             {/* One row that wraps as a whole, so a narrow panel spends one line on it. */}
