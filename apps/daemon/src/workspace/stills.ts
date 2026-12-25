@@ -8,7 +8,7 @@ import { is601, to709, toJpeg } from "../inspect/matrix.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
-import { clearly, FORMATS, greyed } from "./see-through.ts";
+import { clearly, FORMATS, greyed, PICTURE } from "./see-through.ts";
 
 /**
  * One frame of a source file as a JPEG, for the page's timeline and its
@@ -82,6 +82,7 @@ async function known(
   if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
   const hdr = toSdrFor(transferOf(picture?.color_transfer));
+  const as = hdr ?? to709(picture?.color_space ?? "", false);
   const zero = Number(format?.start_time) || 0;
   // Few files start anywhere else, so only those are read twice.
   if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
@@ -93,9 +94,7 @@ async function known(
   const on = held === undefined ? undefined : onScreen(t, held);
   return {
     seek: on?.seek ?? seek(t),
-    first: [on?.filters, hdr ?? to709(picture?.color_space ?? "", false)]
-      .flatMap((f) => (f ? [`${f},`] : []))
-      .join(""),
+    first: [on?.filters, as].flatMap((f) => (f ? [`${f},`] : [])).join(""),
     ...(!hdr && { old: is601(picture?.color_space) }),
   };
 }
@@ -160,9 +159,6 @@ const made = (real: string, t: number) => [
   ...(isStream(real) ? ["copy"] : []),
   ...(t > 0 ? ["held"] : []),
 ];
-
-/** A picture file: its plain still had its colours before #1213, so it's made as it was and keeps its key. */
-const PICTURE = /\.(jpe?g|png|gif|bmp)$/i;
 
 /** A still that's kept already needs nothing known. */
 const FOUND: Awaited<ReturnType<typeof known>> = { first: "", seek: [] };
@@ -265,9 +261,9 @@ export async function still(
 async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
   const clear = await clearly(real, size, mtimeMs, turn);
-  const by = [...made(real, t), ...greyed(clear)];
-  const exact = !grade && PICTURE.test(real) ? [] : ["exact-601"];
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by, ...exact]);
+  const exact = grade || !PICTURE.test(real) ? ["exact-601"] : [];
+  const by = [...made(real, t), ...greyed(clear), ...exact];
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, clear, key, folder, file: join(folder, `${key}.jpg`) };
 }

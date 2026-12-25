@@ -17,6 +17,9 @@ const run = (...args: string[]) => {
   return p.stdout;
 };
 
+const vpx = (name: string) =>
+  new RegExp(` ${name} `).test(Bun.spawnSync(["ffmpeg", "-encoders"]).stdout.toString());
+
 describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colours", () => {
   let dir = "";
   const at = (name: string) => join(dir, name);
@@ -53,6 +56,20 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colour
         at(name),
       );
     }
+    // See-through at the bottom: libvpx leaves out VP8's tag (#983).
+    for (const [codec, name] of [
+      ["libvpx", "vp8.webm"],
+      ["libvpx-vp9", "vp9.webm"],
+    ] as const) {
+      if (!vpx(codec)) continue;
+      const clear =
+        "format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*lt(Y,400)'";
+      run(
+        ...["-i", at("bt709.mp4"), "-vf", clear, "-c:v", codec, "-b:v", "4M", "-auto-alt-ref", "0"],
+        ...["-deadline", "realtime", "-cpu-used", "8", at(name)],
+      );
+      kinds.push([name, "bt709", "", BARS]);
+    }
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -76,7 +93,9 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colour
       expect([name, plain, same, off(plain, same) <= 3]).toEqual([name, plain, same, true]);
       // Close together `frames` reads them in one pass, far apart it seeks to each.
       for (const every of [1, 6])
-        for (const line of (await frames(at(name), every)).split("\n")) {
+        for (const line of (await frames(at(name), every))
+          .split("\n")
+          .filter((l) => l[0] === "[")) {
           const got = seen(line.replace(/^\[.+?\] /, ""));
           expect([name, every, got, off(got, want) <= 3]).toEqual([name, every, got, true]);
         }

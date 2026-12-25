@@ -5,6 +5,9 @@ import type { turns } from "./stills.ts";
 export const FORMATS =
   "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
 
+/** A picture file: its plain still was right before #1213, so it's made as it was and keeps its key. */
+export const PICTURE = /\.(jpe?g|png|gif|bmp)$/i;
+
 /** Footage that's never see-through, so nothing is asked of it. */
 const SOLID = /\.(mp4|m4v|jpe?g|ts|mts|m2ts)$/i;
 /** What `clearly` found, by file: a page asks for many stills of one. */

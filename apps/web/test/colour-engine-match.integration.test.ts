@@ -29,11 +29,13 @@ const root = mkdtempSync(join(tmpdir(), "web-colour-match-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 
+/** Rounded exactly: ffmpeg's usual rounding reads the render up to 2 levels dark (#1213). */
+const EXACT = "scale=640:360:flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp";
 const rgb = (input: string[], t: number) =>
   ffmpeg(
     ...["-ss", String(t)],
     ...input,
-    ...["-frames:v", "1", "-vf", "scale=640:360", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    ...["-frames:v", "1", "-vf", EXACT, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
