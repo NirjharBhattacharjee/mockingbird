@@ -1,6 +1,6 @@
 /**
- * The optional refinement after the closed form (docs/COLOUR_RESEARCH.md
- * §4.5): unbalanced entropic transport (Sinkhorn with KL-relaxed marginals,
+ * The optional refinement after the closed form:
+ * unbalanced entropic transport (Sinkhorn with KL-relaxed marginals,
  * Chizat et al. 2018) between 128 palette clusters of the moved clip and of
  * the reference, so a colour the reference lacks isn't dragged across colour
  * space, and the sliced Wasserstein distance that decides whether to keep it.
