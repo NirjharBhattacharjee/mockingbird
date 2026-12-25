@@ -444,6 +444,7 @@ test("after a restart the conversation is there and the next turn resumes its se
   expect(starts[0]?.instructions).toContain("never edit, move or delete anything there"); // #400
   expect(starts[0]?.instructions).toContain("Never write a path or a file's name in a reply"); // #405
   expect(starts[0]?.instructions).toContain("A graphic can come from any program"); // #986
+  expect(starts[0]?.instructions).toContain("A final render may take minutes");
   // The video already there, so the agent edits it and doesn't make a second (#401).
   expect(starts[0]?.instructions).toContain('already here: "Film" (videos/Film/project.json)');
   // It may make more, and says so, since keeping takes them all (#965).

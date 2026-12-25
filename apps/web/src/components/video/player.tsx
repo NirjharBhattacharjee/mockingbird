@@ -114,7 +114,7 @@ export function Player(props: {
   const alert = failed && !making && (
     <p role="alert" className="flex items-start gap-2 text-sm">
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-      {failed}
+      <span className="min-w-0 wrap-anywhere">{failed}</span>
     </p>
   );
 

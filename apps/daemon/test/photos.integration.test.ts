@@ -110,6 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
   test("each has a thumbnail, and a HEIC is a colour reference", async () => {
     const home = at("home");
     standing((await still(home, at("phone.heic"), 0, 128)) ?? "", 14);
+    standing((await still(home, at("phone.heic"), 1, 128)) ?? "", 14); // a photo has no later frame
     expect(await still(home, at("logo.avif"), 0, 64)).toBeDefined();
     const files = { reference: { path: at("phone.heic") }, clip: { path: at("grey.mp4") } };
     expect((await matchFiles(files)).grade).toBeDefined();

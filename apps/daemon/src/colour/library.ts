@@ -19,7 +19,7 @@ import {
 import { join } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import { userLuts } from "../guide.ts";
-import { mockingbirdHome } from "../runtime.ts";
+import { isThere, mockingbirdHome } from "../runtime.ts";
 
 /** The path of library LUT `name`; an error for a name that isn't one. */
 export function lutPath(name: string, dir = userLuts()): string {
@@ -31,6 +31,9 @@ export function lutPath(name: string, dir = userLuts()): string {
 /** `match-` and the first 12 hex digits of the sha256 of `cube`: a match's LUT name. */
 export const matchName = (cube: string) =>
   `match-${createHash("sha256").update(cube).digest("hex").slice(0, 12)}`;
+
+/** Whether `name` is one `matchName` gives, and not a LUT the user imported under a name like it. */
+export const isMatch = (name: string) => /^match-[0-9a-f]{12}$/.test(name);
 
 /** Saves `cube` (a `.cube`'s text) as library LUT `name`, replacing one of that name; its path. */
 export function saveLut(name: string, cube: string, dir = userLuts()): string {
@@ -90,7 +93,7 @@ export function lutsWith(name: string, dir = userLuts()): string {
 
 /** Whether library LUT `name` is in neither the library nor the pending matches. */
 export const lutGone = (name: string, dir = userLuts()) =>
-  !existsSync(lutPath(name, lutsWith(name, dir)));
+  isThere(lutPath(name, lutsWith(name, dir))) === false;
 
 /**
  * Copies pending match LUT `name` into the library, unless the library has
