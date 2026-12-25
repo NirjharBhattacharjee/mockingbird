@@ -17,12 +17,19 @@ const [CALLS, RECENT_MS] = [10, 3_600_000];
 /** A thread's project files and pages, which can use a still as a picture. Not what's in its links. */
 const USES = new Glob("**/*.{json,html,js,mjs,ts,css}");
 
-/** Those of `folders` that a project file or a page in `thread` names: their stills are in the edit. */
+/**
+ * Those of `folders` that a project file or a page in `thread` names: their stills are in the
+ * edit. All of them when one can't be read, since it may name any.
+ */
 function used(thread: string, folders: string[]): Set<string> {
   const named = new Set<string>();
-  for (const file of USES.scanSync({ cwd: thread, onlyFiles: true })) {
-    const text = readFileSync(join(thread, file), "utf8");
-    for (const f of folders) if (text.includes(f)) named.add(f);
+  try {
+    for (const file of USES.scanSync({ cwd: thread, onlyFiles: true })) {
+      const text = readFileSync(join(thread, file), "utf8");
+      for (const f of folders) if (text.includes(f)) named.add(f);
+    }
+  } catch {
+    return new Set(folders);
   }
   return named;
 }

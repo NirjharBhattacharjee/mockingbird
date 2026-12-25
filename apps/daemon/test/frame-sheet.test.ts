@@ -157,6 +157,22 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a sheet of still
     expect(left).toHaveLength(16);
   });
 
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps every folder when a page can't be read",
+    async () => {
+      const thread = at("unread");
+      const old = join(thread, ".stills", "frames-old");
+      for (let i = 0; i < 12; i++)
+        mkdirSync(join(thread, ".stills", `frames-new${i}`), { recursive: true });
+      mkdirSync(old);
+      const when = new Date(Date.now() - 3 * 3_600_000);
+      utimesSync(old, when, when);
+      writeFileSync(join(thread, "a.html"), "", { mode: 0 });
+      await frames(at("wide.mp4"), 1, { thread });
+      expect(existsSync(old)).toBe(true);
+    },
+  );
+
   test("leaves nothing behind when the sheet can't be shown", async () => {
     const thread = at("failed");
     mkdirSync(thread);
