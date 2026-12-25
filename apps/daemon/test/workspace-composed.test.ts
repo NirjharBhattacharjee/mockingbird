@@ -145,6 +145,21 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(ffmpeg("white", join(dir, "footage", "b.mp4"))).toBe(0);
     await composed(o({ version: both, at: 0.6 }));
     expect(asked.length).toBeGreaterThan(once);
+
+    // The words not heard in time are asked for again (#1196): what was heard by then is kept.
+    let late = true;
+    const { ask } = o();
+    const captioned = o({
+      version: both,
+      at: 0.65,
+      ask: async (a) => {
+        if (a.name === "captions" && late) throw new Error(TOO_LONG);
+        return a.name === "captions" ? "" : ask(a);
+      },
+    });
+    expect(await composed(captioned)).toBeUndefined();
+    late = false;
+    expect(await composed(captioned)).toBeString();
   });
 
   test("a project with a title nobody has approved is drawn too (#964)", async () => {

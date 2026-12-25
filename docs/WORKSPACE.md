@@ -297,8 +297,8 @@ version gives the lines on screen in that stretch, every word of each, and the
 draft draws those in place of the few words said in the excerpt (#635); it hears
 every clip's source, from the word cache when it's there. When that call fails
 there's no picture, since the excerpt's words alone would be the wrong caption,
-and it's asked for again the next time, unless it ran out of time.
-The footage isn't versioned: a frame is drawn from the
+and it's asked for again the next time, even one that ran out of time: the words
+heard by then are kept. The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
 saved Review's rows and the keep dialog say "Footage changed since
 this version" beside its pictures (`footageChanged`). What's laid over the
@@ -308,7 +308,7 @@ moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
 cut holds another clip's words), so a file replaced at the same path gets a new frame. It's a
 draft, so it needs no yes to the video's graphics (#964). Three are made at once, apart from the plain stills' three, so a slow one doesn't hold up the others. Each side says when its picture is being made; when one can't be
-made, the row says so and keeps the change's words. One that took over two minutes isn't tried again until its version or a file it draws from changes, or the workspace starts again (#1196). A change to a sound, or one in a project's first version, has none.
+made, the row says so and keeps the change's words. One whose render took over two minutes isn't tried again until its version or a file it draws from changes, or the workspace starts again (#1196). A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file, or a file that plays (footage, a picture, a LUT, an overlay page
 and what it shows), last changed says `stale`, and the page labels it

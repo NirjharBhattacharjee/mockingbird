@@ -43,7 +43,7 @@ import { LIMIT, turns } from "./stills.ts";
 const turn = turns(3);
 const making = new Map<string, Promise<string | undefined>>();
 /**
- * The frames that ran out of time, by their key: not tried again until the version or a file they
+ * The frames whose render ran out of time, by their key: not tried again until the version or a file they
  * draw from changes, or the workspace starts again (#1196).
  */
 const late = new Set<string>();
@@ -184,13 +184,12 @@ async function lines(o: Composed, temp: string, whole: Whole): Promise<string> {
   const project = join(temp, "whole.json");
   writeFileSync(project, JSON.stringify(whole.full));
   const args = { project };
-  const srt = await o.ask({
-    engine: o.engine,
-    dir: temp,
-    name: "captions",
-    args,
-    limitMs: LIMIT_MS,
-  });
+  const srt = await o
+    .ask({ engine: o.engine, dir: temp, name: "captions", args, limitMs: LIMIT_MS })
+    .catch((e: Error) => {
+      // Never TOO_LONG, which is remembered: what it heard is kept, so the next try can work.
+      throw new Error("The captions couldn't be read.", { cause: e });
+    });
   const end = whole.timed + whole.seconds;
   return toSrt(
     parseSrt(srt)
