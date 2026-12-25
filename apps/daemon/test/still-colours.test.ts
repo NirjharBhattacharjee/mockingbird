@@ -18,6 +18,7 @@ const run = (...args: string[]) => {
 };
 
 const vpx = (name: string) =>
+  !!Bun.which("ffmpeg") &&
   new RegExp(` ${name} `).test(Bun.spawnSync(["ffmpeg", "-encoders"]).stdout.toString());
 
 describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colours", () => {
