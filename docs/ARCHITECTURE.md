@@ -60,7 +60,7 @@ Constraints, not preferences. Check any proposed change against them.
    its desktop shell (`apps/desktop`) is TypeScript on Electron. The `mockingbird`
    command users type is Go, in `apps/cli` only; it finds the engine and hands it
    every command. Third-party programs (ffmpeg, whisper-server) run as subprocesses.
-   We never write a `.swift`, `.mm` or `.rs` file; native macOS APIs are reached through `bun:ffi`.
+   We never write a `.swift`, `.mm` or `.rs` file; a native API, where one is needed, is called through `bun:ffi`.
 2. **One UI, served by the engine.** The workspace is a web app. Its desktop shell (Electron) opens it
    and starts the engine, and holds no editing logic ([WORKSPACE.md](./WORKSPACE.md)). No native GUI toolkit.
 3. **Local-first, no exceptions.** mockingbird makes no network call in normal
@@ -124,26 +124,7 @@ clips they belong to, so changing the cut doesn't break their timing.
 ## 5. The tools
 
 The MCP server (`apps/daemon/src/mcp/`) serves the product's surface: each domain's `tools.ts`
-([STRUCTURE.md](./STRUCTURE.md)). Each tool, with its options, is documented in [MCP.md](./MCP.md):
-
-| Tool | Does |
-|---|---|
-| `transcribe` | timestamped lines, or word times, for a file or a stretch of it |
-| `frames` | stills at an interval, for the agent to look at |
-| `pauses` | the pauses in a file's sound, and render's clips between them |
-| `measure` | a video's picture size, length, loudness and true peak |
-| `audio_stats` | loudness, peaks, noise floor, voice against the rest, tempo and beats, sections |
-| `scenes` | shot changes, with how big each is, and the pace (cuts a minute, seconds a shot) |
-| `captions` | word-by-word SRT timed to the video `render` will make |
-| `edit` | changes a project file with ops (add, remove, split, trim, move, set) and returns an outline |
-| `render` | a project, or cuts from one video: framing, 9:16 or split layout, captions, text, b-roll, music and sound effects, loudness to −14 LUFS |
-| `motion` | an HTML page rendered in a pinned headless Chrome, frame by frame, to MP4 |
-| `music` | background music written as code, rendered with Web Audio in the same Chrome |
-| `export` | a project as FCPXML 1.10 and OpenTimelineIO, for Final Cut, Resolve or Premiere |
-| `sync` | lines up recordings of one take by their sound, for multicam |
-| `track` | follows a box through a video, for a mask that moves with its subject |
-| `status` | what's installed |
-| `dictionary_list`, `dictionary_add` | names to spell right |
+([STRUCTURE.md](./STRUCTURE.md)). Each tool, with its options, is documented in [MCP.md](./MCP.md).
 
 `mockingbird transcribe`, `dictionary`, `models` and `status` are the same
 functions as plain commands.
@@ -237,22 +218,7 @@ Chrome download only warns, since transcribe and render work without it.
 mockingbird/
 ├── apps/
 │   ├── daemon/src/          the engine (the name predates the pivot)
-│   │   ├── cli.ts · install/   every command · the install report (`status`), `mockingbird models`, `models pull` and the pinned downloads
-│   │   ├── mcp/ · screen/   the MCP server · screen recording
-│   │   ├── render/          `render`, `music`: the cut, the filter graph, loudness, caches
-│   │   ├── inspect/         `frames`, `scenes`, `scopes`, `pauses`, `measure`, `audio_stats`, `sync`, `track`
-│   │   ├── transcript/      `transcribe`, `dictionary_list`, `dictionary_add`; the word cache; `mockingbird dictionary`
-│   │   ├── clock.ts         `[mm:ss]` and `[mm:ss.cc]` times, shared by the tools
-│   │   ├── guide.ts         the plugin's playbooks, served by `guide`
-│   │   ├── motion/runner.ts   runs a motion script or page in its own process
-│   │   ├── transcribe.ts    `mockingbird transcribe`
-│   │   ├── record.ts        `mockingbird record`, the mic through ffmpeg
-│   │   ├── runtime.ts       model lookup, VAD + whisper-server startup
-│   │   ├── setup.ts         `mockingbird setup` and `doctor`
-│   │   ├── agents.ts        the coding agents' MCP configs, read and added to
-│   │   ├── uninstall.ts     `mockingbird uninstall`
-│   │   ├── retire.ts        removes what dictation left on a Mac (§13)
-│   │   └── agent.ts         stub launchd still runs on upgraded Macs
+│   ├── web/ · desktop/      the workspace's page · the Electron window on it
 │   └── cli/                 `mockingbird`, the Go command
 ├── packages/
 │   ├── audio/               file decoding through ffmpeg, WAV, PCM helpers,
@@ -264,6 +230,7 @@ mockingbird/
 │   ├── motion/              HTML pages and Web Audio music in headless Chrome,
 │   │                        to MP4 and WAV
 │   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions (the edit and the pictures its pages show) and threads, on git
+│   ├── grade/ · wire/       the colour grade's settings · what the workspace's server and page say
 │   ├── video/               source metadata, frame timing and decoding
 │   └── store/               data.db, the dictionary's parsing and name matching
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
@@ -369,6 +336,7 @@ cancels a PR's or staging's older run; a PR takes one macOS runner, a push two):
 4. `transcribe-other` (Linux x64 and arm64, Windows): `models pull
    whisper-server`, base.en, the whisper-server and transcribe tests.
    `bundle`, `desktop` (Linux, Windows): the `.mcpb` and window smoke tests.
+   `edit-windows`: the render, motion and music tests. `plugin-windows`: the plugin's launcher.
 5. `dco` (pull requests): every commit carries a `Signed-off-by` line for
    its author ([CONTRIBUTING.md §11](../CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
 
@@ -397,6 +365,8 @@ again, then publishes. `MOCKINGBIRD_CHANNEL=staging` makes the installers check 
 `staging`'s head and download its command by that tag (or build it with Go until
 it's out). Each build has its own tag, as moving one would make `git fetch --tags`
 fail in every clone that has it. `production` deploys only from `v*` tags.
+
+**`desktop-dist.yml`**, when `apps/desktop` changes: builds and smoke-tests the installers.
 
 **`install.yml`**, on a pull request that changes an installer or what it
 runs: `install.sh` on clean Linux x64 and arm64 runners and `install.ps1`
@@ -430,7 +400,6 @@ From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), eac
   texts included, drawn in Chrome), `motion` and the other commands work on
   Linux and Windows.
 - **No compiled engine** ([§11](#11-packaging)): Bun has to be installed.
-- **One render call per edit.** Any change re-renders everything (step 5).
 - **The agent sees a few stills, not the video.** Tool outputs stay small so an edit doesn't use
   up the user's subscription; token cost per edit isn't measured yet.
 - **Evals measure the file, not the edit** ([evals/](../evals/README.md)): no pacing or process score.
