@@ -50,11 +50,41 @@ const why = (error: unknown): string => {
 };
 
 /**
+ * `temp` renamed over `file`. Windows refuses while anything has `file` open
+ * (the workspace reading it, a virus scanner), so there it's tried again for
+ * about a second before giving up (#1237, #1239).
+ */
+export function renameOver(
+  temp: string,
+  file: string,
+  rename = renameSync,
+  platform: string = process.platform,
+): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rename(temp, file);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const held = code === "EPERM" || code === "EACCES" || code === "EBUSY";
+      if (platform !== "win32" || !held || attempt === 20) throw error;
+      Bun.sleepSync(50);
+    }
+  }
+}
+
+/**
  * Writes `p` to `file` whole or not at all: a crash halfway leaves the old
  * file. Makes the file's folders if they aren't there. With `was`, the file
  * keeps the time it had then, unless something has changed it since.
  */
-export function save(file: string, p: Project, was?: Stats): void {
+export function save(
+  file: string,
+  p: Project,
+  was?: Stats,
+  rename?: typeof renameSync,
+  platform?: string,
+): void {
   const temp = `${file}.${process.pid}.tmp`;
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -64,7 +94,7 @@ export function save(file: string, p: Project, was?: Stats): void {
         utimesSync(temp, was.atimeMs / 1000, was.mtimeMs / 1000);
       } catch {} // it can't be set: older renders say they're from before the last change
     }
-    renameSync(temp, file);
+    renameOver(temp, file, rename, platform);
   } catch (error) {
     try {
       rmSync(temp, { force: true });

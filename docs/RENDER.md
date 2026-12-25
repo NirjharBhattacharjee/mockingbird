@@ -67,17 +67,26 @@ made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left 
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size. An insert over a clip with no tag needs the same with
-no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
-in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
-When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
+guessed BT.601 from its size. An insert, a caption or a text over a clip with no tag
+needs the same with no grade (#1138, #1212): ffmpeg made a red 255, 24, 0 there. So does
+an edit where only some clips have a tag, whose colours it changed. So every clip with no tag
+in those edits is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+When the first clip is BT.601 the file is too, what's laid over it is right, and nothing changes.
+The labelled clips are encoded, and a BT.709 one beside them can still be copied (#166).
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
-`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
-this ffmpeg it's drawn solid, and what `render` returns says so. Every other
-file keeps its decoder. A masked effect lasts as long as the insert's own
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). `libvpx` drops the file's
+colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
+solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
+With a blend mode, the blended picture is laid over the untouched one as
+see-through as the insert is, so a logo's clear parts change nothing (#907).
+
+**Sources that differ (#948).** Clips are joined at the widest channel layout among
+them, so a mono clip first doesn't make a stereo one mono, and a mono-only edit stays
+mono. A stereo edit with one 5.1 or 4-channel clip comes out as 5.1 or 4 channels. An insert's pixels are made square first, as a clip's are. Where a source's sound
+runs on past its picture, a clip from there shows its last frame.
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
 captions, text or inserts), there's no split or draft, and no clip has a
@@ -195,6 +204,20 @@ on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.
 
+**Photos (#898).** ffmpeg reads a HEIC or an AVIF as a video of one frame, and a
+phone's HEIC as a grid of tiles no filter takes, so an insert of one failed or was
+gone after its first frame. `inspect/photo.ts` makes a PNG of it under
+`cache/photos/` once for each path, size and time, and inserts, clips, `frames`,
+colour matching and the workspace's library read that. It's the whole picture
+(ffmpeg leaves a pixel off a tiled one with an odd size), turned as the photo says,
+with its clear parts kept (but not in a photo saved in tiles). Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
+within 2 of 255 of what macOS makes, and a colour sRGB doesn't have is clipped. An
+HDR one (PQ, HLG) is brought to SDR as footage is. A GIF of one frame gets a PNG too. One
+that moves, and a moving AVIF, stay videos. A 12-megapixel photo takes 1 to 3 s on
+an M3 Mac. An ffmpeg that can't read a photo, or gives one tile of it, makes the
+call fail with what to do. An SVG isn't drawn: use a PNG, or put it in an HTML
+page.
+
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
 can go a while between two frames. `-ss` starts at the first frame at or
@@ -258,8 +281,8 @@ with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of 
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
-`effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
-`render/{batch,camera,caption-track,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
+`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
+`render/{batch,camera,caption-track,clip-sound,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
 frame, and its length is its frames, not its file's length: an .mkv rounds

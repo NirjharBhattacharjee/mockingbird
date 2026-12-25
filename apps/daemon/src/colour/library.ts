@@ -10,13 +10,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
+import { renameOver } from "@mockingbird/timeline";
 import { userLuts } from "../guide.ts";
 import { isThere, mockingbirdHome } from "../runtime.ts";
 
@@ -37,7 +37,7 @@ export function saveLut(name: string, cube: string, dir = userLuts()): string {
   if (dir === pendingLuts()) prunePending(dir);
   const part = `${file}.${process.pid}-${Date.now()}.part`;
   writeFileSync(part, cube);
-  renameSync(part, file);
+  renameOver(part, file);
   return file;
 }
 

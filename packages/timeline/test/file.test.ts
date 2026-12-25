@@ -3,6 +3,8 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -10,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { edit, load, save } from "../src/index.ts";
+import { edit, load, renameOver, save } from "../src/index.ts";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -79,4 +81,60 @@ test("a file saved with the time it had keeps it, unless it has changed since (#
   utimesSync(file, 1_700_000_100, 1_700_000_100);
   save(file, load(file).project, was);
   expect(statSync(file).mtimeMs).toBeGreaterThan(1_700_000_100_000);
+});
+
+/** A rename that's refused with `code` the first `times` times, and how often it was tried. */
+const refused = (times: number, code = "EPERM") => {
+  const tried = { count: 0 };
+  const rename: typeof renameSync = (from, to) => {
+    if (++tried.count <= times) throw Object.assign(new Error(code), { code });
+    renameSync(from, to);
+  };
+  return { tried, rename };
+};
+
+test("on Windows a rename refused twice, as while something reads the file, then works (#1237)", () => {
+  for (const code of ["EPERM", "EACCES", "EBUSY"]) {
+    const file = join(temp(), "project.json");
+    const { tried, rename } = refused(2, code);
+    save(file, load(file).project, undefined, rename, "win32");
+    expect(tried.count).toBe(3);
+    expect(load(file).created).toBe(false);
+  }
+});
+
+test("a rename always refused leaves the old file whole and no temp file (#1237)", () => {
+  const dir = temp();
+  const file = join(dir, "project.json");
+  writeFileSync(file, "old");
+  const project = load(join(dir, "none.json")).project;
+  const { tried, rename } = refused(Number.POSITIVE_INFINITY);
+  expect(() => save(file, project, undefined, rename, "win32")).toThrow("permission denied");
+  expect(tried.count).toBe(20);
+  expect(readFileSync(file, "utf8")).toBe("old");
+  expect(readdirSync(dir)).toEqual(["project.json"]);
+});
+
+test("a Mac, Linux and any other error fail at the first try (#1237)", () => {
+  const file = join(temp(), "project.json");
+  for (const [platform, code] of [
+    ["darwin", "EPERM"],
+    ["linux", "EBUSY"],
+    ["win32", "ENOSPC"],
+  ] as const) {
+    const { tried, rename } = refused(1, code);
+    expect(() => save(file, load(file).project, undefined, rename, platform)).toThrow();
+    expect(tried.count).toBe(1);
+  }
+});
+
+test("renameOver replaces a file that's let go after a moment, as a save does (#1239)", () => {
+  const dir = temp();
+  writeFileSync(join(dir, "new"), "new");
+  writeFileSync(join(dir, "old"), "old");
+  const { tried, rename } = refused(2, "EBUSY");
+  renameOver(join(dir, "new"), join(dir, "old"), rename, "win32");
+  expect(tried.count).toBe(3);
+  expect(readFileSync(join(dir, "old"), "utf8")).toBe("new");
+  expect(readdirSync(dir)).toEqual(["old"]);
 });

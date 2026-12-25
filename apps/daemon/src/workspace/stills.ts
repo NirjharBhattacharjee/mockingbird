@@ -5,9 +5,11 @@ import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
+import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
+import { clearly, FORMATS, greyed } from "./see-through.ts";
 
 /**
  * One frame of a source file as a JPEG, for the page's timeline and its
@@ -33,10 +35,6 @@ export function turns(n: number) {
 
 /** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
 const turn = turns(3);
-
-/** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
-const FORMATS =
-  "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
 
 /** The most the stills folder holds, in bytes (#426). */
 export const LIMIT = 100 * 1024 * 1024;
@@ -158,9 +156,9 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, and of any but a first frame: of the next frame in a gap, before #1169. */
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame in a gap, before #1169. */
 const made = (real: string, t: number) => [
-  ...(isStream(real) ? ["copy"] : []),
+  ...(isStream(real) || isHeif(real) ? ["copy"] : []),
   ...(t > 0 ? ["held"] : []),
 ];
 
@@ -169,11 +167,11 @@ const FOUND: Awaited<ReturnType<typeof known>> = { first: "", seek: [] };
 
 /**
  * What the still `file` of `real` at `t` is read from: an MPEG-TS's copy, made only if the still
- * isn't there (#900). "" with none, so there's no picture. The first frame is the same in both, so
- * a library's thumbnails, all at 0, make no copies.
+ * isn't there (#900), or a photo's PNG (#898). "" with none, so there's no picture. A stream's first
+ * frame is the same in both, so a library's thumbnails, all at 0, make no copies of one.
  */
 const opened = async (home: string, real: string, t: number, file = "") =>
-  existsSync(file) || !t ? real : await seekable(real, home).catch(() => "");
+  existsSync(file) || (!t && !isHeif(real)) ? real : await seekable(real, home).catch(() => "");
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
@@ -194,7 +192,9 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...made(real, t)]);
+  const clear = await clearly(home, real, size, mtimeMs, turn);
+  const by = [...made(real, t), ...greyed(clear)];
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...by]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
   const read = await opened(home, real, t, file);
@@ -202,8 +202,8 @@ async function frame(
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
-    ...[...seek, "-i", read, "-frames:v", "1"],
-    ...["-vf", `${first}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
+    ...[...seek, ...(clear?.open ?? []), "-i", read, "-frames:v", "1"],
+    ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -252,7 +252,7 @@ export async function still(
     end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
   // Kept under t's own key too, so the next ask for t finds it and runs neither ffmpeg nor ffprobe.
-  const { file } = place(home, real, t, w, by);
+  const { file } = await place(home, real, t, w, by);
   const part = `${file}.${process.pid}.part`;
   copyFileSync(last, part);
   renameSync(part, file);
@@ -260,11 +260,13 @@ export async function still(
 }
 
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
-function place(home: string, real: string, t: number, w: number, grade?: string) {
+async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...made(real, t)]);
+  const clear = await clearly(home, real, size, mtimeMs, turn);
+  const by = [...made(real, t), ...greyed(clear)];
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");
-  return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
+  return { size, mtimeMs, clear, key, folder, file: join(folder, `${key}.jpg`) };
 }
 
 async function stillAt(
@@ -275,13 +277,13 @@ async function stillAt(
   grade?: string,
   by?: string,
 ): Promise<string | undefined> {
-  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
+  const { size, mtimeMs, clear, key, folder, file } = await place(home, real, t, w, by);
   if (!grade) {
     const read = await opened(home, real, t, file);
     const { first, seek } = existsSync(file) ? FOUND : await known(read, t);
     return make(key, folder, LIMIT, file, (part) => [
-      ...[...seek, "-i", read],
-      ...["-frames:v", "1", "-vf", `${first}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...[...seek, ...(clear?.open ?? []), "-i", read, "-frames:v", "1"],
+      ...["-vf", `${clear?.grey ?? ""}${first}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;
