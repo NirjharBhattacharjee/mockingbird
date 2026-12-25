@@ -1,6 +1,6 @@
 ---
 name: cocktail
-description: Mix every edit style mockingbird knows into one video. For each moment in the transcript (the hook, a "most people" line, a list, a step, a number, the one word a line hangs on, a punch line, a screen, the call to action) pick the scene that suits it best from talking-tutorial, faceless-tutorial and motion-graphics, recolour them all to one look, and run them as passes over the cut. Use when the user wants the video "more interesting", wants several styles combined, or names no style and the video is a tutorial, explainer or talking head over 3 minutes.
+description: Mixing several of mockingbird's edit styles into one video. Covers which scene from talking-tutorial, faceless-tutorial and motion-graphics suits which moment in the transcript (the hook, a "most people" line, a list, a step, a number, the one word a line hangs on, a punch line, a screen, the call to action), recolouring them all to one look, and running them as passes over the cut. Helps when the user wants a tutorial, explainer or talking head "more interesting", or wants several styles combined.
 ---
 
 # Cocktail

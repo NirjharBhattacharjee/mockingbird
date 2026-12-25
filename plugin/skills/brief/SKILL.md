@@ -1,6 +1,6 @@
 ---
 name: brief
-description: Work out what a video is before editing it, from its transcript, a few frames and its cut count. Decides the format (talking head, podcast, screen tutorial, talk, product demo, vlog, commentary), what the speaker is trying to do, what to deliver (shorts, a long-form edit or both), and which playbooks and settings follow. Use first whenever the user hands over a video without saying what kind of edit they want, or says "edit this" or "make something from this".
+description: How to work out what a video is from its transcript, a few frames and its cut count. Covers the format (talking head, podcast, screen tutorial, talk, product demo, vlog, commentary), what the speaker is trying to do, what could be made from it (shorts, a long-form edit or both), and which pages and settings suit it. Helps when the user hands over a video without saying what kind of edit they want, or says "edit this" or "make something from this".
 ---
 
 # Brief
@@ -77,6 +77,8 @@ Also read off:
 
 The edit itself follows **viral-short** or **long-form**; a long talking-head
 tutorial that should look edited, not just tightened, adds **talking-tutorial**;
+a product demo, feature launch or software walkthrough, silent or in any
+aspect ratio, follows **product-demo** instead;
 a tutorial or explainer that walks through tools and screens, or a talking
 head that needs more going on, adds **faceless-tutorial** (its 3D scenes).
 When the user wants it "more interesting" or several styles at once,

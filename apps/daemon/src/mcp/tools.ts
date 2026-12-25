@@ -11,11 +11,18 @@ import { screenTools } from "../screen/tools.ts";
 import { noted, transcriptTools } from "../transcript/tools.ts";
 import type { Tool } from "./types.ts";
 
+/** What a topic is, where its name doesn't say. */
+const MEANS: Record<string, string> = {
+  cocktail: "several styles in one video",
+  "faceless-tutorial": "a neon 3D style",
+  "style-match": "matching a reference video",
+};
+
 /** The plugin's playbooks, one job's at a time; built per call, as the plugin's folder is read. */
 const guideTool = (): Tool => ({
   name: "guide",
-  description: `How to edit with these tools: one job's playbook, from mockingbird's plugin. Call it before an edit and follow it. Topics: ${playbooks()
-    .map((p) => p.topic)
+  description: `Optional pages on editing with these tools, one for each kind of video or job, from mockingbird's plugin. Topics: ${playbooks()
+    .map((p) => (MEANS[p.topic] ? `${p.topic} (${MEANS[p.topic]})` : p.topic))
     .join(", ")}.`,
   inputSchema: {
     type: "object",

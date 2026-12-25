@@ -1,5 +1,5 @@
 // The bundle packed, unpacked and started the way Claude Desktop does it
-// (docs/MCPB.md §7). scripts/mcpb.integration.test.ts renders through it.
+// (docs/MCPB.md). scripts/mcpb.integration.test.ts renders through it.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

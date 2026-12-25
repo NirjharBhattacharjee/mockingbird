@@ -83,9 +83,6 @@ test("the server tells every client about the playbooks on connect", async () =>
     result: { instructions: string };
   };
   expect(reply.result.instructions).toBe(INSTRUCTIONS);
-  expect(INSTRUCTIONS).toContain('`guide("reviewer")`');
-  expect(INSTRUCTIONS).toContain('"product-demo"');
-  expect(INSTRUCTIONS).toContain('`guide("brief")`');
 });
 
 test("MCP clients can discover and read the product-demo playbook without media engines", async () => {
@@ -153,8 +150,14 @@ test("MCP clients can discover and read the product-demo playbook without media 
   expect(whole).not.toHaveProperty("result.isError");
 });
 
-test("every client is told to ask the vibe, and that a final with graphics needs a yes (#264, #964)", () => {
-  expect(INSTRUCTIONS).toContain('guide("look")');
-  expect(INSTRUCTIONS).toContain("ask them to pick a vibe");
-  expect(INSTRUCTIONS).toContain("needs the user's own yes, once a project");
+test("what every client is told on connect stays short, and gives no order of work (#965)", () => {
+  expect(INSTRUCTIONS.split(/\s+/).length).toBeLessThanOrEqual(150);
+  expect(INSTRUCTIONS).toContain("If they haven't said what feel they want, ask them.");
+  expect(INSTRUCTIONS).toContain("Look at a draft before you call the video done.");
+  expect(INSTRUCTIONS).toContain("needs the user's own yes");
+  // The pages it names exist.
+  const topics = playbooks().map((p) => p.topic);
+  const named = [...INSTRUCTIONS.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] as string);
+  expect(named.filter((t) => !topics.includes(t))).toEqual([]);
+  expect(named.length).toBeGreaterThan(0);
 });
