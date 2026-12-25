@@ -5,6 +5,7 @@ import { type PageFont, type PageScene, pageClock } from "./clock.ts";
 import { wantsWebGpu } from "./gpu.ts";
 import type { Cue } from "./index.ts";
 import { jpegs } from "./jpegs.ts";
+import { type CutText, offFrameWarning } from "./off-frame.ts";
 import { removeFile } from "./remove.ts";
 import { capture, onClock, openTab, type Tab } from "./tab.ts";
 
@@ -41,7 +42,7 @@ type RenderOptions = {
   onLoad?: (page: { audio: unknown }) => void;
   /**
    * Each warning the page left, after the last frame: a font it asked for and didn't have (#276), an
-   * error in its console or its shaders, or that it never moved (#985).
+   * error in its console or its shaders, text the frame cuts (#1124), or that it never moved (#985).
    */
   onWarning?: (message: string) => void;
   /** The font families the page's text was drawn in, once the last frame is done. */
@@ -143,6 +144,9 @@ async function render(
     if (tabs[0]?.everyFrame === true)
       for (const { targetId } of tabs.splice(1))
         await browser.send("Target.closeTarget", { targetId });
+    // Every tab sees every frame, so one looks for text the frame cuts (#1124), unless each draws only its own.
+    if (tabs[0]?.everyFrame !== false)
+      for (const tab of tabs.slice(1)) await onClock(browser, tab, "lookAway()", 0, fps);
     onLoad({ audio: tabs[0]?.audio ?? undefined });
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
@@ -268,19 +272,24 @@ async function render(
     // The fonts each tab's text was drawn in, and each one it lacked, once (#276).
     const used = new Set<string>();
     const warned = new Set<string>();
+    const cut: CutText[] = [];
     for (const tab of tabs) {
       const said = (await onClock(browser, tab, "done()", total - 1, fps)) as {
         fonts?: unknown[];
         warnings?: unknown[];
+        cut?: CutText[];
         undrawn?: boolean;
       } | null;
       for (const f of said?.fonts ?? []) used.add(String(f));
       for (const w of said?.warnings ?? []) warned.add(String(w));
+      cut.push(...(said?.cut ?? []));
       if (said?.undrawn && !moved && count > 1 && !start) warned.add(STILL);
     }
     for (const p of browser.problems.slice(0, 3)) warned.add(`the page's console says: ${p}`);
     const more = browser.problems.length - 3;
     if (more > 0) warned.add(`Its console has ${more} more like these.`);
+    const off = offFrameWarning(cut);
+    if (off) warned.add(off);
     onFonts([...used].sort());
     for (const w of warned) onWarning(w);
     return drawn;
