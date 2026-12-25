@@ -9,18 +9,18 @@ const D = "apps/daemon/src/";
 export const PACKAGES: Record<string, string[]> = {
   audio: [],
   store: [],
-  matte: ["privacy"],
+  matte: ["privacy"], // turns onnxruntime's telemetry off, as every file that loads a model must
   privacy: [],
-  motion: ["audio"],
+  motion: ["audio"], // only @mockingbird/audio/children, which kills a program and all it started
   agents: [],
   grade: [],
   asr: ["audio"],
-  vad: ["audio", "privacy"],
+  vad: ["audio", "privacy"], // privacy: as for matte
   video: ["audio"],
   captions: ["motion"],
   timeline: ["captions"],
   versions: ["timeline"],
-  wire: ["agents", "grade"],
+  wire: ["agents", "grade"], // the types of an agent's events and of a clip's grade, shared with the page
 };
 
 /** Which domain folders under apps/daemon/src each one may import. Files at the root belong to no domain and are open to all. */
@@ -28,13 +28,17 @@ export const DOMAINS: Record<string, string[]> = {
   install: [],
   inspect: ["install"],
   transcript: ["inspect", "install"],
-  effects: ["inspect", "install"],
+  effects: ["inspect", "install"], // inspect: track's path points
+  // effects: the filters a sheet is drawn through; project: one edit saves every clip's grade;
+  // render: a clip's framing; inspect: samples, scenes, probe
   colour: ["effects", "project", "render", "inspect", "install"],
-  motion: ["inspect", "install"],
+  motion: ["inspect", "install"], // inspect: probe, HDR to SDR
   screen: ["motion", "install"],
   captions: ["transcript", "motion", "install"],
-  project: ["transcript", "captions", "inspect", "install"],
+  project: ["transcript", "captions", "inspect", "install"], // inspect: probe, for export
   render: ["effects", "captions", "motion", "project", "transcript", "inspect", "install"],
+  // colour: its tab's Match calls matchFiles; render: place and onClips, the frames a clip and what's
+  // over it are on; inspect: probe, a timeline's frame rate; install: the cache's trim
   workspace: ["colour", "render", "inspect", "install"],
 };
 
@@ -126,7 +130,7 @@ export function check(files: Map<string, string>): string[] {
   for (const [path, text] of files) {
     const dir = path.startsWith(D) && path.slice(D.length).includes("/") ? folder(path) : "";
     if (dir && dir !== "mcp" && !(dir in DOMAINS))
-      errors.push(`${path}: ${D}${dir}/ isn't a domain; add it to docs/STRUCTURE.md`);
+      errors.push(`${path}: ${D}${dir}/ isn't a domain; add it to DOMAINS in scripts/imports.ts`);
     const specs = importsOf(text);
     // Its telemetry is on unless that's loaded with it (docs/SECURITY_PRIVACY.md §3).
     if (specs.includes("onnxruntime-node") && !specs.includes("@mockingbird/privacy"))
