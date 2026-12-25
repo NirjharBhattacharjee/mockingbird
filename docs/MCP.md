@@ -139,11 +139,8 @@ A project file holds one edit between calls, and `edit` changes it: see [MCP_PRO
 ## Making a short
 
 The server also offers one prompt, `make_short`, which a client lists next to
-its own commands (in Claude Code: `/mcp__mockingbird__make_short <path>`). It
-tells the client's model how to use the tools together: read the transcript,
-pick one to three moments of 15 to 60 seconds, get the word times around each,
-cut on word boundaries, make word-by-word captions with `captions`, frame the
-speaker with `frames`, and `render`.
+its own commands (in Claude Code: `/mcp__mockingbird__make_short <path>`).
+It points the client's model at `guide("viral-short")`.
 
 For the editing itself (hooks, pacing, captions, b-roll, sound), `guide`
 has optional pages. The server's instructions, sent when a client connects, say
