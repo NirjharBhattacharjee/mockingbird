@@ -4,8 +4,10 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
+import { isThere, share } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -28,10 +30,6 @@ export function signedStill(thread: string, file: string, k: string): boolean {
   const got = Buffer.from(k);
   return got.length === want.length && timingSafeEqual(got, want);
 }
-
-/** A network share (`\\server\share` on Windows), never looked at: that would be a call out. */
-const share = (full: string) =>
-  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
 /** What a probe of a file found, with its size and time changed then: one probe per file version, the last kept. */
 type Seen = { video: boolean; fps: number; size: string; seconds: number };
@@ -93,14 +91,15 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
  * still route reads outside the thread's folder only what a project file
  * named, never what a page asks for by itself.
  */
-export const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
+export const stillOf = (
+  t: WorkspaceThread,
+  base: string,
+  path: string,
+  at: number,
+  there = isThere,
+) => {
   const full = resolve(base, path);
-  if (share(full)) return;
-  try {
-    if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
-  } catch {
-    return; // a folder on the way that can't be read: no still, and the rest of the video still comes
-  }
+  if (!there(full)) return;
   const rel = relative(t.dir, full);
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
   const file = encodeURIComponent(outside ? full : rel.split(sep).join("/"));
@@ -113,6 +112,14 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   const base = dirname(file);
   // Texts, inserts and sounds tied to a clip are timed from that clip's start.
   const origin = (clip?: string) => (clip === undefined ? 0 : (at.get(clip) ?? 0));
+  // One look at the disk a file, however many clips are cut from it.
+  const looks = new Map<string, boolean | undefined>();
+  const there = (full: string) => {
+    if (!looks.has(full)) looks.set(full, isThere(full));
+    return looks.get(full);
+  };
+  const lost = (path?: string) =>
+    path && there(resolve(base, path)) === false ? { missing: basename(path) } : {};
   return {
     name,
     length,
@@ -123,11 +130,13 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         start: at.get(c.id) ?? 0,
         length: lengthOf(c),
         label: basename(c.path, extname(c.path)),
-        still: stillOf(t, base, c.path, c.from),
+        still: stillOf(t, base, c.path, c.from, there),
+        ...lost(c.path),
         from: c.from,
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
         ...(grade && { grade }),
+        ...(mainGrade(c)?.mask ? { masked: true as const } : {}),
         // A split stacks areas of the source instead, sent once below.
         ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
       };
@@ -155,7 +164,8 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       to: x.to,
       origin: origin(x.clip),
       // A page is drawn by the motion tool, not read by ffmpeg.
-      still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0),
+      still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0, there),
+      ...lost(x.path),
       // Where it sits in the picture, without the points a box that follows something has.
       ...(x.box && { box: { x: x.box.x, y: x.box.y, w: x.box.w, h: x.box.h } }),
       ...(x.box?.path && { follows: true as const }),
@@ -168,6 +178,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         // To the video's end until withRate reads the file's length (#721).
         length: s.generator?.length ?? Math.max(0, length - start),
         label: s.path ? basename(s.path) : "music",
+        ...lost(s.path),
         from: s.at,
         origin: origin(s.clip),
       };

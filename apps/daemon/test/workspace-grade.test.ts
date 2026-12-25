@@ -28,7 +28,7 @@ import {
 } from "../src/colour/library.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf, withGrade } from "../src/workspace/grade.ts";
-import { CLIP, cleanup, ownHome, setup } from "./workspace-setup.ts";
+import { CLIP, cleanup, NO_PICTURE, ownHome, setup } from "./workspace-setup.ts";
 
 ownHome();
 
@@ -69,6 +69,16 @@ test("a grade by hand keeps the mask the agent put on it (#558)", async () => {
   });
   expect((await hand([{ op: "grade", id: "c1", grade: { exposure: 0.5 } }])).status).toBe(200);
   expect(load(file).project.clips[0]?.effects).toEqual([{ name: "grade", exposure: 0.5, mask }]);
+});
+
+test("a masked grade is flagged, so the tab can say the preview shows it everywhere (#917)", async () => {
+  const mask = { shape: "rect", x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  const { video, hand } = await setup({
+    first: [FIRST[0], { op: "set", id: "c1", effects: [{ name: "grade", exposure: 2, mask }] }],
+  });
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBe(true);
+  expect((await hand([{ op: "grade", id: "c1", grade: null }])).status).toBe(200);
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBeUndefined();
 });
 
 test("a grade by hand leaves a window over it as it is, and in its place (#__WINDOW__)", async () => {
@@ -128,7 +138,7 @@ test("the still route refuses a grade that isn't one", async () => {
   expect((await get("grade=nope")).status).toBe(400);
   expect((await get(`grade=${encodeURIComponent('{"input":"dlog"}')}`)).status).toBe(400);
   // Footage ffmpeg can't read is no picture, graded or not.
-  expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(404);
+  expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(NO_PICTURE);
 });
 
 test("the source route serves a clip's video whole, and no other kind of file", async () => {

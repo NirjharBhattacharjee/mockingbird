@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
-import { apply, type Insert, lengthOf, type Project, starts } from "./index.ts";
+import { apply, type Clip, type Insert, lengthOf, type Project, starts } from "./index.ts";
 import { rebase } from "./tied.ts";
+import { framing } from "./types.ts";
 
 /**
  * A project cut down to one moment of its finished video, for a picture of
@@ -10,6 +11,40 @@ import { rebase } from "./tied.ts";
  */
 
 type Laid = { clip?: string; from: number; to: number; trimmed?: number };
+
+type Stretch = [from: number, to: number];
+type Effect = NonNullable<Clip["effects"]>[number];
+
+/** The effects that play a clip's frames at other times: what they're given to show `[a, b]` of `c`. */
+const RETIMED: Record<string, (c: Clip, at: Stretch) => Stretch> = {
+  freeze: (c, [a, b]) => [c.from, c.from + b - a],
+  reverse: (c, [a, b]) => [c.from + c.to - b, c.from + c.to - a],
+};
+
+/**
+ * Whether `e` plays the clip's whole picture at another time.
+ * ponytail: one with a mask isn't counted, so what's inside its mask is of the wrong moment. An
+ * excerpt has one stretch of the source, and it goes to the part the effect leaves alone.
+ */
+const retimes = (e: Effect) => e.name in RETIMED && !e.mask;
+
+/**
+ * The stretch of the source that `c` shows at `at`, and the one each of its effects is on then:
+ * they run in order, so one before a `reverse` is on the mirrored stretch and one after it isn't.
+ * `last` when what's seen first is the source stretch's last frame, as a reversed clip's is.
+ */
+function played(c: Clip, at: Stretch): { source: Stretch; each: Stretch[]; last: boolean } {
+  let source = at;
+  let last = false;
+  const each = (c.effects ?? []).toReversed().map((e) => {
+    const on = source;
+    if (!retimes(e)) return on;
+    source = RETIMED[e.name]?.(c, on) ?? on;
+    last = e.name === "reverse" ? !last : last && e.name !== "freeze";
+    return on;
+  });
+  return { source, each: each.toReversed(), last };
+}
 
 /** The effects' files (a LUT) made whole from `dir`. */
 const whole = (dir: string, effects?: Record<string, unknown>[]) =>
@@ -74,7 +109,24 @@ export function excerpt(
   delete only.transition;
   delete only.lead;
   const others = q.clips.filter((x) => x !== only).map((x) => ({ op: "remove", id: x.id }));
-  const { project: cut } = apply(q, [...others, { op: "trim", id: c.id, from, to }]);
+  const kept = ([from, to]: Stretch) =>
+    apply(q, [...others, { op: "trim", id: c.id, from, to }]).project;
+  // Trimmed to the moment for what's tied to it, which stays on the video's clock.
+  const cut = kept([from, to]);
+  if (c.effects?.some(retimes)) {
+    // Its picture comes from elsewhere in the source (#949), its moves with it.
+    const { source, each, last } = played(c, [from, to]);
+    const shown = kept(source).clips[0] as Clip;
+    shown.effects = each.map((at, i) => kept(at).clips[0]?.effects?.[i] as Effect);
+    if (c.moves?.length) {
+      // It's framed before its effects, so it's held where the frame that's seen has it: a move
+      // still going then would be at the stretch's other end.
+      const seen = last ? Math.max(source[0], source[1] - speed / (p.fps ?? 30)) : source[0];
+      Object.assign(shown, framing(c, (seen - c.from) / speed));
+      delete shown.moves;
+    }
+    cut.clips = [shown];
+  }
   const length = (to - from) / speed;
   const when = at - into + (from - c.from) / speed;
   const ms = (n: number) => Math.round(n * 1000) / 1000;
@@ -83,16 +135,16 @@ export function excerpt(
     if (t <= f) continue;
     cut.adjust ??= [];
     const list = "text" in x ? cut.texts : "path" in x ? cut.inserts : cut.adjust;
-    const kept = { ...x, from: f, to: t };
+    const laid = { ...x, from: f, to: t };
     // An insert that started before the moment plays on from there, as a trim's does (#645).
     const gone = ms(when - x.from);
     if ("path" in x && gone > 0) {
-      const insert = kept as Insert;
+      const insert = laid as Insert;
       insert.trimmed = ms((x.trimmed ?? 0) + gone);
       if (insert.box?.path?.length)
         insert.box = { ...insert.box, path: rebase(insert.box.path, gone) };
     }
-    (list as Laid[]).push(kept);
+    (list as Laid[]).push(laid);
   }
   for (const l of [cut.texts, cut.inserts, cut.adjust ?? []] as { id: string }[][])
     l.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));

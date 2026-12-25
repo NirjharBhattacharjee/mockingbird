@@ -302,8 +302,8 @@ and a render's captions don't run Whisper.
 Whisper writes down what was meant more than what was said: it often
 leaves out "um", stammers and repeated words ("create, create framework"
 came out "create framework"). It can't cut what it didn't write, so pauses
-and fillers are better cut from `pauses.sh` in the **retention-editing**
-playbook.
+and fillers are better cut with the `pauses` tool, as the
+**retention-editing** playbook says.
 
 A project renders to the same video the same edit gives as `render`'s
 parameters: on a 17.5 s vertical edit of three clips with a title and

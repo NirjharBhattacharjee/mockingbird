@@ -8,12 +8,12 @@ import {
   curve,
   ellipse,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
   type Style,
+  singles,
   type Tone,
   trace,
   vignette,
@@ -94,9 +94,9 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `700 ${Math.round(size * u)}px ${ROUND}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const [w, n] = [ctx.measureText(s).width, graphemes(s).length];
+    const [w, n] = [ctx.measureText(s).width, singles(s).length];
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    for (const [i, ch] of graphemes(s).entries()) {
+    for (const [i, ch] of singles(s).entries()) {
       const cw = ctx.measureText(ch).width;
       let a = power(at + i * per, i + size, 0.25);
       // One letter in a long sign never quite settles.
@@ -165,7 +165,7 @@ function make(ctx: any, t: number, m: any): Look {
         TUBE.accent,
         o.align ?? "left",
         at,
-        (o.dur ?? 0.9) / Math.max(1, graphemes(s).length),
+        (o.dur ?? 0.9) / Math.max(1, singles(s).length),
       );
     },
     label(s, x, y, o = {}) {

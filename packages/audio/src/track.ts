@@ -15,15 +15,8 @@ export const TRACK = "a:0";
  * from another in the same graph.
  *
  * aresample's async mode alone also drops sound where timestamps overlap: ones
- * that wobbled by 12 ms lost 500 pieces in five minutes. So asetpts first runs
- * each frame on from where the last one ended, kept in ld(0), unless there's a
- * gap, and aresample only ever fills.
- *
- * Timestamps that run a little faster than the samples add up to 20 ms too, every
- * 400 s at 50 parts in a million, and that's filled with silence as well (#1140).
- * aresample can stretch the sound over it instead, but it goes by the size of a
- * difference: what's left of a real gap was stretched too, and speech after it came
- * up to 27 ms early.
+ * that wobbled by 12 ms lost 500 pieces in five minutes. So STEADY first runs
+ * each frame on from where the last one ended, unless there's a gap.
  *
  * It holds the silence it adds in memory, 4.3 GB for an hour. So a silent
  * sample is put into a gap every second, and it fills a second at a time:
@@ -33,14 +26,39 @@ export const TRACK = "a:0";
 export const onClock = (label: number | string = "") => {
   const [s, m] = [`[sound${label}]`, `[mark${label}]`];
   return [
-    `asetpts='st(0,if(N,if(gt(PTS-ld(0),0.02/TB),PTS,ld(0)),PTS)+S/SR/TB)-S/SR/TB',asplit${s}${m}`,
+    `${STEADY},asplit${s}${m}`,
     `${m}atrim=end_sample=1,volume=0,aloop=loop=-1:size=1,asetpts=N/TB[every${label}]`,
     // ainterleave gives microseconds, whatever time base it says it has.
     `${s}[every${label}]ainterleave=duration=first,asetpts=round(PTS/1000000/TB),` +
       "aselect='if(gt(samples_n,1),1+0*st(0,pts+samples_n),gt(pts,ld(0)+0.02/TB))'," +
-      "aresample=async=1:min_hard_comp=0.01:first_pts=0",
+      "aresample=async=1:min_hard_comp=0.003:max_soft_comp=0.005:first_pts=0",
   ].join(";");
 };
+
+/**
+ * Each frame on from where the last one ended, in ld(0), or at its own time
+ * after a gap of more than 20 ms.
+ *
+ * A recorder's clock runs a little off its samples too, and that adds up to
+ * 20 ms every 400 s at 50 parts in a million (#1140). aresample can stretch
+ * the sound over it, but it goes by how large a difference is, and what's left
+ * of a real gap can be as large. Here the two are apart: a gap is one jump. So
+ * ld(1) is how far the frames are off, averaged over 4 s so that times that
+ * only wobble don't count, and past 3 ms they move by at most 2 ms a second.
+ * aresample then sees less than the 3 ms it fills with silence, and stretches.
+ * A clock further off than that gains on it, and 40 ms is a gap whatever made it.
+ */
+const STEADY = `asetpts='${[
+  "st(2,PTS-ld(0))",
+  "if(N*lte(max(ld(2)-ld(1),ld(2)/2),0.02/TB)," +
+    // Times more than 20 ms behind the sound are an overlap: it runs on as it is.
+    "st(1,ld(1)+(ld(2)*gte(ld(2),-0.02/TB)-ld(1))*min(1,S/SR/4))",
+  "st(3,gt(abs(ld(1)),0.003/TB)*sgn(ld(1))*0.002*S/SR/TB)",
+  "st(1,ld(1)-ld(3))",
+  "st(0,ld(0)+ld(3)),st(1,0)",
+  "st(0,PTS))",
+  "st(0,ld(0)+S/SR/TB)-S/SR/TB",
+].join(";")}'`;
 
 type Probed = {
   format?: { format_name?: string; start_time?: string; duration?: string };
@@ -62,6 +80,8 @@ type Starts = {
   sound: number;
   /** Whether ffmpeg would lose that when only the sound is asked for. */
   lost: boolean;
+  /** Whether its container gives each piece of sound its time. */
+  timed?: boolean;
   /** When the sound ends and how long the file is, if its container says. */
   end?: number;
   length?: number;
@@ -69,10 +89,15 @@ type Starts = {
 /** `starts` of each file read so far, as it was then: a source is read in many stretches (#332). */
 const known = new Map<string, Promise<Starts>>();
 
+/** A file as it is now. */
+function keyOf(path: string): string {
+  const file = statSync(path, { throwIfNoEntry: false });
+  return JSON.stringify([path, file?.size, file?.mtimeMs]);
+}
+
 /** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
 export function startsOf(path: string): Promise<Starts> {
-  const file = statSync(path, { throwIfNoEntry: false });
-  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
+  const key = keyOf(path);
   const found = known.get(key) ?? starts(path);
   known.set(key, found);
   return found;
@@ -104,6 +129,7 @@ async function starts(path: string): Promise<Starts> {
     return {
       picture: start("video"),
       sound,
+      timed: TIMED.test(kind),
       lost: sound > 0 && !/mov|matroska/.test(kind),
       end: length && (lasts ? sound + lasts : tag || length),
       length,
@@ -112,6 +138,49 @@ async function starts(path: string): Promise<Starts> {
     // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.
     return { picture: 0, sound: 0, lost: false };
   }
+}
+
+/** `holed` of each file read so far, as it was then. */
+const looked = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether a file's sound stops for more than 20 ms and goes on: what `onClock`
+ * fills. Its packets' times are read, not its sound.
+ */
+export function holed(path: string): Promise<boolean> {
+  const key = keyOf(path);
+  const found = looked.get(key) ?? readHoles(path);
+  looked.set(key, found);
+  return found;
+}
+
+async function readHoles(path: string): Promise<boolean> {
+  if (!(await startsOf(path)).timed) return false;
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "error", "-select_streams", TRACK],
+      ...["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", path],
+    ],
+    { stdin: "ignore", stderr: "ignore" },
+  );
+  const packets = (await new Response(proc.stdout).text())
+    .split("\n")
+    .map((line) => line.split(",").map(Number.parseFloat))
+    .filter(([at, long]) => Number.isFinite(at) && Number.isFinite(long)) as [number, number][];
+  // An MP4 has no gap between two packets: the one before it lasts that much longer.
+  const usual = packets.map(([, long]) => long).sort((a, b) => a - b)[packets.length >> 1] ?? 0;
+  let end = packets[0]?.[0] ?? 0;
+  let last = end;
+  let off = 0;
+  for (const [at, long] of packets) {
+    // How far from the lengths' sum, against the 4 s before, as in STEADY: a clock that's off moves
+    // away with no jump, and times that wobble jump but stay near.
+    if (long - usual > 0.02 || (at - end - off > 0.02 && at - last > 0.01)) return true;
+    off += (at - end - off) * Math.min(1, long / 4);
+    last = at + long;
+    end += long;
+  }
+  return false;
 }
 
 /**

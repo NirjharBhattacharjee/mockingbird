@@ -136,7 +136,7 @@ in a rendered video.
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
 
-An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up.
+An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up, and answers other requests as it goes: the conversations are read once, about a megabyte at a time, however many uploads there are (#892). Just before a folder goes they're asked once more, so one named in a message sent meanwhile stays.
 
 A version holds the edit (every `.json`, `.html`, `.css` and `.js` outside
 `footage/`, `assets/` and `renders/`) and the source of what's made for it:
@@ -418,7 +418,8 @@ whose folder can't be found as `missing`, and its library, keeping, going
 back and a new thread answer with a sentence that says so rather than git's
 words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
-A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
+A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). When it's the project's folder that's gone, the video says `away`: Review says the versions are in that folder instead of showing none, and Render is refused with the same sentence (#950).
+A clip, picture or sound whose file can't be found has its name in `Bar.missing` (#909). The timeline marks its bars and names each file once in one line, a failed render names them too (`gone` on its message), and the still route answers 410, which the Colour tab shows. A name is all that's said, never a path. The page asks for the video again when its window gets the focus, so a file moved or put back in the Finder shows without a reload. A missing `ffmpeg` or `ffprobe` is said as that, with `mockingbird setup`. `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to. For
 one with a field it doesn't know (`newer`), it says a newer mockingbird may

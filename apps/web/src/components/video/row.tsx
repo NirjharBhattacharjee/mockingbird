@@ -1,4 +1,5 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
+import { CircleAlert } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { moveTo, slot } from "@/lib/hand";
 import { cn } from "@/lib/utils";
@@ -69,13 +70,14 @@ export function Row(props: {
           <button
             key={bar.id}
             type="button"
-            aria-label={`${bar.label}, ${clock(bar.start)} to ${clock(bar.start + bar.length)}`}
+            aria-label={`${bar.label}, ${clock(bar.start)} to ${clock(bar.start + bar.length)}${bar.missing ? ", its file can't be found" : ""}`}
             aria-pressed={onPick ? bar.id === props.picked : undefined}
-            title={bar.label}
+            title={bar.missing ? `${bar.missing} can't be found` : bar.label}
+            data-missing={bar.missing}
             data-bar={bar.id}
             className={cn(
               "group absolute inset-y-0 min-w-1 overflow-hidden border-r-2 border-background bg-cover bg-center text-left outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              !bar.still && (props.tone ?? "bg-primary/25"),
+              !bar.still && (bar.missing ? "bg-destructive/15" : (props.tone ?? "bg-primary/25")),
               !props.tall && "rounded-sm",
               bar.id === props.picked && "z-10 ring-2 ring-primary ring-inset",
               // Up and down still scroll the page on a touch screen; along the row is a drag.
@@ -122,6 +124,15 @@ export function Row(props: {
               onSeek(bar.start);
             }}
           >
+            {bar.missing && (
+              <CircleAlert
+                aria-hidden
+                className={cn(
+                  "absolute right-1 size-3.5 text-destructive",
+                  props.tall ? "top-1" : "top-1/2 -translate-y-1/2",
+                )}
+              />
+            )}
             <span
               className={cn(
                 "absolute inset-x-0 truncate px-1.5 text-[11px] leading-5",

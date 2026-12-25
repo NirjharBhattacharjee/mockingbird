@@ -22,6 +22,7 @@ import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { copiesDone } from "../src/workspace/renders.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
+import { NO_PICTURE } from "./workspace-setup.ts";
 
 const dirs: string[] = [];
 const servers: Running[] = [];
@@ -128,8 +129,9 @@ test("the video side lists versions with what changed, the timeline, and whether
   const bad = await call(`/api/threads/${thread}/back`, { version: "abcdef12" });
   expect(bad.status).toBe(400);
   expect(bad.json.error).toBe("That version isn't one of this thread's. Reload the page.");
-  // A still of a file ffmpeg can't read, or with no ffmpeg at all, is no picture.
-  expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
+  // A still of a file ffmpeg can't read is no picture.
+  const still = await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`);
+  expect(still.status).toBe(NO_PICTURE);
 }, 20_000);
 
 test("a fixed word's version shows the frame it's said on, before and after (#408)", async () => {
@@ -382,7 +384,7 @@ test("renders are served whole or in part, and nothing else is", async () => {
     get(`/api/threads/${thread}/still?file=${encodeURIComponent(file)}&t=0`);
   expect((await still("../Film/footage/a.mp4")).status).toBe(400);
   expect((await still(join(dir, "footage", "a.mp4"))).status).toBe(400);
-  expect((await still("footage/none.mp4")).status).toBe(400);
+  expect((await still("footage/none.mp4")).status).toBe(410); // gone, which the page says (#909)
   // A link in the thread's folder to a file outside it and its project isn't followed.
   const elsewhere = join(temp(), "private.mp4");
   writeFileSync(elsewhere, "someone else's");
