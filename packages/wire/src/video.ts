@@ -108,6 +108,8 @@ export type Timeline = Captioned & {
   length: number;
   /** Frames a second of the finished video (#569): the project's, or its first clip's; absent when unknown. */
   fps?: number;
+  /** The library LUTs its grades name that the library hasn't got (#1191): it can't be rendered until it has. */
+  lutsGone?: string[];
   /** The clips, in order, end to end. */
   clips: Bar[];
   texts: Bar[];
