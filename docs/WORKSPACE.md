@@ -288,19 +288,17 @@ Other such changes' pictures are that moment of the composed video at each side'
 instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
 file from git, cuts it down to what's on screen then, with what's laid over it
 and no sound (`excerpt` in packages/timeline), and the engine renders that as a
-draft in a temp folder, one at a time, unless the page asking has gone. That's
-0.2 s of the clip; in a transition, both clips from just before it starts; and
-with a freeze or reverse in a mask, the clip from its start, which takes as
-long as a draft of it (#1183). It's cut on the render's own frames and rate
-(`place`), so the picture is the frame the video shows. What's laid over it
-includes a text or overlay tied to
-an earlier clip that runs on into this one (#635). With captions on, the
-engine's `captions` for the whole version gives the lines on screen in that
-stretch, every word of each, and the draft draws those in place of the few
-words said in the excerpt (#635); it hears every clip's source, from the word
-cache when it's there. When that call fails there's no picture, since the
-excerpt's words alone would be the wrong caption, and it's asked for again the
-next time. The footage isn't versioned: a frame is drawn from the
+draft in a temp folder, one at a time, unless the page asking has gone. It's 0.2
+s of the clip, both clips in a transition, or the clip from its start for a
+freeze or reverse in a mask, cut on the render's own frames and rate (#1183).
+What's laid over it includes a text or overlay tied to an earlier clip that runs
+on into this one (#635). With captions on, the engine's `captions` for the whole
+version gives the lines on screen in that stretch, every word of each, and the
+draft draws those in place of the few words said in the excerpt (#635); it hears
+every clip's source, from the word cache when it's there. When that call fails
+there's no picture, since the excerpt's words alone would be the wrong caption,
+and it's asked for again the next time.
+The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
 saved Review's rows and the keep dialog say "Footage changed since
 this version" beside its pictures (`footageChanged`). What's laid over the
