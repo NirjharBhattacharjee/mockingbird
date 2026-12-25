@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- Things that remember: each frame moves the sparks on from the last one. -->
+<html lang="en">
+  <body style="margin: 0; background: #0d1117">
+    <script>
+      const m = mockingbird;
+      const c = document.body.appendChild(document.createElement("canvas"));
+      [c.width, c.height] = [m.width, m.height];
+      const ctx = c.getContext("2d");
+      const u = m.height / 1080;
+      const sparks = [];
+      m.draw = () => {
+        const dt = 1 / m.fps;
+        for (let i = 0; i < 6; i++)
+          sparks.push({ x: m.width / 2, y: m.height * 0.8, vx: (Math.random() - 0.5) * 700 * u, vy: -(700 + Math.random() * 500) * u, life: 1.6 });
+        // The last frame stays, a little darker: a trail.
+        ctx.fillStyle = "#0d111733";
+        ctx.fillRect(0, 0, m.width, m.height);
+        for (const s of sparks) {
+          s.vy += 900 * u * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          if (s.y > m.height * 0.9 && s.vy > 0) s.vy *= -0.5; // the floor
+          s.life -= dt;
+          ctx.fillStyle = `hsl(${20 + s.life * 25} 100% 60%)`;
+          if (s.life > 0) ctx.fillRect(s.x, s.y, 8 * u, 8 * u);
+        }
+      };
+    </script>
+  </body>
+</html>
