@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { onClock, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
+import { LABEL } from "../inspect/matrix.ts";
 import type { probe } from "../inspect/probe.ts";
 import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
 import { frameAt, num, opened, seekClips } from "./camera.ts";
@@ -108,8 +109,11 @@ export async function copyRender(
   if (!plan.some((q) => q.copy)) return false;
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
+  // One that's only labelled is encoded beside the copied ones, if it isn't to be copied (#1212).
   // A clip that opens on a frame from before a gap is drawn (#846).
-  if (clips.some((c) => c.sdr || c.held !== undefined)) return false;
+  if (clips.some((c) => (c.sdr && (c.sdr !== LABEL || can(c))) || c.held !== undefined)) {
+    return false;
+  }
   const files: string[] = plan.map((_, i) => `piece-${i}.ts`);
   // The encoded pieces, CLIPS_PER_PASS to an ffmpeg, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));
