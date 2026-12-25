@@ -286,17 +286,19 @@ box or a clip's framing, would show nothing in a frame of the source (#425).
 A clip graded by hand is the exception to a source frame: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568).
 Other such changes' pictures are that moment of the composed video at each side's version
 instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
-file from git, cuts it down to the clip on screen then, trimmed to 0.2 s, with
-what's laid over it and no sound (`excerpt` in packages/timeline), and the
-engine renders that as a draft in a temp folder, one at a time, unless the
-page asking has gone. What's laid over it includes a text or overlay tied to
-an earlier clip that runs on into this one (#635). With captions on, the
-engine's `captions` for the whole version gives the lines on screen in those
-0.2 s, every word of each, and the draft draws those in place of the few
-words said in the excerpt (#635); it hears every clip's source, from the word
-cache when it's there. When that call fails there's no picture, since the
-excerpt's words alone would be the wrong caption, and it's asked for again the
-next time. The footage isn't versioned: a frame is drawn from the
+file from git, cuts it down to what's on screen then, with what's laid over it
+and no sound (`excerpt` in packages/timeline), and the engine renders that as a
+draft in a temp folder, one at a time, unless the page asking has gone. It's 0.2
+s of the clip, both clips in a transition, or the clip from its start for a
+freeze or reverse in a mask, cut on the render's own frames and rate (#1183).
+What's laid over it includes a text or overlay tied to an earlier clip that runs
+on into this one (#635). With captions on, the engine's `captions` for the whole
+version gives the lines on screen in that stretch, every word of each, and the
+draft draws those in place of the few words said in the excerpt (#635); it hears
+every clip's source, from the word cache when it's there. When that call fails
+there's no picture, since the excerpt's words alone would be the wrong caption,
+and it's asked for again the next time, even one that ran out of time: the words
+heard by then are kept. The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
 saved Review's rows and the keep dialog say "Footage changed since
 this version" beside its pictures (`footageChanged`). What's laid over the
@@ -305,8 +307,8 @@ millisecond is dropped. The JPEG is kept with the stills, under the version, the
 moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
 cut holds another clip's words), so a file replaced at the same path gets a new frame. It's a
-draft, so it needs no yes to the video's graphics (#964). When a picture can't be
-made, the row shows the change's words alone. A change to a sound, or one in a project's first version, has none.
+draft, so it needs no yes to the video's graphics (#964). Three are made at once, apart from the plain stills' three, so a slow one doesn't hold up the others. Each side says when its picture is being made; when one can't be
+made, the row says so and keeps the change's words. One whose render took over two minutes isn't tried again until its version or a file it draws from changes, or the workspace starts again (#1196). A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file, or a file that plays (footage, a picture, a LUT, one of the library's that a grade names (#1219) too, an overlay page
 and what it shows), last changed says `stale`, and the page labels it
