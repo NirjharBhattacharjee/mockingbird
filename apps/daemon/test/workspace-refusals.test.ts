@@ -342,9 +342,9 @@ test("a grade whose LUT is gone is refused with no path (#958)", async () => {
     headers: { authorization: `Bearer ${r.token}` },
   });
   logged.mockRestore();
-  expect(res.status).toBe(400);
+  expect(res.status).toBe(422);
   const { error } = (await res.json()) as { error: string };
   expect(error).toBe(
-    "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
+    'The LUT "nowhere" isn\'t in your library. Ask the agent to import it again, or choose another.',
   );
 });

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { openStore } from "@mockingbird/store";
@@ -6,6 +6,20 @@ import { openStore } from "@mockingbird/store";
 export function requireFile(path: string, what: string, hint = ""): string {
   if (!existsSync(path)) throw new Error(`${what} not found at ${path}${hint}`);
   return path;
+}
+
+/** A network share (`\\server\share` on Windows), never looked at: that would be a call out. */
+export const share = (full: string) =>
+  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
+
+/** Whether a file is at `full`; a folder in its place isn't one. Undefined for one that can't be looked at, which isn't said to be gone. */
+export function isThere(full: string): boolean | undefined {
+  if (share(full)) return;
+  try {
+    return statSync(full, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    return; // a folder on the way that can't be read
+  }
 }
 
 /** render names a draft `<project>-draft-N.mp4` and a full render `<project>-render-N.mp4`. */
