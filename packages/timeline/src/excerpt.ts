@@ -6,44 +6,134 @@ import { framing } from "./types.ts";
 /**
  * A project cut down to one moment of its finished video, for a picture of
  * what the render draws there (#608): a text moved, a clip zoomed, an
- * overlay's box. The clip on screen is trimmed to that moment, what's laid
- * over it then stays, timed from it, and the sound goes.
+ * overlay's box. The clip on screen is trimmed to that moment, in a transition
+ * the ones before it too, what's laid over them then stays, timed from it, and
+ * the sound goes.
  */
 
 type Laid = { clip?: string; from: number; to: number; trimmed?: number };
 
+/**
+ * What the render counts in: its frames a second, each clip's place in them (the engine's `place`),
+ * and by a clip's id, where its file's frames are when they're evenly spaced.
+ */
+export type Clock = {
+  fps: number;
+  places: { at: number; frames: number }[];
+  grids?: Map<string, { rate: number; start: number }>;
+};
+
+/** A stretch of a clip, in frames of the finished video from the clip's first, the end not in it. */
 type Stretch = [from: number, to: number];
 type Effect = NonNullable<Clip["effects"]>[number];
 
-/** The effects that play a clip's frames at other times: what they're given to show `[a, b]` of `c`. */
-const RETIMED: Record<string, (c: Clip, at: Stretch) => Stretch> = {
-  freeze: (c, [a, b]) => [c.from, c.from + b - a],
-  reverse: (c, [a, b]) => [c.from + c.to - b, c.from + c.to - a],
+/** The effects that play a clip's frames at other times: what they're given to show `[a, b]` of its `n`. */
+const RETIMED: Record<string, (n: number, at: Stretch) => Stretch> = {
+  freeze: (_, [a, b]) => [0, b - a],
+  reverse: (n, [a, b]) => [n - b, n - a],
 };
 
 /**
- * Whether `e` plays the clip's whole picture at another time.
- * ponytail: one with a mask isn't counted, so what's inside its mask is of the wrong moment. An
- * excerpt has one stretch of the source, and it goes to the part the effect leaves alone.
+ * The stretch that a clip of `n` frames plays at `at`, before its effects, and the one each of
+ * them is on then: they run in order, so one before a `reverse` is on the mirrored stretch and one
+ * after it isn't. `seen` is which of its frames is shown as its frame `on`.
  */
-const retimes = (e: Effect) => e.name in RETIMED && !e.mask;
+function played(c: Clip, at: Stretch, on: number, n: number) {
+  let source = at;
+  let seen = on;
+  const each = (c.effects ?? []).toReversed().map((e) => {
+    const mine = source;
+    source = RETIMED[e.name]?.(n, mine) ?? mine;
+    if (e.name === "freeze") seen = 0;
+    if (e.name === "reverse") seen = n - 1 - seen;
+    return mine;
+  });
+  return { source, each: each.toReversed(), seen };
+}
 
 /**
- * The stretch of the source that `c` shows at `at`, and the one each of its effects is on then:
- * they run in order, so one before a `reverse` is on the mirrored stretch and one after it isn't.
- * `last` when what's seen first is the source stretch's last frame, as a reversed clip's is.
+ * Where `at` of `c` is in its file, by its time alone, or from `from` on: up to the clip's end,
+ * and `more` of a frame past its own. Up to half a frame more or less, it lasts as many frames.
  */
-function played(c: Clip, at: Stretch): { source: Stretch; each: Stretch[]; last: boolean } {
-  let source = at;
-  let last = false;
-  const each = (c.effects ?? []).toReversed().map((e) => {
-    const on = source;
-    if (!retimes(e)) return on;
-    source = RETIMED[e.name]?.(c, on) ?? on;
-    last = e.name === "reverse" ? !last : last && e.name !== "freeze";
-    return on;
+function inFile(
+  c: Clip,
+  [a, b]: Stretch,
+  fps: number,
+  from = c.from + (a / fps) * (c.speed ?? 1),
+  more = 0,
+) {
+  const later = (frames: number) => from + (frames / fps) * (c.speed ?? 1);
+  return { from, to: Math.max(Math.min(c.to, later(b - a + more)), later(b - a - 0.49)) };
+}
+
+/**
+ * Where a clip that plays `at` of `c` opens its file, so that its frame `seen` is the one the
+ * whole clip shows then. ffmpeg's `fps` filter shows the last of the file's frames that's nearest
+ * to a time or before it, counted from the first one it's given: from another first frame,
+ * footage at another rate or speed is one off.
+ */
+function opens(c: Clip, [a, b]: Stretch, seen: number, { fps, grids }: Clock) {
+  const grid = grids?.get(c.id);
+  if (!grid) return inFile(c, [a, b], fps);
+  const nth = (frame: number) =>
+    Math.ceil((frame + 0.5) * ((grid.rate * (c.speed ?? 1)) / fps) - 1e-6) - 1;
+  const from = (t: number) => Math.ceil((t - grid.start) * grid.rate - 1e-6);
+  const first = Math.max(0, from(c.from));
+  // The clip's last is held when it has a frame more than its stretch of the file.
+  const shown = Math.min(first + nth(seen), Math.max(first, from(c.to - 1e-3) - 1));
+  const n = shown - nth(seen - a);
+  // A millisecond before it, so a rounding doesn't lose it. A frame of the file is shown from half
+  // a frame before its time.
+  return inFile(c, [a, b], fps, Math.max(c.from, grid.start + n / grid.rate - 1e-3), 0.49);
+}
+
+/**
+ * `c`, `n` frames long, playing only `at`, its frame `on` as the whole video has it. Its moves are
+ * held there: a trim drops one still going.
+ */
+function showing(c: Clip, at: Stretch, on: number, n: number, clock: Clock): Clip {
+  const trimmed = (s: Stretch) => {
+    const { transition: _, lead: __, ...alone } = structuredClone(c);
+    const p: Project = { version: 1, clips: [alone], texts: [], inserts: [], audio: [] };
+    return apply(p, [{ op: "trim", id: c.id, ...inFile(c, s, clock.fps) }]).project
+      .clips[0] as Clip;
+  };
+  const { source, each, seen } = played(c, at, on, n);
+  const shown = { ...trimmed(source), ...opens(c, source, seen, clock) };
+  // Each effect on its own stretch, its mask with it (#949).
+  if (shown.effects) shown.effects = each.map((s, i) => trimmed(s).effects?.[i] as Effect);
+  if (c.moves?.length) {
+    Object.assign(shown, framing(c, seen / clock.fps));
+    delete shown.moves;
+  }
+  return shown;
+}
+
+/**
+ * The stretch of `c`, `n` frames long, that has to play for a picture of its frame `on`: `want`,
+ * unless a freeze or reverse in a mask puts another moment beside this one (#1183). Then it's the
+ * clip from its start, and all of it for a reverse, as the render plays it.
+ * ponytail: a long clip with one takes as long as a draft of it.
+ */
+function needed(c: Clip, want: Stretch, on: number, n: number, fps: number) {
+  const retimed = (c.effects ?? []).filter((e) => e.name in RETIMED);
+  if (!retimed.some((e) => e.mask)) return { plays: want, whole: false };
+  if (retimed.some((e) => e.name === "reverse")) return { plays: [0, n] as Stretch, whole: true };
+  // Up to the end of a move still going, which a trim would drop.
+  const move = c.moves?.find((m) => m.at > on / fps)?.at ?? 0;
+  const end = Math.min(n, Math.max(want[1], Math.ceil(move * fps) + 1));
+  return { plays: [0, end] as Stretch, whole: true };
+}
+
+/** The render's clock as near as `p` says it, for who can't ask the render. */
+function roughly(p: Project, start: Map<string, number>): Clock {
+  const fps = p.fps ?? 30;
+  const frame = (t: number) => Math.round(t * fps + 1e-6);
+  const places = p.clips.map((c) => {
+    const at = frame(start.get(c.id) ?? 0);
+    return { at, frames: Math.max(1, frame((start.get(c.id) ?? 0) + lengthOf(c)) - at) };
   });
-  return { source, each: each.toReversed(), last };
+  return { fps, places };
 }
 
 /** The effects' files (a LUT) made whole from `dir`. */
@@ -65,28 +155,59 @@ export function wholePaths(p: Project, dir: string): Project {
 }
 
 /**
- * `p` from `at` seconds into its finished video, for `seconds`, its paths made whole
- * from `dir`. `from` is where the excerpt starts in the finished video, `at` itself
- * but near a clip's end. Undefined when no clip is on screen then.
+ * `p` around `at` seconds into its finished video, its paths made whole from `dir`, on the
+ * render's `clock`: cut anywhere but on one of its frames, the still is of the frame beside it.
+ * `from` is where the excerpt starts in the finished video and `timed` the same place on the
+ * project's timeline, which a cut's frame can be a little off. `shows` is half way through its
+ * frame of `at`, in seconds from its start, and `seconds` how long it plays: `seconds` from `at`
+ * on, but near a clip's end, in a transition or with an effect that needs more. Undefined when no clip is on screen then.
  */
 export function excerpt(
   p: Project,
   at: number,
   dir: string,
+  clock: Clock = roughly(p, starts(p).at),
   seconds = 0.2,
-): { project: Project; from: number } | undefined {
-  const start = starts(p).at;
+): { project: Project; from: number; timed: number; shows: number; seconds: number } | undefined {
+  const { fps, places } = clock;
+  const { at: start, length: end } = starts(p);
+  const startOf = (c: Clip) => start.get(c.id) ?? 0;
+  const placed = p.clips.map((x, i) => ({ x, ...(places[i] as Clock["places"][number]) }));
+  type On = (typeof placed)[number];
+  const over = placed.at(-1);
+  // The frame on screen then. The video can be a frame shorter than its timeline.
+  let now = Math.floor((at + 0.002) * fps);
+  if (over && at < end) now = Math.min(now, over.at + over.frames - 1);
   // In a transition two clips overlap; the later one is what's coming, as `shotAt` has it.
-  const c = p.clips.findLast((x) => {
-    const s = start.get(x.id) ?? 0;
-    return at >= s - 1e-6 && at < s + lengthOf(x);
+  const n = placed.findLastIndex((x) => now >= x.at && now < x.at + x.frames);
+  const on = placed[n];
+  if (!on) return undefined;
+  const c = on.x;
+  /** How many frames of the clip before it `i` comes in over. */
+  const overlap = (i: number) => {
+    const [before, x] = [placed[i - 1], placed[i] as On];
+    return before && x.x.transition ? before.at + before.frames - x.at : 0;
+  };
+  // The clips a transition mixes then, from the frame before it starts (#1183): it plays from its
+  // first frame.
+  let first = n;
+  let since = now;
+  while (since < (placed[first] as On).at + overlap(first)) {
+    since = (placed[first] as On).at - 1;
+    first--;
+  }
+  const lasts = Math.ceil(seconds * fps - 1e-6);
+  const stretches = placed.slice(first, n + 1).map((x, i, all) => {
+    const into = now - x.at;
+    const lap = i ? overlap(first + i) + 1 : 0;
+    const to = x === on ? Math.min(x.frames, Math.max(into + lasts, lap)) : x.frames;
+    // Near the clip's end the stretch ends with it, and starts that much before.
+    const from = Math.max(0, all.length > 1 ? since - x.at : Math.min(into, to - lasts));
+    return { ...x, into, ...needed(x.x, [from, to], into, x.frames, fps) };
   });
-  if (!c) return undefined;
-  const speed = c.speed ?? 1;
-  const into = Math.max(0, at - (start.get(c.id) ?? 0));
-  // Near the clip's end the stretch ends with it, and starts that much before.
-  const to = Math.min(c.to, c.from + (into + seconds) * speed);
-  const from = Math.max(c.from, to - seconds * speed);
+  const [head] = stretches as [(typeof stretches)[number]];
+  // The excerpt's first frame, in the finished video's.
+  const zero = head.at + head.plays[0];
   const q = structuredClone(p);
   q.audio = [];
   // Tied to another clip, it may run on into this one (#635): timed on the whole video, it stays.
@@ -105,30 +226,34 @@ export function excerpt(
   q.texts = q.texts.filter((x) => x.clip);
   q.inserts = q.inserts.filter((x) => x.clip);
   q.adjust = q.adjust?.filter((x) => x.clip);
-  const only = q.clips.find((x) => x.id === c.id) as (typeof q.clips)[number];
-  delete only.transition;
-  delete only.lead;
-  const others = q.clips.filter((x) => x !== only).map((x) => ({ op: "remove", id: x.id }));
-  const kept = ([from, to]: Stretch) =>
-    apply(q, [...others, { op: "trim", id: c.id, from, to }]).project;
-  // Trimmed to the moment for what's tied to it, which stays on the video's clock.
-  const cut = kept([from, to]);
-  if (c.effects?.some(retimes)) {
-    // Its picture comes from elsewhere in the source (#949), its moves with it.
-    const { source, each, last } = played(c, [from, to]);
-    const shown = kept(source).clips[0] as Clip;
-    shown.effects = each.map((at, i) => kept(at).clips[0]?.effects?.[i] as Effect);
-    if (c.moves?.length) {
-      // It's framed before its effects, so it's held where the frame that's seen has it: a move
-      // still going then would be at the stretch's other end.
-      const seen = last ? Math.max(source[0], source[1] - speed / (p.fps ?? 30)) : source[0];
-      Object.assign(shown, framing(c, (seen - c.from) / speed));
-      delete shown.moves;
-    }
-    cut.clips = [shown];
+  const at0 = q.clips[first] as Clip;
+  delete at0.transition;
+  delete at0.lead;
+  const cut = apply(q, [
+    ...q.clips.filter((_, i) => i < first || i > n).map((x) => ({ op: "remove", id: x.id })),
+    // Trimmed to the moment for what's tied to it, which stays on the video's clock.
+    ...stretches.map(({ x, plays }) => ({ op: "trim", id: x.id, ...inFile(x, plays, fps) })),
+  ]).project;
+  // The render's rate, not the one it would take from the first clip left (120 is the most a project says).
+  if (fps <= 120) cut.fps = fps;
+  cut.clips = cut.clips.map((x, i) => {
+    const s = stretches[i] as (typeof stretches)[number];
+    if (s.whole) return x;
+    const { transition } = x;
+    return { ...showing(s.x, s.plays, s.into, s.frames, clock), ...(transition && { transition }) };
+  });
+  // Each comes in on its own frame, however far between two the ones before it end.
+  for (const [i, x] of cut.clips.entries()) {
+    const before = cut.clips[i - 1];
+    if (!before || !x.transition) continue;
+    const [a, b] = [stretches[i - 1], stretches[i]] as [typeof head, typeof head];
+    const alone = (b.at - Math.max(a.at, zero)) / fps;
+    const duration = Math.max(0.04, lengthOf(before) - alone); // the shortest a project can say
+    before.to = before.from + (alone + duration) * (before.speed ?? 1);
+    x.transition = { ...x.transition, duration };
   }
-  const length = (to - from) / speed;
-  const when = at - into + (from - c.from) / speed;
+  const when = startOf(head.x) + head.plays[0] / fps;
+  const length = (on.at + (stretches.at(-1) as typeof head).plays[1] - zero) / fps;
   const ms = (n: number) => Math.round(n * 1000) / 1000;
   for (const x of loose as Laid[]) {
     const [f, t] = [ms(Math.max(0, x.from - when)), ms(Math.min(length, x.to - when))];
@@ -149,5 +274,8 @@ export function excerpt(
   for (const l of [cut.texts, cut.inserts, cut.adjust ?? []] as { id: string }[][])
     l.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
   if (!cut.adjust?.length) delete cut.adjust;
-  return { project: wholePaths(cut, dir), from: when };
+  return {
+    ...{ project: wholePaths(cut, dir), from: zero / fps, timed: when },
+    ...{ shows: (now - zero + 0.5) / fps, seconds: length },
+  };
 }

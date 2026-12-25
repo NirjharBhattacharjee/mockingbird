@@ -196,14 +196,95 @@ test("a reversed clip whose zoom is still moving has the framing of the frame it
   expect(at([reverse, reverse])).toBeCloseTo(1.5, 5);
 });
 
-test("a freeze or reverse in a mask leaves the rest of the picture at its moment (#949)", () => {
+test("a freeze or reverse in a mask plays the clip from its start (#1183)", () => {
+  // Inside the mask is another moment than outside it, so no short stretch has both.
   const mask = { shape: "rect", x: 0, y: 0, w: 0.5, h: 1 };
-  const plain = effected([]);
-  for (const name of ["freeze", "reverse"]) {
-    const c = effected([{ name, mask }]);
-    expect([c?.from, c?.to]).toEqual([plain?.from, plain?.to]);
-  }
-  // One on the whole picture still counts.
-  const both = effected([{ name: "reverse" }, { name: "freeze", mask }]);
-  expect(both?.from).toBe(effected([{ name: "reverse" }])?.from);
+  const clip = { id: "c1", path: "a.mp4", from: 10, to: 16 };
+  const at = (effects: object[], more: object = {}) => {
+    const q = check({
+      ...{ version: 1, texts: [], inserts: [], audio: [] },
+      clips: [{ ...clip, ...more, effects }],
+    });
+    const got = excerpt(q, 2, "/p");
+    expect(got?.from).toBe(0);
+    return got?.project.clips[0];
+  };
+  const [freeze, reverse] = [
+    { name: "freeze", mask },
+    { name: "reverse", mask },
+  ];
+  expect(at([freeze])).toMatchObject({ from: 10, to: 12.2 });
+  // To the end of a zoom that's still going, which a trim would drop.
+  const moves = [{ at: 4, zoom: 2 }];
+  expect(at([freeze], { moves })?.moves).toEqual(moves);
+  // And a frame more.
+  expect(at([freeze], { moves })?.to).toBeCloseTo(14 + 1 / 30, 5);
+  expect(at([reverse])).toMatchObject({ from: 10, to: 16 });
+  expect(at([{ name: "reverse" }, freeze])).toMatchObject({ from: 10, to: 16 });
+});
+
+test("in a transition both clips play, from just before it starts (#1183)", () => {
+  // c2 comes in at 3 s, over the last second of c1.
+  const got = excerpt(p, 3.5, "/p");
+  expect(got?.from).toBeCloseTo(3 - 1 / 30);
+  const [a, b] = got?.project.clips ?? [];
+  expect(a).toMatchObject({ id: "c1", to: 4 });
+  expect(a?.from).toBeCloseTo(3 - 1 / 30);
+  expect(b).toMatchObject({ id: "c2", from: 10, transition: { type: "fade" } });
+  expect(b?.transition?.duration).toBeCloseTo(1);
+  expect(b?.to).toBeCloseTo(11 + 1 / 30);
+  // What's laid over them keeps its time in the video, whichever it's tied to.
+  expect(got?.project.texts.map((t) => [t.id, t.from, t.to])).toEqual([
+    ["t1", 0.5, 3],
+    ["t2", 0, 1.067],
+  ]);
+  // Once it's over, the clip alone.
+  expect(excerpt(p, 4.1, "/p")?.project.clips.map((c) => c.id)).toEqual(["c2"]);
+});
+
+test("a clip still coming in when the next one does brings the one before it (#1183)", () => {
+  const over = { type: "fade", duration: 0.9 };
+  const q = check({
+    ...{ version: 1, fps: 30, texts: [], inserts: [], audio: [] },
+    clips: [
+      { id: "a", path: "a.mp4", from: 0, to: 2 },
+      { id: "b", path: "b.mp4", from: 0, to: 1, transition: over },
+      { id: "c", path: "c.mp4", from: 0, to: 2, transition: over },
+    ],
+  });
+  const got = excerpt(q, 1.5, "/p");
+  expect(got?.project.clips.map((c) => [c.id, !!c.transition])).toEqual([
+    ["a", false],
+    ["b", true],
+    ["c", true],
+  ]);
+  // On a frame of the video.
+  expect(((got?.from ?? 0) * 30) % 1).toBeCloseTo(0, 5);
+});
+
+test("it's cut on the render's frames, at the render's rate (#1183)", () => {
+  // At 24 a second, b starts at 1.02 s, between two frames, and the render puts it on frame 25.
+  const q = check({
+    ...{ version: 1, texts: [], inserts: [], audio: [] },
+    clips: [
+      { id: "a", path: "a.mp4", from: 0, to: 1.02 },
+      { id: "b", path: "b.mp4", from: 5, to: 7 },
+    ],
+  });
+  const places = [
+    { at: 0, frames: 25 },
+    { at: 25, frames: 48 },
+  ];
+  const got = excerpt(q, 1.5, "/p", { fps: 24, places });
+  expect(got?.project.fps).toBe(24);
+  // Frame 36 of the video is b's twelfth, not what's 0.48 s into it.
+  expect(got?.from).toBe(1.5);
+  expect(got?.timed).toBeCloseTo(1.02 + 11 / 24);
+  expect(got?.shows).toBeCloseTo(0.5 / 24);
+  expect(got?.project.clips[0]?.from).toBeCloseTo(5 + 11 / 24);
+
+  // In footage at 30, that's its frame 14 (the last that's nearest to it or before), 5 s in.
+  const grids = new Map([["b", { rate: 30, start: 0 }]]);
+  const on30 = excerpt(q, 1.5, "/p", { fps: 24, places, grids });
+  expect(on30?.project.clips[0]?.from).toBeCloseTo(5 + 14 / 30, 2);
 });
