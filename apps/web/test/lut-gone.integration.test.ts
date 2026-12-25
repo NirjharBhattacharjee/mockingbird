@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
+import { buildPage, dockShows, launch, move, type Page, removeDir, rendered } from "./browser.ts";
 import { ffmpeg, LIVE as LIVE_VIEW, STILL } from "./pixels.ts";
 
 /** A grade's LUT gone from the library (#1191): the player and the Colour tab name it, on the real server and engine. */
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 30_000);
 
       // Gone with the tab open: it says so once the page looks, though it still has its picture.
-      renameSync(lut, `${lut}.away`);
+      await move(lut, `${lut}.away`);
       await back();
       await says("#dock-panel", LAST);
       await render();
@@ -108,14 +108,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       expect(await page.eval<string>(`${LIVE}?.dataset.lut ?? ""`)).toBe("");
 
       // Back in the library: it stops saying so without a reload or a render, and the live view has it too.
-      renameSync(`${lut}.away`, lut);
+      await move(`${lut}.away`, lut);
       await back();
       await quiet();
       await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 20_000);
 
       // Gone and back before the page has looked, with the grade changed in between: the live view
       // was refused that grade's LUT once, and gets it.
-      renameSync(lut, `${lut}.away`);
+      await move(lut, `${lut}.away`);
       await page.eval(`(() => {
         const ask = window.fetch;
         window.fetch = async (...a) => {
@@ -129,22 +129,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
           s.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: "ArrowRight", shiftKey: true }));
       })()`);
       await page.until(`window.refused?.includes("exposure")`, 20_000);
-      renameSync(`${lut}.away`, lut);
+      await move(`${lut}.away`, lut);
       await back();
       await page.until(`${LIVE}?.dataset.lut?.includes("exposure")`, 20_000);
       await quiet();
 
       // Gone and back once a render has named it: both stop.
-      renameSync(lut, `${lut}.away`);
+      await move(lut, `${lut}.away`);
       await render();
       await says("#review-panel", player);
       await says("#dock-panel", LAST);
-      renameSync(`${lut}.away`, lut);
+      await move(`${lut}.away`, lut);
       await back();
       await quiet();
 
       // Gone again, and the grade changed to go without it.
-      renameSync(lut, `${lut}.away`);
+      await move(lut, `${lut}.away`);
       await render();
       await says("#review-panel", player);
       await says("#dock-panel", LAST);
