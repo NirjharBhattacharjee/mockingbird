@@ -192,7 +192,7 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const clear = await clearly(real, size, mtimeMs, turn);
+  const clear = await clearly(home, real, size, mtimeMs, turn);
   const by = [...made(real, t), ...greyed(clear)];
   const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...by]);
   const folder = join(home, "cache", "frames");
@@ -262,7 +262,7 @@ export async function still(
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const clear = await clearly(real, size, mtimeMs, turn);
+  const clear = await clearly(home, real, size, mtimeMs, turn);
   const by = [...made(real, t), ...greyed(clear)];
   const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...by]);
   const folder = join(home, "cache", "stills");

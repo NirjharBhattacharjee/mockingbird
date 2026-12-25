@@ -1,4 +1,6 @@
 import { overGrey } from "../inspect/clear.ts";
+import { isHeif } from "../inspect/photo.ts";
+import { asPng } from "../inspect/stream.ts";
 import type { turns } from "./stills.ts";
 
 /** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
@@ -10,8 +12,12 @@ const SOLID = /\.(mp4|m4v|jpe?g|ts|mts|m2ts)$/i;
 /** What `clearly` found, by file: a page asks for many stills of one. */
 const known = new Map<string, { stamp: string; clear: Promise<ReturnType<typeof overGrey>> }>();
 
-/** How to draw the clear parts of `real` as grey, or undefined when it can't be see-through (#997). */
+/**
+ * How to draw the clear parts of `real` as grey, or undefined when it can't be see-through (#997).
+ * A HEIC's or an AVIF's are looked for in its PNG: the photo has them in a stream of their own.
+ */
 export function clearly(
+  home: string,
   real: string,
   size: number,
   mtimeMs: number,
@@ -21,12 +27,19 @@ export function clearly(
   const stamp = `${size} ${mtimeMs}`;
   const had = known.get(real);
   if (had?.stamp === stamp) return had.clear;
-  const clear = turn(async () => {
+  const found = async () => {
+    // Before its turn: a big photo's PNG takes a while.
+    const read = isHeif(real) ? await asPng(real, home).catch(() => "") : real;
+    // None yet, without ffmpeg: asked again when there may be one.
+    if (!read) known.delete(real);
+    return read ? turn(() => look(read)) : undefined;
+  };
+  const look = async (read: string) => {
     const proc = Bun.spawn(
       [
         ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
         ...["-select_streams", "v:0", "-show_entries"],
-        ...["stream=codec_name,pix_fmt,color_space:stream_tags=alpha_mode", "-of", "json", real],
+        ...["stream=codec_name,pix_fmt,color_space:stream_tags=alpha_mode", "-of", "json", read],
       ],
       { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
     );
@@ -40,7 +53,8 @@ export function clearly(
       alpha,
       matrix: s.color_space ?? "",
     });
-  });
+  };
+  const clear = found();
   known.set(real, { stamp, clear });
   return clear;
 }
