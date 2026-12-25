@@ -183,7 +183,12 @@ there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
 made one at a time, by all the engines together, and a render marks its own as in
 use until it's done. A still at 0 s and opening a thread need none. A recording
 that starts between keyframes keeps its zero, so words heard in the file itself
-stay with the picture. Without room
+stay with the picture. When its clock starts again (two recordings joined, or a
+stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
+and the workspace's trim limits read the copy too (#1170): in the file, a
+stretch after the join was heard seconds off. `startsAgain` finds that out
+from the times in the file's packets, once for each file, in 0.5 s or less for
+1.5 GB. Any other MPEG-TS is heard without a copy. Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.

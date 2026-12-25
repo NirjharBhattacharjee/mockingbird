@@ -13,7 +13,7 @@ import { findPauses, measure, pauseReport } from "./pauses.ts";
 import { probe, scopeFilters, sounded } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
-import { seekable } from "./stream.ts";
+import { oneClock, seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
 
@@ -95,13 +95,14 @@ export const inspectTools: [
     run: async (a) => {
       const file = requireFile(String(a.path), "File");
       const from = seconds(a.from) ?? 0;
-      const length = (await probe(file)).seconds;
+      const read = await oneClock(file);
+      const length = (await probe(read)).seconds;
       const end = Math.min(seconds(a.to) ?? length, length);
       if (!(end > from))
         throw new Error(`Nothing to look at from ${from}s: ${file} is ${length}s.`);
       const shortest = within(a.shortest, 0.01, 10, "shortest", 0.25);
       const noise = within(a.noise, -90, 0, "noise", -35);
-      const found = await sounded(file, () => findPauses(file, { from, to: end, noise, shortest }));
+      const found = await sounded(file, () => findPauses(read, { from, to: end, noise, shortest }));
       return pauseReport(found, from, end, {
         shortest,
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
@@ -114,7 +115,7 @@ export const inspectTools: [
     description:
       "A finished video's picture size (WxH), length and loudness (EBU R128 integrated LUFS and true peak), to match a reference's style or check a render. Its cuts come from `scenes`.",
     inputSchema: INPUT.measure,
-    run: (a) => measure(requireFile(String(a.path), "File")),
+    run: async (a) => measure(await oneClock(requireFile(String(a.path), "File"))),
   },
   {
     name: "audio_stats",

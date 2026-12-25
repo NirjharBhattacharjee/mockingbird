@@ -12,6 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
 import { CAPS, GRACE, hit, hold, trim, trimSoon } from "../install/cache.ts";
@@ -103,6 +104,89 @@ export async function seekable(path: string, home = mockingbirdHome()): Promise<
   return file;
 }
 
+/**
+ * The file to read `path`'s sound and its length from: itself, or `seekable`'s copy for an MPEG-TS
+ * whose clock starts again, where `-ss` finds the wrong moment and ffprobe's length is one
+ * recording's (#1170). One with a single clock is heard at the right times without a copy.
+ */
+export async function oneClock(path: string): Promise<string> {
+  return (await startsAgain(path)) ? seekable(path) : path;
+}
+
+/** `startsAgain` of each file read so far, as it was then. */
+const looked = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether `path` is an MPEG-TS whose clock starts again partway: two recordings joined, or a stream
+ * that dropped. The whole file is read for it once, here and not by ffprobe, which took 7.5 s for
+ * the 1.5 GB this reads in 0.5 s or less.
+ */
+export function startsAgain(path: string): Promise<boolean> {
+  if (!isStream(path)) return Promise.resolve(false);
+  const file = statSync(path, { throwIfNoEntry: false });
+  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
+  const found = looked.get(key) ?? readClock(path).catch(() => false);
+  looked.set(key, found);
+  return found;
+}
+
+/** An MPEG-TS's times are 33 bits at 90 kHz: past 26.5 hours they go on from 0, which is no new start. */
+const AROUND = 2 ** 33 / 90_000;
+
+async function readClock(path: string): Promise<boolean> {
+  await using file = await open(path);
+  const bytes = Buffer.allocUnsafe(4 << 20);
+  const byte = (at: number) => bytes[at] as number;
+  /** The time last seen in each track, by its number in the file. */
+  const last = new Map<number, number>();
+  for (let kept = 0; ; ) {
+    const { bytesRead } = await file.read(bytes, kept, bytes.length - kept);
+    if (!bytesRead) return false;
+    const end = kept + bytesRead;
+    let at = 0;
+    while (at + 192 < end) {
+      const next = [188, 192].find((size) => byte(at) === 0x47 && byte(at + size) === 0x47);
+      // Where two recordings were joined, one can have stopped in the middle of a packet.
+      if (!next) at++;
+      else {
+        const track = ((byte(at + 1) & 0x1f) << 8) | byte(at + 2);
+        const read = timeIn(bytes.subarray(at, at + 188));
+        const before = read && last.get(track);
+        if (read) last.set(track, read.time);
+        if (read && before !== undefined) {
+          const on = (read.time - before + 1.5 * AROUND) % AROUND;
+          const by = on - AROUND / 2;
+          // What ffmpeg takes for a new start, so what the copy has put on one clock.
+          if (by < -0.1 || (by > 10 && !read.sparse)) return true;
+        }
+        at += next;
+      }
+    }
+    bytes.copy(bytes, 0, at, end);
+    kept = end - at;
+  }
+}
+
+/**
+ * The time in seconds a packet of an MPEG-TS gives, if it starts a piece of picture or sound:
+ * when it's decoded, since pictures are stored out of order. `sparse` tracks can say nothing for a
+ * while: subtitles, which have the same number as AC-3 sound.
+ */
+function timeIn(packet: Buffer): { time: number; sparse: boolean } | undefined {
+  const byte = (at: number) => packet[at] ?? 0;
+  if (!(byte(1) & 0x40 && byte(3) & 0x10)) return undefined;
+  const at = 4 + (byte(3) & 0x20 ? 1 + byte(4) : 0);
+  const [kind, has] = [byte(at + 3), byte(at + 7)];
+  const sparse = kind === 0xbd;
+  if (byte(at) || byte(at + 1) || byte(at + 2) !== 1 || !(has & 0x80)) return undefined;
+  if (!(sparse || kind === 0xfd || (kind >= 0xc0 && kind < 0xf0))) return undefined;
+  const t = at + (has & 0x40 ? 14 : 9);
+  if (t + 5 > packet.length) return undefined;
+  const high = ((byte(t) & 0x0e) << 14) | (byte(t + 1) << 7) | (byte(t + 2) >> 1);
+  const low = (byte(t + 3) << 7) | (byte(t + 4) >> 1);
+  return { time: (high * 2 ** 15 + low) / 90_000, sparse };
+}
+
 /** Runs `make` once no other call here or in another engine is making a copy in `folder`. */
 async function alone(folder: string, make: () => Promise<void>): Promise<void> {
   const lock = join(folder, "one-at-a-time.part");
@@ -154,7 +238,7 @@ async function copy(path: string, file: string, size: number, same: () => void):
   if (room < size + SPARE) {
     const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
     throw new Error(
-      `There isn't room on the disk to read ${path}: cutting it at the right frames takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
+      `There isn't room on the disk to read ${path}: reading it at the right times takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
     );
   }
   const mov = !picture || PICTURE.has(picture);
@@ -179,7 +263,7 @@ async function copy(path: string, file: string, size: number, same: () => void):
       same();
       const why = said.split("\n").slice(-3).join("\n");
       const error = new Error(
-        `ffmpeg couldn't copy ${basename(path)} to cut it. Convert it to an MP4 and use that.\n${why}`,
+        `ffmpeg couldn't copy ${basename(path)} to read it at the right times. Convert it to an MP4 and use that.\n${why}`,
       );
       refused.set(file, { at: Date.now(), error });
       throw error;
