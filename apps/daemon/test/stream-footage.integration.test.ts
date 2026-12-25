@@ -59,7 +59,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("footage in an MPEG-TS (in
     ts("-c:v", "copy", "-c:a", "ac3", "a.mts");
     ts("-c:v", "copy", "-c:a", "pcm_bluray", "-mpegts_m2ts_mode", "1", "pcm.m2ts");
     ts("-c:v", "copy", "-c:a", "libopus", "opus.ts");
-  });
+  }, 60_000);
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = saved;

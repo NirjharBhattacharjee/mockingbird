@@ -88,7 +88,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("copies of MPEG-TS footage
       at("twice.ts"),
       Buffer.concat([readFileSync(at("a.ts")), readFileSync(at("a.ts"))]),
     );
-  });
+  }, 60_000);
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = saved;
