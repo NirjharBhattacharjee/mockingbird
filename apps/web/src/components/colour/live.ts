@@ -11,8 +11,8 @@ import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
  * The colour tab's live view (docs/COLOUR.md §11): while the video plays, the
  * clip under the playhead plays from its own file through the engine's own
  * baked LUT (`GET /api/lut`), in a WebGL2 shader on a canvas over the player.
- * Only the LUT: grain, halation, masks and anything else spatial show in the
- * engine's still, which stays the reference while paused. The frame is first
+ * Only the LUT: grain, halation and anything else spatial show in the
+ * engine's still, which stays the reference while paused. A grade's mask shows in neither (#917). The frame is first
  * turned from this browser's decode into the engine's (`decode.ts`, #639).
  * Without WebGL2, or a file the browser can't play, nothing is drawn and the
  * player is as it was.
