@@ -80,7 +80,7 @@ option, its range and its default, and that list is the one to go by
 | `edit` | Changes a project file, an edit kept between calls. See [Projects](./MCP_PROJECTS.md#projects) |
 | `render` | Makes the MP4 from a project, or from clips of one video. See [Render options](#render-options) |
 | `export` | A project as FCPXML and OpenTimelineIO. See [Exporting to an editor](#exporting-to-an-editor) |
-| `frames` | Stills from a video with their times, or all of them on one sheet |
+| `frames` | Stills from a video with their times, or all of them on one sheet. Each is the frame a clip cut there opens on |
 | `scenes` | The changes of shot in a video, and its pace |
 | `pauses` | The pauses in the sound, and the clips that leave them out |
 | `measure` | A finished video's size, length and loudness |

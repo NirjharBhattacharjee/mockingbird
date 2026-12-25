@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { sawTracks } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { hit, isCached } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
+import { notDrawn } from "./photo.ts";
 import { runningAt } from "./rate.ts";
 
 /** Rounds down to an even number, as most codecs need. */
@@ -106,6 +107,10 @@ export async function probe(
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
   const sound: Stream | undefined = streams.find((s: Stream) => s.codec_type === "audio");
+  // An ffmpeg that draws SVG knows its pixels; any other says so here, for a clip and an insert.
+  const drawing =
+    /^(unknown)?$/.test(picture?.pix_fmt ?? "") && picture && notDrawn(basename(path));
+  if (drawing) throw new Error(drawing);
   const { width: w = 0, height: h = 0 } = picture ?? {};
   const [num, den] = (picture?.sample_aspect_ratio ?? "1:1").split(":").map(Number);
   const sar = num && den ? num / den : 1;
