@@ -8,19 +8,19 @@ import type { Project } from "@mockingbird/timeline";
 export const share = (full: string) =>
   process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
-/** The name of the file at `path` (from `base`) when nothing is there. One that can't be looked at isn't said to be gone. */
-export function goneName(base: string, path: string): string | undefined {
-  const full = resolve(base, path);
+/** Whether a file is at `full`; a folder in its place isn't one. Undefined for one that can't be looked at, which isn't said to be gone. */
+export function isThere(full: string): boolean | undefined {
   if (share(full)) return;
   try {
-    return statSync(full, { throwIfNoEntry: false }) ? undefined : basename(full);
+    return statSync(full, { throwIfNoEntry: false })?.isFile() ?? false;
   } catch {
-    return;
+    return; // a folder on the way that can't be read
   }
 }
 
 /** Every file of `p`, the project in `file`, that's gone: each name once, in the order they're used. */
 export function goneFrom(p: Project, file: string): string[] {
   const paths = [...p.clips, ...p.inserts, ...p.audio].flatMap((x) => (x.path ? [x.path] : []));
-  return [...new Set([...new Set(paths)].flatMap((path) => goneName(dirname(file), path) ?? []))];
+  const files = new Set(paths.map((path) => resolve(dirname(file), path)));
+  return [...new Set([...files].filter((f) => isThere(f) === false).map((f) => basename(f)))];
 }

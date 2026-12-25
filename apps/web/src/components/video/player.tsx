@@ -76,9 +76,20 @@ export function Player(props: {
   const start = (whole: boolean) => {
     setFull(whole);
     asked.run(() =>
-      w.t.render(thread.id, { video: render as string, ...(whole && { full: true }) }),
+      w.t
+        .render(thread.id, { video: render as string, ...(whole && { full: true }) })
+        .catch((e) => {
+          state.reload(); // a no may be news to the page: the project's folder is gone
+          throw e;
+        }),
     );
   };
+  // Refused because the folder was gone: over once it's back (#950).
+  const { away } = props.video;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the folder's return clears it.
+  useEffect(() => {
+    if (!away) asked.clear();
+  }, [away]);
   const button = (whole: boolean) =>
     render && (
       <Button

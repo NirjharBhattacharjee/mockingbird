@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { goneSaid, type ThreadVideo } from "@mockingbird/wire";
+import { goneSaid, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
 import { FOLDER_GONE } from "../src/workspace/projects.ts";
 import { NO_FFMPEG } from "../src/workspace/refuse.ts";
 import { cleanup, FIRST, setup, until } from "./workspace-setup.ts";
@@ -65,6 +65,12 @@ test("a clip's file that's gone is named on the timeline, in Render and by its s
 
   renameSync(`${file}.away`, file);
   expect(bars(await s.video())).toEqual([undefined, undefined]);
+  // A folder in its place isn't it.
+  renameSync(file, `${file}.away`);
+  mkdirSync(file);
+  expect(bars(await s.video())).toEqual(["a.mp4", "a.mp4"]);
+  rmSync(file, { recursive: true });
+  renameSync(`${file}.away`, file);
   // There but damaged: not said to be gone.
   const damaged = await s.fails("ffprobe couldn't read /x/a.mp4: moov atom not found");
   expect(damaged.words).toStartWith("The preview couldn't be made. Ask the agent");
@@ -77,6 +83,10 @@ test("a picture and a sound that are gone are named too, and several files stay 
   rmSync(join(s.footage, "a.mp4"));
   expect((await s.fails("anything")).words).toBe(
     "The preview couldn't be made. a.mp4, pic.png and 1 more file can't be found. Put them back where they were, then try again.",
+  );
+  // The full video's words change around a file's name, never in it.
+  expect(unmadeSaid(["the preview.mp4"], true)).toBe(
+    "The full video couldn't be made. the preview.mp4 can't be found. Put it back where it was, then try again.",
   );
   expect(goneSaid(["a", "b", "a"])).toBe("a and b can't be found.");
   expect(goneSaid(["a", "b", "c", "d"])).toBe("a, b and 2 more files can't be found.");
@@ -93,6 +103,14 @@ test("a moved project folder is said as that: no empty history, and no render th
   expect(s.engine.asked).toHaveLength(0);
   const res = await s.get(still);
   expect([res.status, await res.json()]).toEqual([410, { error: FOLDER_GONE }]);
+
+  // A change by hand is in the thread's own folder, so it's made. Its preview says why there's none.
+  const n = s.engine.asked.length;
+  expect((await s.hand([{ op: "trim", id: "c1", to: 3 }])).status).toBe(200);
+  await until(() => s.engine.asked.length > n);
+  s.engine.asked.at(-1)?.fail(new Error("ffprobe couldn't read /x/a.mp4"));
+  await until(() => s.renders().some((m) => m.done));
+  expect(s.renders().at(-1)).toMatchObject({ error: FOLDER_GONE, gone: true });
   renameSync(`${s.project} moved`, s.project);
   expect((await s.video()).away).toBeUndefined();
 });

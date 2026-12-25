@@ -1,4 +1,4 @@
-import type { Rendering, ThreadVideo } from "@mockingbird/wire";
+import { type Rendering, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { remember } from "./seen";
 import type { Transport } from "./transport";
@@ -19,8 +19,11 @@ export type VideoState = {
   stale?: boolean;
   /** Why the last draft failed, until another starts. */
   failed?: string;
-  /** The video that draft was of, when it failed for a file that can't be found: over once they're all back (#909). */
-  lost?: string;
+  /**
+   * What that draft was of, when it failed for a file that can't be found, or the project's folder:
+   * over once they're all back, and until then `failed` names those still gone (#909).
+   */
+  lost?: { video: string; full?: boolean };
   /** Fetches again at once, after a change the page made. */
   reload: () => void;
   /** Lists the next older versions too (#568), until the thread changes. */
@@ -30,9 +33,12 @@ export type VideoState = {
 /** Each thread's video as it was last fetched, shown at once when it's opened again (#570). */
 const seen = new Map<string, ThreadVideo>();
 
-/** Whether every file of the video `name` is there again. */
-const found = (video: ThreadVideo, name?: string) =>
-  !!name && !video.timelines.some((tl) => tl.name === name && goneOn(tl).length > 0);
+/** Why the last draft failed, as `video` is now: nothing once every file it needed is back. */
+function stillFailed({ failed, lost }: Pick<VideoState, "failed" | "lost">, video: ThreadVideo) {
+  if (!lost || video.away) return { failed, lost };
+  const names = video.timelines.filter((tl) => tl.name === lost.video).flatMap(goneOn);
+  return names.length ? { failed: unmadeSaid(names, lost.full), lost } : {};
+}
 
 /** How many more versions each `older` lists: the server's own first page. */
 const PAGE = 30;
@@ -88,8 +94,7 @@ export function useVideo(
           thread,
           video,
           rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
-          ...(now.thread === thread &&
-            !found(video, now.lost) && { failed: now.failed, lost: now.lost }),
+          ...(now.thread === thread && stillFailed(now, video)),
         }));
       } catch (e) {
         if (!current()) return;
@@ -136,7 +141,7 @@ export function useVideo(
         thread,
         rendering,
         failed: m.error,
-        lost: m.gone && m.video,
+        lost: m.gone && { video, full },
       }));
       if (m.fraction === undefined) soon.current();
     });

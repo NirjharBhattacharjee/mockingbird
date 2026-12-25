@@ -50,7 +50,7 @@ export type * from "./agents.ts";
 export type * from "./captions.ts";
 export type * from "./library.ts";
 export { kindOf } from "./library.ts";
-export { folderName, goneSaid } from "./names.ts";
+export { folderName, goneSaid, unmadeSaid } from "./names.ts";
 export type * from "./video.ts";
 export type { Answer, Effort };
 

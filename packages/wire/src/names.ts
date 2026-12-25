@@ -20,3 +20,10 @@ export function goneSaid(names: string[]): string {
   const all = more.length ? `${a}, ${b} and ${files}` : b ? `${a} and ${b}` : a;
   return `${all} can't be found.`;
 }
+
+/** Why a preview, or the `full` video, couldn't be made when files it uses can't be found (#909). */
+export function unmadeSaid(names: string[], full = false): string {
+  const many = new Set(names).size > 1;
+  const what = full ? "The full video" : "The preview";
+  return `${what} couldn't be made. ${goneSaid(names)} Put ${many ? "them back where they were" : "it back where it was"}, then try again.`;
+}

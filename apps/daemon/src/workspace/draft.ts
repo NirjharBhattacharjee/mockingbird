@@ -4,9 +4,11 @@ import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Workspace } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
-import { goneSaid, type Rendering, type ServerMessage } from "@mockingbird/wire";
+import { type Rendering, type ServerMessage, unmadeSaid } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
+import { away } from "./footage.ts";
 import { goneFrom } from "./gone.ts";
+import { FOLDER_GONE } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { older, publish, remove, renders } from "./renders.ts";
 
@@ -89,9 +91,14 @@ function goneIn(file: string): string[] {
 
 /**
  * Why a draft of the project in `file` failed, for the user: the engine's own words are written
- * for an agent. `gone` when it's that a file it uses can't be found.
+ * for an agent. `gone` when it's that a file it uses can't be found, or its project's folder (`lost`).
  */
-function why(error: unknown, file: string, full?: boolean): { error: string; gone?: true } {
+function why(
+  error: unknown,
+  file: string,
+  lost: boolean,
+  full?: boolean,
+): { error: string; gone?: true } {
   const message = error instanceof Error ? error.message : String(error);
   const said = (s: string) => (full ? s.replace(/the preview/gi, "The full video") : s);
   if (message === ENDED) return { error: said(DIED) };
@@ -110,16 +117,9 @@ function why(error: unknown, file: string, full?: boolean): { error: string; gon
     return { error: NO_FFMPEG };
   console.error(`mockingbird: a draft failed: ${message}`);
   // The disk is asked, not the message, which names one file at most, and by its path (#909).
+  if (lost) return { error: FOLDER_GONE, gone: true };
   const gone = goneIn(file);
-  if (gone.length) {
-    const [it, was] = gone.length > 1 ? ["them", "they were"] : ["it", "it was"];
-    return {
-      error: said(
-        `The preview couldn't be made. ${goneSaid(gone)} Put ${it} back where ${was}, then try again.`,
-      ),
-      gone: true,
-    };
-  }
+  if (gone.length) return { error: unmadeSaid(gone, full), gone: true };
   return {
     error: said(
       "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",
@@ -152,6 +152,12 @@ export function drafts(
   /** A thread's draft waiting for its full video to be made (#567): the newest change's. */
   const queued = new Map<string, { dir: string; video: { name: string; file: string } }>();
   let closing = false;
+
+  /** Whether the folder of the thread's project is gone. */
+  const folderGone = (thread: string) => {
+    const t = ctx.ws?.thread(thread);
+    return !!ctx.ws && !!t && away(ctx.ws, t);
+  };
 
   /** The render on its way in a thread, as the page is told it. */
   const said = (r: Running): Rendering => ({
@@ -230,7 +236,10 @@ export function drafts(
         // works there: its own preview may be on its way. Opening the thread clears them later.
         if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
         if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell, ctx.ws);
-        say({ done: true, ...(failed && why(failed.error, video.file, !!full)) });
+        say({
+          done: true,
+          ...(failed && why(failed.error, video.file, folderGone(thread), !!full)),
+        });
         next(thread);
       });
   }

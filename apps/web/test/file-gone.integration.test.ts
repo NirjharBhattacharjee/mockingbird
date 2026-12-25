@@ -110,8 +110,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       await page.until(RENDER, 30_000);
       await shot(page, "file-gone");
 
-      // Put back, all three stop saying so.
+      // The other file goes and the first comes back: the player names the one that's gone now.
+      const voice = join(footage, "voice.m4a");
+      renameSync(voice, join(root, "voice.m4a"));
       renameSync(join(root, "clip-a.mp4"), file);
+      await back();
+      await page.until(
+        `${PANEL}.some((a) => a.innerText.startsWith("The preview couldn't be made. voice.m4a can't be found."))`,
+      );
+      expect(await page.eval<boolean>(RENDER)).toBe(false);
+
+      // Put back, all three stop saying so.
+      renameSync(join(root, "voice.m4a"), voice);
       await back();
       await page.until(`!document.querySelector("[data-gone]") && !(${RENDER})`);
       await page.until(`!document.querySelector('#dock-panel [role="alert"]')`, 20_000);
@@ -122,6 +132,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       expect(await alerts("#dock-panel")).toEqual([
         "This clip has no picture to show a grade on, so there is nothing to see here.",
       ]);
+
+      // The folder moved with the page none the wiser, and Render refused for it: said until it's back.
+      const refused = `${PANEL}.some((a) => a.innerText.startsWith("This project's folder can't be found. If it was moved"))`;
+      renameSync(project, `${project} moved`);
+      await page.click("Render a preview", "button:not(:disabled)");
+      await page.until(refused);
+      await page.until(`document.querySelector("[data-gone]")`);
+      expect(await page.eval<boolean>(refused)).toBe(true);
+      renameSync(`${project} moved`, project);
+      await back();
+      await page.until(`!document.querySelector("[data-gone]") && !(${refused})`);
 
       // The whole folder moved: Review doesn't say there never was a version.
       await sideShows(page, "Review");

@@ -6,6 +6,7 @@ import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { away } from "./footage.ts";
 import {
   handOp,
   inFootage,
@@ -175,8 +176,7 @@ export function hand(
         throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
       const v = videoOf(t, b?.video);
-      const project = ctx.ws.project(t.projectId);
-      if (project && !existsSync(project.dir)) throw new Refuse(409, FOLDER_GONE);
+      if (away(ctx.ws, t)) throw new Refuse(409, FOLDER_GONE);
       drafts.start(t.id, t.dir, v, full ? { project: t.projectId } : undefined);
       return {};
     },
