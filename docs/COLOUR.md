@@ -476,7 +476,7 @@ and both write the same flat `grade`.
 - **Live.** While the video plays, the clip under the playhead plays from its
   file, muted, through the grade's LUT in a WebGL2 shader over the player
   (`components/colour/live.ts`), at the speed menu's rate (#1132); paused, the
-  engine's still is the reference. Both are framed as the render is (#620, #633).
+  engine's still is the reference. Both are framed as the render is (#620, #633), and Live is on the render's own frame (#1219).
   LUT only: finishing and texts show in the still, a grade's mask in neither (the tab says so, #917).
   After a cut the file seeks a little ahead and waits; until its frame is within 0.3 s the player's own
   picture shows, not marked Live (#916). None shows over a stale render, a full-frame insert, or without

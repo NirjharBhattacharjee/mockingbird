@@ -168,7 +168,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Headless Chrome | `~/.mockingbird/bin/chrome-headless-shell-<version>/` | `mockingbird models pull chrome` |
 | Word cache: each source's words and pauses | `~/.mockingbird/cache/words/` | `transcribe(project)`, `edit`'s `cut_words`, `render(project)` with captions |
 | Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
-| Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace |
+| Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace; or its sound, if its clock starts again (#1170) |
 | A PNG of each HEIC, AVIF and one-frame GIF photo used, which ffmpeg reads as a video (#898) | `~/.mockingbird/cache/photos/`, held to 1 GB | whatever first reads it: the workspace's library, `render`, `frames`, a colour match |
 | Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
 | Music beds: a project's generated sounds, and a copy of looped music with the holes in its sound filled | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator; `render` and `motion` with looped music that has a hole |

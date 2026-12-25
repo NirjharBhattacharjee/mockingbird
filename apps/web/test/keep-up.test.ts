@@ -114,3 +114,22 @@ test("the badge's tenths carry into the seconds (#955)", () => {
     ...["0:00.0", "0:03.2", "0:04.0", "1:00.0", "1:01.5"],
   ]);
 });
+
+test("the file is at the frame the render shows, once its frames are known (#1219)", () => {
+  // Cut on frame 24 of a 24 fps video, where its own time is 0.012 s later; 60 fps footage from 1.613 s.
+  const clips = [
+    { ...bar("1", 0, 0), length: 1.012 },
+    { ...bar("2", 1.012, 1.613), shownFrom: 1, to: 3 },
+  ];
+  const nth = (time: number, zero = 0, grid = true) =>
+    (fileAt(clips, time, 24, { zero, ...(grid && { grid: { rate: 60, start: 0 } }) }).at - zero) *
+    60;
+  // It opens on frame 97, the first from 1.613 s on, and its next has the 3rd from there (1/24 s is 2.5 of them).
+  expect(nth(1.02)).toBeCloseTo(98.5);
+  expect(nth(1 + 1.5 / 24)).toBeCloseTo(100.5);
+  // Counted from the file's own start, as the engine counts.
+  expect(nth(1.02, 5)).toBeCloseTo(98.5);
+  // Off a grid: the frame on screen at the clip's own time.
+  expect(nth(1.02, 0, false) / 60).toBeCloseTo(1.613, 3);
+  expect(nth(1 + 1.5 / 24, 0, false) / 60).toBeCloseTo(1.613 + 1 / 24, 3);
+});
