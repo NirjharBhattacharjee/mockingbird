@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- HTML, SVG and CSS alone: no kit, no template, no script. motion steps CSS animations to each frame's time. -->
+<html lang="en">
+  <style>
+    body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; background: #f4efe6; }
+    h1 { margin: 0; font: 700 12vmin "Space Grotesk", sans-serif; color: #1c1a17; animation: rise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    path { fill: none; stroke: #d8432b; stroke-width: 6; stroke-dasharray: 1; animation: line 0.7s 0.4s ease-out both; }
+    @keyframes rise { from { translate: 0 60%; opacity: 0; } }
+    @keyframes line { from { stroke-dashoffset: 1; } }
+  </style>
+  <h1>Sleep on it</h1>
+  <svg aria-hidden="true" width="60vmin" viewBox="0 0 400 40"><path pathLength="1" d="M5 25 Q100 5 200 22 T395 15" /></svg>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- A glTF model, with three's own loader. From npm's three@0.187.0, put examples/jsm/loaders/GLTFLoader.js
+in lib/loaders/ and the two files it imports, BufferGeometryUtils.js and SkeletonUtils.js, in lib/utils/. -->
+<html lang="en">
+  <body style="margin: 0">
+    <!-- What a file imports as "three" is the copy mockingbird ships. -->
+    <script type="importmap">{ "imports": { "three": "THREE" } }</script>
+    <script type="module">
+      import * as THREE from "THREE";
+      import { GLTFLoader } from "./lib/loaders/GLTFLoader.js";
+
+      const m = mockingbird;
+      m.everyFrame = false;
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(m.width, m.height);
+      document.body.append(renderer.domElement);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#cfd8dc");
+      const sun = new THREE.DirectionalLight("#fff", 3);
+      sun.position.set(2, 4, 3);
+      scene.add(sun, new THREE.HemisphereLight("#fff", "#667", 1.5));
+      const camera = new THREE.PerspectiveCamera(35, m.width / m.height, 0.01, 100);
+      m.ready = (async () => {
+        const { scene: model } = await new GLTFLoader().loadAsync("./model.glb");
+        scene.add(model);
+        const { center, radius } = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+        m.draw = (t) => {
+          // The camera's own move: any path will do.
+          const a = 0.6 + t * 0.7;
+          camera.position.set(Math.sin(a), 0.5 - t * 0.05, Math.cos(a)).multiplyScalar(radius * 4).add(center);
+          camera.lookAt(center);
+          renderer.render(scene, camera);
+        };
+      })();
+    </script>
+  </body>
+</html>
