@@ -101,12 +101,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("copies of MPEG-TS footage
       const jpg = await still(join(dir, "home"), at(`card${n}.ts`), 0, 320);
       expect(numbers(jpg as string)).toEqual([0]);
     }
+    const bare = { clips: [], texts: [], inserts: [] };
     for (const name of ["a.ts", "twice.ts"]) {
       const p = check({
         ...{ version: 1, texts: [], inserts: [], audio: [] },
         clips: [{ id: "a", path: name, from: 0, to: 1 }],
       });
-      expect((await withRate({ clips: [] } as never, at("p.json"), p)).fps).toBe(30);
+      expect((await withRate(bare as never, at("p.json"), p)).fps).toBe(30);
     }
     expect(copies()).toEqual([]);
     expect((await probe(await seekable(at("twice.ts")))).fps).toBe(30);
