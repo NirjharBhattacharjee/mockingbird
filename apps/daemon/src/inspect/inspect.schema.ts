@@ -119,7 +119,8 @@ export const INPUT = {
       },
       window: {
         type: "number",
-        description: "Seconds of each to compare (default 120); offsets up to half of it are found",
+        description:
+          "Seconds of each to compare, 10 to 1200 (default 120); offsets up to half of it are found",
       },
     },
     required: ["paths"],
