@@ -8,6 +8,8 @@ import { LOOKS, userLuts } from "../src/guide.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { still } from "../src/workspace/stills.ts";
 
+const EXACT = "flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp";
+
 /** The page's graded still is the render's picture (docs/COLOUR.md). */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "grade still and render (integration)",
@@ -22,11 +24,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       if (made.exitCode !== 0) throw new Error(made.stderr.toString());
       return made.stdout;
     };
-    /** One frame of `file` at `t`, 640 wide, as RGB bytes. */
+    /** One frame of `file` at `t`, 640 wide, as RGB bytes, read exactly: ffmpeg's usual rounding makes a render 2 to 3 levels dark (#1213). */
     const rgb = (file: string, t?: number) =>
       ffmpeg(
         ...(t === undefined ? [] : ["-ss", String(t)]),
-        ...["-i", file, "-frames:v", "1", "-vf", "scale=640:360", "-f", "rawvideo"],
+        ...["-i", file, "-frames:v", "1", "-vf", `scale=640:360:${EXACT}`, "-f", "rawvideo"],
         ...["-pix_fmt", "rgb24", "-"],
       );
 

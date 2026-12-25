@@ -2,8 +2,8 @@
 
 How `color_match` gives a clip a reference's look, why it stops where it does,
 what was tried and dropped, and what the bench says.
-[COLOUR.md §8](./COLOUR.md#8-reference-match) has the maths of the colour
-transfer. The code is `packages/grade/src/match.ts`.
+The code is `packages/grade/src/match.ts`, and the maths of each step is in the
+comments of the file it's in.
 
 ## 1. The order
 

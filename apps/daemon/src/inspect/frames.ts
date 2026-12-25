@@ -6,6 +6,8 @@ import { contactSheet, GAP, layout, ffmpeg as piped, STRIP } from "../contact-sh
 import { requireFile } from "../runtime.ts";
 import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
+import { firstOf } from "./held.ts";
+import { to709, toJpeg } from "./matrix.ts";
 import { type Grid, heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
 import { stillFolder } from "./still-folder.ts";
 import { seekable } from "./stream.ts";
@@ -17,7 +19,8 @@ import { seekable } from "./stream.ts";
  * second of video at any spacing, and a seek costs per still, so the
  * break-even spacing falls as pictures get bigger: on a 60 s 4K HEVC clip,
  * about 1.2 s (one pass 14.6 s against 18.8 s of seeks at 1 s, 17.7 s
- * against 7.1 s at 2 s); on 1080p, 5 to 8 s. `denseLimit` scales this by
+ * against 7.1 s at 2 s); on 1080p, 5 to 8 s. A minute of 1080p at 1 s went
+ * from 21.0 s to 0.8 s. `denseLimit` scales this by
  * the picture's pixel count.
  */
 export const DENSE = 5;
@@ -38,18 +41,17 @@ export function denseLimit(size: string): number {
  */
 const ROUNDED = 6e-4;
 
-/** The number, from 0, of the first frame of a picture on `grid` at or past `t`. */
-const frameAt = ({ rate, start }: Grid, t: number) =>
-  Math.max(0, Math.ceil((t - ROUNDED - start) * rate));
-
-/** What ffmpeg needs to open a picture on `grid` at that frame: half a frame before it. */
+/**
+ * What ffmpeg needs to open a picture on `grid` at the frame nearest `t`, as a clip cut there
+ * opens on (#1152): half a frame before it.
+ */
 const seekTo = (grid: Grid, t: number) =>
-  Math.max(0, grid.start + (frameAt(grid, t) - 0.5) / grid.rate);
+  Math.max(0, grid.start + (firstOf(grid, { from: t }) - 0.5) / grid.rate);
 
 /**
  * The filters for one pass over a picture on `grid`, opened at `open` seconds, a still every
- * `every` seconds from `from`: each still is the first frame at or past its time, as a seek to it
- * gives, and leaves with its still's number as its timestamp, printed to `list`. A frame's time is
+ * `every` seconds from `from`: each still is the frame nearest its time, the first from half a
+ * frame before it, and leaves with its still's number as its timestamp, printed to `list`. A frame's time is
  * its place on the grid: a .mkv's own is rounded, and one-frame steps then repeated some (#969).
  */
 export function oncePass(
@@ -59,8 +61,10 @@ export function oncePass(
   from = 0,
   open = 0,
 ): string {
+  // Half a frame less the hair by which `firstOf` takes the later of two as near.
+  const early = (0.5 - 1e-6) / rate;
   const since = (t: string) =>
-    `(round((${t}+${open - start})*${rate})/${rate}+${start - from + ROUNDED})`;
+    `(round((${t}+${open - start})*${rate})/${rate}+${start - from + early})`;
   // ld(0) is the next still's number; each frame stores the one after its own time.
   return [
     `select='gte(${since("t")},ld(0)*${every})*st(0,floor(${since("t")}/${every})+1)'`,
@@ -157,7 +161,7 @@ export async function frames(
   if (Math.abs(every / frame - 1) < 0.05) every = frame;
   const most = sheet ? ON_SHEET : MOST;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
-  const sdr = toSdrFor(source.transfer);
+  const as = toSdrFor(source.transfer) ?? to709(source.matrix, false);
   const clear = overGrey(source);
   // A picture has no length: it's one still, at 0 (#898).
   const seconds = source.seconds || (/\.png$/i.test(file) ? 1e-3 : 0);
@@ -168,7 +172,7 @@ export async function frames(
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = stillFolder(thread);
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
-  const scale = `${clear?.grey ?? ""}${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
+  const scale = `${clear?.grey ?? ""}${as ? `${as},` : ""}${toJpeg("'min(1280,iw)'")}`;
   const made: number[] = [];
   let lines: string[] = [];
   try {
@@ -186,12 +190,14 @@ export async function frames(
       made.push(...times.keys());
     } else if (source.grid && every <= denseLimit(source.size)) {
       const open = seekTo(source.grid, from);
+      // The frame nearest the last time can start half a frame after `end`.
+      const length = end + frame - open;
       const list = join(dir, "stills.txt");
       // No `-hwaccel auto` here, though the seeks below use it: on 60 s of 4K HEVC it took
       // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
       // measured without it, so adding it means measuring the cutoff again.
       await ffmpeg(path, [
-        ...["-ss", String(open), "-t", String(end - open), ...(clear?.open ?? []), "-i", file],
+        ...["-ss", String(open), "-t", String(length), ...(clear?.open ?? []), "-i", file],
         ...[
           "-vf",
           `${oncePass(every, list, source.grid, from, open)},${scale}`,

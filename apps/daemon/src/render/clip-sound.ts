@@ -53,7 +53,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
       ? `${STEADIED},atrim=start=${num(heard.from - from)},`
       : "";
   const acut =
-    clip.piece || clip.sound || clip.held !== undefined
+    clip.piece || clip.sound || clip.held !== undefined || from < heard.from
       ? `atrim=start=${num(heard.from - from)}:duration=${num(heard.to - heard.from)},`
       : "";
   // atempo drops up to 0.05 s of the end of what it's given, so it gets more than that after it.
