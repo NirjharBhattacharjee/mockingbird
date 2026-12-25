@@ -1,5 +1,7 @@
 import { firstOf, type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
+import { soundFrames } from "../inspect/sound-frames.ts";
 import type { Placed } from "./place.ts";
+import type { Shaped } from "./types.ts";
 
 /**
  * A long clip cut into pieces for the segment cache (#567). The cache keeps
@@ -181,15 +183,19 @@ export function pieceRuns<C extends Cuttable & Placed>(
  * start (#1036), into `held`. Only for a segment about to be drawn: the source
  * and that start, both in its key, settle it. False if one can't be found:
  * drawn from the next frame instead, the piece would be kept under that key.
+ * Reads where the file's sound frames are too, into `soundFrames` (#1148).
  */
 export async function readHeld(
-  pieces: { from: number; path?: string; piece?: boolean; held?: number }[],
+  pieces: Pick<Shaped, "from" | "path" | "piece" | "held" | "soundFrames">[],
   path: string,
 ): Promise<boolean> {
   for (const c of pieces) {
-    if (!c.piece || !("held" in c) || c.held !== undefined) continue;
+    if (!c.piece) continue;
     const file = c.path ?? path;
-    c.held = await heldFrom(file, c.from, (await probe(file, { grid: false })).zero);
+    const { zero, audio } = await probe(file, { grid: false });
+    if (audio) c.soundFrames = await soundFrames(file, zero);
+    if (!("held" in c) || c.held !== undefined) continue;
+    c.held = await heldFrom(file, c.from, zero);
     // One from after its start isn't on screen there: the picture starts late (#879).
     if (c.held === undefined || c.held > c.from + ON_TIME) return false;
   }

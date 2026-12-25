@@ -2,19 +2,31 @@
 import { onClock, TRACK, tempo } from "@mockingbird/audio";
 import type { Ctx } from "../effects/catalog.ts";
 import { effectFilters } from "../effects/filters.ts";
+import type { SoundFrames } from "../inspect/sound-frames.ts";
 import { num, opened } from "./camera.ts";
 import type { Shaped } from "./types.ts";
 
 /**
- * Each sound frame at the mean of where those up to it say the sound is, begun again after a gap.
- * A Matroska file's times are rounded to the millisecond, and two pieces that each went by their
- * first frame's met up to a millisecond apart, a click in a held note (#1091).
+ * Each sound frame at its own place, from an input opened at `from`. ffmpeg takes the first one's
+ * time from the file and counts samples from there, begun again after a gap, and a Matroska file's
+ * times are rounded to the millisecond: two pieces met up to a millisecond apart, a click in a held
+ * note (#1091). Where the file's sound `frames` are known, that first one is put on the place it
+ * was rounded from (#1148). Otherwise each is at the mean of where those up to it say the sound is.
  */
-const STEADIED = (() => {
+function steadied(from: number, frames?: SoundFrames): string {
   const off = "PTS-N/SR/TB";
   const near = `gt(N,0)*lt(abs(${off}-ld(1)),0.02/TB)`;
-  return `asetpts='N/SR/TB+st(1,if(${near},ld(1)+(${off}-ld(1))/st(2,ld(2)+1),${off}+0*st(2,1)))'`;
-})();
+  if (!frames) {
+    const mean = `ld(1)+(${off}-ld(1))/st(2,ld(2)+1)`;
+    return `asetpts='N/SR/TB+st(1,if(${near},${mean},${off}+0*st(2,1)))'`;
+  }
+  const { start, every } = frames;
+  // When the frame starts: the seek leaves only the end of the first one.
+  const at = `st(3,${from.toFixed(9)}+PTS*TB-${every.toFixed(9)}+NB_SAMPLES/SR)`;
+  const by = `st(4,${start.toFixed(9)}+${every.toFixed(9)}*round((${at}-(${start.toFixed(9)}))/${every.toFixed(9)})-ld(3))`;
+  // One further from any place than rounding puts it, 1 ms for Opus, isn't on one: the sound was cut before it.
+  return `asetpts='N/SR/TB+st(1,if(${near},ld(1),${off}+if(lt(abs(${by}),0.0015),ld(4),0)/TB))'`;
+}
 
 /**
  * A clip's sound with some of it again beside it, backwards, after its end or before its start
@@ -50,7 +62,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   // At a file's start there are none, and `onClock` doesn't fill so short a gap as this would leave.
   const own =
     clip.piece && heard.from - from > 0.02
-      ? `${STEADIED},atrim=start=${num(heard.from - from)},`
+      ? `${steadied(from, clip.soundFrames)},atrim=start=${num(heard.from - from)},`
       : "";
   const acut =
     clip.piece || clip.sound || clip.held !== undefined || from < heard.from

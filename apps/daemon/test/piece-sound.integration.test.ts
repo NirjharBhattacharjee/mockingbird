@@ -14,9 +14,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pieces' sound (integratio
     return p.stdout;
   };
   const NOTE = 441;
-  /** 26 s of a pure note under a picture at `rate`, through `picture` and written with `more`. */
+  /** 26 s of a pure note under a picture at `rate`, through `picture` and written with `more`: an .mp4, or as `name` ends. */
   const source = (name: string, rate: string, picture = "null", ...more: string[]) => {
-    const file = join(dir, `${name}.mp4`);
+    const file = join(dir, name.includes(".") ? name : `${name}.mp4`);
     ffmpeg(
       ...["-f", "lavfi", "-i", `testsrc2=s=160x120:r=${rate}:d=26`],
       ...["-f", "lavfi", "-i", `aevalsrc='0.3*sin(2*PI*${NOTE}*t)':d=26:s=48000`],
@@ -102,6 +102,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pieces' sound (integratio
       expect(Math.abs(moved - Math.round(moved / turn) * turn)).toBeLessThan(2.5);
     }
   }, 60_000);
+
+  // Its times are in whole milliseconds, and each piece went by one of them: up to 32 samples off.
+  test.each([
+    ["24 fps", "24", []],
+    ["29.97 fps", "30000/1001", []],
+    ["30 fps", "30", []],
+    ["60 fps", "60", []],
+    // Of another length, and starting a little before the file does.
+    ["30 fps with MP3 sound", "30", ["-c:a", "libmp3lame"]],
+    ["30 fps, its sound from 0.4567 s on", "30", ["-af", "asetpts=PTS+0.4567/TB"]],
+  ] as [string, string, string[]][])(
+    "an .mkv at %s has no break either (#1148)",
+    async (name, rate, more) => {
+      const file = source(`${name.replace(/\W/g, "")}.mkv`, rate, "null", ...more);
+      const fps = rate === "30000/1001" ? 29.97 : Number(rate);
+      // From on a frame, and between two.
+      for (const from of [1, 1.013]) {
+        const [, pieces] = await both(file, from, fps);
+        expect(broken(pieces)).toBeLessThan(0.1);
+      }
+    },
+    60_000,
+  );
 
   test("a track whose times wobble by 0.7 ms has no break either", async () => {
     const wobble = "(mod(N*7\\,11)-5)*7";
