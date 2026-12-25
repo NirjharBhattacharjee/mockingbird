@@ -73,6 +73,7 @@ an edit where only some clips have a tag, whose colours it changed. So every cli
 in those edits is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
 When the first clip is BT.601 the file is too, what's laid over it is right, and nothing changes.
 The labelled clips are encoded, and a BT.709 one beside them can still be copied (#166).
+A video laid over an edit that has no tag is read as BT.709 whatever is under it (#1225).
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with

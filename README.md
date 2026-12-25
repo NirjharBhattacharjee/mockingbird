@@ -163,7 +163,7 @@ mockingbird never checks for updates by itself. To remove it, follow
 | `guide` | Hands the agent a playbook for one job, like a short, a long-form video or a final review |
 | `status`, `dictionary_list`, `dictionary_add` | Shows what's installed, and keeps the names it should spell right |
 
-Every option is in [docs/MCP.md](docs/MCP.md). Some of these work from the
+[docs/MCP.md](docs/MCP.md) has every tool and what `render` can do. Some of these work from the
 terminal too: `mockingbird transcribe`, `dictionary`, `models` and `status`.
 `mockingbird record voiceover.wav` records a voiceover from your mic.
 
@@ -179,7 +179,7 @@ agent and keeps your dictionary.
 ## 📜 License
 
 - [User guide](docs/README.md): every command, troubleshooting, privacy
-- [MCP.md](docs/MCP.md): every tool and option
+- [MCP.md](docs/MCP.md): the tools, effects, sound and exports
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODELS.md](docs/MODELS.md),
   [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
