@@ -153,8 +153,8 @@ test("MCP clients can discover and read the product-demo playbook without media 
   expect(whole).not.toHaveProperty("result.isError");
 });
 
-test("every client is told to ask the vibe and get the look approved (#264)", () => {
+test("every client is told to ask the vibe, and that a final with graphics needs a yes (#264, #964)", () => {
   expect(INSTRUCTIONS).toContain('guide("look")');
   expect(INSTRUCTIONS).toContain("ask them to pick a vibe");
-  expect(INSTRUCTIONS).toContain("refuses a project with graphics");
+  expect(INSTRUCTIONS).toContain("needs the user's own yes, once a project");
 });

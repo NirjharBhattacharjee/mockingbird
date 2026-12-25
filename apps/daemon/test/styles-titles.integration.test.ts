@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL, STYLES_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /**
  * A title in every style, as a real Chrome draws it (#1114): a long one stays inside the frame,
@@ -37,7 +37,7 @@ async function wrong(name: string, [width, height]: [number, number], check: str
   if (!chrome) throw new Error("no Chrome: run `mockingbird models pull chrome`");
   const out = join(dir, `${name}.mp4`);
   const size = { width, height, fps: 10, duration: 0.1 };
-  return renderHtml(html, { chrome, out, ...size, fonts: fontFaces() });
+  return renderHtml(html, { chrome, out, ...size, fonts: pinnedFonts() });
 }
 
 const LONG = "The quick guide to teaching a small machine how to see the whole world";
@@ -229,7 +229,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", (
         const c = canvas(W, H);
         const said = [];
         const fill = c.fillText.bind(c);
-        c.fillText = (s, ...at) => { said.push(s + " " + c.direction); fill(s, ...at); };
+        // Without the marks and the unbreaking spaces every style's lines get (#1158).
+        const bare = (s) => s.replace(/[\\u2066-\\u2069]/g, "").replaceAll("\\u00A0", " ");
+        c.fillText = (s, ...at) => { said.push(bare(s) + " " + c.direction); fill(s, ...at); };
         const l = style(id, c, 0.2, m);
         l.surface();
         l.title(text);

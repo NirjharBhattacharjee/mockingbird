@@ -10,6 +10,7 @@ import {
   type Look,
   type Pt,
   progress,
+  RTL,
   type Style,
   type Tone,
   trace,
@@ -97,7 +98,7 @@ function make(ctx: any, t: number, m: any): Look {
       c.fillStyle = color;
       c.textBaseline = "middle";
       c.fillText(s, 1, (fs + 4) / 2);
-      for (let i = s.indexOf("%"); i >= 0; i = s.indexOf("%", i + 1)) {
+      for (let i = RTL.test(s) ? -1 : s.indexOf("%"); i >= 0; i = s.indexOf("%", i + 1)) {
         const x = 1 + Math.round(probe.measureText(s.slice(0, i)).width);
         c.clearRect(x, 0, Math.round(probe.measureText("%").width), fs + 4);
         c.fillRect(x, 3, 2, 2);
@@ -111,8 +112,7 @@ function make(ctx: any, t: number, m: any): Look {
       c.putImageData(img, 0, 0);
       if (g.document?.fonts.status !== "loading") texts.set(key, tex);
     }
-    const w = tex.width * scale;
-    const h = tex.height * scale;
+    const [w, h] = [tex.width * scale, tex.height * scale];
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(tex, Math.round(left), Math.round(y - h / 2), w, h);

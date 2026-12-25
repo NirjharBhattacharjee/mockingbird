@@ -4,6 +4,7 @@ import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { cameIn, noteCameIn } from "./came-in.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
+import { lengthsIn } from "./lengths.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
@@ -96,11 +97,12 @@ export function files(ctx: Context & { home: string }) {
     const at = (what: string, key: string, value: string) =>
       `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
     const since = came(p);
+    const lengths = lengthsIn(ctx.ws, p.id);
     const items = held(p.dir).map(async (i) => {
       const url = at("file", "path", i.path);
       const seen = i.kind === "footage" || i.kind === "pictures";
       const plays = i.kind === "footage" || i.kind === "music";
-      const seconds = plays ? (await read(i.real))?.seconds : undefined;
+      const seconds = plays ? await lengths.of(i.real) : undefined;
       return {
         kind: i.kind,
         name: i.name,
@@ -113,8 +115,10 @@ export function files(ctx: Context & { home: string }) {
       };
     });
     const own = finished(p.dir);
+    const listed = await Promise.all(items);
+    lengths.keep();
     return {
-      items: await Promise.all(items),
+      items: listed,
       finished: [
         ...own.map((o) => ({
           name: o.name,
