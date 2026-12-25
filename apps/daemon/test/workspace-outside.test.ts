@@ -18,6 +18,7 @@ import type { ThreadVideo } from "@mockingbird/wire";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
+import { NO_PICTURE } from "./workspace-setup.ts";
 
 /**
  * Footage that isn't in the thread's folder (#559): a file attached to a
@@ -106,8 +107,8 @@ test("a clip cut from a file outside the thread has a still, and only by the ser
   const still = v.timelines[0]?.clips[1]?.still ?? "";
   expect(still).toContain(`file=${encodeURIComponent(loose)}&t=1&k=`);
   expect(v.versions[0]?.changes[0]?.after).toBe(still);
-  // The fake footage has no frame: 404 says the route took the address and ffmpeg found nothing.
-  expect((await get(still)).status).toBe(404);
+  // The fake footage has no frame: that says the route took the address and ffmpeg found nothing.
+  expect((await get(still)).status).toBe(NO_PICTURE);
 
   // The page can't ask for a file by itself: no signature, another file's, or another thread's.
   const bare = still.replace(/&k=.*/, "");

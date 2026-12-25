@@ -133,6 +133,6 @@ test("a missing ffmpeg or ffprobe is named", async () => {
     // An empty folder for a PATH: the program isn't found, whatever this computer has.
     const error = await thrown(() => Bun.spawn([program], { env: { PATH: root } }));
     expect(sentence(error)).toStartWith("ffmpeg is missing from this computer");
-    expect(sentence(error)).toContain("`mockingbird doctor`");
+    expect(sentence(error)).toContain("`mockingbird setup`");
   }
 });
