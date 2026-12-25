@@ -214,7 +214,7 @@ with its clear parts kept (#1241): a tiled HEIC keeps them in a second grid of
 tiles, and an AVIF that keeps its colours darkened by them has that undone. If
 ffmpeg can't read them, the call fails and asks for a PNG. Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
 within 2 of 255 of what macOS makes, and a colour sRGB doesn't have is clipped. An
-HDR one (PQ, HLG) is brought to SDR as footage is. A GIF of one frame gets a PNG too. One
+HDR one (PQ, HLG) is brought to SDR as footage is, from BT.2020 or Display P3. A GIF of one frame gets a PNG too. One
 that moves, and a moving AVIF, stay videos. A 12-megapixel photo takes 1 to 3 s on
 an M3 Mac. An ffmpeg that can't read a photo, or gives one tile of it, makes the
 call fail with what to do. An SVG isn't drawn, as a clip or an insert: use a PNG,

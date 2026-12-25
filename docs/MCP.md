@@ -287,6 +287,10 @@ with the hue kept, pulls out-of-gamut colours toward their grey, and
 encodes for gamma 2.4. It's written once to the temp folder under a name
 taken from its contents, so a changed conversion never reuses an old file.
 
+HDR in Display P3 is brought to BT.2020 first, in light, so it has the same
+colours as the same picture in BT.2020 (#1244). Its YUV is read by the matrix
+the file names, since macOS writes BT.709's.
+
 Measured on a 59 s vlog from 11 iPhone HLG clips, the render before the
 motion pass: it was tagged HLG/BT.2020 in an 8-bit SDR file, with mean luma
 0.52, saturation 0.11 and skin 8.4° off the skin-tone line. Now it's tagged
