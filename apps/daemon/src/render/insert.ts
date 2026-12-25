@@ -49,9 +49,15 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   const drawing = /^(unknown)?$/.test(pix) && notDrawn(basename(given.path));
   if (drawing) throw new Error(drawing);
   const decoder = alpha ? decoderFor(codec) : undefined;
-  const sdr =
+  // libvpx hands over VP8 without the file's tag, and ffmpeg took it for BT.601 (#983).
+  const tagged = decoder === "libvpx" && matrix && matrix !== "unknown";
+  const sdr = [
+    tagged ? `setparams=colorspace=${matrix}` : undefined,
     (still ? undefined : toSdrFor(transfer)) ??
-    (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined);
+      (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined),
+  ]
+    .filter(Boolean)
+    .join(",");
   return {
     ...insert,
     ...(sdr && { sdr }),

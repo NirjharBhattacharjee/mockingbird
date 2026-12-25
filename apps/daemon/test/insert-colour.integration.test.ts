@@ -66,6 +66,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     const as709 = ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p"];
     made(clear, ...as709, "-c:v", "libvpx-vp9", ...vpx, at("vp9.webm"));
     made(clear, ...as709, "-c:v", "libvpx", ...vpx, at("vp8.webm"));
+    ffmpeg("-i", at("vp9.webm"), "-c", "copy", at("vp9.mkv"));
+    const red = clear.replace("r=200:g=150:b=100", "r=220:g=60:b=40");
+    made(red, ...as709, "-c:v", "libvpx", ...vpx, at("red8.webm"));
     made(
       `${flat("black")},${bars}`,
       ...["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"],
@@ -307,7 +310,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
 
   const TAN = [200, 150, 100];
   const left = { shape: "rect", x: 0, y: 0, w: 0.5, h: 1 };
-  for (const file of ["vp9.webm", "vp8.webm"]) {
+  for (const file of ["vp9.webm", "vp8.webm", "vp9.mkv"]) {
     test(`a see-through ${file} shows the picture behind it (#1083)`, async () => {
       for (const effects of [
         [],
@@ -327,6 +330,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
       }
     }, 60_000);
   }
+
+  test("a see-through VP8 insert's colours are read by its tag, in one pass and from segments (#983)", async () => {
+    const red = { path: at("red8.webm"), from: 0, to: 0.4 };
+    for (const main of ["grey-709.mp4", "bars-601.mp4"]) {
+      for (const [effects, cache] of [
+        [[], false],
+        [[], true],
+        [[{ name: "grade", exposure: 0.001 }], false],
+      ] as [Effect[], boolean][]) {
+        const out = at(`out-${count++}.mp4`);
+        await render(at(main), [{ ...bare }], { inserts: [{ ...red, effects }], cache, out });
+        const got = shot(out)(200);
+        const what = `${main} ${effects.length} ${cache} ${got}`;
+        expect([what, far(got, [220, 60, 40]) < 7]).toEqual([what, true]);
+      }
+    }
+  }, 60_000);
 
   test("a VP9 insert that isn't see-through is drawn as it was (#1083)", async () => {
     near((await on("grey-709.mp4", "solid.webm", [])).shot, shot(at("bars-709.mp4")));
