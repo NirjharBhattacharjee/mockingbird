@@ -187,11 +187,11 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 
 A graded still may differ from the render by a mean of 2 in 255 at most.
 `apps/daemon/test/grade.integration.test.ts` checks it on colour bars with the
-contrast taken out: 1.87 for a log grade with a look, 1.78 with the tone sliders,
+contrast taken out: 1.79 for a log grade with a look, 1.64 with the tone sliders,
 wheels, a hue curve and a library LUT as well.
 
 The frame is kept at 1.5 times the still's width, graded, and only then scaled.
-At the still's own width the first one is 2.31 off: the filter's 4:2:0 step
+At the still's own width the first one is 2.07 off: the filter's 4:2:0 step
 halves the colour of a small picture.
 
 Keeping that frame also makes each new grade of a moment quick. A still on an
