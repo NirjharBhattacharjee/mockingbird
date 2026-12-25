@@ -40,6 +40,9 @@ export function ownHome() {
   });
 }
 
+/** What a still of footage ffmpeg can't read answers: no picture, or on a computer without ffmpeg, that (#950). */
+export const NO_PICTURE = Bun.which("ffmpeg") ? 404 : 501;
+
 /** For `afterEach`: closes every socket and server a test opened, and removes its folders. */
 export async function cleanup() {
   for (const s of sockets.splice(0)) s.close();

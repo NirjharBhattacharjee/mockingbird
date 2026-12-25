@@ -1,8 +1,8 @@
-import type { Rendering, ThreadVideo } from "@mockingbird/wire";
+import { type Rendering, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { remember } from "./seen";
 import type { Transport } from "./transport";
-import { AGAIN_MS, refreshes, wait } from "./video";
+import { AGAIN_MS, goneOn, refreshes, wait } from "./video";
 
 export type VideoState = {
   video?: ThreadVideo;
@@ -19,6 +19,11 @@ export type VideoState = {
   stale?: boolean;
   /** Why the last draft failed, until another starts. */
   failed?: string;
+  /**
+   * What that draft was of, when it failed for a file that can't be found, or the project's folder:
+   * over once they're all back, and until then `failed` names those still gone (#909).
+   */
+  lost?: { video: string; full?: boolean };
   /** Fetches again at once, after a change the page made. */
   reload: () => void;
   /** Lists the next older versions too (#568), until the thread changes. */
@@ -27,6 +32,13 @@ export type VideoState = {
 
 /** Each thread's video as it was last fetched, shown at once when it's opened again (#570). */
 const seen = new Map<string, ThreadVideo>();
+
+/** Why the last draft failed, as `video` is now: nothing once every file it needed is back. */
+function stillFailed({ failed, lost }: Pick<VideoState, "failed" | "lost">, video: ThreadVideo) {
+  if (!lost || video.away) return { failed, lost };
+  const names = video.timelines.filter((tl) => tl.name === lost.video).flatMap(goneOn);
+  return names.length ? { failed: unmadeSaid(names, lost.full), lost } : {};
+}
 
 /** How many more versions each `older` lists: the server's own first page. */
 const PAGE = 30;
@@ -82,7 +94,7 @@ export function useVideo(
           thread,
           video,
           rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
-          failed: now.thread === thread ? now.failed : undefined,
+          ...(now.thread === thread && stillFailed(now, video)),
         }));
       } catch (e) {
         if (!current()) return;
@@ -129,12 +141,17 @@ export function useVideo(
         thread,
         rendering,
         failed: m.error,
+        lost: m.gone && { video, full },
       }));
       if (m.fraction === undefined) soon.current();
     });
+    // Back from the Finder or another app: a file may have been moved, deleted or put back (#909).
+    const back = () => soon.current();
+    window.addEventListener("focus", back);
     return () => {
       alive = false;
       clearTimeout(timer);
+      window.removeEventListener("focus", back);
       off();
     };
   }, [t, thread, project]);

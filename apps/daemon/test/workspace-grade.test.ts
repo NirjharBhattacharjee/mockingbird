@@ -28,7 +28,7 @@ import {
 } from "../src/colour/library.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf, withGrade } from "../src/workspace/grade.ts";
-import { CLIP, cleanup, ownHome, setup } from "./workspace-setup.ts";
+import { CLIP, cleanup, NO_PICTURE, ownHome, setup } from "./workspace-setup.ts";
 
 ownHome();
 
@@ -138,7 +138,7 @@ test("the still route refuses a grade that isn't one", async () => {
   expect((await get("grade=nope")).status).toBe(400);
   expect((await get(`grade=${encodeURIComponent('{"input":"dlog"}')}`)).status).toBe(400);
   // Footage ffmpeg can't read is no picture, graded or not.
-  expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(404);
+  expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(NO_PICTURE);
 });
 
 test("the source route serves a clip's video whole, and no other kind of file", async () => {

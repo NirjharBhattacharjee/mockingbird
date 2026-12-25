@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { CaptionWords } from "./caption-words";
 import { Inspector, type Kind } from "./inspector";
+import { Missing } from "./missing";
 import type { Hand } from "./picture";
 import { Row, Ruler } from "./row";
 import { Shortcuts } from "./shortcuts";
@@ -215,6 +216,7 @@ export function TimelineView(props: {
           )}
         </p>
       ))}
+      {tl && <Missing tl={tl} away={video.away} />}
       {empty || !tl ? (
         // A damaged video isn't empty: what's wrong with it is said above.
         !(video.damaged?.length && video.timelines.length === 0) && (
