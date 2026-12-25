@@ -12,6 +12,8 @@ export type Answer = "accept" | "decline" | "cancel";
 export type Call = {
   progress: Progress;
   ask?: (question: string, look?: string) => Promise<Answer>;
+  /** Puts a JPEG in the reply beside the tool's text, for a client that can't open the file (#969). */
+  show?: (jpeg: string) => void;
 };
 
 export type Tool = {

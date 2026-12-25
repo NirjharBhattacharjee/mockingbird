@@ -129,7 +129,7 @@ in a rendered video.
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
 | A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
 | Versions | a git repository inside the project folder |
-| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
+| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames` are in its hidden `.stills/`: in no version, and all but the newest 10 calls' go once an hour old, unless the edit uses them (#969) |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
@@ -277,7 +277,7 @@ captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most, and
 drawn at the shape the render shows it: footage with non-square pixels is
-stretched to its display shape (#570); with
+stretched to its display shape (#570), and a see-through file lies over mid grey (#997); with
 no ffmpeg the page shows none. A source outside the thread's folder (a
 file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the

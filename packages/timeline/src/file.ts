@@ -52,9 +52,14 @@ const why = (error: unknown): string => {
 /**
  * `temp` renamed over `file`. Windows refuses while anything has `file` open
  * (the workspace reading it, a virus scanner), so there it's tried again for
- * about a second before giving up (#1237).
+ * about a second before giving up (#1237, #1239).
  */
-function over(temp: string, file: string, rename: typeof renameSync, platform: string): void {
+export function renameOver(
+  temp: string,
+  file: string,
+  rename = renameSync,
+  platform: string = process.platform,
+): void {
   for (let attempt = 1; ; attempt++) {
     try {
       rename(temp, file);
@@ -77,8 +82,8 @@ export function save(
   file: string,
   p: Project,
   was?: Stats,
-  rename = renameSync,
-  platform: string = process.platform,
+  rename?: typeof renameSync,
+  platform?: string,
 ): void {
   const temp = `${file}.${process.pid}.tmp`;
   try {
@@ -89,7 +94,7 @@ export function save(
         utimesSync(temp, was.atimeMs / 1000, was.mtimeMs / 1000);
       } catch {} // it can't be set: older renders say they're from before the last change
     }
-    over(temp, file, rename, platform);
+    renameOver(temp, file, rename, platform);
   } catch (error) {
     try {
       rmSync(temp, { force: true });

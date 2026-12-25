@@ -39,7 +39,7 @@ const metrics = (sw: number) =>
     palette: { emd: 6.2, unmatched: [2] },
   }) as never;
 
-/** What F1's `matchFiles` gives, made up: a warm grade and a LUT, with the request kept. */
+/** What `matchFiles` gives, made up: a warm grade and a LUT, with the request kept. */
 const seen: MatchRequest[] = [];
 const stub = async (r: MatchRequest): Promise<MatchResult & { lutPath?: string }> => {
   seen.push(r);

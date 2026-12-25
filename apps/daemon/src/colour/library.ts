@@ -1,23 +1,22 @@
 /**
- * The user's LUT library (docs/COLOUR_PLAN.md, foundation): `.cube` files in
+ * The user's LUT library: `.cube` files in
  * `<home>/luts`, each named by `LUT_NAME`, that a grade's `lut` names. A
  * reference match saves its LUT here as `match-<hash>` (the workspace's once the
  * grade is kept); `color_lut` imports
- * into it and lists it (F5).
+ * into it and lists it.
  */
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
+import { renameOver } from "@mockingbird/timeline";
 import { userLuts } from "../guide.ts";
 import { isThere, mockingbirdHome } from "../runtime.ts";
 
@@ -28,11 +27,7 @@ export function lutPath(name: string, dir = userLuts()): string {
   return join(dir, `${name}.cube`);
 }
 
-/** `match-` and the first 12 hex digits of the sha256 of `cube`: a match's LUT name. */
-export const matchName = (cube: string) =>
-  `match-${createHash("sha256").update(cube).digest("hex").slice(0, 12)}`;
-
-/** Whether `name` is one `matchName` gives, and not a LUT the user imported under a name like it. */
+/** Whether `name` is a match's (`match-` and 12 hex digits), and not a LUT the user imported under a name like it. */
 export const isMatch = (name: string) => /^match-[0-9a-f]{12}$/.test(name);
 
 /** Saves `cube` (a `.cube`'s text) as library LUT `name`, replacing one of that name; its path. */
@@ -42,7 +37,7 @@ export function saveLut(name: string, cube: string, dir = userLuts()): string {
   if (dir === pendingLuts()) prunePending(dir);
   const part = `${file}.${process.pid}-${Date.now()}.part`;
   writeFileSync(part, cube);
-  renameSync(part, file);
+  renameOver(part, file);
   return file;
 }
 

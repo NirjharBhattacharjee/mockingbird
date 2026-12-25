@@ -26,7 +26,7 @@ function thin(xs: Float64Array, w: Float64Array, most: number): [Float64Array, F
 /**
  * Sliced Wasserstein-2 between two weighted sets of Oklab colours, over 64
  * fixed directions and 256 quantiles, in JNDs (ΔE_OK 0.02). With
- * cluster-balanced weights it's F4's `swGrade`.
+ * cluster-balanced weights it's the metrics' `swGrade`.
  */
 export function sliced(
   x: Float64Array,

@@ -6,15 +6,15 @@
  *   bun run bench:models                          # every model in ~/.mockingbird/models
  *   bun run bench:models ggml-base.en.bin ...     # only these
  *
- * Warm time is the number that matters: the daemon keeps whisper-server
- * running, so only the first dictation after a restart pays the load.
+ * Each clip is heard as it is, as `transcribe` hears a file: no loudness
+ * change first.
  */
 import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 // bench/ isn't a workspace, so the packages are imported by path.
 import { startWhisperServer } from "../packages/asr/src/index.ts";
-import { normalizeLoudness, readWavFile } from "../packages/audio/src/index.ts";
+import { readWavFile } from "../packages/audio/src/index.ts";
 import { corpus, pct, wordErrors } from "./corpus.ts";
 
 const PORT = Number(process.env.MOCKINGBIRD_BENCH_PORT ?? 8794);
@@ -28,9 +28,7 @@ const files = (
 ).map((f) => (f.includes("/") ? f : join(models, f)));
 
 const clips = corpus();
-const audio = await Promise.all(
-  clips.map(async (c) => normalizeLoudness(await readWavFile(c.wav))),
-);
+const audio = await Promise.all(clips.map((c) => readWavFile(c.wav)));
 
 /** Resident memory of the whisper-server on our port, in MB. */
 function serverMb(): number {

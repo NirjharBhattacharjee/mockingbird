@@ -4,8 +4,7 @@ This is what two research passes in December 2026 found about grading
 footage like a colourist and matching a reference look, and what we decided
 because of it. One pass covered the papers on colour transfer. The other
 covered how films are graded and what Premiere's Lumetri and DaVinci
-Resolve actually offer. The plan that follows from it is
-[COLOUR_PLAN.md](./COLOUR_PLAN.md) (#560). What the engine does today is
+Resolve actually offer. The work that followed is #560. What the engine does today is
 [COLOUR.md](./COLOUR.md).
 
 Where a formula is a vendor's undocumented behaviour, it's our

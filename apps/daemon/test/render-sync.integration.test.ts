@@ -381,7 +381,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         // The tone starts with the white: 1.5 s into the first clip and 1.2 s into the second.
         const starts = loud(out).flatMap((on, i, all) => (on && !all[i - 1] ? [i / 500] : []));
         const want = Array.from({ length: n }, (_, k) => [k * 161 + 45, k * 161 + 141]).flat();
-        expect(starts.map((s, i) => Math.abs(s - (want[i] as number) / 30) < 0.01)).toEqual(
+        // Every second one is in the faster clip, where atempo puts a tone about 10 ms early.
+        const near = (i: number) => (i % 2 ? 0.015 : 0.01);
+        expect(starts.map((s, i) => Math.abs(s - (want[i] as number) / 30) < near(i))).toEqual(
           want.map(() => true),
         );
       }
