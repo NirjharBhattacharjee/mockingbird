@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { ago, fold, UNSAVED } from "@/lib/video";
+import { AWAY, ago, fold, UNSAVED } from "@/lib/video";
 import { useStaying } from "../staying";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
@@ -101,11 +101,13 @@ export const Versions = memo(function Versions(props: {
             </button>
           ))}
         </div>
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-          {view === "changes"
-            ? `${against.length} ${against.length === 1 ? "change" : "changes"}`
-            : `${video.count ?? video.versions.length} versions`}
-        </span>
+        {!video.away && (
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            {view === "changes"
+              ? `${against.length} ${against.length === 1 ? "change" : "changes"}`
+              : `${video.count ?? video.versions.length} versions`}
+          </span>
+        )}
       </div>
       {video.current && (
         // Just kept, it arrives softly, with a tick: the one confirmation a keep gets.
@@ -125,7 +127,11 @@ export const Versions = memo(function Versions(props: {
       {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
       {video.versions.length === 0 ? (
         <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-          {video.missing ? MISSING : "No versions yet. Each edit the agent saves shows up here."}
+          {video.away
+            ? AWAY
+            : video.missing
+              ? MISSING
+              : "No versions yet. Each edit the agent saves shows up here."}
         </p>
       ) : view === "changes" ? (
         against.length > 0 ? (
