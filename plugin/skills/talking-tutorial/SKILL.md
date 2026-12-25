@@ -11,9 +11,8 @@ tools from a couch. Only the numbers below came out of that study. None of
 the creator's footage, music, graphics or branding is used.
 
 Run **long-form** for the cut itself: pauses, retakes, chapters, the
-captions file. This playbook sets how the result looks and moves. Run
-**look** first as always: offer this look as one of the three vibes, show
-the board, and wait for a yes.
+captions file. This playbook sets how the result looks and moves. If the user
+hasn't said what feel they want, this style is one to offer them.
 
 ## The numbers
 
