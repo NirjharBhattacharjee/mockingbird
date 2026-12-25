@@ -41,6 +41,9 @@ export async function main(args: string[]): Promise<number> {
   await new Promise<void>((done) => {
     process.once("SIGINT", done);
     process.once("SIGTERM", done);
+    // The terminal window was closed (#961). `on`, as the system and the shell each send one,
+    // and with no listener the second would end us while the render is still being stopped.
+    process.on("SIGHUP", done);
     // The desktop app holds our stdin open; when it goes, so do we.
     if (values.json) {
       (async () => {
