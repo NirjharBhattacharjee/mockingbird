@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, removeDir } from "./browser.ts";
-import { compared, ffmpeg, inside, STILL, stillOf } from "./pixels.ts";
+import { compared, exactly, ffmpeg, inside, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The colour tab's still over a render that reframes its clip (#620): a
@@ -24,7 +24,7 @@ const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKIN
 const small = (input: string[], crop?: string) =>
   ffmpeg(
     ...input,
-    ...["-frames:v", "1", "-vf", [crop, inside, "scale=54:96"].filter(Boolean).join(",")],
+    ...["-frames:v", "1", "-vf", [crop, inside, exactly(54, 96)].filter(Boolean).join(",")],
     ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
 const projectFile = () => {
