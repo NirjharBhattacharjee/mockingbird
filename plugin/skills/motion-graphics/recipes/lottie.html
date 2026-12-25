@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- A Lottie animation. Put lottie.min.js (npm: lottie-web, build/player/) and the animation's JSON beside this page. -->
+<html lang="en">
+  <body style="margin: 0; background: #fff">
+    <div id="stage" style="width: 100vw; height: 100vh"></div>
+    <script src="./lottie.min.js"></script>
+    <script>
+      mockingbird.ready = (async () => {
+        const animationData = await (await fetch("./animation.json")).json();
+        const film = window.lottie.loadAnimation({ container: document.querySelector("#stage"), renderer: "svg", autoplay: false, loop: false, animationData });
+        if (!film.isLoaded) await new Promise((done) => film.addEventListener("DOMLoaded", done));
+        mockingbird.draw = (t) => film.goToAndStop(Math.min(t * 1000, film.getDuration() * 1000 - 1));
+      })();
+    </script>
+  </body>
+</html>
