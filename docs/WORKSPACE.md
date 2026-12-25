@@ -129,7 +129,7 @@ in a rendered video.
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
 | A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
 | Versions | a git repository inside the project folder |
-| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames` are in its hidden `.stills/`: in no version, and all but the newest 10 calls' go once an hour old (#969) |
+| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames` are in its hidden `.stills/`: in no version, and all but the newest 10 calls' go once an hour old, unless the edit uses them (#969) |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |

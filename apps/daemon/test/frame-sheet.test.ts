@@ -98,7 +98,7 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a sheet of still
   test("a sheet has at most 40 stills and says where to go on from", async () => {
     const said = await frames(at("wide.mp4"), 1 / 24, { sheet: true });
     expect(said).toContain(
-      "40 stills; a call reads at most 40 times, so call again with from: 1.667",
+      "40 stills; a call reads at most 40 times, so call again with from: 1.666667",
     );
   });
 
@@ -142,11 +142,38 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a sheet of still
     };
     for (let i = 0; i < 12; i++) old(`frames-new${i}`, 0.1);
     for (const name of ["frames-old1", "frames-old2", "mine"]) old(name, 3);
+    // Two more that the edit uses, one in its project file and one in a page.
+    for (const name of ["frames-shot", "frames-page"]) old(name, 3);
+    const film = join(thread, "videos", "Film");
+    mkdirSync(film, { recursive: true });
+    const insert = { path: "../../.stills/frames-shot/0002.jpg" };
+    writeFileSync(join(film, "project.json"), JSON.stringify({ inserts: [insert] }));
+    writeFileSync(join(film, "a.html"), "<img src='../../.stills/frames-page/0001.jpg'>");
     await frames(at("wide.mp4"), 1, { thread });
     const left = readdirSync(top);
     expect(left.filter((n) => n.startsWith("frames-old"))).toEqual([]);
     expect(left).toContain("mine");
-    expect(left).toHaveLength(14);
+    expect(left).toEqual(expect.arrayContaining(["frames-shot", "frames-page"]));
+    expect(left).toHaveLength(16);
+  });
+
+  test("leaves nothing behind when the sheet can't be shown", async () => {
+    const thread = at("failed");
+    mkdirSync(thread);
+    const show = () => {
+      throw new Error("stopped");
+    };
+    const asked = frames(at("wide.mp4"), 1, { thread, sheet: true, show });
+    await expect(asked).rejects.toThrow("stopped");
+    expect(readdirSync(join(thread, ".stills"))).toEqual([]);
+  });
+
+  test("a file named .stills is left alone", async () => {
+    const thread = at("file");
+    mkdirSync(thread);
+    writeFileSync(join(thread, ".stills"), "mine");
+    expect(await frames(at("wide.mp4"), 1, { thread })).toContain("mockingbird-frames-");
+    expect(readFileSync(join(thread, ".stills"), "utf8")).toBe("mine");
   });
 
   test.skipIf(process.platform === "win32")("never follows a link out of the thread", async () => {
