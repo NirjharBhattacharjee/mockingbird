@@ -4,7 +4,7 @@ import { callSignal } from "@mockingbird/motion/children";
 import { SENTENCE_END } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
-import { probe } from "../inspect/probe.ts";
+import { probe, sounded } from "../inspect/probe.ts";
 import type { Engines } from "../install/whisper.ts";
 import {
   englishOnly,
@@ -202,11 +202,13 @@ export async function transcribe(
   };
   if (to !== undefined && to <= (from ?? 0)) throw await nothing();
   // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
-  const audio: PcmAudio = await loadAudio(path, {
-    signal: callSignal(),
-    ...(from !== undefined && from > 0 ? { from } : {}),
-    ...(to === undefined ? {} : { to }),
-  });
+  const audio: PcmAudio = await sounded(path, () =>
+    loadAudio(path, {
+      signal: callSignal(),
+      ...(from !== undefined && from > 0 ? { from } : {}),
+      ...(to === undefined ? {} : { to }),
+    }),
+  );
   const rate = audio.sampleRate;
   if (!audio.samples.length) throw await nothing();
   const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;

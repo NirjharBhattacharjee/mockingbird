@@ -95,7 +95,8 @@ const drawnFrom = (html: string) => (files: string[]) => {
  * rendered alone with its transparency (ProRes 4444) at the project's size
  * and rate for its stretch, kept under ~/.mockingbird/cache/overlays/ by the
  * page's folder and the look, and laid over the cut like b-roll. A page's
- * `mockingbird.audio` joins the project's sound, timed from the overlay.
+ * `mockingbird.audio` joins the project's sound, timed from the overlay. `warnings`
+ * are what went wrong in a page that was drawn all the same, kept with it (#985).
  */
 export async function overlays(
   inserts: Insert[],
@@ -105,9 +106,10 @@ export async function overlays(
   progress?: Fraction,
   /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
   draw: typeof sandboxed = sandboxed,
-): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
+): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[]; warnings: string[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
+  const warnings: string[] = [];
   for (const [i, insert] of inserts.entries()) {
     progress?.(i / inserts.length);
     if (!/\.html?$/i.test(insert.path)) {
@@ -136,7 +138,8 @@ export async function overlays(
     const fonts = fontFaces();
     const hash = createHash("sha256").update(
       JSON.stringify([
-        3,
+        // Up one when pages are drawn differently: 4 is what #985 waits for and warns about.
+        4,
         basename(page),
         look,
         duration,
@@ -163,6 +166,8 @@ export async function overlays(
     const cache = join(mockingbirdHome(), "cache", "overlays");
     const mov = join(cache, `${key}.mov`);
     const listed = join(cache, `${key}.json`);
+    // Only there when there are some.
+    const warned = join(cache, `${key}.warnings.json`);
     if (hit(mov) && existsSync(listed)) {
       log(`${basename(page)}: reusing the overlay rendered before`);
     } else {
@@ -192,17 +197,27 @@ export async function overlays(
         );
         const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
         writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
-        // The sounds first: a reader goes by the .mov, and finds its list there.
+        rmSync(warned, { force: true });
+        if (result.warnings?.length) {
+          writeFileSync(`${part}.warnings.json`, JSON.stringify(result.warnings));
+          renameSync(`${part}.warnings.json`, warned);
+        }
+        // These first: a reader goes by the .mov, and finds its lists there.
         renameSync(`${part}.json`, listed);
         renameSync(`${part}.mov`, mov);
       } finally {
         rmSync(`${part}.mov`, { force: true });
         rmSync(`${part}.json`, { force: true });
+        rmSync(`${part}.warnings.json`, { force: true });
         if (filled !== page) rmSync(filled, { force: true });
       }
     }
     laid.push({ ...insert, path: mov, ...(hidden && { drawnFrom: hidden }) });
     const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
+    if (existsSync(warned)) {
+      for (const w of JSON.parse(readFileSync(warned, "utf8")) as string[])
+        warnings.push(`${basename(page)}: ${w}`);
+    }
     for (const [i, t] of (Array.isArray(sounds) ? sounds : []).map((v) => v ?? {}).entries()) {
       const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
       heard.push({
@@ -216,5 +231,5 @@ export async function overlays(
     }
   }
   progress?.(1);
-  return { inserts: laid, sounds: heard };
+  return { inserts: laid, sounds: heard, warnings: [...new Set(warnings)] };
 }

@@ -281,6 +281,7 @@ export function fake(
     captions: (id, name) => captions.words(id, name),
     back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),
+    stays: async () => ({ files: [] }),
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));

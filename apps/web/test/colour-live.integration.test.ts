@@ -114,15 +114,46 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       // its 8-bit YUV and JPEG pulling red and blue down about 1.8.
       expect(diff).toBeLessThanOrEqual(4);
 
+      // With a hue curve, a drag shows the small LUT as it goes and the full one once it's let go (#894).
+      const curve = `document.querySelector('input[aria-label="Hue/sat curve points"]')`;
+      await page.click("Curves", '#dock-panel [role="tab"]');
+      await page.click("Hue/sat", "#dock-panel [aria-label='Secondary curve'] button");
+      await page.until(curve);
+      await page.eval(`${curve}.focus(); ${curve}.select()`);
+      await page.text("0/0.5 0.4/0.7 1/0.5");
+      await page.key("Enter");
+      await page.until(`decodeURIComponent(${LIVE}.dataset.lut).includes("hueSat")`, 20_000);
+      await page.click("Basic", '#dock-panel [role="tab"]');
+      const [x, y, w] = await page.eval<[number, number, number]>(`(() => {
+        const s = document.querySelector('[role="slider"][aria-label="Exposure"]');
+        s.scrollIntoView({ block: "center" });
+        const b = s.getBoundingClientRect();
+        return [b.x, b.y + b.height / 2, b.width];
+      })()`);
+      await page.eval(`window.luts = new Set(); window.seen = setInterval(() => luts.add(${LIVE}?.dataset.lut), 5);
+        window.stills = []; new PerformanceObserver((l) => stills.push(...l.getEntries().map((e) => e.name).filter((n) => n.includes("/still?")))).observe({ type: "resource" })`);
+      await page.mouse("down", x + w * 0.55, y);
+      for (let i = 0; i < 40; i++) {
+        await page.mouse("move", x + w * (0.55 + i / 400), y);
+        await Bun.sleep(25);
+      }
+      await page.mouse("up", x + w * 0.65, y);
+      const small = `[...luts].filter((l) => l?.endsWith("&moving=1"))`;
+      await page.until(`${small}.length > 1`);
+      await page.until(`!${LIVE}.dataset.lut.includes("moving")`, 20_000);
+      // The stills on the way leave nothing kept (#891), and the settled one is asked for whole.
+      await page.until(`stills.length > 1 && !stills.at(-1).includes("moving=1")`, 20_000);
+      expect(await page.eval<boolean>(`stills.some((s) => s.includes("moving=1"))`)).toBe(true);
+      await page.eval("clearInterval(seen)");
+
       // Playing, the live frame takes the still's place and moves with the video.
       await page.eval(`document.querySelector("video").play()`);
       await page.until(`document.querySelector("[data-live]")?.closest(".invisible") === null`);
       await page.until(`!document.querySelector('img[data-graded="after"]')`);
       await page.until(`Number(${LIVE}.dataset.at) > 2.2`, 10_000);
       // The badge itself: the project is called "Live" too.
-      expect(
-        await page.eval<string>(`document.querySelector('[title^="Colour only"]')?.textContent`),
-      ).toBe("Live");
+      // Waited for: a slow page's view can be behind, and hidden, at any one instant (#1171).
+      await page.until(`document.querySelector('[title^="Colour only"]')?.textContent === "Live"`);
 
       // The player's speed menu (#1132): the live view's video runs at its rate, and what
       // shows is the player's frame or the player's own picture.
@@ -143,20 +174,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
         await page.eval(`document.querySelector("video").play()`);
         await page.until(`window.liveRate === ${speed}`, 10_000);
         const off = await page.eval<number>(`new Promise((done) => {
-          let worst = 0, last = 0;
+          let worst = 0, last = 0, then = performance.now();
           const tick = () => {
-            const v = document.querySelector("video"), c = ${LIVE};
-            const d = c.closest(".invisible") ? 0 : Math.abs(c.dataset.at - v.currentTime);
+            const v = document.querySelector("video"), c = ${LIVE}, now = performance.now();
+            // The page hid or kept the view by the player's time a frame ago, and the player
+            // has since moved on by the speed times that frame: longer on a slow machine (#1171).
+            const moved = ${speed} * (now - then) / 1000;
+            const d = c.closest(".invisible") ? 0 : Math.abs(c.dataset.at - v.currentTime) - moved;
+            then = now;
             // Twice running: a frame drawn just before the page hides it is read once.
             worst = Math.max(worst, Math.min(d, last));
             last = d;
             if (v.currentTime < 3 && !v.paused) requestAnimationFrame(tick);
             else done(worst);
           };
-          tick();
+          requestAnimationFrame(tick);
         })`);
         // 0.3 s (#916), and the frame or two the player's clock is ahead of what's drawn.
-        expect(off).toBeLessThanOrEqual(0.4);
+        expect(off, `at ${speed}x`).toBeLessThanOrEqual(0.4);
       }
       await page.eval(`document.querySelector("video").playbackRate = 1`);
 

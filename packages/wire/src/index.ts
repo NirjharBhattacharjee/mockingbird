@@ -23,10 +23,12 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
  *   GET  /api/threads/:id/source?file=       a clip's whole video file, with Range (COLOUR.md)
  *   GET  /api/threads/:id/tags?file=         its range and YUV matrix tags → SourceTags (COLOUR.md §11)
- *   GET  /api/lut?grade=                     the .cube a grade bakes to → text
+ *   GET  /api/lut?grade=                     the .cube a grade bakes to → text; &moving=1, here and on
+ *                                            a graded still: a control is moving, the small LUT will do
  *   GET  /api/threads/:id/output?name=  a render, with Range; &v: when it was made; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          {}              → {}
+ *   GET  /api/threads/:id/stays?for=keep or delete   files the project wouldn't get → Stays
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}
  *   POST /api/threads/:id/stop-render   {}              → {}: stops the full video being made

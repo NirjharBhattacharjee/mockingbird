@@ -1,4 +1,4 @@
-import type { ColourInfo, Grade, Matched } from "@mockingbird/wire";
+import { type ColourInfo, fine, type Grade, type Matched } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { unlessFolder } from "@/lib/library";
 import { changed, colour, noPicture, stills } from "./grade";
@@ -45,6 +45,24 @@ export const viewer = {
 /** The player's side of the colour tab. */
 export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get, viewer.get);
 
+/** How long a grade holds still before it's taken as settled, in ms: longer than a held arrow key's repeat. */
+const SETTLE = 250;
+
+/** Whether the grade `key` names is being moved through: from a second change within `SETTLE` until it holds that long. */
+export function useMoving(key: string): boolean {
+  const [s, set] = useState({ key, at: 0, moving: false });
+  if (s.key !== key) {
+    const at = performance.now();
+    set({ key, at, moving: at - s.at < SETTLE });
+  }
+  useEffect(() => {
+    if (!s.moving) return;
+    const t = setTimeout(() => set((v) => ({ ...v, moving: false })), SETTLE);
+    return () => clearTimeout(t);
+  }, [s]);
+  return s.moving;
+}
+
 /**
  * The graded still of `still` for `g`, asked of the engine one request at a
  * time. A grade that moves on while one is out waits, and only the newest
@@ -68,6 +86,7 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
     key: string;
     grade: Partial<Grade>;
     clip?: string;
+    moving: boolean;
   }>(undefined);
   const clipNow = useRef(clip);
   clipNow.current = clip;
@@ -98,7 +117,7 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
     out.current = true;
     setBusy(true);
     try {
-      const blob = await stills.get(ask.still, ask.grade, 640);
+      const blob = await stills.get(ask.still, ask.grade, 640, ask.moving);
       // One of a clip that's no longer the one picked isn't shown.
       if (!alive.current || ask.clip !== clipNow.current) return;
       // Gone back to the picture that's on screen while this one was made: it isn't wanted.
@@ -124,7 +143,9 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
   };
 
   const grade = changed(g);
-  const key = `${clip}|${still}|${JSON.stringify(grade)}`;
+  const moving = useMoving(JSON.stringify(grade));
+  // Settled, only a grade with a fine LUT looks any different, so only that is asked for again.
+  const key = `${clip}|${still}|${JSON.stringify(grade)}|${moving && fine(g)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the clip, the still and the grade.
   useEffect(() => {
     if (!still) return;
@@ -135,7 +156,7 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
       // One out is queued: `back` drops it.
       if (!out.current) return;
     }
-    next.current = { still, at, key, grade, clip };
+    next.current = { still, at, key, grade, clip, moving };
     void pump();
   }, [key]);
 

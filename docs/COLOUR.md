@@ -217,12 +217,12 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
   filter, which names the LUT's hash. A bad grade is a 400.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
-  `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
-  and the still read, a match's LUT that isn't kept yet included (§11). Its
-  ETag is the hash in the file's name, so asking again for a LUT the page
-  has is a 304. The clip's own file comes from the `source` route, the
-  still's address without `t`, under the still's rules and only for a
-  video. The colour tab's live view (§11) plays both.
+  `lutOf`), answers the text of the `.cube` `render` and the still read, a
+  pending match's LUT included (§11), from memory: it writes no file (#891).
+  Its ETag is the text's hash. `&moving=1`, which the page sends while a control
+  moves, gets 33 points for a hue curve's 65 (#894), and a still with it keeps no
+  LUT. The clip's file comes from `source`, the still's address without `t`, for
+  a video only. The live view (§11) plays both.
 
 ## 6. How close the still is
 
@@ -477,10 +477,10 @@ and both write the same flat `grade`.
   file, muted, through the grade's LUT in a WebGL2 shader over the player
   (`components/colour/live.ts`), at the speed menu's rate (#1132); paused, the
   engine's still is the reference. Both are framed as the render is (#620, #633).
-  LUT only: finishing, masks and texts show in the still. After a cut the file
-  seeks a little ahead and waits; until its frame is within 0.3 s the player's own
-  picture shows, not marked Live (#916). None shows over a stale render, a full-frame insert, or without WebGL2 or
-  a playable file. A new still replaces the last once loaded (#811).
+  LUT only: finishing and texts show in the still, a grade's mask in neither (the tab says so, #917).
+  After a cut the file seeks a little ahead and waits; until its frame is within 0.3 s the player's own
+  picture shows, not marked Live (#916). None shows over a stale render, a full-frame insert, or without
+  WebGL2 or a playable file. A new still replaces the last once loaded (#811).
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
   full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
   `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips

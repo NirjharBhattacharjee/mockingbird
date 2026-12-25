@@ -221,3 +221,18 @@ test("a grade holds a CDL only when it sets nothing else", () => {
     "look",
   ]);
 });
+
+test("a .cube whose input range isn't two rising numbers is refused (#941)", () => {
+  const id = writeCube((c) => c, "id", 2);
+  const oneD = "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n";
+  for (const [key, text] of [
+    ["LUT_3D_INPUT_RANGE", id],
+    ["LUT_1D_INPUT_RANGE", oneD],
+  ] as const) {
+    for (const bad of ["", "0", "a b", "0 0", "1 0", "0 1 2", "0 Infinity"])
+      expect(() => readCube(`${key} ${bad}\n${text}`)).toThrow(`${key} isn't two numbers`);
+    // As Resolve writes it, and a wider range as log shapers have.
+    near(readCube(`${key} 0.0000000000 1.0000000000\n${text}`)([0.5, 0.25, 1]), [0.5, 0.25, 1]);
+    near(readCube(`${key}\t-1 1 # range\r\n${text}`)([0, 0, 0]), [0.5, 0.5, 0.5]);
+  }
+});

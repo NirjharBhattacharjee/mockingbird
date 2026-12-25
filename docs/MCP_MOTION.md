@@ -25,12 +25,26 @@ from the motion-graphics skill's `styles/` folder) the same way.
 A page can import the kit `from "KIT"`, the explainer styles `from "STYLES"`
 and three.js `from "THREE"` (0.187.0, shipped in the plugin, #270) with its
 light and post-processing add-ons `from "THREE_ADDONS"` (#275); `motion`
-fills each one in with its file. A page that imports three.js is drawn on the
-GPU (ANGLE on Metal on macOS, falling back to Chrome's software renderer when
-the GPU can't start; elsewhere, software), and 2D pages keep software
-rendering so their pixels don't change. On an M3, 10 s of a
-lit, shadowed 1920x1080 scene with footage as a texture drew in 33.4 s,
-against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+fills each one in with its file. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the project's `footage/` and `assets/`, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+
+**The GPU** (#270, #984). On macOS every page's WebGL and WebGPU is drawn on the
+GPU (WebGL through ANGLE on Metal), whoever wrote the code and wherever the page
+is shown: `motion`, a `look` board or an insert in a project. CSS and 2D
+canvases stay in software, so a page without 3D has the pixels it always had.
+Without a GPU, WebGL falls back to Chrome's software renderer, and WebGPU isn't
+there. On Linux and Windows, WebGL is drawn in software.
+
+- On an M3, half a second of a hand-written WebGL page at 1280x720 took 0.8 s,
+  against 8.0 s in software. 10 s of a lit, shadowed 1920x1080 three.js scene
+  with footage as a texture took 33.4 s, against 199 s.
+- **WebGPU** needs Chrome started another way, so the first time a page asks for
+  a WebGPU canvas, the render starts over (about 0.3 s). That page's CSS and
+  text are put together on the GPU too, so edges and blurs can come out slightly
+  different from a page without WebGPU.
+- **If the GPU gives up** (its process dies, or it drops the page's context
+  because a frame asked for too much), the render fails and says so.
+- **Draw on the page, not in a worker.** A worker's picture reaches the page
+  late, so its frames can be wrong or blank. The result warns about it.
 
 ```html
 <!-- title.html -->
@@ -116,6 +130,51 @@ against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` ge
   1080x1920 took 2.8 to 2.9 s this way against 2.0 s laid over the video.
   A `<video>` element seeking frame by frame took about 290 ms a frame, so
   the engine doesn't use one.
+- **Setup that takes time: `mockingbird.ready`** (#985). A page that awaits
+  something before it can draw (a GPU device, a model, a big texture) puts all of
+  it in a promise, and the first frame waits for it, up to 35 s:
+
+  ```js
+  mockingbird.ready = (async () => {
+    const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+    mockingbird.draw = (t) => { /* draw with device */ };
+  })();
+  ```
+
+  If it rejects, the render fails with its message. `mockingbird.audio`,
+  `drawVideo` and `everyFrame` are read once it's done. Don't wait for an
+  animation frame in it: none runs until the first frame.
+
+  A page without `ready` that hasn't set `mockingbird.draw` when it has loaded is
+  waited for while it works: a request in flight, a timer due, a decode or a compile
+  under way, a worker that owes an answer. The first frame comes once it has set
+  `draw`, or has been quiet for 0.3 s, or after 10 s. So a module's own `await` and a
+  loader's callback work without `ready`. A page with a script that never sets `draw`,
+  such as one moved by CSS, starts 0.3 s later for it, or 10 s later if a worker it
+  posts to never answers or its timers keep setting new ones. If `draw` still turns up
+  after frame 0, the render fails, since the frames before it are blank.
+- **What the result warns about.** A page is drawn all the same when it writes to
+  `console.error`, when a picture or file its script asked for doesn't load, when a
+  WebGL or WebGPU call fails, such as a shader that doesn't compile, when one of the three settings above is changed after the
+  first frame or `everyFrame` isn't `true` or `false`, and when it has a script
+  but never moved. The result of `motion` says so, and `render`'s does for an
+  insert, also when the insert was drawn before.
+- **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
+  as the page loads. Several tabs share a render: each draws every frame and
+  keeps the ones it captures.
+  - `true`: one tab draws every frame, in order, and `m.video` is the real
+    picture on each. A page that keeps earlier frames of the video (a trail, an
+    echo, slit-scan, feedback) needs it: without it, most of what it keeps is
+    blank. Copy each frame to a canvas of your own, since `m.video` is closed
+    when the next one comes. It's slower, since nothing is drawn side by side:
+    3 s of a CSS page took 5.1 s against 2.5 s, and a light page can take four
+    times as long.
+  - `false`: a tab calls `draw` only for the frames it captures, so each frame
+    is drawn once in all. It's for a page whose frames don't need the ones
+    before them, and gives the same picture sooner: the 3D template took 1.9 s
+    against 4.0 s. A very heavy page needs it to finish: at 2.6 s a frame, a
+    1080p page failed after 60 s without it, and drew 16 frames in 41 s with it.
+  - Not set, every tab draws every frame, as above.
 - **`mockingbird`** is a global set before the page's own scripts run, and
   `draw`'s `m`: `width`, `height`, `fps`, `duration`, `frame`, `video` (with
   `drawVideo`) and `cues` (from
@@ -136,9 +195,8 @@ against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` ge
   pass of a 6:28 1080p30 long-form edit took 542 s, against 777.5 s on the
   Canvas engine this replaced. The first render after a pull is slower
   (5.7 s) while macOS checks the new Chrome.
-- **No network.** Chrome runs in a process under macOS's sandbox with the
-  network denied, so a page can't fetch anything from the internet. Chrome's own
-  sandbox can't run inside that one, so it's off.
+- **No network.** A page can't fetch anything from the internet. How each
+  system keeps it out is in [RENDER.md](./RENDER.md).
 
 ## Looks
 

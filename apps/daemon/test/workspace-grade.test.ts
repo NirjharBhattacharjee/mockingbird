@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
+import { bakeInto } from "@mockingbird/grade/bake";
 import { load } from "@mockingbird/timeline";
 import {
   lutPath,
@@ -25,7 +27,7 @@ import {
   saveLut,
 } from "../src/colour/library.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
-import { lutOf } from "../src/workspace/grade.ts";
+import { lutOf, withGrade } from "../src/workspace/grade.ts";
 import { CLIP, cleanup, ownHome, setup } from "./workspace-setup.ts";
 
 ownHome();
@@ -67,6 +69,16 @@ test("a grade by hand keeps the mask the agent put on it (#558)", async () => {
   });
   expect((await hand([{ op: "grade", id: "c1", grade: { exposure: 0.5 } }])).status).toBe(200);
   expect(load(file).project.clips[0]?.effects).toEqual([{ name: "grade", exposure: 0.5, mask }]);
+});
+
+test("a masked grade is flagged, so the tab can say the preview shows it everywhere (#917)", async () => {
+  const mask = { shape: "rect", x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  const { video, hand } = await setup({
+    first: [FIRST[0], { op: "set", id: "c1", effects: [{ name: "grade", exposure: 2, mask }] }],
+  });
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBe(true);
+  expect((await hand([{ op: "grade", id: "c1", grade: null }])).status).toBe(200);
+  expect((await video()).timelines[0]?.clips[0]?.masked).toBeUndefined();
 });
 
 test("a grade by hand leaves a window over it as it is, and in its place (#__WINDOW__)", async () => {
@@ -150,15 +162,116 @@ test("the LUT route answers a grade's .cube, a 304 for the one the page has, and
   const get = (u: URL, etag?: string) =>
     lutOf(new Request(u.href, { headers: etag ? { "if-none-match": etag } : {} }), u);
   const g = { input: "slog3", look: "teal-orange" };
-  const res = get(at(g));
+  const res = await get(at(g));
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("LUT_3D_SIZE 33");
   const etag = res.headers.get("etag") ?? "";
   expect(etag).toMatch(/^"mockingbird-grade-[0-9a-f]{12}"$/);
-  expect(get(at(g), etag).status).toBe(304);
-  expect(get(at({ ...g, saturation: 1.2 }), etag).status).toBe(200);
-  expect(() => get(at())).toThrow("A LUT needs a grade.");
-  expect(() => get(at({ saturation: "lots" }))).toThrow("That grade can't be used");
+  expect((await get(at(g), etag)).status).toBe(304);
+  expect((await get(at({ ...g, saturation: 1.2 }), etag)).status).toBe(200);
+  // While a control moves, a grade with a hue curve answers the small LUT, under its own ETag (#894).
+  const hue = at({ hueSat: "0/0.5 0.4/0.9" });
+  const full = await get(hue);
+  hue.searchParams.set("moving", "1");
+  const small = await get(hue, full.headers.get("etag") ?? "");
+  expect([small.status, await small.text()]).toEqual([200, expect.stringContaining("SIZE 33")]);
+  expect(await full.text()).toContain("LUT_3D_SIZE 65");
+  await expect(get(at())).rejects.toThrow("A LUT needs a grade.");
+  await expect(get(at({ saturation: "lots" }))).rejects.toThrow("That grade can't be used");
+});
+
+test("a drag writes no LUT, and a settled still keeps the one the live view showed (#891)", async () => {
+  const dir = join(process.env.MOCKINGBIRD_HOME as string, "cache", "grades");
+  bakeInto(dir);
+  const kept = () => (existsSync(dir) ? readdirSync(dir) : []);
+  const at = (g: object, more = "") =>
+    new URL(`http://127.0.0.1/api/lut?grade=${JSON.stringify(g)}${more}`);
+  try {
+    for (let i = 0; i < 12; i++) {
+      const u = at({ exposure: i / 100 }, "&moving=1");
+      expect((await lutOf(new Request(u.href), at({ exposure: i / 100 }))).status).toBe(200);
+      const during = await withGrade(u, async (f) => [f?.includes("mockingbird-moving"), kept()]);
+      expect(during).toEqual([
+        true,
+        [expect.stringMatching(/^mockingbird-moving\..*\.part\.cube$/)],
+      ]);
+      expect(kept()).toEqual([]);
+    }
+    // A still that fails leaves nothing either.
+    const u = at({ exposure: 0.5 }, "&moving=1");
+    await expect(withGrade(u, () => Promise.reject(new Error("no")))).rejects.toThrow("no");
+    expect(kept()).toEqual([]);
+    // Settled, the still's LUT is the live view's, to the hash.
+    const settled = at({ exposure: 0.2 });
+    const etag = (await lutOf(new Request(settled.href), settled)).headers.get("etag");
+    expect(await withGrade(settled, async (f) => f?.includes("mockingbird-grade"))).toBe(true);
+    expect(kept().map((f) => `"${f.replace(".cube", "")}"`)).toEqual([etag as string]);
+  } finally {
+    bakeInto(tmpdir());
+  }
+});
+
+test("settled stills hold the kept LUTs to their cap, but never one used within the hour (#891)", async () => {
+  const was = process.env.MOCKINGBIRD_HOME;
+  const home = mkdtempSync(join(tmpdir(), "mb-grades-"));
+  const dir = join(home, "cache", "grades");
+  try {
+    process.env.MOCKINGBIRD_HOME = home;
+    bakeInto(dir);
+    mkdirSync(dir, { recursive: true });
+    const put = (name: string, hoursAgo: number) => {
+      writeFileSync(join(dir, name), "");
+      truncateSync(join(dir, name), 100 << 20);
+      const at = new Date(Date.now() - hoursAgo * 3600_000);
+      utimesSync(join(dir, name), at, at);
+    };
+    // 400 MB, against a cap of 256.
+    for (const [name, hours] of [
+      ["older.cube", 4],
+      ["old.cube", 3],
+      ["b.cube", 0.5],
+      ["c.cube", 0.2],
+    ] as const)
+      put(name, hours);
+    const url = new URL('http://127.0.0.1/still?grade={"exposure":0.31}');
+    const filter = await withGrade(url, async (f) => f);
+    const kept = readdirSync(dir).sort();
+    expect(kept).toEqual(["b.cube", "c.cube", expect.stringMatching(/^mockingbird-grade-/)]);
+    expect(filter).toContain(kept[2] as string);
+  } finally {
+    process.env.MOCKINGBIRD_HOME = was;
+    bakeInto(tmpdir());
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a moving still is kept by its grade, and stands though its LUT won't go (#891)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-moving-"));
+  bakeInto(dir);
+  try {
+    const ask = (exposure: number) =>
+      withGrade(
+        new URL(`http://127.0.0.1/still?moving=1&grade={"exposure":${exposure}}`),
+        async (filter, key) => [filter, key],
+      );
+    const [a, b, other] = [await ask(0.1), await ask(0.1), await ask(0.2)];
+    // Its own file each time, so two at once don't take away each other's.
+    expect(a[0]).not.toBe(b[0] as string);
+    expect(a[1]).toBe(b[1] as string);
+    expect(a[1]).not.toBe(other[1] as string);
+    // A file that can't be removed, as one open on Windows: a folder in its place.
+    const url = new URL('http://127.0.0.1/still?moving=1&grade={"exposure":0.1}');
+    const made = await withGrade(url, async () => {
+      const lut = join(dir, readdirSync(dir)[0] as string);
+      rmSync(lut);
+      mkdirSync(lut);
+      return "the still";
+    });
+    expect(made).toBe("the still");
+  } finally {
+    bakeInto(tmpdir());
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a match's LUT waits with the pending ones and reaches the library only when its grade is kept (#574)", async () => {
@@ -172,7 +285,7 @@ test("a match's LUT waits with the pending ones and reaches the library only whe
     expect(existsSync(lutPath(name))).toBe(false);
     // The live view's LUT route reads it from there too.
     const url = new URL(`http://127.0.0.1/api/lut?grade=${JSON.stringify({ lut: name })}`);
-    const live = lutOf(new Request(url.href), url);
+    const live = await lutOf(new Request(url.href), url);
     expect(live.status).toBe(200);
     expect(await live.text()).toContain("LUT_3D_SIZE 33");
     const res = await hand([{ op: "grade", id: "c1", grade: { lut: name, lutMix: 0.8 } }]);

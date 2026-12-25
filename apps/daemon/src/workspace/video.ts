@@ -2,7 +2,15 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changesMany, goBack, keep, keepChanges, keeping, walk } from "@mockingbird/versions";
+import {
+  askOnce,
+  changesMany,
+  goBack,
+  keep,
+  keepChanges,
+  keeping,
+  walk,
+} from "@mockingbird/versions";
 import {
   type GoBack,
   GRADE_LOOKS,
@@ -14,13 +22,14 @@ import {
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
-import { stillGrade } from "./grade.ts";
+import { withGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
+import { tagsOf } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
-import { colourTags, still } from "./stills.ts";
+import { still } from "./stills.ts";
 import { fontsOf, signedStill, timeline, withRate } from "./timeline-view.ts";
 
 /**
@@ -64,6 +73,9 @@ function textOf(file: string): string {
   }
 }
 
+/** A video by its name; "" for files outside any. */
+const named = (folder: string) => folder.slice("videos/".length);
+
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const tab = colour(ctx, turns);
   const history = histories(SHOWN + 1);
@@ -87,7 +99,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       );
       const last = list[0]?.id;
       for (const from of [k.replaces?.id, k.canKeep ? (past.top ?? "root") : undefined]) {
-        const key = `${from}..${last}`;
+        const key = `${t.id} ${from}..${last}`;
         if (!from || !last || dirty || said.has(key) || words.has(key)) continue;
         try {
           words.set(key, keepChanges(t.dir, from, last));
@@ -168,10 +180,14 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // What keeping changes in the video, from its version now (#421, #666), and only in the
     // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
+    const again = (k.again ?? []).map((name) => ({
+      text: `"${name}" made again`,
+      kind: "changed" as const,
+    }));
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
-      const c = dirty ? [] : (said.get(`${v.id}..${last.id}`) ?? []);
-      return pictured(t, c, several, [v, last]);
+      const c = dirty ? [] : (said.get(`${t.id} ${v.id}..${last.id}`) ?? []);
+      return [...pictured(t, c, several, [v, last]), ...(dirty ? [] : again)];
     };
     const r = k.replaces;
     const replaces = r && { title: r.title, at: r.time * 1000, changes: from(r) };
@@ -188,6 +204,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
       ...(k.refused && { refused: k.refused }),
+      ...(k.left && { left: k.left.map(named) }),
+      ...(k.gone && { gone: k.gone.map(named) }),
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),
@@ -262,19 +280,18 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // Its range and matrix tags, which the live view needs to read it as the engine does (#639).
       if (what === "tags") {
         if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
-        const tags = await colourTags(real).catch(() => {
+        const tags = await tagsOf(real).catch(() => {
           throw new Refuse(400, "That video's colour tags can't be read.");
         });
         return Response.json(tags);
       }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
-      const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
       const w = Math.round(Number(url.searchParams.get("w") ?? 480));
       if (!Number.isFinite(at) || at < 0 || !(w >= 64 && w <= 1280)) {
         throw new Refuse(400, "A still needs a time from 0 and a width from 64 to 1280.");
       }
-      const jpg = await still(ctx.home, real, at, w, grade);
+      const jpg = await withGrade(url, (grade, key) => still(ctx.home, real, at, w, grade, key));
       if (!jpg) throw new Refuse(404, "There's no picture of that moment.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },
@@ -312,11 +329,13 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
-      const k = keeping(t.dir).keeping;
-      if (k.refused) throw new Refuse(409, k.refused);
-      if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
-      if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
-      keep(t.dir, t.title);
+      askOnce(() => {
+        const k = keeping(t.dir).keeping;
+        if (k.refused) throw new Refuse(409, k.refused);
+        if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
+        if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
+        keep(t.dir, t.title);
+      });
       ctx.changed();
       return {};
     },

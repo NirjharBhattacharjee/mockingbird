@@ -286,17 +286,24 @@ or zoom. A box that looks right on one still can drift on the next.
 - The video is drawn under each frame. To zoom or pan, `camera` redraws it;
   for anything custom, `ctx.drawImage(m.video, sx, sy, sw, sh, dx, dy, dw, dh)`.
 
-## 3D with three.js
+## 3D: three.js, WebGL and WebGPU
 
 For real depth (a camera flying through a scene, footage on a plane that
 tilts in space, lit and shadowed objects, extruded shapes), a page can
 import three.js `from "THREE"`. `motion` fills it in with the copy shipped
-in `vendor/` (0.187.0), since pages have no network, and draws the page on
-the Mac's GPU. Start from [templates/three.html](./templates/three.html).
+in `vendor/` (0.187.0), since pages have no network. Start from
+[templates/three.html](./templates/three.html). Your own WebGL or WebGPU
+shaders work too. On a Mac all of it is drawn on the GPU, in `motion`, a look
+board or a project's insert.
 
 - **Draw in `mockingbird.draw(t)` and work everything out from `t`.** Don't
   use three's `Clock`, `requestAnimationFrame` loops or `setTimeout`.
   Create the renderer with `preserveDrawingBuffer: true`.
+- **Setup that waits for something** (a WebGPU device, a model) goes in
+  `mockingbird.ready = (async () => { const device = await …; mockingbird.draw =
+  (t) => { … }; })()`. The first frame waits for it, up to 35 s.
+- **Read the warnings in the result.** A shader that doesn't compile leaves a
+  blank picture, and the warning has its message and line.
 - **Footage as a texture:** set `mockingbird.drawVideo = true`, then each
   frame put `m.video` on a `THREE.Texture` with `needsUpdate = true`. An
   ImageBitmap ignores `flipY`, so flip it with `repeat.set(1, -1)` and
@@ -312,6 +319,19 @@ the Mac's GPU. Start from [templates/three.html](./templates/three.html).
 - **Move the camera with the kit's presets**: `import { cameraAt } from
   "KIT"` and turn `cameraAt(t, { moves, shakes })` into a position, a field
   of view and a roll, as the template's `place(t)` does.
+- **Does a frame need the ones before it?** Say so as the page loads:
+  - It keeps earlier frames of the video (trails, echoes, slit-scan, feedback):
+    `mockingbird.everyFrame = true`. Without it, most of what it keeps is blank.
+    Copy each `m.video` to a canvas of your own; it's closed when the next frame
+    comes. The page is then drawn one frame at a time, which takes two to four
+    times as long for a light page. Try it on a second or two first.
+  - It doesn't, and everything comes from `t`: `mockingbird.everyFrame = false`.
+    Each frame is drawn once instead of by every tab, with the same picture in
+    about half the time. Always set it on a heavy page: at about a second a
+    frame or more, the render can fail after 60 s without it.
+- **"The GPU gave up on this page"** means a frame asked for too much at once:
+  use fewer passes or samples, or smaller textures. Don't draw in a worker; its
+  picture comes too late.
 - **Speed:** on an M3, 10 s of a lit, shadowed 1080p scene with footage took
   33.4 s. The template's environment, bloom and depth of field took 4 s of
   720p from 5.9 s to 10.0 s. 3D costs about five times what a 2D page does, so use it for the

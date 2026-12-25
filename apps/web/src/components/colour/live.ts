@@ -1,7 +1,8 @@
-import type { Grade, SourceTags, Timeline } from "@mockingbird/wire";
+import { fine, type Grade, type SourceTags, type Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
+import { useMoving } from "@/lib/use-grade";
 import { fixFor, follows } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
@@ -10,8 +11,8 @@ import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
  * The colour tab's live view (docs/COLOUR.md §11): while the video plays, the
  * clip under the playhead plays from its own file through the engine's own
  * baked LUT (`GET /api/lut`), in a WebGL2 shader on a canvas over the player.
- * Only the LUT: grain, halation, masks and anything else spatial show in the
- * engine's still, which stays the reference while paused. The frame is first
+ * Only the LUT: grain, halation and anything else spatial show in the
+ * engine's still, which stays the reference while paused. A grade's mask shows in neither (#917). The frame is first
  * turned from this browser's decode into the engine's (`decode.ts`, #639).
  * Without WebGL2, or a file the browser can't play, nothing is drawn and the
  * player is as it was.
@@ -70,7 +71,10 @@ export function useLive(
   // The frame on the canvas is the player's moment, to `NEAR` as it's watched.
   const near = () => Math.abs((s.current.drawn ?? -1e9) - at) / speed <= NEAR;
   const input = grade?.input;
-  const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+  const settled = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+  // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
+  const moving = useMoving(settled ?? "");
+  const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
