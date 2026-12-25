@@ -133,7 +133,7 @@ export const RENDER_INPUT = {
     inserts: {
       type: "array",
       description:
-        "Pictures or videos (b-roll) laid over the whole frame for a stretch of the finished video while the speech carries on, under the text. Scaled to fill; a video's own sound isn't used.",
+        "Pictures or videos (b-roll) laid over the whole frame for a stretch of the finished video while the speech carries on, under the text. Scaled to fill; a video's own sound isn't used. The clear parts of a .mov with transparency (PNG or ProRes 4444) show the video under it.",
       items: {
         type: "object",
         properties: {
