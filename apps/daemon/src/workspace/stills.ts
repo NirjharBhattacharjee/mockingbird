@@ -70,9 +70,11 @@ const ONLY = ["-protocol_whitelist", "file", "-format_whitelist", FORMATS];
 async function known(
   real: string,
   t: number,
+  start = 0,
 ): Promise<{ first: string; old?: boolean; seek: string[] }> {
   if (!Bun.which("ffprobe")) return { first: "", seek: seek(t) };
-  const near = t > 0 ? ["-read_intervals", `${Math.max(0, t - 1)}%${t + 0.5}`] : [];
+  // ffprobe counts from 0, whatever time the file starts at, and `-ss` from its start.
+  const near = t > 0 ? ["-read_intervals", `${start + Math.max(0, t - 1)}%${start + t + 1.2}`] : [];
   const proc = Bun.spawn(
     [
       ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", "v:0", ...near, "-show_entries"],
@@ -86,6 +88,8 @@ async function known(
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
   const filters = toSdrFor(transferOf(picture?.color_transfer));
   const zero = Number(format?.start_time) || 0;
+  // Few files start anywhere else, so only those are read twice.
+  if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
   const times = (packets as { pts_time?: string }[]).map((p) => Number(p.pts_time) - zero);
   const held =
     t > 0 && !steady(times.filter(Number.isFinite), t, picture)

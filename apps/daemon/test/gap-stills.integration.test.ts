@@ -35,12 +35,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
     // 30 a second from 1 s to 3 s, and one a second otherwise: a screen recording.
     made("screen.mp4", "select='between(t,1,3)+not(mod(n,30))'");
     made("steady.mp4", "null");
+    // A .mkv says 30 a second whatever gaps it has: a short one, and one of 1.5 s.
+    made("gaps.mkv", "select='not(between(t,1.48,1.72))*not(between(t,4,5.5))'");
+    // One whose clock starts well past 0.
+    run("-i", at("steady.mp4"), "-c", "copy", "-output_ts_offset", "7.3", at("late.mkv"));
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   test("shows what a clip cut there opens on, in the workspace and from `frames`", async () => {
-    const times = [0.5, 1.51, 2.98, 3.4, 5.2, 5.999, 6, 6.7];
-    for (const file of ["screen.mp4", "steady.mp4"]) {
+    const all = [0.5, 1.51, 2.98, 3.4, 5.2, 5.999, 6, 6.7];
+    const files = {
+      ...{ "screen.mp4": all, "steady.mp4": all, "late.mkv": all },
+      // In the last frame before each gap, and in the gap.
+      "gaps.mkv": [1.47, 1.495, 1.6, 3.98, 4.2, 5],
+    };
+    for (const [file, times] of Object.entries(files)) {
       const got: Record<string, number[]> = {};
       for (const t of times) {
         const p = check({

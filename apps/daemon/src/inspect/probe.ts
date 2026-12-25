@@ -164,16 +164,17 @@ export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; 
  * places aren't on it: the frame on screen at a time can be the one before
  * the place's (#851).
  */
-export function onRate(times: number[], rate: number): boolean {
+export function onRate(times: number[], rate: number, off = 1e-3): boolean {
   const sorted = times.toSorted((a, b) => a - b);
   const first = sorted[0] ?? 0;
-  return sorted.length > 1 && sorted.every((t, i) => Math.abs(t - first - i / rate) < 1e-3);
+  return sorted.length > 1 && sorted.every((t, i) => Math.abs(t - first - i / rate) < off);
 }
 
 /**
- * Whether the frames up to `t` are on the places of the rate the file says, with none missing: then
- * render opens a clip at the first frame from its start on, and a still does too. Anywhere else,
- * a gap in a screen recording above all, it's the frame on screen then (#1169).
+ * Whether the frames up to `t`, and the one after it, are on the places of the rate the file says,
+ * with none missing: then render opens a clip at the first frame from its start on, and a still
+ * does too. Anywhere else, a gap in a screen recording above all, it's the frame on screen then
+ * (#1169). With none after it in `times`, that's the last frame there is, or a long gap.
  */
 export function steady(
   times: number[],
@@ -185,11 +186,13 @@ export function steady(
     return n && d ? n / d : 0;
   });
   const before = times.filter((x) => x <= t + ON_TIME);
+  const next = Math.min(...times.filter((x) => x > t + ON_TIME));
   return (
     said > 0 &&
     Math.abs(mean / said - 1) < 0.01 &&
-    t - Math.max(...before) < 1 / said + 1e-3 &&
-    (before.length < 2 || onRate(before, said))
+    before.length > 0 &&
+    // From partway in, the first one's time is rounded to a millisecond too.
+    onRate([...before, next], said, 1.1e-3)
   );
 }
 
