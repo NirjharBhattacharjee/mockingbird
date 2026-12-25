@@ -22,7 +22,7 @@ import { type Grid, probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
 import { place } from "../render/place.ts";
-import type { AskEngine } from "./engine.ts";
+import { type AskEngine, TOO_LONG } from "./engine.ts";
 import { reading } from "./history.ts";
 import { LIMIT, turns } from "./stills.ts";
 
@@ -35,9 +35,18 @@ import { LIMIT, turns } from "./stills.ts";
  * file it draws from, which live outside git and can be replaced.
  */
 
-/** A draft starts an engine and maybe Chrome: one at a time, and a page's other pictures go on. */
-const turn = turns(1);
+/**
+ * A draft starts an engine and maybe Chrome, so few run together. Three, so a row whose before
+ * and after are both slow leaves room for the others' (#1196), apart from the plain stills' own
+ * three. ponytail: two such rows open at once hold up a third.
+ */
+const turn = turns(3);
 const making = new Map<string, Promise<string | undefined>>();
+/**
+ * The frames whose render ran out of time, by their key: not tried again until the version or a file they
+ * draw from changes, or the workspace starts again (#1196).
+ */
+const late = new Set<string>();
 
 /** Long enough for an engine to start, hear words not cached yet and draw a page; then no picture. */
 const LIMIT_MS = 120_000;
@@ -124,9 +133,17 @@ async function draw(o: Composed): Promise<string | undefined> {
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
   if (existsSync(jpg)) return jpg;
-  return turn(() =>
-    o.signal?.aborted ? Promise.resolve(undefined) : render(o, cut, whole, folder, jpg),
-  );
+  if (late.has(key)) return;
+  return turn(async () => {
+    if (o.signal?.aborted) return;
+    try {
+      return await render(o, cut, whole, folder, jpg);
+    } catch (e) {
+      // It failed: the change keeps its words.
+      if ((e as Error).message === TOO_LONG) late.add(key);
+      return;
+    }
+  });
 }
 
 /**
@@ -161,33 +178,28 @@ type Whole = { full: Project; timed: number; shows: number; seconds: number };
 /**
  * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
  * stretch, its words all there and timed from the excerpt's start (#635). The excerpt's own
- * words are only those said in its fraction of a second. Undefined when the engine can't say.
+ * words are only those said in its fraction of a second. Throws when the engine can't say.
  */
-async function lines(o: Composed, temp: string, whole: Whole): Promise<string | undefined> {
+async function lines(o: Composed, temp: string, whole: Whole): Promise<string> {
   const project = join(temp, "whole.json");
   writeFileSync(project, JSON.stringify(whole.full));
-  try {
-    const args = { project };
-    const srt = await o.ask({
-      engine: o.engine,
-      dir: temp,
-      name: "captions",
-      args,
-      limitMs: LIMIT_MS,
+  const args = { project };
+  const srt = await o
+    .ask({ engine: o.engine, dir: temp, name: "captions", args, limitMs: LIMIT_MS })
+    .catch((e: Error) => {
+      // Never TOO_LONG, which is remembered: what it heard is kept, so the next try can work.
+      throw new Error("The captions couldn't be read.", { cause: e });
     });
-    const end = whole.timed + whole.seconds;
-    return toSrt(
-      parseSrt(srt)
-        .filter((c) => c.end > whole.timed && c.start < end)
-        .map((c) => ({
-          start: Math.max(0, c.start - whole.timed),
-          end: Math.min(whole.seconds, c.end - whole.timed),
-          text: c.text,
-        })),
-    );
-  } catch {
-    return;
-  }
+  const end = whole.timed + whole.seconds;
+  return toSrt(
+    parseSrt(srt)
+      .filter((c) => c.end > whole.timed && c.start < end)
+      .map((c) => ({
+        start: Math.max(0, c.start - whole.timed),
+        end: Math.min(whole.seconds, c.end - whole.timed),
+        text: c.text,
+      })),
+  );
 }
 
 async function render(
@@ -209,9 +221,8 @@ async function render(
     }
     const project = join(temp, "frame.json");
     writeFileSync(project, JSON.stringify(cut));
+    // With none, the excerpt's own words would be the wrong caption, and kept: it throws instead.
     const captions = cut.captions ? await lines(o, temp, whole) : undefined;
-    // The excerpt's own words would be the wrong caption, and kept: no picture this time.
-    if (cut.captions && captions === undefined) return;
     if (o.signal?.aborted) return;
     const args = { project, draft: true, captions };
     await o.ask({ engine: o.engine, dir: temp, name: "render", args, limitMs: LIMIT_MS });
@@ -234,9 +245,6 @@ async function render(
     renameSync(part, jpg);
     trimSoon(folder, LIMIT);
     return jpg;
-  } catch {
-    // The render failed: the change keeps its words.
-    return;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

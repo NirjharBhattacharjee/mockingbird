@@ -923,7 +923,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "color_grade",
   },
   {
-    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. \`notes\` says what was left out and why. \`scopes\` measures the result before it's saved (its \`grade\`, and \`reference\`). \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
+    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Use it on footage, not on slides, screens or graphics. Reads the reference's shots and the clip, and fits a grade without banding dark gradients or greying vivid colours: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}; \`set\` replaces all of a clip's effects, so send the others along with it. The reply also compares the clip with the reference before and after, and says what was left out and why; \`scopes\` measures the result before it's saved. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
     "inputSchema": {
       "properties": {
         "base": {
@@ -1729,17 +1729,7 @@ exports[`the server's replies: initialize, ping, tools/list, prompts, unknown me
     "messages": [
       {
         "content": {
-          "text": 
-"Make a vertical short from the video at /v.mp4, with mockingbird's tools.
-
-1. Call \`transcribe\` on it for an outline with timestamps. If what's on screen matters (slides, a demo), call \`frames\` too and look at the stills.
-2. Pick one to three moments of 15 to 60 seconds that make sense to someone who hasn't seen the rest: one idea, a clear start, a finished last sentence. Tell me which and why before going on, unless I already said what I want.
-3. For each moment, call \`transcribe\` with \`from\`/\`to\` a little either side of it and \`words: true\`. Put each cut just before a word starts and just after a sentence's last word ends. Cut out long pauses and false starts inside a moment by splitting it into several clips.
-4. Call \`captions\` with the same clips for word-by-word SRT timed to the finished video. Fix any misheard word in it (\`dictionary_list\` has the names).
-5. Call \`frames\` with \`from\`/\`to\` over each moment to see where the speaker is, and give each clip a \`focus\` on them. For a screen recording with a webcam in a corner, use \`split\` instead: the screen on top, the webcam below, and \`captionsY: 0.5\`.
-6. Call \`render\` with the clips, \`vertical: true\` and the captions. One call per short.
-7. Tell me where each file is, how long it is, what it covers, and whether the captions are drawn on or in a separate .srt."
-,
+          "text": "Make a vertical short, with captions, from the video at /v.mp4. Read \`guide("viral-short")\` for how. Tell me which moments you picked and why, how long each short is and what it covers.",
           "type": "text",
         },
         "role": "user",

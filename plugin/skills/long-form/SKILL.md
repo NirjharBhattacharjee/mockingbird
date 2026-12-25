@@ -66,8 +66,12 @@ that should belong together, **look** covers making a look for them.
    screen recording, zoom in (`focus` on the area, `zoom` 1.5–2) when the
    speaker talks about something too small to read; the edX data says cutting
    between the face and the screen beats the screen alone.
-   Grade per **color-grade**: one `color_grade` call does every clip in the
-   project, then look at its before and after.
+   Grade per `guide("color-grade", section: "Grade the project")`:
+   one `color_grade` call does every clip in the project, then look at its
+   before and after. Read more of that page only when you need it: "Say what you
+   see" when the sheet looks wrong, "Log and HDR" when a tool says a clip reads
+   as log, "Across the cuts" for shots that don't sit together, "Match a
+   reference" when the user gives one.
 7. **Captions file.** `captions` with the clips, `perCue: 8, lit: false`. Fix
    misheard names, then write it as `<name>.srt` beside the render for the
    user to upload to YouTube; uploaded captions beat YouTube's automatic ones
