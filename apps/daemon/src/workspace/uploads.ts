@@ -90,7 +90,11 @@ const threadFolders = (home: string): string[] => {
 async function named(home: string, ws: Workspace, ids: Set<string>): Promise<Set<string>> {
   const out = new Set<string>();
   const see = (text: string) => look(text, ids, out);
-  for (const id of ids) if (ws.mentions(id)) out.add(id);
+  // Every conversation once, whatever the number of uploads, with other requests let in (#892).
+  for (const texts of ws.said()) {
+    texts.forEach(see);
+    await Bun.sleep(0);
+  }
   // Archived projects too: a project is never taken off the list, only archived.
   const projects = ws.projects(true);
   const threads = ws.threads();
@@ -139,8 +143,10 @@ export async function sweepUploads(home: string, ws: Workspace, now = Date.now()
     if (!ids.size) return done;
     const used = await named(home, ws, ids);
     for (const id of ids) {
+      if (used.has(id)) continue;
+      await Bun.sleep(0); // the check below reads every conversation, so others get a turn first
       // Asked again just before: a message may have been sent while the folders were read.
-      if (used.has(id) || ws.mentions(id) || !old(id)) continue;
+      if (ws.mentions(id) || !old(id)) continue;
       const size = bytes(join(root, id));
       rmSync(join(root, id), { recursive: true, force: true });
       done.removed.push(id);

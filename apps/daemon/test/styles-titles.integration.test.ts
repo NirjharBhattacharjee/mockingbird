@@ -229,7 +229,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", (
         const c = canvas(W, H);
         const said = [];
         const fill = c.fillText.bind(c);
-        c.fillText = (s, ...at) => { said.push(s + " " + c.direction); fill(s, ...at); };
+        // Without the marks and the unbreaking spaces every style's lines get (#1158).
+        const bare = (s) => s.replace(/[\\u2066-\\u2069]/g, "").replaceAll("\\u00A0", " ");
+        c.fillText = (s, ...at) => { said.push(bare(s) + " " + c.direction); fill(s, ...at); };
         const l = style(id, c, 0.2, m);
         l.surface();
         l.title(text);
