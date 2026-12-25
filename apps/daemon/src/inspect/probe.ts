@@ -171,6 +171,29 @@ export function onRate(times: number[], rate: number): boolean {
 }
 
 /**
+ * Whether the frames up to `t` are on the places of the rate the file says, with none missing: then
+ * render opens a clip at the first frame from its start on, and a still does too. Anywhere else,
+ * a gap in a screen recording above all, it's the frame on screen then (#1169).
+ */
+export function steady(
+  times: number[],
+  t: number,
+  picture?: { r_frame_rate?: string; avg_frame_rate?: string },
+): boolean {
+  const [said = 0, mean = 0] = [picture?.r_frame_rate, picture?.avg_frame_rate].map((r) => {
+    const [n = 0, d = 0] = (r ?? "").split("/").map(Number);
+    return n && d ? n / d : 0;
+  });
+  const before = times.filter((x) => x <= t + ON_TIME);
+  return (
+    said > 0 &&
+    Math.abs(mean / said - 1) < 0.01 &&
+    t - Math.max(...before) < 1 / said + 1e-3 &&
+    (before.length < 2 || onRate(before, said))
+  );
+}
+
+/**
  * Whether every frame of `path`'s picture is on `rate` (0 when it can't be), and if not, the rate
  * it runs at. Kept under cache/grids by the file's size and time: a long phone video takes a
  * second or two to read.
@@ -246,17 +269,27 @@ export const ON_TIME = 1e-4;
  * it (#846, #851). Undefined if there's no frame at all. Reads only the packets
  * near `t`, from further back each time until one is before it, and the file's
  * first few when its picture starts later still (#879).
- * `zero` is the file's start time, as probe gives it.
+ * `zero` is the file's start time, as probe gives it, and `only` what ffprobe may read, if not all.
  */
-export async function heldFrom(path: string, t: number, zero: number): Promise<number | undefined> {
+export async function heldFrom(
+  path: string,
+  t: number,
+  zero: number,
+  only: string[] = [],
+): Promise<number | undefined> {
   for (let back = 1, first = false; ; back *= 4) {
     const from = Math.max(0, t - back);
     // ffprobe stops at the first packet past the end in decode order, before
     // the B-frames shown ahead of it, so it reads half a second further.
     const proc = spawn(
       [
-        ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time"],
-        ...["-read_intervals", first ? "%+#16" : `${zero + from}%${zero + t + 0.5}`],
+        ...["ffprobe", "-v", "error", ...only, "-select_streams", "v:0"],
+        ...[
+          "-show_entries",
+          "packet=pts_time",
+          "-read_intervals",
+          first ? "%+#16" : `${zero + from}%${zero + t + 0.5}`,
+        ],
         ...["-of", "json", path],
       ],
       { stderr: "ignore" },
