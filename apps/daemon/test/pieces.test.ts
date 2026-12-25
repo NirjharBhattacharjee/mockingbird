@@ -46,18 +46,18 @@ test("each piece keeps the frames the whole clip has there, at 29.97 too", () =>
 });
 
 test("the last piece takes the frames left of the clip's, and the sound starts with the picture (#837)", () => {
-  // 30.008 s is 750 frames, from source frame 1.
+  // 30.008 s is 750 frames, from source frame 0, the nearest (#1152).
   const pieces = cut<Span>([{ from: 0.004, to: 30.012 }]);
   expect(spans(pieces)).toEqual([
-    [0.02, 9.98, 249],
+    [0, 9.98, 250],
     [9.98, 19.98, 250],
-    [19.98, 30.012, 251],
+    [19.98, 30.012, 250],
   ]);
-  // Each piece's sound starts on its first frame's own time, so it has as much sound as picture
-  // and nothing's added or lost in the middle of a word. Frame 1 is at 0.04 s.
+  // Each piece's sound starts on its first frame's own time, or the first's at the clip's start
+  // when that's later, so nothing's lost in the middle of a word. Frame 1 is at 0.04 s.
   const heard = (from: number) =>
     cut<Span>([{ from, to: 30.012 }]).map((p) => Number(p.sound?.from.toFixed(6)));
-  expect(heard(0.004)).toEqual([0.04, 10, 20]);
+  expect(heard(0.004)).toEqual([0.004, 10, 20]);
   expect(heard(0.036)).toEqual([0.04, 10, 20]);
   // From a frame, the sound is where one pass has it (#1091).
   expect(heard(3)).toEqual([3, 10, 20]);

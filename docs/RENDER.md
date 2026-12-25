@@ -101,6 +101,15 @@ Copied frames are bit-identical to the source. Each copy seeks half a frame
 before its keyframe and drops what's before that: in an MKV, or an MP4 trimmed
 without encoding, the seek can land a keyframe early (#862).
 
+**A clip's own frames (#1152).** On a source at one rate, a clip opens on the
+frame nearest its `from`, and shows none that starts less than half an output
+frame before its `to`. Copied, encoded, cut in pieces or drafted, it shows the
+same ones: `stretch` in `render/camera.ts` finds them once. A project's times are in
+milliseconds, so a cut on frame 50 at 30 fps is 1.667 s, a hair after that
+frame. An encoded clip used to open on frame 51 there and hold its last for
+two. When the clip's place is a frame longer than what's left, the last one is
+held, and the next shot's isn't shown.
+
 **Whole frames (#837).** A cut can be at any millisecond, but a picture only
 changes on a frame. `place` in `render/place.ts` puts every clip on whole
 frames once, before any kind of render starts, and each one then takes its

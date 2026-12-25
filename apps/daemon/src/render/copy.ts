@@ -124,7 +124,8 @@ export async function copyRender(
     const parts = batch.map(({ q }, k) => {
       const [at, frames] = [starts[k] as number, q.b - q.a];
       return {
-        ...{ ...q.clip, from: q.a / rate, to: Math.min(q.b, q.end) / rate },
+        ...{ ...q.clip, shown: undefined },
+        ...{ from: q.a / rate, to: Math.min(q.b, q.end) / rate },
         ...{ at, frames, heard: { from: at, to: at + frames } },
       };
     });

@@ -24,6 +24,8 @@ export type Clip = {
   effects?: Effect[];
   /** Set by render, never given: when the frame on screen at `from` starts, in a source without a grid (#846, #851). Its input opens there, and each frame is timed from it. */
   held?: number;
+  /** Set by render, never given: the stretch its picture's frames are in, on a source's grid (#1152). See `stretch`. */
+  shown?: { from: number; to: number };
 };
 
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */
