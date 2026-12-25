@@ -322,7 +322,9 @@ project has it, so two threads can each make a video and both be kept, in
 either order (#987). Each keep notes the thread's version, the videos the
 project then has from it, and the size and time of each clip they play that no version holds, in
 `mockingbird-kept.json`, in the thread's git folder (#1048). A clip rendered again under its name
-since is a change to each video that plays it, and a row in What changed. With
+since is a change to each video that plays it, and a row in What changed. When the edit named a
+clip the project hadn't got as the thread started, and it has one by now, that row
+says it takes its place (#1168). With
 nothing changed since, keeping again gives those videos; with no note, or one that
 isn't the thread's, it goes by everything the thread changed since it started. A video kept
 before that the project has another edit of now is in `left`, or in `gone` when it has none, and
@@ -418,7 +420,8 @@ whose folder can't be found as `missing`, and its library, keeping, going
 back and a new thread answer with a sentence that says so rather than git's
 words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
-A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
+A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). When it's the project's folder that's gone, the video says `away`: Review says the versions are in that folder instead of showing none, and Render is refused with the same sentence (#950).
+A clip, picture or sound whose file can't be found has its name in `Bar.missing` (#909). The timeline marks its bars and names each file once in one line, a failed render names them too (`gone` on its message), and the still route answers 410, which the Colour tab shows. A name is all that's said, never a path. The page asks for the video again when its window gets the focus, so a file moved or put back in the Finder shows without a reload. A missing `ffmpeg` or `ffprobe` is said as that, with `mockingbird setup`. `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to. For
 one with a field it doesn't know (`newer`), it says a newer mockingbird may

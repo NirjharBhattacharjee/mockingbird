@@ -6,6 +6,7 @@ import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { away } from "./footage.ts";
 import {
   handOp,
   inFootage,
@@ -18,7 +19,7 @@ import {
 } from "./hand-check.ts";
 import { editKeepingLuts } from "./hand-grade.ts";
 import { library } from "./library.ts";
-import { noVideo, type Video, videos } from "./projects.ts";
+import { FOLDER_GONE, noVideo, type Video, videos } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 import type { WordFixes } from "./words.ts";
@@ -175,6 +176,8 @@ export function hand(
         throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
       const v = videoOf(t, b?.video);
+      // Before the yes below is kept: a refused render keeps nothing.
+      if (away(ctx.ws, t)) throw new Refuse(409, FOLDER_GONE);
       if (full) {
         // Asking for the full video is the user's yes to its titles and graphics (#964).
         try {

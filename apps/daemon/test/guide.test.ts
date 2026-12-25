@@ -37,15 +37,15 @@ test("a playbook comes with its folder, without its front matter", () => {
 
 test("a section is only that heading's part of the playbook (#356)", () => {
   const whole = guide("look");
-  const part = guide("look", PLUGIN, "settle the MOOD");
+  const part = guide("look", PLUGIN, "find the MOOD");
   expect(part).toStartWith("Playbook: look. Its folder,");
-  expect(part).toContain("## 2. Settle the mood with the user");
+  expect(part).toContain("## Find the mood");
   // It stops at the next heading at its level, and takes its subheadings with it.
-  expect(part).not.toContain("## 3. Invent three looks");
-  expect(guide("look", PLUGIN, "Invent three")).toContain("### Never");
+  expect(part).not.toContain("## What models fall into");
+  expect(guide("motion-graphics", PLUGIN, "Writing your own")).toContain("### Place highlights");
   expect(part.length).toBeLessThan(whole.length / 4);
   expect(() => guide("look", PLUGIN, "nothing like this")).toThrow(
-    'No section "nothing like this" in look. Headings: # Look; ## 1. Read the video;',
+    'No section "nothing like this" in look. Headings: # Look; ## Find the mood;',
   );
 });
 
@@ -83,9 +83,6 @@ test("the server tells every client about the playbooks on connect", async () =>
     result: { instructions: string };
   };
   expect(reply.result.instructions).toBe(INSTRUCTIONS);
-  expect(INSTRUCTIONS).toContain('`guide("reviewer")`');
-  expect(INSTRUCTIONS).toContain('"product-demo"');
-  expect(INSTRUCTIONS).toContain('`guide("brief")`');
 });
 
 test("MCP clients can discover and read the product-demo playbook without media engines", async () => {
@@ -131,12 +128,14 @@ test("MCP clients can discover and read the product-demo playbook without media 
       jsonrpc: "2.0",
       id: 4,
       method: "tools/call",
-      params: { name: "guide", arguments: { topic: "look", section: "Never" } },
+      params: { name: "guide", arguments: { topic: "look", section: "models fall" } },
     },
     tools,
   );
   expect(part).toMatchObject({
-    result: { content: [{ type: "text", text: expect.stringContaining("### Never") }] },
+    result: {
+      content: [{ type: "text", text: expect.stringContaining("## What models fall into") }],
+    },
   });
   const whole = await handle(
     {
@@ -153,8 +152,24 @@ test("MCP clients can discover and read the product-demo playbook without media 
   expect(whole).not.toHaveProperty("result.isError");
 });
 
-test("every client is told to ask the vibe, and that a final with graphics needs a yes (#264, #964)", () => {
-  expect(INSTRUCTIONS).toContain('guide("look")');
-  expect(INSTRUCTIONS).toContain("ask them to pick a vibe");
-  expect(INSTRUCTIONS).toContain("needs the user's own yes, once a project");
+test("what every client is told on connect stays short, and gives no order of work (#965)", () => {
+  expect(INSTRUCTIONS.split(/\s+/).length).toBeLessThanOrEqual(150);
+  expect(INSTRUCTIONS).toContain("If they haven't said what feel they want, ask them.");
+  expect(INSTRUCTIONS).toContain("Look at a draft before you call the video done.");
+  expect(INSTRUCTIONS).toContain("needs the user's own yes");
+  // The pages it names exist.
+  const topics = playbooks().map((p) => p.topic);
+  const named = [...INSTRUCTIONS.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] as string);
+  expect(named.filter((t) => !topics.includes(t))).toEqual([]);
+  expect(named.length).toBeGreaterThan(0);
+});
+
+test("the look page is short, and sets no cards, bans or number of looks (#966)", () => {
+  const text = guide("look");
+  expect(text.split(/\s+/).length).toBeLessThan(1200);
+  expect(text).not.toMatch(/constraint card|mod 24|### Never|three looks|every user/i);
+  // Nor does any page send every edit through a look, or ask for a sound on everything.
+  const rule =
+    /three\s+vibes|\*\*look\*\*\s+(first|before)|only\s+(once|after)\s+they\s+approve|approval\s+first|sound\s+on\s+(every|each)\s+beat|without\s+a\s+sound/i;
+  for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(rule);
 });

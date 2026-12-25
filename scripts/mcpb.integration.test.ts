@@ -1,5 +1,5 @@
 // `status` and one `render` through the installed bundle, with ffmpeg on the
-// computer (docs/MCPB.md §7). Runs in CI's `bundle` job on macOS, Linux and
+// computer (docs/MCPB.md). Runs in CI's `bundle` job on macOS, Linux and
 // Windows; locally with MOCKINGBIRD_INTEGRATION=1.
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";

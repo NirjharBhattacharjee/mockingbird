@@ -1,4 +1,4 @@
-// Stands in for Claude Desktop in the bundle's tests (docs/MCPB.md §7): packs
+// Stands in for Claude Desktop in the bundle's tests (docs/MCPB.md): packs
 // the bundle, unpacks it and works out its command with the loader functions
 // from @anthropic-ai/mcpb that its README says Claude for macOS and Windows
 // use, then speaks MCP to that command.

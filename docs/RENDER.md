@@ -153,6 +153,39 @@ sound isn't stretched, and a caption is placed from the clip its word is heard i
 speed a word is within half a frame of its caption. In a transition the word can be either
 clip's, and it's within about a frame.
 
+**The rate of a source off a grid (#899).** With no `fps` set, an edit runs at
+its first source's rate. A screen recorder writes a frame only when something
+changes, and a webcam drops some, so frames over length says 11 a second for a
+recording that scrolls at 30. `runningAt` (`inspect/rate.ts`) reads the rate
+from the times of all the frames instead. A camera that keeps going, however far
+its frames are off their places, has its length over the places they fall on:
+frames over length when none is missing. For one that stops and starts it's how
+long a frame lasts in the fastest stretch that at least 20 gaps (half of them in
+a short clip) bear out, so a dozen frames that came in a burst don't count.
+Within 1% of a usual rate (5 to 240) it's that one. A render says the rate it
+took when the project sets none. A picture that runs above 60 but
+has most of its frames missing gets 60 or less. ffprobe's `r_frame_rate` isn't
+used: it said 60 for a 240 fps clip, and 8609/1316 for a recording in Matroska.
+A draft, its render and its cached render have the same rate and frames.
+
+**MPEG-TS footage (#900).** A camcorder's `.mts` and `.m2ts` and a stream
+recording's `.ts` have no index, so `ffmpeg -ss` starts at the next keyframe. A
+clip from 2.4 s opened on the picture from 4 s, over sound from 2.4 s, and one
+near the end had no picture. `seekable` (`inspect/stream.ts`) puts the same
+packets in a `.mov` under `cache/streams/` once (Matroska for a codec a `.mov`
+can't hold, such as VC-1), and clips, proxies, subject
+masks, stills, `frames`, `scenes`, `scopes`, `track` and colour matching read
+that. It took 5 to 10 s for 4 GB on an M3 Mac. Every picture is the same and at the same
+time, to a microsecond, and a recording whose clock starts again has one clock
+there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
+made one at a time, by all the engines together, and a render marks its own as in
+use until it's done. A still at 0 s and opening a thread need none. A recording
+that starts between keyframes keeps its zero, so words heard in the file itself
+stay with the picture. Without room
+on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
+call fails and says so. Inserts and sounds are read from their start, so they
+use the file itself.
+
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
 can go a while between two frames. `-ss` starts at the first frame at or

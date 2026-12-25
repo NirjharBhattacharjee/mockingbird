@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
+import { oneFile } from "../src/bytes.ts";
 import { initProject, keep, keeping, newThread, saveVersion, versions } from "../src/index.ts";
 
 /** Keep takes only files that are in the thread (#865). */
@@ -160,6 +161,57 @@ test("nothing is written through a link in the project that leads nowhere", () =
   expect(readdirSync(away)).toEqual([]);
   expect(keep(t, "One")).toBe("Kept: One");
   expect(readFileSync(join(dir, FILM, "parts", "title.mp4"), "utf8")).toBe("a render");
+});
+
+/** What some network drives say: every file is inode 0. */
+function noInodes(run: () => void) {
+  const { statSync: stat, lstatSync: lstat, fstatSync: fstat } = fs;
+  const zero = (real: unknown) =>
+    ((...a: unknown[]) => {
+      const s = (real as (...a: unknown[]) => fs.Stats | fs.BigIntStats | undefined)(...a);
+      return s && Object.assign(s, { ino: typeof s.ino === "bigint" ? 0n : 0 });
+    }) as never;
+  const spies = [
+    spyOn(fs, "statSync").mockImplementation(zero(stat)),
+    spyOn(fs, "lstatSync").mockImplementation(zero(lstat)),
+    spyOn(fs, "fstatSync").mockImplementation(zero(fstat)),
+  ];
+  try {
+    run();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+}
+
+test("on a drive with no inodes, a keep still brings a clip the thread changed (#1151)", () => {
+  const { dir, t } = project();
+  for (const [at, text] of [
+    [dir, "the project's"],
+    [t, "the thread's"],
+  ] as const) {
+    write(join(at, FILM, "parts", "clip.mp4"), text);
+  }
+  play(t, "parts/clip.mp4");
+  noInodes(() => keep(t, "One"));
+  expect(all(dir).map(([, held]) => held)).toContain("the thread's");
+});
+
+test("with no inodes, two spellings of a path are one file and two files aren't (#1151)", () => {
+  const dir = temp();
+  write(join(dir, "Take.mov"), "a");
+  write(join(dir, "other.mov"), "a");
+  const zero = ((path: string) =>
+    Object.assign(lstatSync(path, { bigint: true }), { ino: 0n })) as unknown as typeof lstatSync;
+  const take = join(dir, "Take.mov");
+  expect(oneFile(take, join(dir, ".", "Take.mov"), zero)).toBe(true);
+  expect(oneFile(take, join(dir, "other.mov"), zero)).toBe(false);
+  // Two of Windows' ids that round to one number.
+  let id = 9007199254740992n;
+  const close = ((path: string) =>
+    Object.assign(lstatSync(path, { bigint: true }), {
+      ino: id++,
+    })) as unknown as typeof lstatSync;
+  expect(oneFile(take, join(dir, "other.mov"), close)).toBe(false);
 });
 
 /** Runs `swap` just as the clip is opened to be read, after every check of its path. */

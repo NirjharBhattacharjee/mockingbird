@@ -1,7 +1,7 @@
 import { type ColourInfo, fine, type Grade, type Matched } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { unlessFolder } from "@/lib/library";
-import { changed, colour, noPicture, stills } from "./grade";
+import { changed, colour, isGone, noPicture, stills } from "./grade";
 
 /**
  * What the colour tab puts in the player: the engine's graded still while
@@ -72,12 +72,22 @@ export function useMoving(key: string): boolean {
  * takes the last one's picture down at once, so it's never shown as this one.
  * `shot` is the frame as shot that the picture was made from and `at` its moment, both as they
  * were when it was asked for: the playhead may have moved on since. A picture clip has one still
- * for every moment, so that one is always of the playhead's.
+ * for every moment, so that one is always of the playhead's. `gone` when the clip's file can't be
+ * found, as `error` says, and `onGone` is told. While there's no picture a new `video` asks for
+ * one again: the file may be back (#909).
  */
-export function usePreview(still: string | undefined, at: number, g: Grade, clip?: string) {
+export function usePreview(
+  still: string | undefined,
+  at: number,
+  g: Grade,
+  clip?: string,
+  video?: unknown,
+  onGone?: () => void,
+) {
   const [got, setGot] = useState<{ src: string; shot: string; at: number }>();
   const [error, setError] = useState<string>();
   const [missing, setMissing] = useState(false);
+  const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
   const out = useRef(false);
   const next = useRef<{
@@ -91,6 +101,7 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
   const clipNow = useRef(clip);
   clipNow.current = clip;
   const lastKey = useRef("");
+  const told = useRef<string>(undefined);
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
   const [of, setOf] = useState(clip);
@@ -134,6 +145,10 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
       if (alive.current && ask.clip === clipNow.current && !back()) {
         setError(e instanceof Error ? e.message : String(e));
         setMissing(noPicture(e));
+        setGone(isGone(e));
+        // Once for each still: the video it brings asks again, and would go round.
+        if (isGone(e) && told.current !== ask.still) onGone?.();
+        told.current = isGone(e) ? ask.still : undefined;
       }
     } finally {
       out.current = false;
@@ -159,6 +174,12 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
     next.current = { still, at, key, grade, clip, moving };
     void pump();
   }, [key]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `video` asks again; the rest is as it is then.
+  useEffect(() => {
+    if (!still || !missing) return;
+    next.current = { still, at, key, grade, clip, moving };
+    void pump();
+  }, [video]);
 
   useEffect(() => {
     alive.current = true;
@@ -168,7 +189,14 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
     };
   }, []);
 
-  return { ...got, ...(got && got.shot === still && { at }), error, missing, busy };
+  return {
+    ...got,
+    ...(got && got.shot === still && { at }),
+    error,
+    missing,
+    gone: missing && gone,
+    busy,
+  };
 }
 
 /** Each look's thumbnail of `still`, made one after another so they don't crowd the engine. */

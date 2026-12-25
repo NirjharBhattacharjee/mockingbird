@@ -56,13 +56,14 @@ async function shots() {
   writeFileSync(join(folder, "footage", "a.mp4"), "not really a video");
   edit(film(folder, "Film"), [clip]);
   const { project } = await post("/api/projects", { folder });
-  const db = workspaceDb(home);
   const make = async (name: string) => {
     const { thread = "" } = await post(`/api/projects/${project}/threads`, {});
-    return { id: thread, dir: db.thread(thread)?.dir ?? "", name };
+    const db = workspaceDb(home);
+    const dir = db.thread(thread)?.dir ?? "";
+    db.close();
+    return { id: thread, dir, name };
   };
   const threads = [await make("One"), await make("Two")] as const;
-  db.close();
   for (const t of threads) {
     edit(film(t.dir, t.name), [clip]);
   }
@@ -75,7 +76,7 @@ async function shots() {
   const video = async (id: string) =>
     (await (await fetch(at(`/api/threads/${id}/video`), { headers })).json()) as ThreadVideo;
   const [one, two] = threads;
-  return { at, headers, post, video, folder, one, two };
+  return { at, headers, post, video, folder, make, one, two };
 }
 
 test("the second thread's keep lists its own video alone, and the project gets both", async () => {
@@ -167,4 +168,23 @@ test("the page is told what a keep leaves, and which clip was made again", async
   expect(made.against).toEqual([{ text: '"videos/Film/title.mp4" made again', kind: "changed" }]);
   await post(`/api/threads/${two.id}/keep`, {});
   expect((await video(two.id)).current).toBe(true);
+}, 20_000);
+
+test("the page is told when a clip made again replaces another thread's (#1168)", async () => {
+  const { post, video, folder, make } = await shots();
+  // The project's edit names a clip nobody has made.
+  edit(film(folder, "Film"), [{ op: "add", type: "insert", path: "title.mp4", from: 0, to: 1 }]);
+  saveVersion(folder);
+  const [three, four] = [await make("Three"), await make("Four")];
+  for (const t of [three, four]) writeFileSync(join(t.dir, "videos", "Film", "title.mp4"), t.name);
+  expect((await video(four.id)).against).toEqual([]);
+  await post(`/api/threads/${three.id}/keep`, {});
+  const text = '"videos/Film/title.mp4" made again';
+  const { canKeep, against } = await video(four.id);
+  expect([canKeep, against]).toEqual([
+    true,
+    [{ text: `${text}, in place of the one the project has now`, kind: "changed" }],
+  ]);
+  writeFileSync(join(three.dir, "videos", "Film", "title.mp4"), "Three's second");
+  expect((await video(three.id)).against).toEqual([{ text, kind: "changed" }]);
 }, 20_000);

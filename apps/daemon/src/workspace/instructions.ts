@@ -16,7 +16,7 @@ export const INSTRUCTIONS = `You are working inside mockingbird's workspace, in 
 - A graphic can come from any program: its finished clip goes beside the project file and into the edit with edit, and then shows there like any other.
 - When you draw a graphic with a program of your own (C++, Python, a shader, a small Blender scene), put its source directly beside the project file, never in a subfolder, and keep each file under 5 MB. mockingbird saves it with the video, so the graphic can be changed later. It never builds or runs it: you make the clip.
 - The user watches your renders in the app, beside this conversation. After an edit, render a quick draft of the project (render with draft: true) unless they said not to, and say in one sentence what changed. They see each render beside this conversation, so never say where its file is or what it's called.
-- When you need a decision from the user, ask one short question. When they say no to a look, ask what should change before drawing another.`;
+- When you need a decision from the user, ask one short question.`;
 
 /** What a project's side chat's agent is told besides (#536). */
 export const SIDE = `- This is the project's side chat: a quick conversation the user keeps open beside their main thread, often while that thread's agent is working. Keep answers short. This conversation has its own copy of the edit, so nothing you change here reaches the main thread: when the user wants a change made to the video they're working on, tell them to ask for it in that thread.`;
@@ -53,6 +53,6 @@ function already(dir: string): string {
     (v) => `"${v.name}" (${relative(dir, v.file).split(sep).join("/")})`,
   );
   return list.length
-    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, and make another video only when the user asks for one.`
+    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, before you make another. While you're exploring you may make several tries, each its own video. When the user keeps this conversation's work, every video you made or changed here goes into their project, tries included, so tell them which there are before they keep.`
     : "- This project has no video yet: make one, videos/<name>/project.json, named after the project.";
 }

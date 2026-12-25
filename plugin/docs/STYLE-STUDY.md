@@ -172,9 +172,6 @@ in turn), a sticker or a scribble every couple of seconds, a sound on each.
 
 ## What it doesn't do yet
 
-- **B-roll video inside a graphic.** `picture()` takes stills. Cutting to
-  b-roll video happens in `render`'s `inserts`; a video playing inside a
-  card would need the motion engine to read a second video.
 - **True perspective.** The canvas is 2D, so Linear's tilted interface is
   approximated with a skew (`photo` does this as a card turns in).
 - **Depth of field per pixel.** `view` blurs whole layers by their depth

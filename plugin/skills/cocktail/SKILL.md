@@ -1,6 +1,6 @@
 ---
 name: cocktail
-description: Mix every edit style mockingbird knows into one video. For each moment in the transcript (the hook, a "most people" line, a list, a step, a number, the one word a line hangs on, a punch line, a screen, the call to action) pick the scene that suits it best from talking-tutorial, faceless-tutorial and motion-graphics, recolour them all to one look, and run them as passes over the cut. Use when the user wants the video "more interesting", wants several styles combined, or names no style and the video is a tutorial, explainer or talking head over 3 minutes.
+description: Mixing several of mockingbird's edit styles into one video. Covers which scene from talking-tutorial, faceless-tutorial and motion-graphics suits which moment in the transcript (the hook, a "most people" line, a list, a step, a number, the one word a line hangs on, a punch line, a screen, the call to action), recolouring them all to one look, and running them as passes over the cut. Helps when the user wants a tutorial, explainer or talking head "more interesting", or wants several styles combined.
 ---
 
 # Cocktail
@@ -17,14 +17,14 @@ adds no new scenes; it combines the ones already here:
 | [neon.html](../faceless-tutorial/neon.html) | `fly`, `chain`, `path`, `word`, `type`, `tint` | **faceless-tutorial** |
 | [motion-graphics templates](../motion-graphics/templates/) | explainer cards, a custom three.js scene (`three.html`), the 86 styles | **motion-graphics** |
 
-Run **long-form** for the cut, **look** for the vibe, and **color-grade**
+Run **long-form** for the cut, and **color-grade**
 before any of this, as always.
 
 ## 1. One world
 
 The user's preference, and a rule here: one consistent world a video, never
-cream cards in one scene and a neon grid in the next. Settle it with **look**
-(offer three vibes), then set every template's settings block to it:
+cream cards in one scene and a neon grid in the next. Once it's settled with
+the user, set every template's settings block to it:
 
 | | tutorial.html | depth.html | neon.html |
 |---|---|---|---|
@@ -110,5 +110,5 @@ box. Cut it, crop past it with a framing, or put a full-frame scene (`word`,
 - One world: the same background, ink and accents in every scene.
 - The pace budget holds: run `scenes` on the final video and check the first
   minute against step 3.
-- No glow blows out text; nothing appears without a sound under it.
+- No glow blows out text.
 - −14 LUFS after the last pass (`measure`), then the **reviewer** agent.

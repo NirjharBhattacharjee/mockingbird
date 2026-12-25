@@ -7,9 +7,10 @@ import { runSync, type Steps } from "./steps.ts";
  * What each file beside the edit (a picture, a source) was when the thread last had the
  * project's (#867), kept with the thread's own git files. It tells a picture the thread changed
  * from one the user has put a newer one of in the project since: keeping carries the first and
- * leaves the second. A thread with none, from before this, changed all it has.
+ * leaves the second. A thread with none, from before this, changed all it has. `none` marks a
+ * clip the edit named and the project hadn't got when the thread started (`missing` in `clips.ts`).
  */
-export type Had = Record<string, { id?: string; size?: number; at?: number }>;
+export type Had = Record<string, { id?: string; size?: number; at?: number; none?: true }>;
 
 const file = (top: string) => join(gitFolder(top), "mockingbird-had.json");
 
