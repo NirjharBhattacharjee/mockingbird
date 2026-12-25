@@ -60,14 +60,17 @@ using the system ffmpeg is that its version differs between machines, so
 (`libx264`, `sidechaincompress`, `aevalsrc`, `ebur128`, `alimiter`).
 
 **A file's colours (#1080).** A `grade` reads and writes BT.709, so `render`
-reads each picture's YUV matrix tag (`inspect/matrix.ts`). In an edit with a
+reads each picture's YUV matrix tag (`render/colours.ts`). In an edit with a
 grade, a BT.601 clip or insert that's graded is made BT.709 first, one with no tag
 is labelled the BT.709 it's read as, its pixels left alone, and a solid PNG is
 made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left to
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size.
+guessed BT.601 from its size. An insert over a clip with no tag needs the same with
+no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
+in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with

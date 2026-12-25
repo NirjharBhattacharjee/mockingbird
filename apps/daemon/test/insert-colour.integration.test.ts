@@ -157,6 +157,74 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     }
   }, 60_000);
 
+  const bare = { from: 0, to: 0.4 };
+  test.each([
+    [1280, 720],
+    [640, 480],
+  ])(
+    "a picture over an untagged %dx%d clip keeps its colours, and so does the clip (#1138)",
+    async (w, h) => {
+      const main = (tag: string) => at(`main-${w}-${tag}.mp4`);
+      for (const [tag, m] of [
+        ["none", "bt709"],
+        ["bt709", "bt709"],
+        ["smpte170m", "smpte170m"],
+      ] as const) {
+        const set = `colorspace=${tag === "none" ? "unknown" : tag}:range=tv`;
+        const vf = `scale=out_color_matrix=${m}:out_range=tv,format=yuv420p,setparams=${set}`;
+        made(`testsrc2=s=${w}x${h}:r=30:d=0.4`, "-vf", vf, "-crf", "10", main(tag));
+      }
+      /** The lower half of frame `n`, as the file has it: nothing is over it. */
+      const own = (file: string, n: number, small: boolean) => {
+        const half = `select='eq(n,${n})',${small ? "scale=iw/2:ih/2," : ""}crop=iw:ih/2:0:ih/2`;
+        const yuv = ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"];
+        return ffmpeg("-i", file, "-vf", half, ...yuv);
+      };
+      const moved = (a: Uint8Array, b: Uint8Array) =>
+        a.reduce((sum, v, i) => sum + Math.abs(v - (b[i] as number)), 0) / a.length;
+      const top = { x: 0, y: 0, w: 1, h: 0.25 };
+      for (const tags of [["none"], ["none", "bt709"], ["bt709", "none"], ["smpte170m", "none"]]) {
+        for (const insert of ["bars.png", "bars-none.mp4"]) {
+          // An untagged insert beside BT.601 is still read as BT.601.
+          if (insert === "bars-none.mp4" && tags[0] === "smpte170m") continue;
+          for (const mode of [{}, { draft: true, kind: "draft" }, { cache: true }]) {
+            const out = at(`over-${count++}.mp4`);
+            const clips = tags.map((tag) => ({ path: main(tag), ...bare }));
+            // One over each clip, so in the cache each clip is a segment of its own.
+            const inserts = tags.map((_, i) => ({
+              ...{ path: at(insert), box: top },
+              ...{ from: i * 0.4, to: (i + 1) * 0.4 },
+            }));
+            await render(main(tags[0] as string), clips, { ...mode, inserts, out });
+            const small = "draft" in mode;
+            const [W, H] = small ? [w / 2, h / 2] : [w, h];
+            const tag = tags[0] === "smpte170m" ? "smpte170m" : "bt709";
+            for (const [i, from] of tags.entries()) {
+              const n = i * 12 + 5;
+              const vf = `select='eq(n,${n})',scale=in_color_matrix=${tag},format=rgb24`;
+              const raw = ["-frames:v", "1", "-f", "rawvideo", "-"];
+              const rgb = ffmpeg("-i", out, "-vf", vf, ...raw);
+              const what = `${insert} over ${from} in ${tags} ${JSON.stringify(mode)}`;
+              for (const [k, want] of [
+                [0, [255, 0, 0]],
+                [1, [0, 255, 0]],
+                [2, [0, 0, 255]],
+                [4, [128, 128, 128]],
+              ] as const) {
+                const px = (Math.round(H / 8) * W + Math.round((W * (k * 80 + 40)) / 400)) * 3;
+                const got = [...rgb.subarray(px, px + 3)];
+                expect([what, k, far(got, [...want]) <= 3 || got]).toEqual([what, k, true]);
+              }
+              const shift = moved(own(out, n, false), own(main(from), 5, small));
+              expect([what, shift < 2 || shift]).toEqual([what, true]);
+            }
+          }
+        }
+      }
+    },
+    240_000,
+  );
+
   const flatGrade: Effect = { ...grade, exposure: 0.001 };
   const half = { from: 0, to: 0.2 };
   const late = { from: 0.2, to: 0.4 };
@@ -166,7 +234,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     await render(at("grey-none.mp4"), clips, { ...over, out });
     return shot(out, 2);
   };
-  const bare = { from: 0, to: 0.4 };
   const plain = { path: "", ...half };
   test.each([
     ["a second insert", [bare], { effects: [flatGrade] }, {}],

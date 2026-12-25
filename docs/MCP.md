@@ -272,10 +272,11 @@ encode after tags the file SDR. That covers a render's video `inserts` as
 well as its clips. In an edit that mixes HDR and SDR sources, the SDR clips
 are labelled BT.709 too, so the file is tagged whichever clip comes first. A
 BT.601 one is made BT.709 (#1080). An SDR-only render keeps its source's tags,
-untagged or not, unless something in it has a `grade`: then it's BT.709. The parts
-of an untagged SD file that the grade leaves alone keep their values, but a player
-that would have guessed BT.601 for a file with no tag now shows them as BT.709, a
-little different.
+untagged or not, unless something in it has a `grade`, or an insert is over an edit
+that has a clip with no tag and doesn't start with a BT.601 one (#1138): then it's
+BT.709. The parts of an untagged SD file that the grade or insert leaves alone keep
+their values, but a player that would have guessed BT.601 for a file with no tag now
+shows them as BT.709, a little different.
 
 `motion` converts an HDR `path` the same way before the page sees it or it's
 drawn under, and tags its output BT.709, a transparent `alpha` page included.
@@ -368,7 +369,10 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
 - **The first sound track** is the one every tool reads and `render` plays
   (#880): in a recording with the microphone and the desktop apart, or an
   iPhone's spatial audio, the others aren't heard, whichever is flagged
-  default.
+  default. A file with more than one says so (#1100): `transcribe`, `pauses`,
+  `measure`, `audio_stats`, `sync` and `render` end their answer with how many
+  it has, that the first is used, whether that one is silent (nothing over
+  -60 dBFS) and how to make a copy with another.
 - **Times are the file's own** (#879). Sound that starts after the picture,
   or stops for a while in the middle, has silence there in `transcribe`,
   `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file,
