@@ -9,6 +9,7 @@ import type { ThreadVideo } from "@mockingbird/wire";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 import { still } from "../src/workspace/stills.ts";
+import { NO_PICTURE } from "./workspace-setup.ts";
 
 /**
  * Review's versions that had no picture or the wrong words (#568): a grade
@@ -74,7 +75,7 @@ test("a grade by hand says so, with its before and after through each grade", as
   expect(c?.before).toEndWith("still?file=footage%2Fa.mp4&t=0");
   expect(c?.after).toBe(`${c?.before}&grade=${encodeURIComponent('{"exposure":0.5}')}`);
   // The route reads that grade: the fake footage has no frame, so no picture, but no 400.
-  expect((await get(c?.after ?? "")).status).toBe(404);
+  expect((await get(c?.after ?? "")).status).toBe(NO_PICTURE);
 });
 
 // 31 saved versions, each several git runs: past Bun's 5 s on a busy macOS runner (#615), and

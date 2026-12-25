@@ -446,6 +446,9 @@ test("after a restart the conversation is there and the next turn resumes its se
   expect(starts[0]?.instructions).toContain("A graphic can come from any program"); // #986
   // The video already there, so the agent edits it and doesn't make a second (#401).
   expect(starts[0]?.instructions).toContain('already here: "Film" (videos/Film/project.json)');
+  // It may make more, and says so, since keeping takes them all (#965).
+  expect(starts[0]?.instructions).toContain("you may make several tries, each its own video");
+  expect(starts[0]?.instructions).toContain("tell them which there are before they keep");
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");
   // Two servers and two saved turns: room for a wait at each of the three steps.
 }, 90_000);

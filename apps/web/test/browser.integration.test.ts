@@ -13,7 +13,9 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         () => "it loaded",
         (e: Error) => e.message,
       );
-      expect(error).toBe(`http://127.0.0.1:${port}/ didn't load: net::ERR_CONNECTION_REFUSED`);
+      // Any code: a Windows runner out of sockets for a moment says ERR_NO_BUFFER_SPACE.
+      expect(error).toStartWith(`http://127.0.0.1:${port}/ didn't load: net::ERR_`);
+      expect(error).not.toContain("secret");
     } finally {
       await chrome.close();
     }
