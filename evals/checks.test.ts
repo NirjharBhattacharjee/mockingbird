@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   cuts,
+  fades,
   frames,
   heardText,
   loudness,
@@ -71,36 +72,61 @@ describe("verdicts", () => {
     expect(streams("short", { video: true, audio: false }).measured).toBe("no sound");
     expect(streams("demo", { video: true, audio: false }).verdict).toBe("report");
   });
-  test("a short is 1080x1920 and 15 to 180 s; others are skipped", () => {
+  test("a short off 1080x1920 or 15 to 180 s is reported; others are skipped", () => {
     const v = (kind: "short" | "long", size: string, seconds: number) =>
       spec(kind, { size, seconds }).map((c) => c.verdict);
     expect(v("short", "1080x1920", 30)).toEqual(["pass", "pass"]);
-    expect(v("short", "1920x1080", 14.9)).toEqual(["fail", "fail"]);
-    expect(v("short", "1080x1920", 181)).toEqual(["pass", "fail"]);
+    expect(v("short", "1920x1080", 14.9)).toEqual(["report", "report"]);
+    expect(v("short", "1080x1080", 30)).toEqual(["report", "pass"]);
+    expect(v("short", "1080x1920", 181)).toEqual(["pass", "report"]);
     expect(v("long", "1920x1080", 600)).toEqual(["skipped", "skipped"]);
   });
-  test("loudness: -14 ±1, true peak ≤ -1, sample peak under full scale", () => {
+  test("loudness: clipped or silent fails; off -14 ±1 or a true peak over -1 is reported", () => {
     const a = parseAudioStats(STATS);
     expect(loudness(a).verdict).toBe("pass");
-    expect(loudness({ ...a, integrated: -15.1 }).verdict).toBe("fail");
+    expect(loudness({ ...a, integrated: -15.1 }).verdict).toBe("report");
     expect(loudness({ ...a, integrated: -13 }).verdict).toBe("pass");
-    expect(loudness({ ...a, truePeak: -0.9 }).verdict).toBe("fail");
+    expect(loudness({ ...a, truePeak: -0.9 }).verdict).toBe("report");
     expect(loudness({ ...a, samplePeak: 0 }).verdict).toBe("fail");
     expect(loudness({}).verdict).toBe("fail");
   });
-  test("music under voice: 18 dB or more passes, closer fails, no VAD skips", () => {
+  test("music under voice: 18 dB or more passes, closer is reported, no VAD skips", () => {
     expect(musicUnder({ under: 18 }).verdict).toBe("pass");
     expect(musicUnder({ under: Infinity }).measured).toStartWith("far");
-    expect(musicUnder({ under: 17.9 }).verdict).toBe("fail");
+    expect(musicUnder({ under: 17.9 }).verdict).toBe("report");
     expect(musicUnder({ noSpeech: "none" }).verdict).toBe("skipped");
   });
-  test("any black frame fails; a 0.5 s freeze fails only in a short", () => {
-    const scan = parseDetect(LOG, 20);
-    expect(frames("short", scan).map((c) => c.verdict)).toEqual(["fail", "fail"]);
-    expect(frames("long", scan).map((c) => c.verdict)).toEqual(["fail", "skipped"]);
-    expect(frames("demo", scan).map((c) => c.verdict)).toEqual(["fail", "report"]);
-    const short = frames("short", { black: [], frozen: [{ start: 1, end: 1.49 }] });
-    expect(short.map((c) => c.verdict)).toEqual(["pass", "pass"]);
+  test("a freeze of 0.5 s is reported, a shorter one passes", () => {
+    const freeze = (end: number) => frames({ black: [], frozen: [{ start: 1, end }] })[1]?.verdict;
+    expect(freeze(1.5)).toBe("report");
+    expect(freeze(1.49)).toBe("pass");
+  });
+  test("black: a fadeblack is reported, black off one fails, and with no project it's reported", () => {
+    // 4 s, then a clip that fades in over its last second at double speed, then a plain fade.
+    const at = fades([
+      { from: 0, to: 4 },
+      { from: 0, to: 8, speed: 2, transition: { type: "fadeblack", duration: 1 } },
+      { from: 0, to: 4, transition: { type: "fade", duration: 1 } },
+    ]);
+    expect(at).toEqual([{ start: 3, end: 4 }]);
+    const black = (list: [number, number][], f?: typeof at) =>
+      frames({ black: list.map(([start, end]) => ({ start, end })), frozen: [] }, f)[0];
+    expect(black([[3.17, 3.4]], at)?.verdict).toBe("report");
+    expect(black([[6.2, 6.24]], at)?.verdict).toBe("fail");
+    // It starts in the fade and runs on: a clip that never came.
+    expect(black([[3.17, 5]], at)?.verdict).toBe("fail");
+    expect(black([[3.17, 3.4]], [])?.verdict).toBe("fail");
+    expect(black([[3.17, 3.4]])?.verdict).toBe("report");
+    expect(black([], at)?.verdict).toBe("pass");
+    // Only the black that fails is named.
+    const both = black(
+      [
+        [3.17, 3.4],
+        [6.2, 6.24],
+      ],
+      at,
+    );
+    expect(both?.measured).toBe("1 at 6.20 s-6.24 s (no fadeblack there)");
   });
 });
 

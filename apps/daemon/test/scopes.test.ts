@@ -85,7 +85,7 @@ test("the comparison says which way each zone moved, signed clip minus reference
   const same = comparison(compare(ramp(), ramp()), "ref.png").split("\n");
   expect(same[0]).toBe("against ref.png (each change is the clip's from the reference's):");
   expect(same[1]).toBe(
-    "distance in JNDs (ΔE_OK 0.02): 0.0 overall, 0.0 with content balanced (aim: under 2), 0.0 in lightness, 0.0 in colour",
+    "distance in JNDs (ΔE_OK 0.02): 0.0 overall, 0.0 with content balanced, 0.0 in lightness, 0.0 in colour",
   );
   expect(same).toContain("shadows: matched");
   expect(same).toContain("palette: 0.0 ΔE2000 apart");

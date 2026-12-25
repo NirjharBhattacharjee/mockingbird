@@ -9,7 +9,8 @@ import { evaluate, report } from "./output.ts";
 
 /**
  * Faults planted with ffmpeg in a clean synthetic short: each must fail its
- * own check and nothing else. The clean short must pass everything.
+ * own check and nothing else. The clean short must pass everything. An
+ * editor's choices (a fadeblack, a held picture, a square one) fail nothing.
  */
 const fixtures = join(import.meta.dir, "../bench/fixtures");
 const dir = mkdtempSync(join(tmpdir(), "eval-output-"));
@@ -84,7 +85,8 @@ function render(clips: { from: number; to: number }[], out: string) {
   );
 }
 
-const project = (file: string, clips: { from: number; to: number }[]) =>
+type Cut = { from: number; to: number; transition?: { type: string; duration: number } };
+const project = (file: string, clips: Cut[]) =>
   writeFileSync(
     file,
     JSON.stringify({
@@ -102,7 +104,15 @@ const said = at("said.txt");
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "eval:output on planted faults (integration)",
   () => {
-    const cases: { name: string; video: string; project?: string; own?: string }[] = [];
+    const cases: {
+      name: string;
+      video: string;
+      project?: string;
+      /** The one check that must fail. */
+      own?: string;
+      /** The one check that must be a report. */
+      told?: string;
+    }[] = [];
 
     beforeAll(async () => {
       // Five readings of hello.wav, 1.5 s apart, over a moving test picture: a ~30 s short.
@@ -147,25 +157,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       project(at("bad.json"), bad);
       render(good, at("clean.mp4"));
       render(bad, at("midword.mp4"));
-      // One second drawn black, with noise under the black threshold so it doesn't also freeze.
+      const filtered = (vf: string, out: string) =>
+        ffmpeg(
+          ...["-i", at("clean.mp4"), "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast"],
+          ...["-pix_fmt", "yuv420p", "-c:a", "copy", at(out)],
+        );
+      // Two frames dropped to black, away from the project's one cut.
+      filtered("drawbox=t=fill:c=black:enable='between(t,5,5.05)'", "black.mp4");
+      // Held for a second.
+      filtered("loop=loop=30:size=1:start=150,setpts=N/30/TB", "held.mp4");
+      filtered("crop=1080:1080", "square.mp4");
+      // The same cut as a real fadeblack, its half second taken from inside the pause.
+      const fade: Cut[] = [
+        { from: 0, to: cut + 0.25 },
+        { from: cut - 0.25, to: seconds, transition: { type: "fadeblack", duration: 0.5 } },
+      ];
+      project(at("fade.json"), fade);
+      const [a, b] = fade as [Cut, Cut];
       ffmpeg(
-        ...[
-          "-i",
-          at("clean.mp4"),
-          "-vf",
-          "drawbox=t=fill:c=black:enable='between(t,5,6)',noise=alls=8:allf=t:enable='between(t,5,6)'",
-        ],
-        ...[
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-pix_fmt",
-          "yuv420p",
-          "-c:a",
-          "copy",
-          at("black.mp4"),
-        ],
+        ...["-i", at("source.mp4"), "-i", at("clean.mp4"), "-filter_complex"],
+        `[0:v]split[p][q];[p]trim=${a.from}:${a.to},setpts=PTS-STARTPTS,fps=30[v0];[q]trim=${b.from}:${b.to},setpts=PTS-STARTPTS,fps=30[v1];[v0][v1]xfade=transition=fadeblack:duration=0.5:offset=${a.to - 0.5}[v]`,
+        ...["-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast"],
+        ...["-pix_fmt", "yuv420p", "-c:a", "copy", at("fade.mp4")],
       );
       // Five seconds of the sound 6 dB too loud.
       ffmpeg(
@@ -174,7 +187,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       );
       cases.push(
         { name: "clean", video: at("clean.mp4"), project: at("good.json") },
-        { name: "black second", video: at("black.mp4"), own: "black frames" },
+        {
+          name: "dropped black frames",
+          video: at("black.mp4"),
+          project: at("good.json"),
+          own: "black frames",
+        },
+        {
+          name: "fadeblack",
+          video: at("fade.mp4"),
+          project: at("fade.json"),
+          told: "black frames",
+        },
+        { name: "black, no project", video: at("black.mp4"), told: "black frames" },
+        { name: "held second", video: at("held.mp4"), told: "freezes" },
+        { name: "square", video: at("square.mp4"), told: "size" },
         { name: "+6 dB clip", video: at("loud.mp4"), own: "loudness" },
         {
           name: "cut mid-word",
@@ -215,6 +242,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           else missed++;
         }
         falseAlarms += failed.filter((f) => f !== c.own).length;
+        const told = checks.filter((k) => k.verdict === "report" && k.name !== "words");
+        if (!c.own) expect(told.map((k) => k.name)).toEqual(c.told ? [c.told] : []);
         if (c.name === "clean") {
           const wer = Number(
             checks.find((k) => k.name === "words")?.measured.match(/WER ([\d.]+)%/)?.[1],

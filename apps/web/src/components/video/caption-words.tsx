@@ -1,8 +1,9 @@
-import type { CaptionWord, HandOp, Thread } from "@mockingbird/wire";
+import type { Bar, CaptionWord, HandOp, Thread } from "@mockingbird/wire";
 import { CircleAlert } from "lucide-react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { captionLines, fixOf } from "@/lib/caption-words";
 import { useWorkspace } from "@/lib/context";
+import { onBar } from "@/lib/on-bar";
 import { cn, composing } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -15,6 +16,7 @@ import { Input } from "../ui/input";
 export function CaptionWords(props: {
   thread: Thread;
   video: string;
+  clips: Bar[];
   /** The newest version: the words are read again when it changes. */
   version?: string;
   /** The words fixed so far: a fix can be in the video with no version saved of it (#454). */
@@ -54,7 +56,10 @@ export function CaptionWords(props: {
     setPicked(w);
     setTyped(w.word);
     setWhy(undefined);
-    props.onSeek(w.t);
+    const clip = props.clips.find((c) => c.id === w.clip);
+    // One a J or L cut has said over the clip beside its own is shown there.
+    const own = clip && w.at >= 0 && w.at <= clip.length;
+    props.onSeek(onBar(own ? clip : undefined, w.t));
   };
   const fix = () => {
     if (!picked || props.disabled) return;

@@ -8,11 +8,11 @@ import {
   expo,
   frame,
   grain,
-  graphemes,
   hash,
   type Look,
   leftOf,
   type Pt,
+  pieces,
   progress,
   type Style,
   spring,
@@ -267,13 +267,13 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, dur = 1, count, size = 90, sub } = o;
       const a = lamp(at, 0.3);
       if (a <= 0) return;
-      const value = count ? counting(t, at, dur, count) : s;
-      const unit = count ? s : "";
-      const chars = graphemes(value.replace(/,/g, ""));
-      const cw = size * 0.66 * u;
+      const n = count && counting(t, at, dur, count);
+      caps("", 0, 0, size * 0.82, "#F2F2F2"); // the type, to measure in
+      const [all, unit, cw, one = 0] = pieces(ctx, s, size * 0.66 * u, n);
+      const chars = all.filter((d) => d !== ",");
       const ch = size * 1.0 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.04;
       const top = Y(y) - ch / 2 + (sub ? size * 0.12 * u : 0);
       ctx.save();
       ctx.globalAlpha = a;
