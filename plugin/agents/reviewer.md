@@ -57,7 +57,8 @@ does not make a landscape demo a vertical social short.
    project's `.html` insert or a transparent overlay.
    Report a freeze of half a second or more with its time.
 4. **Stills.** mockingbird's `frames`: a short every 1 s; long-form every 1 s
-   over the first 30 s and every 15 s after. Read the stills and check:
+   over the first 30 s and every 15 s after. For a transition or a title
+   landing, `sheet: true` with `every: 0.08` over that second. Check:
    - Every word on screen is spelled right (compare names with
      `dictionary_list`), stays long enough to read, and isn't covered or cut
      off, by captions or anything else. A miss fails.

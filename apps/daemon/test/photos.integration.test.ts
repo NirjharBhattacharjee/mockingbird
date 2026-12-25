@@ -144,6 +144,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
         } else expect(more).toEqual([expect.stringContaining("drawn mid grey")]);
         if (name === "logo.avif") onGrey(still.slice(8));
       }
+    // Its sheet is that one still, grey where the photo is clear.
+    const [first = ""] = (await frames(at("logo.avif"), 0.04, { sheet: true })).split("\n");
+    expect(first).toContain("sheet.jpg: 1 stills from 00:00");
+    near(pixel(first.split(": 1 stills")[0] ?? "", 0.25, 0.4), [128, 128, 128], 4);
     await expect(frames(at("phone.heic"), 1, { from: 2 })).rejects.toThrow("No stills from 2s");
   });
 
