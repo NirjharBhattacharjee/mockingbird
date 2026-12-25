@@ -45,6 +45,14 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through fi
       const fast = ["-b:v", "1M", "-auto-alt-ref", "0", "-deadline", "realtime", "-cpu-used", "8"];
       run("-i", at("png.mov"), ...yuv("yuva420p"), "-c:v", codec, ...fast, at(name));
       files.push(name);
+      if (name !== "vp9.webm") continue;
+      // A recording with a gap, whose stills are of the frame on screen (#1169).
+      const gap = `select='not(between(t,1.5,4.5))',${yuv("yuva420p")[1]}`;
+      run(
+        ...["-i", at("png.mov"), "-vf", gap, "-fps_mode", "vfr"],
+        ...["-c:v", codec, ...fast, at("gap.webm")],
+      );
+      files.push("gap.webm");
     }
     run("-f", "lavfi", "-i", `testsrc2=s=${W}x${H}:r=10:d=1`, "-c:v", "prores_ks", at("solid.mov"));
   }, 60_000);
@@ -96,8 +104,8 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a see-through fi
     expect(readFileSync(jpg).equals(readFileSync(at("w.jpg")))).toBe(true);
     const { size, mtimeMs } = await Bun.file(at("solid.mov")).stat();
     const key = [at("solid.mov"), size, mtimeMs, 0.5, W, undefined, "square-pixels,hdr-to-sdr"];
-    // `undefined` twice, as the plain still's key has always had it.
-    const name = new Bun.CryptoHasher("sha256").update(JSON.stringify([...key, undefined]));
+    // `undefined` twice, as the plain still's key has always had it; "held" since #1169.
+    const name = new Bun.CryptoHasher("sha256").update(JSON.stringify([...key, undefined, "held"]));
     expect(basename(jpg)).toBe(`${name.digest("hex")}.jpg`);
     expect(await frames(at("solid.mov"), 1)).not.toContain("see-through");
   });

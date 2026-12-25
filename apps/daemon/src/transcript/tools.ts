@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { trackNote } from "../inspect/tracks.ts";
 import { seconds } from "../mcp/args.ts";
 import type { Progress, Tool } from "../mcp/types.ts";
 import type { ModelChoice } from "../runtime.ts";
@@ -53,7 +54,7 @@ export function transcriptTools(
           },
         },
       },
-      run: (a, call) => {
+      run: async (a, call) => {
         if (a.project !== undefined) {
           if (a.from != null || a.to != null) {
             throw new Error("`from` and `to` go with a `path`, not a `project`.");
@@ -62,14 +63,16 @@ export function transcriptTools(
           return project(resolve(String(a.project)), choiceOf(a), call?.progress, !!a.words);
         }
         if (a.path === undefined) throw new Error("Give a `path`, or a `project`.");
-        return transcribe(
-          String(a.path),
+        const path = String(a.path);
+        const said = await transcribe(
+          path,
           log,
           { from: seconds(a.from), to: seconds(a.to) },
           !!a.words,
           pathChoiceOf(a),
           call?.progress,
         );
+        return said + (await trackNote(path));
       },
     },
     {

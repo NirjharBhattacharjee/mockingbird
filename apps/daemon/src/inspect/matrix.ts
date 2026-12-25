@@ -8,6 +8,15 @@
 /** Whether `matrix`, as ffprobe names it, is one of BT.601's two. */
 export const is601 = (matrix = "") => matrix === "smpte170m" || matrix === "bt470bg";
 
+const untagged = (matrix: string) => !matrix || matrix === "unknown";
+
+/**
+ * Whether an edit with a picture over it is made BT.709 for its clips with no tag, by its clips'
+ * matrices in order: ffmpeg made a PNG BT.601 over one (#1138). Not when a BT.601 clip is first:
+ * the file is BT.601 then, the PNG is right in it, and the untagged clip would be changed.
+ */
+export const needs709 = (matrices: string[]) => matrices.some(untagged) && !is601(matrices[0]);
+
 type Effects = { name: string; [k: string]: unknown }[] | undefined;
 
 /**
@@ -32,12 +41,12 @@ export const TO_709 =
 const LABEL = "setparams=colorspace=bt709";
 
 /**
- * The filters a picture in an edit with a grade in it starts with, by its tag: a BT.601 one is
- * converted when it's `graded` itself. One with no tag is only labelled. Without that, ffmpeg took
- * it for BT.601 where it met the grade's BT.709, in a masked part or an insert over it, and turned
- * one into the other.
+ * The filters a picture in an edit that's BT.709 starts with, by its tag: a BT.601 one is
+ * converted when it's to be `made` BT.709, as for a grade of its own. One with no tag is only
+ * labelled. Without that, ffmpeg took it for BT.601 where it met the grade's BT.709, in a masked
+ * part or an insert over it, and turned one into the other.
  */
-export function to709(matrix: string, graded: boolean): string | undefined {
-  if (is601(matrix)) return graded ? TO_709 : undefined;
-  return !matrix || matrix === "unknown" ? LABEL : undefined;
+export function to709(matrix: string, made: boolean): string | undefined {
+  if (is601(matrix)) return made ? TO_709 : undefined;
+  return untagged(matrix) ? LABEL : undefined;
 }

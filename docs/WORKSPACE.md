@@ -2,8 +2,8 @@
 
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
 > conversation with an agent, each project's library and the agents view
-> are built, in a desktop window or a browser ([§6](#6-running-it)).
-> Versions in pictures, the preview and the timeline aren't yet. Each phase in
+> are built, in a desktop window or a browser ([§6](#6-running-it)),
+> with versions in pictures, the preview and the timeline. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
@@ -129,12 +129,11 @@ in a rendered video.
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
 | A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
 | Versions | a git repository inside the project folder |
-| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
+| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames` are in its hidden `.stills/`: in no version, and all but the newest 10 calls' go once an hour old (#969) |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
-| Stills an agent takes with `frames` | the thread's hidden `.stills/`: in no version, and all but the newest 10 calls' go once an hour old (#969) |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
 
 An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up, and answers other requests as it goes: the conversations are read once, about a megabyte at a time, however many uploads there are (#892). Just before a folder goes they're asked once more, so one named in a message sent meanwhile stays.
@@ -287,17 +286,19 @@ box or a clip's framing, would show nothing in a frame of the source (#425).
 A clip graded by hand is the exception to a source frame: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568).
 Other such changes' pictures are that moment of the composed video at each side's version
 instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
-file from git, cuts it down to the clip on screen then, trimmed to 0.2 s, with
-what's laid over it and no sound (`excerpt` in packages/timeline), and the
-engine renders that as a draft in a temp folder, one at a time, unless the
-page asking has gone. What's laid over it includes a text or overlay tied to
-an earlier clip that runs on into this one (#635). With captions on, the
-engine's `captions` for the whole version gives the lines on screen in those
-0.2 s, every word of each, and the draft draws those in place of the few
-words said in the excerpt (#635); it hears every clip's source, from the word
-cache when it's there. When that call fails there's no picture, since the
-excerpt's words alone would be the wrong caption, and it's asked for again the
-next time. The footage isn't versioned: a frame is drawn from the
+file from git, cuts it down to what's on screen then, with what's laid over it
+and no sound (`excerpt` in packages/timeline), and the engine renders that as a
+draft in a temp folder, one at a time, unless the page asking has gone. It's 0.2
+s of the clip, both clips in a transition, or the clip from its start for a
+freeze or reverse in a mask, cut on the render's own frames and rate (#1183).
+What's laid over it includes a text or overlay tied to an earlier clip that runs
+on into this one (#635). With captions on, the engine's `captions` for the whole
+version gives the lines on screen in that stretch, every word of each, and the
+draft draws those in place of the few words said in the excerpt (#635); it hears
+every clip's source, from the word cache when it's there. When that call fails
+there's no picture, since the excerpt's words alone would be the wrong caption,
+and it's asked for again the next time, even one that ran out of time: the words
+heard by then are kept. The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
 saved Review's rows and the keep dialog say "Footage changed since
 this version" beside its pictures (`footageChanged`). What's laid over the
@@ -306,15 +307,15 @@ millisecond is dropped. The JPEG is kept with the stills, under the version, the
 moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
 cut holds another clip's words), so a file replaced at the same path gets a new frame. It's a
-draft, so it needs no yes to the video's graphics (#964). When a picture can't be
-made, the row shows the change's words alone. A change to a sound, or one in a project's first version, has none.
+draft, so it needs no yes to the video's graphics (#964). Three are made at once, apart from the plain stills' three, so a slow one doesn't hold up the others. Each side says when its picture is being made; when one can't be
+made, the row says so and keeps the change's words. One whose render took over two minutes isn't tried again until its version or a file it draws from changes, or the workspace starts again (#1196). A change to a sound, or one in a project's first version, has none.
 A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
-video's project file last changed says `stale`, and the page labels it
-"from before the last change" (#403); a video emptied of clips shows that
+video's project file, or a file that plays (footage, a picture, a LUT, an overlay page
+and what it shows), last changed says `stale`, and the page labels it
+"from before the last change" (#403, #1113); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
 restores a version in the thread as a new version, and starts a draft of
-the video it restored, as a change by hand does, when that video has
-clips. Keeping saves the project folder's own work, then
+the video it restored, or whose files it did, when that video has clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. It replaces only the
 videos the thread's own versions changed since its last keep, each folder in `videos/` whole and
@@ -422,7 +423,7 @@ back and a new thread answer with a sentence that says so rather than git's
 words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
 A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). When it's the project's folder that's gone, the video says `away`: Review says the versions are in that folder instead of showing none, and Render is refused with the same sentence (#950).
-A clip, picture or sound whose file can't be found has its name in `Bar.missing` (#909). The timeline marks its bars and names each file once in one line, a failed render names them too (`gone` on its message), and the still route answers 410, which the Colour tab shows. A name is all that's said, never a path. The page asks for the video again when its window gets the focus, so a file moved or put back in the Finder shows without a reload. A missing `ffmpeg` or `ffprobe` is said as that, with `mockingbird setup`. `ThreadVideo` names the
+A clip, picture or sound whose file can't be found has its name in `Bar.missing` (#909). The timeline marks its bars and names each file once in one line, a failed render names them too (`gone` on its message), and the still route answers 410, which the Colour tab shows. A name is all that's said, never a path. The page asks for the video again when its window gets the focus, so a file moved or put back in the Finder shows without a reload. A grade's LUT that isn't in the library is in `Timeline.lutsGone` and is named the same way, by a failed render and by the Colour tab (the still route's 422), until it's back or the grade is changed (#1191). A missing `ffmpeg` or `ffprobe` is said as that, with `mockingbird setup`. `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to. For
 one with a field it doesn't know (`newer`), it says a newer mockingbird may

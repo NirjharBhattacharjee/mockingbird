@@ -85,6 +85,8 @@ type Starts = {
   /** When the sound ends and how long the file is, if its container says. */
   end?: number;
   length?: number;
+  /** How many sound tracks it has. */
+  tracks?: number;
 };
 /** `starts` of each file read so far, as it was then: a source is read in many stretches (#332). */
 const known = new Map<string, Promise<Starts>>();
@@ -94,6 +96,14 @@ function keyOf(path: string): string {
   const file = statSync(path, { throwIfNoEntry: false });
   return JSON.stringify([path, file?.size, file?.mtimeMs]);
 }
+
+/** Sound tracks counted by someone else's ffprobe of a file, so it isn't run again (#1100). */
+const counted = new Map<string, number>();
+export const sawTracks = (path: string, tracks: number) => counted.set(keyOf(path), tracks);
+
+/** How many sound tracks a file has; 0 for one that can't be read. */
+export const tracksOf = async (path: string): Promise<number> =>
+  counted.get(keyOf(path)) ?? (await startsOf(path)).tracks ?? 0;
 
 /** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
 export function startsOf(path: string): Promise<Starts> {
@@ -133,6 +143,7 @@ async function starts(path: string): Promise<Starts> {
       lost: sound > 0 && !/mov|matroska/.test(kind),
       end: length && (lasts ? sound + lasts : tag || length),
       length,
+      tracks: streams.filter((s) => s.codec_type === "audio").length,
     };
   } catch {
     // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.

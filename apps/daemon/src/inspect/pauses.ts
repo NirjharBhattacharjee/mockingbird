@@ -7,7 +7,7 @@
  * video's cuts come from the `scenes` tool.
  */
 
-import { onClock, soundInput, startsOf, TRACK } from "@mockingbird/audio";
+import { onClock, sawTracks, soundInput, startsOf, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** A pause, in seconds of the source, rounded to hundredths as the scripts printed. */
@@ -167,6 +167,7 @@ async function probeFile(path: string): Promise<{ seconds: number; size?: string
     format?: { duration?: string };
     streams?: { codec_type: string; width?: number; height?: number }[];
   };
+  sawTracks(path, streams.filter((s: { codec_type?: string }) => s.codec_type === "audio").length);
   const picture = streams.find((s) => s.codec_type === "video");
   return {
     seconds: Number(format?.duration ?? 0),

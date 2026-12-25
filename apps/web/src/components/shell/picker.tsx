@@ -50,7 +50,8 @@ export function Picker(props: {
               type="button"
               aria-keyshortcuts={KEYS[k].toUpperCase()}
               className="flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-(length:--text-panel) outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => props.open(k)}
+              // A double click's second click opens nothing: it made two side chats (#954).
+              onClick={(e) => e.detail < 2 && props.open(k)}
             >
               <Icon className="size-4 text-muted-foreground" aria-hidden />
               {NAMES[k]}

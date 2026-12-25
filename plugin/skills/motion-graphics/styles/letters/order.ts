@@ -2,7 +2,7 @@
 // in the order they're read (#1158). It's done in the text, not with the
 // canvas's `direction`: that would turn `textAlign` "start" round, and miss the
 // styles that letter on a canvas of their own.
-import { direction, type Look, RTL, type Style } from "../look.ts";
+import { type Count, direction, type Look, RTL, type Style } from "../look.ts";
 
 /**
  * `s` marked to run the way `line`, the whole title it's from, does. Its
@@ -20,6 +20,13 @@ export function inOrder(s: string, line = s) {
   return `${from}${joined}${to}`;
 }
 
+/** A number that counts, `count`, and the text after it, marked as one line: the digits change, never their side. */
+function counted(s: string, count: Count): [string, Count] {
+  if (!RTL.test(s)) return [s, count];
+  const line = inOrder(`0${s}`);
+  return [line.slice(2), Object.assign([...count] as Count, { first: line[0] })];
+}
+
 /** `style`, reading right in every script. Text that's all left to right reaches it as it was. */
 export const ordered = (style: Style): Style => ({
   ...style,
@@ -33,8 +40,15 @@ export const ordered = (style: Style): Style => ({
       title: (s, o) => title(inOrder(s, whole(s, o)), o),
       ...(titleBox && { titleBox: (s, o) => titleBox(inOrder(s, whole(s, o)), o) }),
       label: (s, ...at) => label(inOrder(s), ...at),
-      // Not the number: some styles set it a digit at a time, on cards or in thread.
-      stat: (s, x, y, o) => stat(s, x, y, o?.sub ? { ...o, sub: inOrder(o.sub) } : o),
+      stat(s, x, y, o) {
+        const [text, count] = o?.count ? counted(s, o.count) : [inOrder(s)];
+        stat(
+          text,
+          x,
+          y,
+          o && { ...o, ...(count && { count }), ...(o.sub && { sub: inOrder(o.sub) }) },
+        );
+      },
     };
   },
 });

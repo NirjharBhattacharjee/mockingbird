@@ -371,11 +371,12 @@ function make(ctx: any, t0: number, m: any): Look {
       slammed(x0 + bw, Y(y), at + dur, () => tape(x0 + bw, Y(y) + 4 * u, 0.7, 36));
     },
     stat(s, x, y, o = {}) {
-      const { at = 0, dur = 1, count, size = 90, sub, tone = "ink" } = o;
+      const { at = 0, dur = 1, count, size = 90, sub } = o;
       if (t < at) return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      // Re-cut from new letters every time the number changes.
-      const seed = Number.parseInt(value.replace(/\D/g, ""), 10) || 0;
+      // Re-cut as the number changes, but a right-to-left line, one scrap, keeps its last cut (#1199).
+      const cut = count && RTL.test(value) ? counting(1, 0, 1, count) + s : value;
+      const seed = Number.parseInt(cut.replace(/\D/g, ""), 10) || 0;
       const w = ransom(value, X(x), Y(y), size, {
         align: "center",
         seed: seed * 1.37 + 5,
@@ -396,7 +397,6 @@ function make(ctx: any, t0: number, m: any): Look {
           ctx.restore();
         });
       }
-      void tone;
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 34) * u;
