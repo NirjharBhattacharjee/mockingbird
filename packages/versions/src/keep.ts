@@ -51,6 +51,8 @@ export type Keeping = {
   gone?: string[];
   /** Clips the edit plays that the thread made again under the same name, which no version says. */
   again?: string[];
+  /** Those of `again` in place of one another thread kept since this one started (#1168). */
+  over?: string[];
   /** Why keeping is refused though the thread has something to keep, in a sentence for the user. */
   refused?: string;
 };
@@ -184,13 +186,14 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
   for (const video of other()) {
     (hasAny(dir, project[0]?.id ?? "", new Set([video])) ? left : gone).push(video);
   }
-  const again = none ? [] : take().again;
+  const { again, over } = none ? { again: [], over: [] } : take();
   const answer = (k: Keeping) => ({
     keeping: {
       ...k,
       ...(left.length && { left }),
       ...(gone.length && { gone }),
       ...(k.canKeep && again.length && { again }),
+      ...(k.canKeep && over.length && { over }),
     },
     clips,
     ...(here && { inVideo: here }),

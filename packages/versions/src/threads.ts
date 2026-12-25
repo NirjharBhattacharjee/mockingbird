@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
+import { missing } from "./clips.ts";
 import { git, must, projectId, projectOf } from "./git.ts";
 import { copied, type Had, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { hidden, isLibrary, on } from "./holds.ts";
@@ -199,6 +200,7 @@ export function newThread(dir: string, name: string, home: string, from?: string
   if (from) copyKept(from, path);
   bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
   linkLibrary(main, path);
+  noteHad(path, missing(path, main));
   return path;
 }
 

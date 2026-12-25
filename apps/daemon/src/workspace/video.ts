@@ -181,7 +181,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
     const again = (k.again ?? []).map((name) => ({
-      text: `"${name}" made again`,
+      text: `"${name}" made again${k.over?.includes(name) ? ", in place of the one another thread kept" : ""}`,
       kind: "changed" as const,
     }));
     const from = (v: { id: string; time?: number }) => {

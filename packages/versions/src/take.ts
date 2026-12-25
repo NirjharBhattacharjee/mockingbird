@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Change } from "@mockingbird/timeline/changes";
 import { same } from "./bytes.ts";
-import { again, clipsIn, remade } from "./clips.ts";
+import { again, anothers, clipsIn, remade } from "./clips.ts";
 import { type Unsaved, unsavedFiles } from "./git.ts";
 import { hidden, isEdit, on, videoOf } from "./holds.ts";
 import { keptIn } from "./kept.ts";
@@ -25,6 +25,8 @@ export type Take = {
   left: Set<string>;
   /** Clips made again since, by name, that the project has the one before of: no version says so. */
   again: string[];
+  /** Those of `again` that take the place of one another thread kept. */
+  over: string[];
   /** Whether any clip no version holds was made since, new ones too. */
   made: boolean;
   /** Why it can't be kept, in a sentence for the user. */
@@ -54,7 +56,8 @@ export function taking(
   const made = remade(dir, main, clips, kept);
   const newer = made.flatMap((clip) => [...clip.videos]);
   for (const video of newer) every.add(video);
-  const said = { again: again(main, made), made: made.length > 0 };
+  const names = again(main, made);
+  const said = { again: names, over: anothers(dir, names, kept), made: made.length > 0 };
   if (!kept) return { own: every, files: all, also: new Set(), left: new Set(), ...said };
   // A source the thread took away is no change to the project (#988).
   const matters = ([name, status]: [string, string]) =>
