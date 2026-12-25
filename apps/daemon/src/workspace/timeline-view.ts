@@ -3,10 +3,11 @@ import { statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { CAPTIONS_Y, compile, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
+import { onClips, place } from "../render/place.ts";
 import { isThere, share } from "../runtime.ts";
 import { lutsGoneFrom } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
@@ -59,6 +60,34 @@ function seen(path: string): Promise<Seen | undefined> | undefined {
 }
 
 /**
+ * `tl`'s clips, texts and overlays with the times that show them (#1145), from the places the
+ * render gives them. A quarter into a frame: a player asked for a frame's own time can show the one before.
+ */
+function seenIn(tl: Timeline, file: string, p: Project, fps: number) {
+  const cut = compile(p, dirname(file));
+  const clips = place(cut.clips, fps);
+  if (!clips.length) return {};
+  const { layer } = onClips(clips, fps);
+  const seen = (at: number, end: number): [number, number] => [
+    (at + 0.25) / fps,
+    (end - 0.75) / fps,
+  ];
+  const over = (bars: Timeline["texts"], layers: { from: number; to: number }[]) =>
+    bars.map((bar, i) => {
+      const { from, to } = layer(layers[i] as (typeof layers)[number]);
+      return { ...bar, seen: seen(Math.round(from * fps), Math.round(to * fps)) };
+    });
+  return {
+    clips: tl.clips.map((bar, i) => {
+      const { at, frames } = clips[i] as (typeof clips)[number];
+      return { ...bar, seen: seen(at, at + frames), shownFrom: at / fps };
+    }),
+    texts: over(tl.texts, cut.texts),
+    inserts: over(tl.inserts, cut.inserts),
+  };
+}
+
+/**
  * `tl` with its frame rate (#569), as the render takes it: the project's, or
  * its first clip's footage's. None when that can't be read (no ffprobe, a
  * file that's gone), and the page steps 1/30 s. Each sound's bar is as long
@@ -82,7 +111,12 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
       return { ...bar, length: Math.max(0, Math.min(bar.length, seconds - (s.skip ?? 0))) };
     }),
   );
-  return { ...tl, ...(fps && { fps }), ...(split && { split }), ...(tl.sound && { sound }) };
+  return {
+    ...tl,
+    ...(fps && { fps, ...seenIn(tl, file, p, fps) }),
+    ...(split && { split }),
+    ...(tl.sound && { sound }),
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { fine, type Grade, type SourceTags, type Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
+import { shownFrom } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { useMoving } from "@/lib/use-grade";
@@ -81,7 +82,7 @@ export function useLive(
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
     const t = clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / speed;
-    const moment = Math.min(Math.max(t, clip.start), endOf(tl?.clips ?? [], clip) - 1e-3);
+    const moment = Math.min(Math.max(t, shownFrom(clip)), endOf(tl?.clips ?? [], clip) - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
 
