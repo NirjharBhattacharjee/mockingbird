@@ -13,9 +13,10 @@ import { findPauses, measure, pauseReport } from "./pauses.ts";
 import { probe, scopeFilters, sounded } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
-import { seekable } from "./stream.ts";
+import { oneClock, seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
+import { trackNote, trackNotes } from "./tracks.ts";
 
 /** The tools that read a file's picture, sound or motion and change nothing. */
 export const inspectTools: [
@@ -95,18 +96,20 @@ export const inspectTools: [
     run: async (a) => {
       const file = requireFile(String(a.path), "File");
       const from = seconds(a.from) ?? 0;
-      const length = (await probe(file)).seconds;
+      const read = await oneClock(file);
+      const length = (await probe(read)).seconds;
       const end = Math.min(seconds(a.to) ?? length, length);
       if (!(end > from))
         throw new Error(`Nothing to look at from ${from}s: ${file} is ${length}s.`);
       const shortest = within(a.shortest, 0.01, 10, "shortest", 0.25);
       const noise = within(a.noise, -90, 0, "noise", -35);
-      const found = await sounded(file, () => findPauses(file, { from, to: end, noise, shortest }));
-      return pauseReport(found, from, end, {
+      const found = await sounded(file, () => findPauses(read, { from, to: end, noise, shortest }));
+      const report = pauseReport(found, from, end, {
         shortest,
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
         margin: within(a.margin, 0, 5, "margin", 0.15),
       });
+      return report + (await trackNote(file));
     },
   },
   {
@@ -114,14 +117,21 @@ export const inspectTools: [
     description:
       "A finished video's picture size (WxH), length and loudness (EBU R128 integrated LUFS and true peak), to match a reference's style or check a render. Its cuts come from `scenes`.",
     inputSchema: INPUT.measure,
-    run: (a) => measure(requireFile(String(a.path), "File")),
+    run: async (a) => {
+      const file = requireFile(String(a.path), "File");
+      return (await measure(await oneClock(file))) + (await trackNote(file));
+    },
   },
   {
     name: "audio_stats",
     description:
       "Measure a file's sound, since you can't listen to it: integrated loudness (aim for -14 LUFS), loudness range, true and sample peak (clipping), and noise floor. With speech: how much of it is speech, and how far under the voice the sound between phrases sits (music under speech: 18 to 24 dB under) and how much of the 1 to 4 kHz speech band it fills. The beat (tempo and where beats fall, to cut on) when there's a steady one: measure the music file itself, since speech over it hides the beat; and the sections where the energy changes for a while. `from`/`to` (seconds) measure one stretch; times come back from the start of the file.",
     inputSchema: INPUT.audio_stats,
-    run: (a) => audioStats(resolve(String(a.path)), { from: seconds(a.from), to: seconds(a.to) }),
+    run: async (a) => {
+      const file = resolve(String(a.path));
+      const said = await audioStats(file, { from: seconds(a.from), to: seconds(a.to) });
+      return said + (await trackNote(file));
+    },
   },
   {
     name: "sync",
@@ -137,7 +147,8 @@ export const inspectTools: [
             ? `${d.path}: the reference`
             : `${d.path}: offset ${d.offset >= 0 ? "+" : ""}${d.offset.toFixed(3)} s (score ${d.score.toFixed(2)}${d.score < 0.3 ? ", a guess" : ""})`,
         )
-        .join("\n");
+        .join("\n")
+        .concat(await trackNotes(paths));
     },
   },
   {

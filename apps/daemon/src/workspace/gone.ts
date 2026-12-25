@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import type { Project } from "@mockingbird/timeline";
@@ -13,11 +14,22 @@ export function goneFrom(p: Project, file: string): string[] {
   return [...new Set([...files].filter((f) => isThere(f) === false).map((f) => basename(f)))];
 }
 
-/** The library LUTs the grades of `p` name that the library hasn't got (#1191), each once: a render reads no other. */
-export function lutsGoneFrom(p: Project): string[] {
+/** The library LUTs the grades of `p` name, each once: a render reads no other. */
+export function lutsOf(p: Project): string[] {
   const effects = [...p.clips, ...p.inserts, ...(p.adjust ?? [])].flatMap((x) => x.effects ?? []);
   const luts = new Set(effects.flatMap((e) => (e.name === "grade" && e.lut ? [e.lut] : [])));
-  return [...luts].filter(
-    (l): l is string => typeof l === "string" && LUT_NAME.test(l) && isThere(lutPath(l)) === false,
-  );
+  return [...luts].filter((l): l is string => typeof l === "string" && LUT_NAME.test(l));
 }
+
+/** Those the library has, each with its file's size and time: another LUT under its name has another (#1224). */
+export const lutMarks = (p: Project): Record<string, string> =>
+  Object.fromEntries(
+    lutsOf(p).flatMap((l) => {
+      const file = lutPath(l);
+      const s = isThere(file) ? statSync(file, { throwIfNoEntry: false }) : undefined;
+      return s ? [[l, `${s.size}-${s.mtimeMs}`]] : [];
+    }),
+  );
+
+/** Those the library hasn't got (#1191). */
+export const lutsGoneFrom = (p: Project) => lutsOf(p).filter((l) => isThere(lutPath(l)) === false);

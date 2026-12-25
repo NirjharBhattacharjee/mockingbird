@@ -1,6 +1,6 @@
 import type { Bar, CaptionWord, HandOp, Thread } from "@mockingbird/wire";
 import { CircleAlert } from "lucide-react";
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { captionLines, fixOf } from "@/lib/caption-words";
 import { useWorkspace } from "@/lib/context";
 import { onBar } from "@/lib/on-bar";
@@ -61,6 +61,10 @@ export function CaptionWords(props: {
     const own = clip && w.at >= 0 && w.at <= clip.length;
     props.onSeek(onBar(own ? clip : undefined, w.t));
   };
+  // The same function each time, so the lines aren't drawn again for it. A press runs the newest `pick`.
+  const newest = useRef(pick);
+  newest.current = pick;
+  const onPick = useCallback((w: CaptionWord) => newest.current(w), []);
   const fix = () => {
     if (!picked || props.disabled) return;
     const asked = fixOf(picked, typed);
@@ -68,7 +72,6 @@ export function CaptionWords(props: {
     if (asked) props.onOps([asked]);
     else setPicked(undefined);
   };
-  const same = (a?: CaptionWord, b?: CaptionWord) => a?.clip === b?.clip && a?.at === b?.at;
 
   return (
     <section
@@ -94,30 +97,7 @@ export function CaptionWords(props: {
       ) : words.length === 0 ? (
         <p className="text-xs text-muted-foreground">No words are said in this video.</p>
       ) : (
-        <div className="grid max-h-56 gap-1 overflow-y-auto text-sm" data-captions>
-          {captionLines(words).map((line) => (
-            <p key={`${line[0]?.clip}@${line[0]?.at}`} className="leading-relaxed">
-              {line.map((w, i) => (
-                <Fragment key={`${w.clip}@${w.at}`}>
-                  {i > 0 && " "}
-                  <button
-                    type="button"
-                    data-word={w.word}
-                    aria-pressed={same(w, picked)}
-                    disabled={props.locked}
-                    className={cn(
-                      "rounded px-0.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                      same(w, picked) && "bg-primary text-primary-foreground hover:bg-primary",
-                    )}
-                    onClick={() => pick(w)}
-                  >
-                    {w.word}
-                  </button>
-                </Fragment>
-              ))}
-            </p>
-          ))}
-        </div>
+        <Lines words={words} picked={picked} locked={props.locked} onPick={onPick} />
       )}
       {picked && (
         <div className="flex items-center gap-2">
@@ -150,3 +130,43 @@ export function CaptionWords(props: {
     </section>
   );
 }
+
+const same = (a?: CaptionWord, b?: CaptionWord) => a?.clip === b?.clip && a?.at === b?.at;
+
+/**
+ * The words, drawn again only when one of them, the one picked or the lock changes. While the
+ * video plays, all around them is drawn every frame, and an hour of speech is 9,000 words (#944).
+ */
+const Lines = memo(function Lines(props: {
+  words: CaptionWord[];
+  picked?: CaptionWord;
+  locked: boolean;
+  onPick: (w: CaptionWord) => void;
+}) {
+  return (
+    <div className="grid max-h-56 gap-1 overflow-y-auto text-sm" data-captions>
+      {captionLines(props.words).map((line) => (
+        <p key={`${line[0]?.clip}@${line[0]?.at}`} className="leading-relaxed">
+          {line.map((w, i) => (
+            <Fragment key={`${w.clip}@${w.at}`}>
+              {i > 0 && " "}
+              <button
+                type="button"
+                data-word={w.word}
+                aria-pressed={same(w, props.picked)}
+                disabled={props.locked}
+                className={cn(
+                  "rounded px-0.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  same(w, props.picked) && "bg-primary text-primary-foreground hover:bg-primary",
+                )}
+                onClick={() => props.onPick(w)}
+              >
+                {w.word}
+              </button>
+            </Fragment>
+          ))}
+        </p>
+      ))}
+    </div>
+  );
+});

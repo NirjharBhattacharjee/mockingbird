@@ -182,7 +182,7 @@ const KINDS = { texts: "text", inserts: "", audio: "sound", adjust: "adjustment 
 /** What a thing laid over the video is called: a picture, a motion graphic (`.html`), or a video on top of the edit. */
 const kindOf = (key: keyof typeof KINDS, x: Record<string, unknown>) =>
   KINDS[key] ||
-  (/\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?)$/i.test(String(x.path))
+  (/\.(png|jpe?g|gif|webp|avif|hei[cf]|svg|bmp|tiff?)$/i.test(String(x.path))
     ? "picture"
     : /\.html?$/i.test(String(x.path))
       ? "graphic"

@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
+import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
-import { SQUARE } from "../inspect/probe.ts";
+import { isHeif } from "../inspect/photo.ts";
+import { heldFrom, SQUARE, steady } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
 
@@ -57,28 +59,49 @@ const SHAPE = "square-pixels,hdr-to-sdr";
 /** In a graded one's key: a frame kept before #574 may be narrower than `fw`, before #1080 its BT.601 read as BT.709. */
 const GRADED = "fw,601";
 
+/** Read with the same whitelists as ffmpeg below, so a playlist sends ffprobe nowhere. */
+const ONLY = ["-protocol_whitelist", "file", "-format_whitelist", FORMATS];
+
 /**
- * An HDR source (HLG, PQ) brought to SDR the way render brings it, ahead of
- * everything else, so its still is the render's picture and not flat and
- * grey (#558). Also whether a source that isn't HDR is BT.601. Read only when a
- * still is made, not when it's found.
+ * What a still of `real` at `t` needs known, in one read, and only when it's made, not when it's
+ * found. `seek` and the filters `first`, ahead of everything else, give the frame render shows
+ * then, and bring an HDR source (HLG, PQ) to SDR the way render does, so its still isn't flat and
+ * grey (#558). `old`: whether one that isn't HDR is BT.601.
  */
-async function sdr(real: string): Promise<{ hdr: string; old?: boolean }> {
-  if (!Bun.which("ffprobe")) return { hdr: "" };
-  // Read with the same whitelists as ffmpeg below, so a playlist sends ffprobe nowhere.
+async function known(
+  real: string,
+  t: number,
+  start = 0,
+): Promise<{ first: string; old?: boolean; seek: string[] }> {
+  if (!Bun.which("ffprobe")) return { first: "", seek: seek(t) };
+  // ffprobe counts from 0, whatever time the file starts at, and `-ss` from its start.
+  const near = t > 0 ? ["-read_intervals", `${start + Math.max(0, t - 1)}%${start + t + 1.2}`] : [];
   const proc = Bun.spawn(
     [
-      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
-      ...["-select_streams", "v:0", "-show_entries", "stream=color_space,color_transfer"],
-      ...["-of", "csv=p=0", real],
+      ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", "v:0", ...near, "-show_entries"],
+      `stream=color_space,color_transfer,r_frame_rate,avg_frame_rate:format=start_time${t > 0 ? ":packet=pts_time" : ""}`,
+      ...["-of", "json", real],
     ],
     { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
   );
-  const out = (await new Response(proc.stdout).text()).trim();
-  if ((await proc.exited) !== 0) return { hdr: "" };
-  const [matrix, transfer] = out.split(",");
-  const filters = toSdrFor(transferOf(transfer));
-  return filters ? { hdr: `${filters},` } : { hdr: "", old: is601(matrix) };
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
+  const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
+  const filters = toSdrFor(transferOf(picture?.color_transfer));
+  const zero = Number(format?.start_time) || 0;
+  // Few files start anywhere else, so only those are read twice.
+  if (t > 0 && Math.abs(zero - start) > 0.1) return known(real, t, zero);
+  const times = (packets as { pts_time?: string }[]).map((p) => Number(p.pts_time) - zero);
+  const held =
+    t > 0 && !steady(times.filter(Number.isFinite), t, picture)
+      ? await heldFrom(real, t, zero, ONLY)
+      : undefined;
+  const on = held === undefined ? undefined : onScreen(t, held);
+  return {
+    seek: on?.seek ?? seek(t),
+    first: [on?.filters, filters].flatMap((f) => (f ? [`${f},`] : [])).join(""),
+    ...(!filters && { old: is601(picture?.color_space) }),
+  };
 }
 
 /**
@@ -116,7 +139,7 @@ function make(
         // A playlist or a list of files would send ffmpeg to whatever it names, on Windows
         // a network share too. Only formats that hold their own picture are read, and only
         // from files.
-        ...["-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+        ...ONLY,
         ...args(part),
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
@@ -136,16 +159,22 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In an MPEG-TS's keys: before #900 its stills were of the next keyframe. */
-const copied = (real: string) => (isStream(real) ? ["copy"] : []);
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame in a gap, before #1169. */
+const made = (real: string, t: number) => [
+  ...(isStream(real) || isHeif(real) ? ["copy"] : []),
+  ...(t > 0 ? ["held"] : []),
+];
+
+/** A still that's kept already needs nothing known. */
+const FOUND: Awaited<ReturnType<typeof known>> = { first: "", seek: [] };
 
 /**
  * What the still `file` of `real` at `t` is read from: an MPEG-TS's copy, made only if the still
- * isn't there (#900). "" with none, so there's no picture. The first frame is the same in both, so
- * a library's thumbnails, all at 0, make no copies.
+ * isn't there (#900), or a photo's PNG (#898). "" with none, so there's no picture. A stream's first
+ * frame is the same in both, so a library's thumbnails, all at 0, make no copies of one.
  */
 const opened = async (home: string, real: string, t: number, file = "") =>
-  existsSync(file) || !t ? real : await seekable(real, home).catch(() => "");
+  existsSync(file) || (!t && !isHeif(real)) ? real : await seekable(real, home).catch(() => "");
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
@@ -166,16 +195,16 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...copied(real)]);
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...made(real, t)]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
   const read = await opened(home, real, t, file);
-  const { hdr, old } = existsSync(file) ? { hdr: "" } : await sdr(read);
+  const { first, old, seek } = existsSync(file) ? FOUND : await known(read, t);
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
-    ...[...seek(t), "-i", read, "-frames:v", "1"],
-    ...["-vf", `${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
+    ...[...seek, "-i", read, "-frames:v", "1"],
+    ...["-vf", `${first}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -189,7 +218,7 @@ async function lastFrame(real: string): Promise<number | undefined> {
   if (!Bun.which("ffprobe")) return;
   const proc = Bun.spawn(
     [
-      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+      ...["ffprobe", "-v", "error", ...ONLY],
       ...["-select_streams", "v:0", "-read_intervals", "99999999%"],
       ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", real],
     ],
@@ -234,7 +263,7 @@ export async function still(
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...copied(real)]);
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...made(real, t)]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
 }
@@ -250,10 +279,10 @@ async function stillAt(
   const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
   if (!grade) {
     const read = await opened(home, real, t, file);
-    const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(read);
+    const { first, seek } = existsSync(file) ? FOUND : await known(read, t);
     return make(key, folder, LIMIT, file, (part) => [
-      ...[...seek(t), "-i", read],
-      ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...[...seek, "-i", read],
+      ...["-frames:v", "1", "-vf", `${first}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;

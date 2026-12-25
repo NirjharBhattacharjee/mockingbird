@@ -60,20 +60,23 @@ using the system ffmpeg is that its version differs between machines, so
 (`libx264`, `sidechaincompress`, `aevalsrc`, `ebur128`, `alimiter`).
 
 **A file's colours (#1080).** A `grade` reads and writes BT.709, so `render`
-reads each picture's YUV matrix tag (`inspect/matrix.ts`). In an edit with a
+reads each picture's YUV matrix tag (`render/colours.ts`). In an edit with a
 grade, a BT.601 clip or insert that's graded is made BT.709 first, one with no tag
 is labelled the BT.709 it's read as, its pixels left alone, and a solid PNG is
 made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left to
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size.
+guessed BT.601 from its size. An insert over a clip with no tag needs the same with
+no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
+in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
-`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
-this ffmpeg it's drawn solid, and what `render` returns says so. Every other
-file keeps its decoder. A masked effect lasts as long as the insert's own
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). `libvpx` drops the file's
+colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
+solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
@@ -182,10 +185,29 @@ there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
 made one at a time, by all the engines together, and a render marks its own as in
 use until it's done. A still at 0 s and opening a thread need none. A recording
 that starts between keyframes keeps its zero, so words heard in the file itself
-stay with the picture. Without room
+stay with the picture. When its clock starts again (two recordings joined, or a
+stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
+and the workspace's trim limits read the copy too (#1170): in the file, a
+stretch after the join was heard seconds off. `startsAgain` finds that out
+from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
+or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a copy. Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.
+
+**Photos (#898).** ffmpeg reads a HEIC or an AVIF as a video of one frame, and a
+phone's HEIC as a grid of tiles no filter takes, so an insert of one failed or was
+gone after its first frame. `inspect/photo.ts` makes a PNG of it under
+`cache/photos/` once for each path, size and time, and inserts, clips, `frames`,
+colour matching and the workspace's library read that. It's the whole picture
+(ffmpeg leaves a pixel off a tiled one with an odd size), turned as the photo says,
+with its clear parts kept (but not in a photo saved in tiles). Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
+within 2 of 255 of what macOS makes, and a colour sRGB doesn't have is clipped. An
+HDR one (PQ, HLG) is brought to SDR as footage is. A GIF of one frame gets a PNG too. One
+that moves, and a moving AVIF, stay videos. A 12-megapixel photo takes 1 to 3 s on
+an M3 Mac. An ffmpeg that can't read a photo, or gives one tile of it, makes the
+call fail with what to do. An SVG isn't drawn: use a PNG, or put it in an HTML
+page.
 
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
