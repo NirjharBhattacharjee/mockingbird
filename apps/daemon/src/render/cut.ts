@@ -188,7 +188,7 @@ async function renderCut(
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
-  const { sdr, made } = colours(clips, inserts, adjust, of);
+  const { sdr, made } = colours(clips, inserts, adjust, of, !!captions?.trim() || !!texts.length);
   const shaped = clips.map((c, i) => ({
     ...c,
     path: copies.get(c.path ?? path),
