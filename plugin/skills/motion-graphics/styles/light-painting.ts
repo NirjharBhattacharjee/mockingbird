@@ -19,6 +19,7 @@ import {
   type Style,
   type Tone,
   trace,
+  widthIn,
 } from "./look.ts";
 
 const LIGHT: Record<Tone, string> = {
@@ -49,6 +50,7 @@ function make(ctx: any, t: number, m: any): Look {
   const { W, H, u, X, Y } = frame(m);
   const tips: { x: number; y: number; color: string }[] = [];
   let seed = 7;
+  const hand = (size: number) => `700 ${Math.round(size * u)}px ${HAND}`;
 
   /** A light trail following points up to `p`, hand-jittered, glowing. */
   function trail(points: Pt[], at: number, dur: number, color: string, width = 3.5, close = false) {
@@ -96,12 +98,12 @@ function make(ctx: any, t: number, m: any): Look {
     const p = progress(t, at, dur);
     if (p <= 0) return;
     ctx.save();
-    ctx.font = `700 ${Math.round(size * u)}px ${HAND}`;
     ctx.textBaseline = "middle";
-    const w = ctx.measureText(s).width;
+    const w = widthIn(ctx, hand(size), s);
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.beginPath();
-    ctx.rect(left - 6 * u, y - size * u, (w + 12 * u) * p, size * 2 * u);
+    const pad = (RTL.test(s) ? size * 0.25 : 6) * u; // slanted digits lean out past the end
+    ctx.rect(left - pad, y - size * u, (w + 2 * pad) * p, size * 2 * u);
     ctx.clip();
     ctx.textAlign = "left";
     ctx.globalCompositeOperation = "lighter";
@@ -163,10 +165,7 @@ function make(ctx: any, t: number, m: any): Look {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 56, at = 0, dur = 0.9 } = o;
       script(s, X(x), Y(y), size, LIGHT.ink, o.align ?? "left", at, dur);
-      ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${HAND}`;
-      const w = ctx.measureText(s).width;
-      ctx.restore();
+      const w = widthIn(ctx, hand(size), s);
       const lx = X(x) - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
       trail(
         curve([lx, Y(y) + size * 0.65 * u], [lx + w, Y(y) + size * 0.6 * u], -0.04, 16),
@@ -275,7 +274,8 @@ function make(ctx: any, t: number, m: any): Look {
       const rtl = RTL.test(s);
       const chars = rtl ? [] : graphemes(value);
       if (rtl) script(value, X(x), Y(y), size, "#FFC23A", "center", at, 0.4);
-      const total = rtl ? size * 3 * u : chars.length * cw; // for the ring, which stays put as it counts
+      const ends = (count ? counting(1, 0, 1, count) : "") + s; // the ring stays put as it counts
+      const total = rtl ? widthIn(ctx, hand(size), ends) : chars.length * cw;
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;
       const sweep = clamp((t - at) / 0.4);

@@ -269,11 +269,11 @@ function make(ctx: any, t: number, m: any): Look {
       if (a <= 0) return;
       const n = count && counting(t, at, dur, count);
       caps("", 0, 0, size * 0.82, "#F2F2F2"); // the type, to measure in
-      const [all, unit, cw] = pieces(ctx, s, size * 0.66 * u, n);
+      const [all, unit, cw, one = 0] = pieces(ctx, s, size * 0.66 * u, n);
       const chars = all.filter((d) => d !== ",");
       const ch = size * 1.0 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.04;
       const top = Y(y) - ch / 2 + (sub ? size * 0.12 * u : 0);
       ctx.save();
       ctx.globalAlpha = a;

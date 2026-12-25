@@ -106,6 +106,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
               for (const [to, text] of ${JSON.stringify(COUNTS)})
                 for (const t of [0.35, 0.6, 9]) check(id, text, t, { count: [to / 9, to], dur: 1 });
             }
+            // light-painting shows a line through a window, which mustn't cut a digit at its end.
+            const { clip } = OffscreenCanvasRenderingContext2D.prototype;
+            for (const text of ["45 مليون", "$3.5 مليون", "7 أيام", "50% أقل"]) {
+              const [cut, whole] = [clip, () => {}].map((f) => {
+                OffscreenCanvasRenderingContext2D.prototype.clip = f;
+                const c = canvas();
+                style("light-painting", c, 9, m).stat(text, 0.5, 0.5, { size: 150 });
+                return c.getImageData(0, 0, W, H).data;
+              });
+              // Its glow is faint out there; the digits are not.
+              if (whole.some((v, i) => Math.abs(v - cut[i]) > 90)) bad.push("light-painting cuts " + text);
+            }
+            OffscreenCanvasRenderingContext2D.prototype.clip = clip;
+            // isotype fills eight of its ten ticks for 80, whatever the script.
+            const ticks = (text) => {
+              const c = canvas();
+              const drawn = [];
+              const { stroke } = OffscreenCanvasRenderingContext2D.prototype;
+              c.stroke = function (...a) { drawn.push(this.strokeStyle); return stroke.apply(this, a); };
+              style("isotype", c, 9, m).stat(text, 0.5, 0.5, { count: [0, 80], dur: 1, sub: "x" });
+              return drawn.join();
+            };
+            if (ticks("٪") !== ticks("%")) bad.push("isotype's ticks don't fill");
             return bad;
           };
           const kept = new Map();

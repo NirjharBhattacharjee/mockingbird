@@ -110,11 +110,15 @@ function arrowhead(ctx, tip, angle, size, open = true) {
   const b = [tip[0] - Math.cos(angle + 0.45) * size, tip[1] - Math.sin(angle + 0.45) * size];
   trace(ctx, [a, tip, b], !open);
 }
+function widthIn(ctx, font, s) {
+  ctx.font = font;
+  return ctx.measureText(s).width;
+}
 function pieces(ctx, s, each, n) {
   if (!RTL.test(s))
     return [graphemes(n ?? s), n === undefined ? "" : s, each];
-  const line = (n ?? "") + s;
-  return [[line], "", ctx.measureText(line).width / 0.8];
+  const width = ctx.measureText((n ?? "") + s).width / 0.8;
+  return [[(n ?? "") + s], "", width, width];
 }
 function counting(t, at, dur, count) {
   const [from, to] = count;
@@ -7364,11 +7368,11 @@ function make21(ctx, t, m) {
         return;
       const n = count && counting(t, at, dur, count);
       caps("", 0, 0, size * 0.82, "#F2F2F2");
-      const [all, unit, cw] = pieces(ctx, s, size * 0.66 * u, n);
+      const [all, unit, cw, one = 0] = pieces(ctx, s, size * 0.66 * u, n);
       const chars = all.filter((d) => d !== ",");
       const ch = size * 1 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.04;
       const top = Y(y) - ch / 2 + (sub ? size * 0.12 * u : 0);
       ctx.save();
       ctx.globalAlpha = a;
@@ -10639,7 +10643,7 @@ function make31(ctx, t0, m) {
           caps(sub, X(x), Y(y) - size * 0.85 * u, size * 0.26, TONE10.bad, "center");
       });
       if (sub && count) {
-        const n = Math.round(Number(counting(t, at, dur, count).replace(/,/g, "")) / 100 * 10);
+        const n = Math.round(Number(counting(t, at, dur, count).replace(/[^\d-]/g, "")) / 100 * 10);
         const step = size * 0.4 * u;
         for (let i = 0;i < 10; i++) {
           const cx = X(x) + (i - 4.5) * step;
@@ -11608,6 +11612,7 @@ function make35(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const tips = [];
   let seed = 7;
+  const hand = (size) => `700 ${Math.round(size * u)}px ${HAND4}`;
   function trail(points, at, dur, color, width = 3.5, close = false) {
     seed++;
     const p = progress(t, at, dur);
@@ -11644,12 +11649,12 @@ function make35(ctx, t, m) {
     if (p <= 0)
       return;
     ctx.save();
-    ctx.font = `700 ${Math.round(size * u)}px ${HAND4}`;
     ctx.textBaseline = "middle";
-    const w = ctx.measureText(s).width;
+    const w = widthIn(ctx, hand(size), s);
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.beginPath();
-    ctx.rect(left - 6 * u, y - size * u, (w + 12 * u) * p, size * 2 * u);
+    const pad = (RTL.test(s) ? size * 0.25 : 6) * u;
+    ctx.rect(left - pad, y - size * u, (w + 2 * pad) * p, size * 2 * u);
     ctx.clip();
     ctx.textAlign = "left";
     ctx.globalCompositeOperation = "lighter";
@@ -11709,10 +11714,7 @@ function make35(ctx, t, m) {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 56, at = 0, dur = 0.9 } = o;
       script(s, X(x), Y(y), size, LIGHT.ink, o.align ?? "left", at, dur);
-      ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${HAND4}`;
-      const w = ctx.measureText(s).width;
-      ctx.restore();
+      const w = widthIn(ctx, hand(size), s);
       const lx = X(x) - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
       trail(curve([lx, Y(y) + size * 0.65 * u], [lx + w, Y(y) + size * 0.6 * u], -0.04, 16), at + dur, 0.35, LIGHT.good, 2.5);
     },
@@ -11802,7 +11804,8 @@ function make35(ctx, t, m) {
       const chars = rtl ? [] : graphemes(value);
       if (rtl)
         script(value, X(x), Y(y), size, "#FFC23A", "center", at, 0.4);
-      const total = rtl ? size * 3 * u : chars.length * cw;
+      const ends = (count ? counting(1, 0, 1, count) : "") + s;
+      const total = rtl ? widthIn(ctx, hand(size), ends) : chars.length * cw;
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;
       const sweep = clamp((t - at) / 0.4);
@@ -17221,10 +17224,10 @@ function make52(ctx, t, m) {
       const type = `700 ${Math.round(size * 0.8 * u)}px ${SERIF10}`;
       ctx.font = type;
       const n = count && counting(t, at, dur, count);
-      const [digits, unit, cw] = pieces(ctx, s, size * 0.62 * u, n);
+      const [digits, unit, cw, one = 0] = pieces(ctx, s, size * 0.62 * u, n);
       const ch = size * 1.05 * u;
       const total = digits.length * cw + (unit ? cw * 0.8 : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.05;
       const top = Y(y) - ch / 2 + (sub ? -size * 0.05 * u : 0);
       const p = progress(t, at, 0.25);
       ctx.save();
@@ -29530,5 +29533,6 @@ export {
   text,
   trace,
   typed,
-  vignette
+  vignette,
+  widthIn
 };

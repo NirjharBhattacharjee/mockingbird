@@ -358,10 +358,10 @@ function make(ctx: any, t: number, m: any): Look {
       const type = `700 ${Math.round(size * 0.8 * u)}px ${SERIF}`;
       ctx.font = type;
       const n = count && counting(t, at, dur, count);
-      const [digits, unit, cw] = pieces(ctx, s, size * 0.62 * u, n);
+      const [digits, unit, cw, one = 0] = pieces(ctx, s, size * 0.62 * u, n);
       const ch = size * 1.05 * u;
       const total = digits.length * cw + (unit ? cw * 0.8 : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.05;
       const top = Y(y) - ch / 2 + (sub ? -size * 0.05 * u : 0);
       const p = progress(t, at, 0.25);
       ctx.save();

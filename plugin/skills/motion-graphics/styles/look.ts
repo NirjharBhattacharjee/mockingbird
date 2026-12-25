@@ -184,15 +184,27 @@ export function arrowhead(ctx: any, tip: Pt, angle: number, size: number, open =
   trace(ctx, [a, tip, b], !open);
 }
 
+/** How wide `s` is in `font`, which stays set. */
+export function widthIn(ctx: any, font: string, s: string): number {
+  ctx.font = font;
+  return ctx.measureText(s).width;
+}
+
 /**
  * A number in the pieces a style sets one by one, each `each` wide, and the unit after them.
  * `n` is the count so far, if it counts. With a right-to-left letter it's all one piece, unit
- * and all, as wide as it is in the font `ctx` has, with room on both sides.
+ * and all, as wide as it is in the font `ctx` has, with room on both sides. That width comes
+ * last too, to centre its one window by.
  */
-export function pieces(ctx: any, s: string, each: number, n?: string): [string[], string, number] {
+export function pieces(
+  ctx: any,
+  s: string,
+  each: number,
+  n?: string,
+): [string[], string, number, number?] {
   if (!RTL.test(s)) return [graphemes(n ?? s), n === undefined ? "" : s, each];
-  const line = (n ?? "") + s;
-  return [[line], "", ctx.measureText(line).width / 0.8];
+  const width = ctx.measureText((n ?? "") + s).width / 0.8;
+  return [[(n ?? "") + s], "", width, width];
 }
 
 /** From and to. `first` is what goes before the number: the mark that opens a right-to-left line. */
