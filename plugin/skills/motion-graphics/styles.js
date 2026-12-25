@@ -110,10 +110,21 @@ function arrowhead(ctx, tip, angle, size, open = true) {
   const b = [tip[0] - Math.cos(angle + 0.45) * size, tip[1] - Math.sin(angle + 0.45) * size];
   trace(ctx, [a, tip, b], !open);
 }
-function counting(t, at, dur, [from, to]) {
+function widthIn(ctx, font, s) {
+  ctx.font = font;
+  return ctx.measureText(s).width;
+}
+function pieces(ctx, s, each, n) {
+  if (!RTL.test(s))
+    return [graphemes(n ?? s), n === undefined ? "" : s, each];
+  const width = ctx.measureText((n ?? "") + s).width / 0.8;
+  return [[(n ?? "") + s], "", width, width];
+}
+function counting(t, at, dur, count) {
+  const [from, to] = count;
   const p = clamp((t - at) / (dur || 0.000001));
   const e = p === 1 ? 1 : 1 - 2 ** (-10 * p);
-  return Math.round(lerp(from, to, e)).toLocaleString("en-US");
+  return (count.first ?? "") + Math.round(lerp(from, to, e)).toLocaleString("en-US");
 }
 function grain(ctx, m, t, amount = 0.06, size = 2) {
   const { W, H, u } = frame(m);
@@ -228,7 +239,7 @@ function split(words, n) {
   const { from } = best[words.length];
   return from.map((a, k) => words.slice(a, from[k + 1]).join("").trim());
 }
-var pieces = (text) => joined(text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]));
+var pieces2 = (text) => joined(text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]));
 var joined = (words) => words.reduce((all, w) => {
   const last = all.at(-1);
   if (last && (/^[\p{Pe}\p{Pf}、。，．！？：；…‥・ー]/u.test(w) || /[\p{Ps}\p{Pi}]$/u.test(last)))
@@ -291,7 +302,7 @@ function fit(style, m, text, o) {
   const enough = ENOUGH * full;
   if (one >= Math.min(enough, Math.max(ALONE * full, READABLE)))
     return { ...alone, size: one < full ? one : undefined };
-  let words = pieces(text);
+  let words = pieces2(text);
   if (!words.every((w) => largest([w.trim(), ""])))
     if (home)
       return asAtHome();
@@ -389,6 +400,12 @@ function inOrder(s, line = s) {
   const joined = s.replace(/(?<=\p{N}) (?=\p{N})/gu, " ⁦⁩").replaceAll(" ", " ");
   return `${from}${joined}${to}`;
 }
+function counted(s, count) {
+  if (!RTL.test(s))
+    return [s, count];
+  const line = inOrder(`0${s}`);
+  return [line.slice(2), Object.assign([...count], { first: line[0] })];
+}
 var ordered = (style) => ({
   ...style,
   make(ctx, t, m) {
@@ -400,7 +417,10 @@ var ordered = (style) => ({
       title: (s, o) => title(inOrder(s, whole(s, o)), o),
       ...titleBox && { titleBox: (s, o) => titleBox(inOrder(s, whole(s, o)), o) },
       label: (s, ...at) => label(inOrder(s), ...at),
-      stat: (s, x, y, o) => stat(s, x, y, o?.sub ? { ...o, sub: inOrder(o.sub) } : o)
+      stat(s, x, y, o) {
+        const [text, count] = o?.count ? counted(s, o.count) : [inOrder(s)];
+        stat(text, x, y, o && { ...o, ...count && { count }, ...o.sub && { sub: inOrder(o.sub) } });
+      }
     };
   }
 });
@@ -4355,7 +4375,7 @@ function stackFor(s) {
     own.unshift("Noto Sans Bengali");
   return `${own.map((name) => `"${name}"`).join(", ")}, sans-serif`;
 }
-function pieces2(s, table) {
+function pieces3(s, table) {
   if (RTL.test(s))
     return [{ text: s.toUpperCase(), glyph: undefined }];
   const out = [];
@@ -4546,7 +4566,7 @@ function textCells(s, k, C) {
   let cx = 0;
   let work = 0;
   let plain = true;
-  for (const { text, glyph } of pieces2(s, GLYPHS)) {
+  for (const { text, glyph } of pieces3(s, GLYPHS)) {
     if (glyph) {
       for (let r = 0;r < 5; r++)
         for (let c = 0;c < 3; c++)
@@ -6460,7 +6480,7 @@ function make19(ctx, t, m) {
     const k = h / 6;
     const adv = k * 5.4;
     const f = 1.2 * u;
-    const text = pieces2(s, GLYPH).map((r) => {
+    const text = pieces3(s, GLYPH).map((r) => {
       const font = !r.glyph && r.text.trim() ? inked(r.text, Math.round(h * 1.6 / f), 400) : null;
       return { ...r, font };
     });
@@ -7346,13 +7366,13 @@ function make21(ctx, t, m) {
       const a = lamp(at, 0.3);
       if (a <= 0)
         return;
-      const value = count ? counting(t, at, dur, count) : s;
-      const unit = count ? s : "";
-      const chars = graphemes(value.replace(/,/g, ""));
-      const cw = size * 0.66 * u;
+      const n = count && counting(t, at, dur, count);
+      caps("", 0, 0, size * 0.82, "#F2F2F2");
+      const [all, unit, cw, one = 0] = pieces(ctx, s, size * 0.66 * u, n);
+      const chars = all.filter((d) => d !== ",");
       const ch = size * 1 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.04;
       const top = Y(y) - ch / 2 + (sub ? size * 0.12 * u : 0);
       ctx.save();
       ctx.globalAlpha = a;
@@ -10623,7 +10643,7 @@ function make31(ctx, t0, m) {
           caps(sub, X(x), Y(y) - size * 0.85 * u, size * 0.26, TONE10.bad, "center");
       });
       if (sub && count) {
-        const n = Math.round(Number(counting(t, at, dur, count).replace(/,/g, "")) / 100 * 10);
+        const n = Math.round(Number(counting(t, at, dur, count).replace(/[^\d-]/g, "")) / 100 * 10);
         const step = size * 0.4 * u;
         for (let i = 0;i < 10; i++) {
           const cx = X(x) + (i - 4.5) * step;
@@ -11592,6 +11612,7 @@ function make35(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const tips = [];
   let seed = 7;
+  const hand = (size) => `700 ${Math.round(size * u)}px ${HAND4}`;
   function trail(points, at, dur, color, width = 3.5, close = false) {
     seed++;
     const p = progress(t, at, dur);
@@ -11628,12 +11649,12 @@ function make35(ctx, t, m) {
     if (p <= 0)
       return;
     ctx.save();
-    ctx.font = `700 ${Math.round(size * u)}px ${HAND4}`;
     ctx.textBaseline = "middle";
-    const w = ctx.measureText(s).width;
+    const w = widthIn(ctx, hand(size), s);
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.beginPath();
-    ctx.rect(left - 6 * u, y - size * u, (w + 12 * u) * p, size * 2 * u);
+    const pad = (RTL.test(s) ? size * 0.25 : 6) * u;
+    ctx.rect(left - pad, y - size * u, (w + 2 * pad) * p, size * 2 * u);
     ctx.clip();
     ctx.textAlign = "left";
     ctx.globalCompositeOperation = "lighter";
@@ -11693,10 +11714,7 @@ function make35(ctx, t, m) {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 56, at = 0, dur = 0.9 } = o;
       script(s, X(x), Y(y), size, LIGHT.ink, o.align ?? "left", at, dur);
-      ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${HAND4}`;
-      const w = ctx.measureText(s).width;
-      ctx.restore();
+      const w = widthIn(ctx, hand(size), s);
       const lx = X(x) - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
       trail(curve([lx, Y(y) + size * 0.65 * u], [lx + w, Y(y) + size * 0.6 * u], -0.04, 16), at + dur, 0.35, LIGHT.good, 2.5);
     },
@@ -11782,8 +11800,12 @@ function make35(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       const dot = size * 0.13 * u;
       const cw = dot * 6;
-      const chars = graphemes(value);
-      const total = chars.length * cw;
+      const rtl = RTL.test(s);
+      const chars = rtl ? [] : graphemes(value);
+      if (rtl)
+        script(value, X(x), Y(y), size, "#FFC23A", "center", at, 0.4);
+      const ends = (count ? counting(1, 0, 1, count) : "") + s;
+      const total = rtl ? widthIn(ctx, hand(size), ends) : chars.length * cw;
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;
       const sweep = clamp((t - at) / 0.4);
@@ -11817,26 +11839,23 @@ function make35(ctx, t, m) {
         }
       });
       ctx.restore();
-      if (sub)
-        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
       if (sub) {
+        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
         const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.7 * u, 40, -Math.PI * 0.6, 1.05);
         const p = trail(ring, at + dur + 0.1, 0.5, LIGHT.accent, 2.5);
-        if (p >= 1) {
-          const b = clamp((t - (at + dur + 0.6)) / 0.6);
-          if (b > 0 && b < 1) {
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            for (let i = 0;i < 18; i++) {
-              const a = i / 18 * Math.PI * 2;
-              const d = total * 0.7 + b * 50 * u;
-              ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
-              ctx.beginPath();
-              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.restore();
+        const b = clamp((t - (at + dur + 0.6)) / 0.6);
+        if (p >= 1 && b > 0 && b < 1) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let i = 0;i < 18; i++) {
+            const a = i / 18 * Math.PI * 2;
+            const d = total * 0.7 + b * 50 * u;
+            ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
+            ctx.beginPath();
+            ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
+            ctx.fill();
           }
+          ctx.restore();
         }
       }
     },
@@ -14124,7 +14143,7 @@ function make42(ctx, t, m) {
       const p = progress(t, at, 0.3);
       if (p <= 0)
         return;
-      const value = count ? `${countTo(t, at, dur, count)}${s}` : s;
+      const value = count ? counting(t, at, dur, count) + s : s;
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" ? "#2F6B3A" : "#7E1F1A";
       ctx.save();
       ctx.globalAlpha = p;
@@ -14183,11 +14202,6 @@ function make42(ctx, t, m) {
       }
     }
   };
-}
-function countTo(t, at, dur, [a, b]) {
-  const p = clamp((t - at) / (dur || 0.000001));
-  const e = p === 1 ? 1 : 1 - 2 ** (-10 * p);
-  return Math.round(a + (b - a) * e).toLocaleString("en-US");
 }
 var mosaic_default = {
   id: "mosaic",
@@ -16997,7 +17011,6 @@ var COLOR = {
   muted: "#6E665A"
 };
 var SERIF10 = '"Charis SIL", "Noto Color Emoji", serif';
-var MONO8 = '"Courier Prime", "Noto Color Emoji", monospace';
 function make52(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const g = globalThis;
@@ -17208,13 +17221,13 @@ function make52(ctx, t, m) {
       const { at = 0, dur = 1, count, size = 90, sub } = o;
       if (t < at)
         return;
-      const value = count ? counting(t, at, dur, count) : s;
-      const unit = count ? s : "";
-      const digits = graphemes(value);
-      const cw = size * 0.62 * u;
+      const type = `700 ${Math.round(size * 0.8 * u)}px ${SERIF10}`;
+      ctx.font = type;
+      const n = count && counting(t, at, dur, count);
+      const [digits, unit, cw, one = 0] = pieces(ctx, s, size * 0.62 * u, n);
       const ch = size * 1.05 * u;
       const total = digits.length * cw + (unit ? cw * 0.8 : 0);
-      let left = X(x) - total / 2;
+      let left = X(x) - total / 2 + one * 0.05;
       const top = Y(y) - ch / 2 + (sub ? -size * 0.05 * u : 0);
       const p = progress(t, at, 0.25);
       ctx.save();
@@ -17235,11 +17248,11 @@ function make52(ctx, t, m) {
         ctx.beginPath();
         ctx.rect(left, top, cw * 0.9, ch);
         ctx.clip();
-        ctx.font = `700 ${Math.round(size * 0.8 * u)}px ${SERIF10}`;
+        ctx.font = type;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = INK15;
-        const last = i === digits.length - 1;
+        const last = i === digits.length - 1 && !RTL.test(s);
         const off = last ? frac * ch : 0;
         ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off, cw * 0.9);
         if (last && frac)
@@ -18575,7 +18588,7 @@ var LINE5 = {
   bad: "#BDBDB8",
   muted: "#8A8A86"
 };
-var MONO9 = '"Space Mono", "Noto Color Emoji", monospace';
+var MONO8 = '"Space Mono", "Noto Color Emoji", monospace';
 function make57(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   let pen = null;
@@ -18610,7 +18623,7 @@ function make57(ctx, t, m) {
     if (n <= 0)
       return;
     ctx.save();
-    ctx.font = `${weight} ${Math.round(size * u)}px ${MONO9}`;
+    ctx.font = `${weight} ${Math.round(size * u)}px ${MONO8}`;
     ctx.letterSpacing = `${spacing * size * u}px`;
     ctx.fillStyle = LINE5[tone];
     ctx.textBaseline = "middle";
@@ -18725,7 +18738,7 @@ function make57(ctx, t, m) {
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO9}`;
+      ctx.font = `700 ${Math.round(size * u)}px ${MONO8}`;
       ctx.fillStyle = LINE5[tone];
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -18795,7 +18808,7 @@ var YEL = "#FFE33B";
 var PINK3 = "#FF4FA0";
 var BLUE2 = "#3B5BA9";
 var SANS8 = '"Montserrat", "Noto Color Emoji", sans-serif';
-var MONO10 = '"Courier Prime", "Noto Color Emoji", monospace';
+var MONO9 = '"Courier Prime", "Noto Color Emoji", monospace';
 var LINE6 = { ink: BLUE2, accent: BLUE2, good: BLUE2, bad: PINK3, muted: BLUE2 };
 var SOLID = { ink: YEL, accent: YEL, good: YEL, bad: PINK3, muted: YEL };
 function make58(ctx, t, m) {
@@ -18890,7 +18903,7 @@ function make58(ctx, t, m) {
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, tone = "ink", align = "center" } = o;
       plates(at, (_k, color) => {
-        ctx.font = `700 ${Math.round(size * u)}px ${MONO10}`;
+        ctx.font = `700 ${Math.round(size * u)}px ${MONO9}`;
         ctx.letterSpacing = `${(size * 0.12 * u).toFixed(1)}px`;
         ctx.textAlign = align;
         ctx.textBaseline = "middle";
@@ -19012,7 +19025,7 @@ function make58(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       const big = size >= 80;
       const subtitle = (text) => {
-        ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO10}`;
+        ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO9}`;
         ctx.fillText(text.toUpperCase(), X(x), Y(y) - size * 0.92 * u);
       };
       plates(at, (k, color) => {
@@ -21634,9 +21647,8 @@ function make66(ctx, t, m) {
     ctx.save();
     ctx.font = font;
     const advance = (ch) => (ch in SEGMENTS) || ch === "%" || ch === "-" ? dw + gap : ch === "." || ch === "," || ch === " " ? gap * 0.8 : ctx.measureText(ch).width + gap;
-    const width = graphemes(s).reduce((sum, ch) => sum + advance(ch), 0);
+    let x = cx - graphemes(s).reduce((sum, ch) => sum + advance(ch), 0) / 2;
     ctx.restore();
-    let x = cx - width / 2;
     const top = cy - dh / 2;
     for (const [k, ch] of graphemes(s).entries()) {
       const when = at + k * 0.05;
@@ -21721,7 +21733,6 @@ function make66(ctx, t, m) {
         x += advance(ch);
       }
     }
-    return width;
   }
   return {
     surface() {
@@ -21836,7 +21847,10 @@ function make66(ctx, t, m) {
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
       const col = tone === "ink" || tone === "accent" ? THREAD2.good : THREAD2[tone];
-      digits(value, X(x), Y(y), size * 0.85, at, col);
+      if (RTL.test(s))
+        tag(value, X(x), Y(y), size * 0.7, tone, at);
+      else
+        digits(value, X(x), Y(y), size * 0.85, at, col);
       if (sub)
         tag(sub, X(x), Y(y) - size * 0.85 * u, size * 0.28, "ink", at + 0.1);
     },
@@ -23586,7 +23600,7 @@ var TONE16 = {
   bad: COL3.red,
   muted: COL3.cyan
 };
-var MONO11 = '"Courier Prime", "Noto Color Emoji", monospace';
+var MONO10 = '"Courier Prime", "Noto Color Emoji", monospace';
 var COLS = 40;
 function make72(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
@@ -23608,7 +23622,7 @@ function make72(ctx, t, m) {
   const marks = [];
   const snapX = (x) => Math.round(x / cw) * cw;
   const snapY = (y) => (Math.floor(y / rh) + 0.5) * rh;
-  const FONT = `bold ${Math.round(rh * 0.9)}px ${MONO11}`;
+  const FONT = `bold ${Math.round(rh * 0.9)}px ${MONO10}`;
   const cells = (s) => {
     if (!RTL.test(s))
       return graphemes(s).length;
@@ -24518,7 +24532,7 @@ var LINE8 = {
 };
 var AMBER2 = "#FFC21A";
 var SANS12 = '"Montserrat", "Noto Color Emoji", sans-serif';
-var MONO12 = '"JetBrains Mono", "Noto Color Emoji", monospace';
+var MONO11 = '"JetBrains Mono", "Noto Color Emoji", monospace';
 function route(a, b, bend) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -24581,7 +24595,7 @@ function make75(ctx, t, m) {
     ctx.stroke();
   }
   function board(s, cx, cy, size, sub) {
-    ctx.font = `700 ${Math.round(size * u)}px ${MONO12}`;
+    ctx.font = `700 ${Math.round(size * u)}px ${MONO11}`;
     const w = Math.max(ctx.measureText(s).width, sub ? ctx.measureText(sub.toUpperCase()).width * 0.35 : 0) + size * 0.6 * u;
     const h = size * (sub ? 1.75 : 1.25) * u;
     const [bx, by] = [cx - w / 2, cy - h / 2];
@@ -24597,10 +24611,10 @@ function make75(ctx, t, m) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (sub) {
-      ctx.font = `700 ${Math.round(size * 0.3 * u)}px ${MONO12}`;
+      ctx.font = `700 ${Math.round(size * 0.3 * u)}px ${MONO11}`;
       ctx.fillText(sub.toUpperCase(), cx, by + size * 0.3 * u);
     }
-    ctx.font = `700 ${Math.round(size * u)}px ${MONO12}`;
+    ctx.font = `700 ${Math.round(size * u)}px ${MONO11}`;
     ctx.fillText(s, cx, cy + (sub ? size * 0.18 * u : 0));
     ctx.shadowBlur = 0;
     const step = Math.max(3, Math.round(4 * u));
@@ -25460,7 +25474,7 @@ var DEEP3 = {
   muted: "#6A5A9A"
 };
 var SERIF18 = '"Playfair Display", "Noto Color Emoji", serif';
-var MONO13 = '"Courier Prime", "Noto Color Emoji", monospace';
+var MONO12 = '"Courier Prime", "Noto Color Emoji", monospace';
 function make78(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const HZ = H * 0.62;
@@ -25608,7 +25622,7 @@ function make78(ctx, t, m) {
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.3, size = 38, tone = "ink", align = "center" } = o;
-      glitch(at, dur, Y(y) - size * u, Y(y) + size * u, () => split(text.toUpperCase(), X(x), Y(y), `700 ${Math.round(size * u)}px ${MONO13}`, (under(X(x), Y(y)) > 160 ? DEEP3 : TONE18)[tone], align, 2));
+      glitch(at, dur, Y(y) - size * u, Y(y) + size * u, () => split(text.toUpperCase(), X(x), Y(y), `700 ${Math.round(size * u)}px ${MONO12}`, (under(X(x), Y(y)) > 160 ? DEEP3 : TONE18)[tone], align, 2));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "accent" } = o;
@@ -25648,7 +25662,7 @@ function make78(ctx, t, m) {
         ctx.lineWidth = 2 * u;
         ctx.strokeRect(X(x), Y(y), X(w), Y(h));
         ctx.fillStyle = "#5A2A8A";
-        ctx.font = `700 ${Math.round(bar * 0.8)}px ${MONO13}`;
+        ctx.font = `700 ${Math.round(bar * 0.8)}px ${MONO12}`;
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         ctx.fillText("×", X(x + w) - 6 * u, Y(y) + bar / 2);
@@ -25729,7 +25743,7 @@ function make78(ctx, t, m) {
       const yy = Y(y) - (sub ? size * u * 0.2 : 0);
       split(s, X(x), yy, `400 ${Math.round(size * u * 1.1)}px ${SERIF18}`, tone === "accent" ? "#FFFFFF" : DEEP3[tone], "center", 4);
       if (sub)
-        split(sub.toUpperCase(), X(x), Y(y) + size * u * 0.62, `700 ${Math.round(size * u * 0.26)}px ${MONO13}`, TONE18.ink, "center", 2);
+        split(sub.toUpperCase(), X(x), Y(y) + size * u * 0.62, `700 ${Math.round(size * u * 0.26)}px ${MONO12}`, TONE18.ink, "center", 2);
     },
     mark(kind, x, y, o = {}) {
       const { at = 0, dur = 0.25, size = 40 } = o;
@@ -25770,7 +25784,7 @@ function make78(ctx, t, m) {
       }
       ctx.fillStyle = "rgba(255,255,255,0.05)";
       ctx.fillRect(0, by, W, H * 0.04);
-      const font = `700 ${Math.round(20 * u)}px ${MONO13}`;
+      const font = `700 ${Math.round(20 * u)}px ${MONO12}`;
       split("PLAY ▶", W - 40 * u, 36 * u, font, "#FFFFFF", "right", 1.5);
       const secs = 52 + Math.floor(t);
       const clock = `SP 0:${String(21 + Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
@@ -26152,7 +26166,7 @@ var BROWN2 = "#6B3F2A";
 var CREAM9 = "#FFF6E6";
 var GRASS = ["#97D158", "#6FAE3C", "#55902C"];
 var DIRT = ["#A9714A", "#8A5636", "#6C4028"];
-var MONO14 = '"Silkscreen", "Noto Color Emoji", monospace';
+var MONO13 = '"Silkscreen", "Noto Color Emoji", monospace';
 function make80(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const g = globalThis;
@@ -26196,11 +26210,11 @@ function make80(ctx, t, m) {
     if (!tex) {
       const fs = 8;
       const probe = new OffscreenCanvas(4, 4).getContext("2d");
-      probe.font = `700 ${fs}px ${MONO14}`;
+      probe.font = `700 ${fs}px ${MONO13}`;
       const w = Math.ceil(probe.measureText(s).width) + 2;
       tex = new OffscreenCanvas(w, fs + 4);
       const c = tex.getContext("2d");
-      c.font = `700 ${fs}px ${MONO14}`;
+      c.font = `700 ${fs}px ${MONO13}`;
       c.fillStyle = color;
       c.textBaseline = "middle";
       c.fillText(s, 1, (fs + 4) / 2);
@@ -26233,7 +26247,7 @@ function make80(ctx, t, m) {
     const y = cy - (1 - f) * 60 * u;
     ctx.save();
     ctx.globalAlpha = clamp(f * 3);
-    ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
+    ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO13}`;
     const w = ctx.measureText(s).width * 1.15 + size * 1.2 * u;
     const h = size * 1.6 * u;
     const left = align === "center" ? cx - w / 2 : align === "right" ? cx - w : cx;
@@ -26291,7 +26305,7 @@ function make80(ctx, t, m) {
         return;
       const shown = typed(s.toUpperCase(), p);
       ctx.save();
-      ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
+      ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO13}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;
       const left = align === "center" ? X(x) - full / 2 : align === "right" ? X(x) - full : X(x);
       ctx.fillStyle = "rgba(255,246,230,0.85)";
@@ -26400,7 +26414,7 @@ function make80(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       const cy = Y(y) - (1 - f) * 80 * u;
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
+      ctx.font = `700 ${Math.round(size * u)}px ${MONO13}`;
       const w = Math.max(ctx.measureText(`${value}0`).width * 1.15, size * 2.4 * u);
       const h = size * 1.35 * u;
       const fill = tone === "ink" ? CREAM9 : CUBE[tone][1];
@@ -27282,7 +27296,7 @@ var TONE20 = {
   bad: "#FF5470",
   muted: "#4F6A9A"
 };
-var MONO15 = '"JetBrains Mono", "Noto Color Emoji", monospace';
+var MONO14 = '"JetBrains Mono", "Noto Color Emoji", monospace';
 function make84(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   function glow(color, width, blur = 8) {
@@ -27300,7 +27314,7 @@ function make84(ctx, t, m) {
     if (n <= 0)
       return 0;
     ctx.save();
-    ctx.font = `${weight} ${Math.round(size * u)}px ${MONO15}`;
+    ctx.font = `${weight} ${Math.round(size * u)}px ${MONO14}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     const shown = singles(s).slice(0, n).join("");
@@ -27417,7 +27431,7 @@ function make84(ctx, t, m) {
         return;
       const size = o.size ?? 28;
       ctx.save();
-      ctx.font = `600 ${Math.round(size * u)}px ${MONO15}`;
+      ctx.font = `600 ${Math.round(size * u)}px ${MONO14}`;
       const w = ctx.measureText(s.toUpperCase()).width + size * u;
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
       const h = size * 1.5 * u;
@@ -27528,7 +27542,7 @@ function make84(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       const col = tone === "ink" ? "#E8FBFF" : tone === "accent" ? TONE20.good : TONE20[tone];
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO15}`;
+      ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
       ctx.fillStyle = col;
       ctx.shadowColor = col;
       ctx.shadowBlur = 16 * u;
@@ -27607,7 +27621,7 @@ var PENCIL2 = {
   muted: "#B9B3A0"
 };
 var HAND11 = '"Caveat", "Noto Color Emoji", cursive';
-var MONO16 = '"Courier Prime", "Noto Color Emoji", monospace';
+var MONO15 = '"Courier Prime", "Noto Color Emoji", monospace';
 function make85(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const film = { x0: W * 0.025, y0: H * 0.04, x1: W * 0.975, y1: H * 0.93 };
@@ -27707,11 +27721,11 @@ function make85(ctx, t, m) {
       ctx.strokeStyle = "rgba(200,220,240,0.12)";
       ctx.strokeRect(x0 + 16 * u, y0 + 16 * u, x1 - x0 - 32 * u, y1 - y0 - 32 * u);
       ctx.fillStyle = "rgba(230,240,250,0.7)";
-      ctx.font = `700 ${Math.round(16 * u)}px ${MONO16}`;
+      ctx.font = `700 ${Math.round(16 * u)}px ${MONO15}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "bottom";
       ctx.fillText("R", x1 - 24 * u, y1 - 22 * u);
-      ctx.font = `${Math.round(10 * u)}px ${MONO16}`;
+      ctx.font = `${Math.round(10 * u)}px ${MONO15}`;
       ctx.fillStyle = "rgba(200,215,230,0.4)";
       ctx.fillText("MODEL-01  ·  24 OCT  ·  kVp 70", x1 - 50 * u, y1 - 24 * u);
       const d = clamp(t / 1.4);
@@ -27853,18 +27867,18 @@ function make85(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       if (sub) {
         ctx.save();
-        ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO16}`;
+        ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO15}`;
         const w = Math.max(ctx.measureText(value).width, size * 2.2 * u) + 30 * u;
         const h = size * 1.7 * u;
         const [px, py] = [X(x) - w / 2, Y(y) - h / 2];
         ctx.fillStyle = "#D7DEE6";
         ctx.fillRect(px, py, w, h);
         ctx.fillStyle = "#1B2027";
-        ctx.font = `${Math.round(size * 0.16 * u)}px ${MONO16}`;
+        ctx.font = `${Math.round(size * 0.16 * u)}px ${MONO15}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText(`MODEL  ·  ${sub.toUpperCase()}`, px + 12 * u, py + 10 * u);
-        ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO16}`;
+        ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO15}`;
         ctx.textBaseline = "middle";
         ctx.fillText(value, px + 12 * u, py + h * 0.6);
         const hw = ctx.measureText(value).width / 2;
@@ -27875,7 +27889,7 @@ function make85(ctx, t, m) {
       } else {
         ctx.save();
         ctx.globalAlpha = develop(at, 0.3);
-        ctx.font = `700 ${Math.round(size * u)}px ${MONO16}`;
+        ctx.font = `700 ${Math.round(size * u)}px ${MONO15}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = BONE;
@@ -29510,6 +29524,7 @@ export {
   leftOf,
   len,
   lerp,
+  pieces,
   progress,
   roughen,
   singles,
@@ -29518,5 +29533,6 @@ export {
   text,
   trace,
   typed,
-  vignette
+  vignette,
+  widthIn
 };

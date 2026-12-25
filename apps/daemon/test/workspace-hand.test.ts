@@ -569,7 +569,7 @@ test("asking for the full video is the user's yes to its graphics, saved once (#
   const preview = join(dirname(file), "project-draft-1.webm");
   writeFileSync(preview, "x");
   const stale = async () => (await video()).outputs.map((o) => o.stale ?? false);
-  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  for (const f of [file, join(dirname(file), CLIP)]) utimesSync(f, 1_700_000_000, 1_700_000_000);
   utimesSync(preview, 1_700_000_001, 1_700_000_001);
   expect(await stale()).toEqual([false]);
   expect(await render(true)).toEqual({ approved: true, by: "user" });
