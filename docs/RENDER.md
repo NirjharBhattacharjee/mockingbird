@@ -70,7 +70,8 @@ its own or a layer's over it, says whether it's log. A file with no tag is never
 guessed BT.601 from its size. An insert over a clip with no tag needs the same with
 no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
 in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
-When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
+When the first clip is BT.601 the file is too, the PNG is right in it, and no clip changes.
+A video laid over an edit that has no tag is read as BT.709 whatever is under it (#1225).
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with

@@ -33,9 +33,9 @@ function decoderFor(codec: string): string | undefined {
 }
 
 /**
- * `insert` with what its file says of how to read it. A still with no effects needs nothing. In an
- * edit that's `bt709`, one with no tag is labelled so too, as the clips are: ffmpeg took it for
- * BT.601 there, and changed its colours.
+ * `insert` with what its file says of how to read it. A still with no effects needs nothing. A
+ * video with no tag is labelled BT.709, whatever is under it (#1225): ffmpeg took it for BT.601
+ * over a tagged clip, and changed its colours. A picture with none is, in an edit that's `bt709`.
  */
 export async function read(given: Insert, bt709: boolean): Promise<Read> {
   // A photo ffmpeg can't repeat is read from its PNG (#898).
@@ -54,7 +54,9 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   const sdr = [
     tagged ? `setparams=colorspace=${matrix}` : undefined,
     (still ? undefined : toSdrFor(transfer)) ??
-      (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined),
+      ((bt709 || !still) && !RGB.test(pix)
+        ? to709(matrix, gradedAs(insert.effects) === "tag")
+        : undefined),
   ]
     .filter(Boolean)
     .join(",");
