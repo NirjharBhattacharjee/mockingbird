@@ -76,6 +76,7 @@ export function useLive(
   // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
   const moving = useMoving(settled ?? "");
   const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  const lutGone = !!grade?.lut && !!tl?.lutsGone?.includes(grade.lut);
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
@@ -223,6 +224,8 @@ export function useLive(
   // biome-ignore lint/correctness/useExhaustiveDependencies: `lut` stands for the grade.
   useEffect(() => {
     s.current.next = lut;
+    // Back in the library it can be another LUT, or the first this view gets (#1191).
+    if (lutGone) s.current.shown = "";
     const pump = () => {
       const st = s.current;
       const url = st.next;
@@ -236,15 +239,18 @@ export function useLive(
           st.shown = url;
           draw();
         })
-        // A grade the engine can't bake keeps the last LUT, and the still says what's wrong.
-        .catch(() => {})
+        // A grade the engine can't bake keeps the last LUT, and the still says what's wrong. It
+        // isn't asked for again until the grade changes or the video is fetched: that would never stop.
+        .catch(() => {
+          if (st.next === url) st.next = undefined;
+        })
         .finally(() => {
           st.out = false;
           if (s.current === st) pump();
         });
     };
     pump();
-  }, [lut, on]);
+  }, [lut, on, tl]);
 
   return { canvas, ready: ready && !covered && near(), on };
 }

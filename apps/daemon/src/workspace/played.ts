@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { namedIn, plays } from "@mockingbird/versions";
-import { share } from "./gone.ts";
+import { share } from "../runtime.ts";
 import { readProject } from "./projects.ts";
 
 /**
