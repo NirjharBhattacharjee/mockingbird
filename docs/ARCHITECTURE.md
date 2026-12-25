@@ -192,7 +192,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
 | Whole copies of MPEG-TS footage, which has no index to seek by (#900) | `~/.mockingbird/cache/streams/`, held to 4 GB | whatever first reads its picture: `render`, `frames`, `scenes`, a still in the workspace |
 | Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
-| Music beds: a project's generated sounds | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator |
+| Music beds: a project's generated sounds, and a copy of looped music with the holes in its sound filled | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator; `render` and `motion` with looped music that has a hole |
 | Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB; their drawn caption lines in `cache/captions/`, held to 256 MB; whether a video's frames are on its stated rate, or the rate they run at, a few bytes a file, in `cache/grids/`, held to about 1,000 files | `render(project)`, and with `draft: true` |
 | Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/`, held to 512 MB | `render` with a `subject` mask |
 | Renders, stills | beside the source, or a temp folder for stills | `render`, `motion`, `frames` |

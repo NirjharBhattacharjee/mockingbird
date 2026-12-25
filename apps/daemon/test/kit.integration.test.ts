@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /**
  * The editor-reel pieces (#255), the scene camera (#274) and the light
@@ -56,7 +56,7 @@ page((ctx, t, m) => {
       height: 540,
       fps: 1,
       duration: names.length,
-      fonts: fontFaces(),
+      fonts: pinnedFonts(),
     });
     // Each frame, kept as a still if asked, and as raw pixels at 96x54 to compare.
     const frames = names.map((name, i) => {
