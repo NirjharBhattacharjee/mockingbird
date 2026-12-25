@@ -1,4 +1,5 @@
 export { goBack } from "./back.ts";
+export { oneFile } from "./bytes.ts";
 export { kept, ownCopySteps, putThreadsBack } from "./copy.ts";
 export {
   asSaved,

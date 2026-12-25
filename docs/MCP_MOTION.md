@@ -159,6 +159,20 @@ there. On Linux and Windows, WebGL is drawn in software.
   first frame or `everyFrame` isn't `true` or `false`, and when it has a script
   but never moved. The result of `motion` says so, and `render`'s does for an
   insert, also when the insert was drawn before.
+- **Text that runs off the frame is named** (#1124), with the side and the second:
+  `Text runs off the frame: "A long title" (right, from 1.2 s). If that's meant, leave it.`
+  It's what's still cut once it has come to rest. A text that slides in or out, a
+  ticker, and one cut by its own box aren't named. A big word meant to be cut is:
+  nothing in the page tells it from a title that's too large. HTML text and a 2D
+  canvas's `fillText` and `strokeText` are seen, on layers too. Text in WebGL isn't,
+  nor letters drawn as shapes, as `cross-stitch`, `ascii-render` and `vector-arcade`
+  draw theirs, nor a canvas drawn once beside one that moves. The page is looked at
+  five times a second, which doesn't change its picture. No
+  warning isn't a promise that nothing is cut: a text that was whole at rest and is
+  cut later isn't named, as when a camera zooms in or it moves half out and stays,
+  and a page with more than about a thousand texts at once isn't looked at
+  from then on, which the answer says. Nor is text in `::before` or a shadow root
+  seen, or on a layer passed on as an ImageBitmap or a pattern. `clip()` and `clip-path` aren't read, so a text one hides can be named.
 - **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
   as the page loads. Several tabs share a render: each draws every frame and
   keeps the ones it captures.
@@ -200,15 +214,15 @@ there. On Linux and Windows, WebGL is drawn in software.
 
 ## Looks
 
-A look is a style written for one video (#262), so graphics aren't the same
-from one video to the next. The agent reads the transcript, settles a mood
-with the user and writes a module like the ones in
+A look is a style written for one video (#262), for when its graphics should
+belong together. The agent settles a mood with the user and writes a module like the ones in
 `plugin/skills/motion-graphics/styles/`: a default export
 `{ id, name, category, make(ctx, t, m) }` whose `make` returns the ten
 pieces every style draws (surface, title, label, node, box, link, store,
 stat, mark, finish) and anything else the look adds. The module can
 import from `"STYLES"` (every style and the helpers in `styles/look.ts`) and
-from `"KIT"`. The steps are in `guide("look")`: the agent makes three deliberately different looks for each video (safe, bold, strange), each following two constraint cards drawn from the transcript and avoiding a list of default clichés, and the user picks one to refine (#268).
+from `"KIT"`. `guide("look")` covers making one. It sets no
+number of looks and forbids none (#966).
 
 `look(file, page, path, duration, board, size, out)` builds the module with Bun into
 `<name>.look.js` beside it, with what it imports bundled in. A mistake comes back as

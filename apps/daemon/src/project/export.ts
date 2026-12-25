@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { compile, load } from "@mockingbird/timeline";
 import { type Source, toFcpxml, toOtio } from "@mockingbird/timeline/export";
 import { probe } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { requireFile } from "../runtime.ts";
 
 /**
@@ -28,7 +29,7 @@ export async function exportProject(file: string, format: string, out: unknown):
   ];
   const facts = new Map<string, Source>();
   for (const p of paths) {
-    const pr = await probe(requireFile(p, "Source"));
+    const pr = await probe(await seekable(requireFile(p, "Source")));
     facts.set(p, {
       seconds: pr.seconds,
       video: pr.video,

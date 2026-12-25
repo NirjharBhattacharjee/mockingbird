@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
 import { removeFile, spawn } from "@mockingbird/motion/children";
-import { hit } from "../install/cache.ts";
+import { hit, isCached } from "../install/cache.ts";
 import { MODNET_FILE } from "../install/download.ts";
 import type { Effect } from "./catalog.ts";
 import type { Mask } from "./masks.ts";
@@ -46,7 +46,8 @@ export function maskFile(job: MaskJob): string {
     .update(
       [
         path,
-        stat.mtimeMs,
+        // An MPEG-TS's copy, whose time is when it was last used (#900).
+        isCached(path) ? 0 : stat.mtimeMs,
         stat.size,
         job.from,
         job.to,
