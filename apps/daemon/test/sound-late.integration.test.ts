@@ -110,7 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
 
   test("a file with no sound track, and a range past the end, still say so", async () => {
     const range = { from: 0, to: 1 };
-    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow("couldn't measure");
+    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow("has no sound");
     await expect(findPauses(at("mute.mp4"), range)).rejects.toThrow("couldn't read the sound");
     const past = audioStats(at("gap.mp4"), { from: 20, to: 21 }, dir);
     await expect(past).rejects.toThrow("has no sound there");

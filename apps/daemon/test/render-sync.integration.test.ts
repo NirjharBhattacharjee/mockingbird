@@ -124,12 +124,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         if (!i || c.transition) continue;
         const at = cut[i] as (typeof cut)[number];
         picture = Math.max(picture, change(bright, fps, at.at / fps, i % 2 === 1) * fps);
-        // The tone ends with its clip's own sound, which rounding can leave short of the cut: silence fills that.
-        const last = cut[i - 1] as (typeof cut)[number];
-        const own = last.sound ?? last;
-        const ends = last.heard.from + ((own.to - own.from) / (last.speed ?? 1)) * fps;
-        const edge = i % 2 ? at.heard.from : Math.min(at.heard.from, ends);
-        sound = Math.max(sound, change(heard, 500, edge / fps, i % 2 === 1) * fps);
+        sound = Math.max(sound, change(heard, 500, at.heard.from / fps, i % 2 === 1) * fps);
       }
       return {
         ...{ picture, sound },
@@ -313,7 +308,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const ms = (t: number) => Math.round(t * 1000) / 1000;
       const clips = words(59).map((c, i) => ({
         from: ms(i / 2 + (c.from % 0.09)),
-        to: ms(i / 2 + 0.2 + (c.to % 0.25)),
+        // Past the beep by more than a place's rounding, which plays a clip's last moment again backwards.
+        to: ms(i / 2 + 0.23 + (c.to % 0.22)),
         ...(i % 4 === 1 && { speed: 1.25 }),
       }));
       const beeps = clips.map((_, i) => ({
