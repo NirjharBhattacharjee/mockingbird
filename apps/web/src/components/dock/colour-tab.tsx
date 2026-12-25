@@ -7,7 +7,7 @@ import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
-import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
+import { useColour, usePreview, useReplaced, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { AWAY } from "@/lib/video";
 import { Clips, Compare } from "../colour/bar";
@@ -119,6 +119,7 @@ function Grading(props: { picture?: boolean }) {
     e.video,
     e.state.reload,
     lutGone,
+    useReplaced(g.lut, tl.luts),
   );
   const [compare, setCompare] = useState(false);
   const [wiping, setWiping] = useState(false);

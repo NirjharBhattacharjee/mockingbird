@@ -74,9 +74,9 @@ When the first clip is BT.601 the file is too, the PNG is right in it, and nothi
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
-`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
-this ffmpeg it's drawn solid, and what `render` returns says so. Every other
-file keeps its decoder. A masked effect lasts as long as the insert's own
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). `libvpx` drops the file's
+colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
+solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
@@ -194,6 +194,20 @@ or 0.2 s when the system has it in memory. Any other MPEG-TS is heard without a 
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
 use the file itself.
+
+**Photos (#898).** ffmpeg reads a HEIC or an AVIF as a video of one frame, and a
+phone's HEIC as a grid of tiles no filter takes, so an insert of one failed or was
+gone after its first frame. `inspect/photo.ts` makes a PNG of it under
+`cache/photos/` once for each path, size and time, and inserts, clips, `frames`,
+colour matching and the workspace's library read that. It's the whole picture
+(ffmpeg leaves a pixel off a tiled one with an odd size), turned as the photo says,
+with its clear parts kept (but not in a photo saved in tiles). Display P3, a phone's wide colour, is made sRGB as a photo viewer does it,
+within 2 of 255 of what macOS makes, and a colour sRGB doesn't have is clipped. An
+HDR one (PQ, HLG) is brought to SDR as footage is. A GIF of one frame gets a PNG too. One
+that moves, and a moving AVIF, stay videos. A 12-megapixel photo takes 1 to 3 s on
+an M3 Mac. An ffmpeg that can't read a photo, or gives one tile of it, makes the
+call fail with what to do. An SVG isn't drawn: use a PNG, or put it in an HTML
+page.
 
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
