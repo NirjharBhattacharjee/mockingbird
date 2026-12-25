@@ -453,10 +453,9 @@ cd apps/desktop && bun install && bun run start    # the desktop window
 ```
 
 `mockingbird workspace` listens on `127.0.0.1`, on any free port unless
-`--port` names one, until Ctrl+C or its terminal window is closed; either ends
-a render that's running. The link it prints carries the token.
-`--json` prints `{"url","port","token"}` as one line and stops when its
-standard input closes: that's how the desktop app starts it and stops it.
+`--port` names one, until Ctrl+C or its terminal window is closed. The link it
+prints carries the token. `--json` prints `{"url","port","token"}` as one line and
+stops when its standard input closes: that's how the desktop app runs it.
 The page is built the first time it's asked for, and again at a start
 that finds its source newer than the build, as after taking new code
 (`bun run build:web` builds it by hand).
