@@ -113,10 +113,17 @@ test("motion fills in a page's `from \"KIT\"` with the kit's file URL, beside th
     );
     // A name in an import map is filled in too, and the same word elsewhere isn't (#967).
     const mapped = join(dir, "mapped.html");
-    const map = (three: string) =>
-      `<script type="importmap">{ "imports": { "three": ${three} } }</script><p title="THREE">`;
-    writeFileSync(mapped, map('"THREE"'));
-    expect(readFileSync(withKit(mapped), "utf8")).toBe(map(JSON.stringify(THREE_URL)));
+    for (const tag of [
+      '<script type="importmap">',
+      "<script type='importmap'>",
+      "<script id=a type=importmap nonce=b>",
+    ]) {
+      // A page's own "THREE" stays its own.
+      const map = (three: string) =>
+        `${tag}{ "imports": { "three": ${three}, "THREE": "./mine.js" } }</script><p title="THREE">`;
+      writeFileSync(mapped, map('"THREE"'));
+      expect(readFileSync(withKit(mapped), "utf8")).toBe(map(JSON.stringify(THREE_URL)));
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -212,8 +212,7 @@ reads it, and a plain label can work better than a card.
   rings and arrows drawn on in about 0.5 s. Things leave as deliberately
   as they come.
 - **Structure that stays.** A progress bar, a checklist that ticks as each
-  point is made, chapter cards with numbers. It tells the viewer how much
-  is left.
+  point is made, chapter cards with numbers.
 - **One accent, one display face, one serif.** The serif italic is for the
   turn of phrase ("you will *not* learn"), not decoration.
 - **Sound where it does a job.** An effect can make a hit feel heavy. Music or
@@ -233,7 +232,7 @@ Measure the target on a frame from the exact video passed to `motion`,
 after any earlier crop, resize or letterboxing. Record the frame size and
 target rectangle. Normalize x and width by frame width, y and height by
 frame height. Divide by the still's own size. A scaled still is fine; a
-different crop, aspect ratio or letterbox is not.
+different crop or letterbox is not.
 
 When `camera` reframes the footage, project both corners through its
 `project(x, y)` each frame. Draw the box from those projected corners.
@@ -244,13 +243,13 @@ Override `style` on a callout to change only its appearance.
 
 Projection follows the camera, not interface changes inside the footage.
 Split callouts at cuts, scrolls and moving controls; remeasure each interval
-or supply measured positions over time. Hide a target when it leaves the
-frame.
+or supply measured positions over time. A still rectangle isn't tracking. Hide
+a target when it leaves the frame.
 
 Render entry, midpoint, exit and every movement boundary at the final size.
-Check the box against the control itself, including its edges, and watch the
-interval when playback is available. Recheck after changing the crop, timing
-or zoom. A box that looks right on one still can drift on the next.
+Check the box against the control itself, including its edges. Recheck after
+changing the crop, timing or zoom. A box that looks right on one still can
+drift on the next.
 
 ### Custom drawing
 
@@ -264,10 +263,12 @@ or zoom. A box that looks right on one still can drift on the next.
   `look.look.js` there; a page that loads one from anywhere else fails and
   says which file and which folders.
 - Time comes from `t`, and `performance.now()` and `requestAnimationFrame` follow
-  it. Frames can build on the ones before them, and `Math.random()` is seeded, so
-  each render is the same. `setTimeout`, `Date` and
-  `crypto.getRandomValues()` differ from run to run. Work things out once from
-  `m.cues` and cache them at module level, as the templates do with `plan`.
+  it. Frames can build on the ones before them: step once per `m.frame`, since
+  `blur` calls `draw` four times a frame, and set `everyFrame = true` to keep the
+  video's frames ([below](#3d-threejs-webgl-and-webgpu)). `Math.random()` is
+  seeded, so renders match. `setTimeout`, `Date` and `crypto.getRandomValues()`
+  differ from run to run. Work things out once from `m.cues` and keep them at
+  module level.
 - Wrap each element in `k.layer(() => …)` so transforms and shadows don't
   leak. `k.ctx` and `k.m` are there for pieces you draw yourself, so a
   helper function only needs `k`; a `glass` card's `inner` draws in the
@@ -285,10 +286,9 @@ or zoom. A box that looks right on one still can drift on the next.
 For real depth (a camera flying through a scene, footage on a plane that
 tilts in space, lit and shadowed objects, extruded shapes), a page can
 import three.js `from "THREE"`. `motion` fills it in with the copy shipped
-in `vendor/` (0.187.0), since pages have no network. Start from
+in `vendor/` (0.187.0). Start from
 [templates/three.html](./templates/three.html). Your own WebGL or WebGPU
-shaders work too. On a Mac all of it is drawn on the GPU, in `motion`, a look
-board or a project's insert.
+shaders work too.
 
 - **Draw in `mockingbird.draw(t)`**, and create the renderer with
   `preserveDrawingBuffer: true`.
@@ -307,8 +307,8 @@ board or a project's insert.
   `OutputPass`. Use AgX tone mapping, one key light, and bloom on HDR values
   before `OutputPass` tone-maps them. Only something brighter than white
   should glow; footage on a screen goes on as an emissive map just under
-  white. Other add-ons, such as loaders, work from a copy beside the page:
-  [model.html](./recipes/model.html).
+  white. Other add-ons, such as loaders, work from a copy beside the page
+  ([model](./recipes/model.html)). Text can be a canvas used as a texture.
 - **Move the camera with the kit's presets**: `import { cameraAt } from
   "KIT"` and turn `cameraAt(t, { moves, shakes })` into a position, a field
   of view and a roll, as the template's `place(t)` does.
@@ -316,8 +316,8 @@ board or a project's insert.
   - It keeps earlier frames of the video (trails, echoes, slit-scan, feedback):
     `mockingbird.everyFrame = true`. Without it, most of what it keeps is blank.
     Copy each `m.video` to a canvas of your own; it's closed when the next frame
-    comes. The page is then drawn one frame at a time, which takes two to four
-    times as long for a light page. Try it on a second or two first.
+    comes. The page is then drawn one frame at a time, two to four times as long
+    for a light page.
   - It doesn't, and everything comes from `t`: `mockingbird.everyFrame = false`.
     Each frame is drawn once instead of by every tab, with the same picture in
     about half the time. Always set it on a heavy page: at about a second a
@@ -335,13 +335,13 @@ Whole pages to copy from.
 
 | | |
 |---|---|
-| [plain.html](./recipes/plain.html) | HTML, SVG and CSS, no script |
-| [particles.html](./recipes/particles.html) | sparks that remember where they were, with a trail |
-| [sound.html](./recipes/sound.html) | bars that follow a WAV or an MP4's sound |
-| [second-video.html](./recipes/second-video.html) | a second video, 60 to 170 ms a frame |
-| [gsap.html](./recipes/gsap.html), [p5.html](./recipes/p5.html), [lottie.html](./recipes/lottie.html) | a library's file, or JSON, beside the page |
-| [model.html](./recipes/model.html) | a glTF model, three.js's loader, an import map |
-| [samples.html](./recipes/samples.html) | many renders averaged: soft shadows, motion blur, depth of field |
+| [plain](./recipes/plain.html) | HTML, SVG and CSS, no script |
+| [particles](./recipes/particles.html) | sparks that remember where they were, with a trail |
+| [sound](./recipes/sound.html) | bars that follow a WAV or an MP4's sound |
+| [second-video](./recipes/second-video.html) | a second video, 60 to 170 ms a frame |
+| [gsap](./recipes/gsap.html), [p5](./recipes/p5.html), [lottie](./recipes/lottie.html) | a library's file, or JSON, beside the page |
+| [model](./recipes/model.html) | a glTF model, three.js's loader, an import map |
+| [samples](./recipes/samples.html) | many renders averaged: soft shadows, motion blur, depth of field |
 
 GSAP has its own licence, not MIT, so mockingbird doesn't ship it. You or the
 user can put it beside a page.

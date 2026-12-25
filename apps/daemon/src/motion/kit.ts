@@ -26,14 +26,14 @@ const NAMED = {
 };
 
 /** An import map in a page. */
-const MAP = /<script type="importmap">[^<]*<\/script>/g;
+const MAP = /<script\b[^>]*\btype\s*=\s*["']?importmap\b[^>]*>[^<]*<\/script>/gi;
 
 /**
  * A template imports the kit `from "KIT"`, and motion fills it in (#213): an
  * agent replacing it by hand hit the template's comment first, and a Windows
  * path isn't a URL. The filled-in copy goes beside the page, so the page's own
  * files are where it says. `from "STYLES"`, `from "THREE"` and
- * `from "THREE_ADDONS"` are filled in the same way, and so is each name in an import map, for a file
+ * `from "THREE_ADDONS"` are filled in the same way, and so is each name an import map leads to, for a file
  * beside the page that imports three.js as `three` (#967). Returns the page to load: `script` itself when it imports none.
  */
 export function withKit(script: string): string {
@@ -42,7 +42,12 @@ export function withKit(script: string): string {
     (page, [name, url]) =>
       page
         .replaceAll(`from "${name}"`, () => `from ${JSON.stringify(url)}`)
-        .replace(MAP, (map) => map.replaceAll(`"${name}"`, () => JSON.stringify(url))),
+        .replace(MAP, (map) =>
+          map.replace(
+            new RegExp(`(:\\s*)"${name}"`, "g"),
+            (_, colon) => colon + JSON.stringify(url),
+          ),
+        ),
     html,
   );
   if (page === html) return script;
