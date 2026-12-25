@@ -25,7 +25,7 @@ export type Take = {
   left: Set<string>;
   /** Clips made again since, by name, that the project has the one before of: no version says so. */
   again: string[];
-  /** Those of `again` that take the place of one another thread kept. */
+  /** Those of `again` that take the place of one the project got since this thread started. */
   over: string[];
   /** Whether any clip no version holds was made since, new ones too. */
   made: boolean;

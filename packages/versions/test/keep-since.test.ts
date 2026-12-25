@@ -398,6 +398,22 @@ test("a page no video plays never stops a keep", () => {
   expect(readFileSync(at(dir, "A", "card.css"), "utf8")).toBe("two's");
 });
 
+test("a picture on a page that's an insert too, gone as the thread starts, never goes over the project's newer one (#1168)", () => {
+  const { dir, thread } = project();
+  const logo = at(dir, "A", "logo.png");
+  writeFileSync(logo, "\x89PNG first", "latin1");
+  writeFileSync(at(dir, "A", "card.html"), '<img src="logo.png">');
+  edit(fileOf(dir, "A"), [insert("card.html"), insert("logo.png")]);
+  saveVersion(dir);
+  rmSync(logo);
+  const later = thread("three");
+  writeFileSync(logo, "\x89PNG newer", "latin1");
+  saveVersion(dir);
+  says(later, "A", "three's");
+  keep(later, "Three");
+  expect(readFileSync(logo, "latin1")).toBe("\x89PNG newer");
+});
+
 test("a video that's gone from the project is told apart from one it has another edit of", () => {
   const { dir, one } = project();
   const start = versions(dir)[0]?.id ?? "";

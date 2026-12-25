@@ -51,7 +51,7 @@ export type Keeping = {
   gone?: string[];
   /** Clips the edit plays that the thread made again under the same name, which no version says. */
   again?: string[];
-  /** Those of `again` in place of one another thread kept since this one started (#1168). */
+  /** Those of `again` in place of one the project got since this thread started (#1168). */
   over?: string[];
   /** Why keeping is refused though the thread has something to keep, in a sentence for the user. */
   refused?: string;

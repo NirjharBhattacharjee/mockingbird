@@ -200,7 +200,7 @@ export function newThread(dir: string, name: string, home: string, from?: string
   if (from) copyKept(from, path);
   bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
   linkLibrary(main, path);
-  noteHad(path, missing(path, main));
+  noteHad(path, { ...missing(path, main), ...hadIn(path) }); // what it did have still counts
   return path;
 }
 

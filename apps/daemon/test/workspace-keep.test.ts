@@ -183,7 +183,7 @@ test("the page is told when a clip made again replaces another thread's (#1168)"
   const { canKeep, against } = await video(four.id);
   expect([canKeep, against]).toEqual([
     true,
-    [{ text: `${text}, in place of the one another thread kept`, kind: "changed" }],
+    [{ text: `${text}, in place of the one the project has now`, kind: "changed" }],
   ]);
   writeFileSync(join(three.dir, "videos", "Film", "title.mp4"), "Three's second");
   expect((await video(three.id)).against).toEqual([{ text, kind: "changed" }]);

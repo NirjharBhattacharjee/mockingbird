@@ -323,7 +323,7 @@ either order (#987). Each keep notes the thread's version, the videos the
 project then has from it, and the size and time of each clip they play that no version holds, in
 `mockingbird-kept.json`, in the thread's git folder (#1048). A clip rendered again under its name
 since is a change to each video that plays it, and a row in What changed. When the edit named a
-clip the project hadn't got as the thread started, and another thread has kept one since, that row
+clip the project hadn't got as the thread started, and it has one by now, that row
 says it takes its place (#1168). With
 nothing changed since, keeping again gives those videos; with no note, or one that
 isn't the thread's, it goes by everything the thread changed since it started. A video kept
