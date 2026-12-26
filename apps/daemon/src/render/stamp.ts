@@ -114,6 +114,7 @@ export const ENGINE_CODE = [
   "../inspect/held.ts",
   "../inspect/matrix.ts",
   "../inspect/probe.ts",
+  "../inspect/sound-frames.ts",
   "../inspect/track.ts",
   "../png.ts",
   "batch.ts",
