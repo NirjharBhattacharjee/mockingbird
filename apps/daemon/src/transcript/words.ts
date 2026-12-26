@@ -15,6 +15,7 @@ import type { Word } from "@mockingbird/timeline";
 import { renameOver } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
 import { seekable, startsAgain } from "../inspect/stream.ts";
+import { hold } from "../install/cache.ts";
 import type { Engines } from "../install/whisper.ts";
 import {
   asrChoice,
@@ -268,6 +269,8 @@ export async function sourceWords(
           heard.tracks = await tracksOf(source);
           if (info.audio) {
             const read = again ? await seekable(source) : source;
+            // Hearing it can take longer than an unused copy is kept (#1233).
+            using _ = hold(again ? [read] : []);
             const before = heard.covered;
             const fresh = (middle: number, s: Span) =>
               middle >= s.from &&

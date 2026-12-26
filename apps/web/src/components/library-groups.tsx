@@ -1,5 +1,5 @@
 import type { Library, LibraryItem, LibraryKind } from "@mockingbird/wire";
-import { Film, ImageIcon, Play, Plus } from "lucide-react";
+import { Film, ImageIcon, LoaderCircle, Play, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { GROUPS, length, size } from "@/lib/library";
 import { cn } from "@/lib/utils";
@@ -98,12 +98,24 @@ export function LibraryGroups({
                     setAdding(undefined);
                   }}
                 >
-                  <Plus /> Add to the timeline
+                  {adding === i.name ? (
+                    <>
+                      <LoaderCircle className="animate-spin" aria-hidden /> Adding
+                    </>
+                  ) : (
+                    <>
+                      <Plus /> Add to the timeline
+                    </>
+                  )}
                 </Button>
               )}
             </Tile>
           ))}
         </ul>
+        {/* Always there, so a screen reader hears it change. */}
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {adding && `Adding ${adding} to the timeline. A large recording can take a minute.`}
+        </p>
         {add && working && (
           <p className="mt-2 text-xs text-muted-foreground">
             The agent is working on the video. You can add footage once it has finished.

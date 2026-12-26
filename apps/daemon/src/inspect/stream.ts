@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
+import fs, {
   mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
-  statfsSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -59,6 +58,9 @@ const oneClockIn = async (path: string) => [
  * file itself, and would be off (#900).
  */
 const ZERO = `data:text/plain;base64,${btoa("1\n00:00:00,000 --> 00:00:00,001\n.\n")}`;
+
+/** The disk has no room for a copy. */
+export class NoRoom extends Error {}
 
 /** Room left on the disk for everything else, in bytes. */
 const SPARE = 1024 ** 3;
@@ -188,10 +190,9 @@ function gone(lock: string): boolean {
 
 /** Copies `path`, of `size` bytes, to `file`. `same` throws if it isn't the file it was: before anyone can read the copy. */
 async function copy(path: string, file: string, size: number, same: () => void): Promise<void> {
-  const { picture, sound, midway } = await tracks(path);
   const folder = join(file, "..");
   const free = () => {
-    const { bavail, bsize } = statfsSync(folder);
+    const { bavail, bsize } = fs.statfsSync(folder);
     return bavail * bsize;
   };
   // The copies nobody has used for an hour go first, whatever the folder's cap.
@@ -199,10 +200,11 @@ async function copy(path: string, file: string, size: number, same: () => void):
   const room = free();
   if (room < size + SPARE) {
     const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
-    throw new Error(
+    throw new NoRoom(
       `There isn't room on the disk to read ${path}: reading it at the right times takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
     );
   }
+  const { picture, sound, midway } = await tracks(path);
   const mov = !picture || PICTURE.has(picture);
   const clock = await oneClockIn(path);
   // One per attempt, so what a cancelled or crashed one left is never taken for a whole copy.
