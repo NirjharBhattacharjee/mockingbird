@@ -1,4 +1,4 @@
-import { heldFrom } from "../inspect/probe.ts";
+import type { Grid } from "../inspect/probe.ts";
 import { opened } from "./camera.ts";
 import type { Clip } from "./types.ts";
 
@@ -17,16 +17,17 @@ export function pastEnd(c: Clip, path: string, seconds: number): Error {
 
 /**
  * Refuses a clip that asks a hair past its source's end and, once clamped
- * there, has nothing left: no frame at or after `from`, as -ss keeps them
- * (off a grid, the held one does), or none of a J or L cut's sound (#904).
+ * there, has nothing left: less than a frame at `rate` (off a grid, the held
+ * one does), or none of a J or L cut's sound (#904).
  */
-export async function checkLeft(
+export function checkLeft(
   c: Clip,
   path: string,
-  { seconds, zero }: { seconds: number; zero: number },
-): Promise<void> {
+  { seconds, grid }: { seconds: number; grid?: Grid },
+  rate: number,
+): void {
   if (!seconds || opened(c).to <= seconds) return;
-  const last = c.held === undefined ? await heldFrom(path, seconds, zero) : undefined;
-  const frameless = last !== undefined && last < c.from - 1e-6;
+  // To the millisecond a project's times are rounded to.
+  const frameless = grid && seconds - c.from + 1e-3 < 1 / rate;
   if (frameless || (c.sound?.from ?? 0) >= seconds) throw pastEnd(c, path, seconds);
 }

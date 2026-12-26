@@ -6,9 +6,9 @@ import { contactSheet, GAP, layout, ffmpeg as piped, STRIP } from "../contact-sh
 import { requireFile } from "../runtime.ts";
 import { overGrey } from "./clear.ts";
 import { toSdrFor } from "./hdr.ts";
-import { firstOf } from "./held.ts";
+import { firstOf, heldAt } from "./held.ts";
 import { to709, toJpeg } from "./matrix.ts";
-import { type Grid, heldFrom, ON_TIME, probe, quoted } from "./probe.ts";
+import { type Grid, ON_TIME, probe, quoted } from "./probe.ts";
 import { stillFolder } from "./still-folder.ts";
 import { seekable } from "./stream.ts";
 
@@ -165,20 +165,33 @@ export async function frames(
   const clear = overGrey(source);
   // A picture has no length: it's one still, at 0 (#898).
   const seconds = source.seconds || (/\.png$/i.test(file) ? 1e-3 : 0);
-  const stop = Math.min(to ?? seconds, seconds);
+  // Steady frames end where the picture does, though the sound can go on.
+  const over = source.grid ? Math.min(seconds, source.pictureEnd) : seconds;
+  const stop = Math.min(to ?? over, over);
   const times: number[] = [];
   for (let i = 0; i < most && from + i * every < stop - ROUNDED; i++) times.push(from + i * every);
   const end = Math.min(stop, from + most * every);
-  if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
+  const early = `No stills from ${from}s: the picture in ${path} ends before it.`;
+  if (!times.length)
+    throw new Error(
+      from >= over && from < seconds
+        ? early
+        : `No stills from ${from}s: ${path} is ${source.seconds}s.`,
+    );
   const dir = stillFolder(thread);
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
   const scale = `${clear?.grey ?? ""}${as ? `${as},` : ""}${toJpeg("'min(1280,iw)'")}`;
   const made: number[] = [];
   let lines: string[] = [];
   try {
-    // On screen at a time: in a gap the frame before it, unless every frame is on a grid (#1169).
-    const on = (t: number) =>
-      source.grid ? undefined : heldFrom(file, t, source.zero).then((held) => held ?? t);
+    // On screen at a time: in a gap the frame before it (#1169). On a grid it's the next one, which
+    // is what a seek finds, or the last one until its own frame is over.
+    const on = async (t: number) => {
+      const held = await heldAt(file, t, source);
+      if (!source.grid) return held ?? t;
+      const last = held !== undefined && held < t && t < held + 1 / source.grid.rate - ROUNDED;
+      return last ? held : undefined;
+    };
     const held = await on(from);
     if (held !== undefined && every <= denseLimit(source.size)) {
       const { seek, filters } = onScreen(from, held, every, end - from, ROUNDED);
@@ -226,22 +239,24 @@ export async function frames(
         } else rmSync(still);
       });
       rmSync(list, { force: true });
-    } else {
-      for (const [i, t] of times.entries()) {
-        const shown = (i ? await on(t) : held) ?? t;
-        const { seek, filters } = source.grid
-          ? { seek: ["-ss", String(seekTo(source.grid, t))], filters: "null" }
-          : onScreen(t, shown);
-        await ffmpeg(path, [
-          ...[...(clear?.open ?? ["-hwaccel", "auto"]), ...seek, "-i", file],
-          ...["-frames:v", "1", "-vf", `${filters},${scale}`, name(i)],
-        ]);
-        // A time in the last moments, after the final frame, gives no still.
-        if (existsSync(name(i))) made.push(i);
-      }
     }
-    if (!made.length)
-      throw new Error(`No stills from ${from}s: the picture in ${path} ends before it.`);
+    // Each one by itself: far apart, or shown by the last frame, which the pass above has gone past.
+    for (let i = (made.at(-1) ?? -1) + 1; i < times.length; i++) {
+      const t = times[i] as number;
+      const shown = i ? await on(t) : held;
+      const { seek, filters } =
+        source.grid && shown === undefined
+          ? { seek: ["-ss", String(seekTo(source.grid, t))], filters: "null" }
+          : onScreen(t, shown ?? t);
+      await ffmpeg(path, [
+        ...[...(clear?.open ?? ["-hwaccel", "auto"]), ...seek, "-i", file],
+        ...["-frames:v", "1", "-vf", `${filters},${scale}`, name(i)],
+      ]);
+      // A time in the last moments, after the final frame, gives no still, nor does one after it.
+      if (!existsSync(name(i))) break;
+      made.push(i);
+    }
+    if (!made.length) throw new Error(early);
     // Whole seconds where every still is on one; else to the hundredth, or two read the same.
     const whole = Number.isInteger(every) && Number.isInteger(from);
     const label = (i: number) => {

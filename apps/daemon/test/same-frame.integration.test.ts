@@ -28,15 +28,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip's own frames (inte
     return made.stdout;
   };
   /** 300 numbered frames at `rate`, a keyframe every 24: a bit of the number in each 16th of the top strip. */
-  const numbered = (name: string, rate: string, size = "320x180") => {
+  const numbered = (name: string, rate: string, size = "320x180", count = 300, ahead = "3") => {
     const file = join(dir, name);
     ffmpeg(
       ...["-f", "lavfi", "-i", `testsrc2=s=320x180:r=${rate}`],
       ...["-f", "lavfi", "-i", `color=black:s=16x2:r=${rate}`],
       "-filter_complex",
       `[1]format=gray,geq=lum='255*gt(bitand(N,pow(2,X)),0)',scale=320:40:flags=neighbor[n];[0][n]overlay,scale=${size}:flags=neighbor`,
-      ...["-frames:v", "300", "-c:v", "libx264", "-preset", "veryfast", "-bf", "3", "-g", "24"],
-      ...["-sc_threshold", "0", "-pix_fmt", "yuv420p", file],
+      ...["-frames:v", String(count), "-c:v", "libx264", "-preset", "veryfast", "-bf", ahead],
+      ...["-b_strategy", "0", "-g", "24", "-sc_threshold", "0", "-pix_fmt", "yuv420p", file],
     );
     return file;
   };
@@ -160,4 +160,41 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip's own frames (inte
     await render(source, await proxied(clips), { out, draft: true, size: "2560x1440", fps: 30 });
     expect(numbers(out)).toEqual([...row(50, 109), ...row(200, 259)]);
   }, 120_000);
+
+  for (const [rate, exact] of [
+    ["1", 1],
+    ["1/2", 0.5],
+  ] as const)
+    for (const ahead of ["0", "3"])
+      test(`at ${rate} fps, ${ahead} frames stored ahead, a clip opens on one frame in every way (#1229)`, async () => {
+        const source = numbered(`slow-${exact}-${ahead}.mp4`, rate, "2560x1440", 10, ahead);
+        const out = join(dir, "slow.mp4");
+        const first = async (given: Clip[], how: object) => {
+          rmSync(out, { force: true });
+          await render(source, given, { out, ...how });
+          return numbers(out)[0];
+        };
+        // By frame: either side of half way, then both halves of the last one.
+        for (const [frame, want] of [
+          [3.4, 3],
+          [3.6, 4],
+          [9.2, 9],
+          [9.7, 9],
+        ] as const) {
+          const from = frame / exact;
+          const short: Clip[] = [{ path: source, from, to: from + 0.2 }];
+          const got = [
+            await first([{ ...(short[0] as Clip), ...drawn }], { fps: 30 }),
+            await first(await proxied(short), { fps: 30, draft: true, size: "2560x1440" }),
+            numbers((await still(join(dir, "home"), source, from, 320)) ?? "")[0],
+          ];
+          for (const every of [999, 0.05]) {
+            const said = await frames(source, every, { from, to: from + 0.12 });
+            got.push(numbers(said.match(/\] (.+)/)?.[1] ?? "")[0]);
+          }
+          // Copied: the output's frames are as long as the source's.
+          if (frame < 9) got.push(await first([{ path: source, from, to: from + 3 / exact }], {}));
+          expect([from, ...got]).toEqual([from, ...got.map(() => want)]);
+        }
+      }, 120_000);
 });

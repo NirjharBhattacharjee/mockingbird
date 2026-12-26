@@ -7,11 +7,15 @@ import { keyOf, lasts, read, recall } from "./probe.ts";
  * couldn't be is tried again at the next start.
  */
 const key = (project: string) => `library-lengths:${project}`;
+/** What `lengths` were read by. Those from before #1232 had one recording's for a stream whose clock starts again. */
+const BY = 2;
 
 export function lengthsIn(ws: Workspace, project: string) {
-  const was = ws.setting(key(project)) ?? "{}";
+  const as = (lengths: Record<string, number>) => JSON.stringify({ by: BY, lengths });
+  const was = ws.setting(key(project)) ?? as({});
   try {
-    recall(JSON.parse(was));
+    const kept = JSON.parse(was);
+    if (kept.by === BY) recall(kept.lengths);
   } catch {
     // Damaged: each file is read again, and what's kept is written anew.
   }
@@ -27,9 +31,7 @@ export function lengthsIn(ws: Workspace, project: string) {
     /** Keeps the lengths asked for in place of what was kept, so a file moved, deleted or replaced leaves nothing. */
     keep(): void {
       // In one order, whichever was read first, so a listing with nothing new writes nothing.
-      const json = JSON.stringify(
-        Object.fromEntries(now.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
-      );
+      const json = as(Object.fromEntries(now.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
       if (json === was) return;
       try {
         ws.setSetting(key(project), json);

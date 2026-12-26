@@ -44,13 +44,15 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
     const held = await heldAt(path, c.from, p);
-    const { from: open, to } = opened({ ...c, held });
+    const { from: open, to: end } = opened({ ...c, held });
     // On a grid it opens on a frame, the picture's first or one before it for its sound. An
     // encoder puts frames on its own grid from there, and moved them by part of one (#1152).
     const frame = (g: Grid) =>
       Math.min(firstOf(g, c), Math.floor((open - g.start) * g.rate + 1e-6)) / g.rate;
     const on = p.grid && held === undefined ? p.grid : undefined;
     const from = on ? Math.max(0, on.start + frame(on)) : open;
+    // Past its first frame, which in a slow video can start after a short clip ends (#1229).
+    const to = on ? Math.max(end, on.start + (firstOf(on, c) + 0.5) / on.rate) : end;
     const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
     // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).

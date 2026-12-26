@@ -25,7 +25,8 @@ import { trimSoon } from "../install/cache.ts";
 import { place } from "../render/place.ts";
 import { type AskEngine, TOO_LONG } from "./engine.ts";
 import { reading } from "./history.ts";
-import { LIMIT, turns } from "./stills.ts";
+import { turns } from "./in-turn.ts";
+import { LIMIT } from "./stills.ts";
 
 /**
  * A frame of the composed video at a past version (#608), for a change a
