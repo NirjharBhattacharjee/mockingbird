@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { GRADE_DEFAULTS } from "@mockingbird/wire";
+import { GRADE_DEFAULTS, GRADE_RANGES, type GradeNumber } from "@mockingbird/wire";
 import { pageOf } from "../src/components/colour/views.tsx";
 import {
   changed,
@@ -11,6 +11,7 @@ import {
   puckOf,
   puckToRgb,
   rgbToPuck,
+  round,
   sourceAt,
   stillAt,
   stills,
@@ -161,6 +162,21 @@ test("a colour number field takes a decimal comma, holds it to the range, and sa
   for (const bad of ["abc", "", "  ", "Infinity", "NaN", "1e3", "1,2,3"]) {
     expect(typedNumber(bad, -4, 4)).toBe("That isn't a number. Type one from -4 to 4.");
   }
+});
+
+test("every setting moves by its slider's fine step, a 2000th of its range (#956)", () => {
+  for (const k of Object.keys(GRADE_RANGES) as GradeNumber[]) {
+    const { min, max, default: d } = GRADE_RANGES[k];
+    const step = (max - min) / 2000;
+    const by = d + step > max ? -step : step;
+    expect({ k, moved: round(k, d + by) !== d }).toEqual({ k, moved: true });
+    expect({ k, moved: typedNumber((d + by).toFixed(7), min, max) !== d }).toEqual({
+      k,
+      moved: true,
+    });
+  }
+  expect(round("halationRadius", 0.008245)).toBe(0.00825);
+  expect(round("temperature", 18.347)).toBe(18.3);
 });
 
 const realFetch = globalThis.fetch;
