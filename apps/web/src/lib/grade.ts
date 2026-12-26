@@ -48,15 +48,21 @@ export function typedNumber(typed: string, min: number, max: number): number | s
   if (n === undefined || Number.isNaN(n)) {
     return `That isn't a number. Type one from ${min} to ${max}.`;
   }
-  return Math.round(Math.min(max, Math.max(min, n)) * 1000) / 1000;
+  return rounded(Math.min(max, Math.max(min, n)), min, max);
 }
 
-/** A setting rounded to what's worth showing: three places, or two for wide ranges. */
-export const round = (k: GradeNumber, v: number) => {
-  const r = GRADE_RANGES[k];
-  const p = r.max - r.min > 20 ? 1 : 1000;
+/**
+ * `v` to as many places as its range needs for the finest step, a 2000th of it (#956): one for
+ * -100 to 100, five for 0.001 to 0.05.
+ */
+export const rounded = (v: number, min: number, max: number) => {
+  const p = 10 ** Math.max(0, Math.ceil(-Math.log10((max - min) / 2000)));
   return Math.round(v * p) / p;
 };
+
+/** A setting rounded to what its range is worth. */
+export const round = (k: GradeNumber, v: number) =>
+  rounded(v, GRADE_RANGES[k].min, GRADE_RANGES[k].max);
 
 /** Two grades the same setting for setting. */
 export const same = (a: Grade, b: Grade) =>
