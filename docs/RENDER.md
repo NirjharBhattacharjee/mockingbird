@@ -71,6 +71,9 @@ guessed BT.601 from its size. An insert, a caption or a text over a clip with no
 needs the same with no grade (#1138, #1212): ffmpeg made a red 255, 24, 0 there. So does
 an edit where only some clips have a tag, whose colours it changed. So every clip with no tag
 in those edits is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+RGB footage (a PNG or Animation `.mov`, RGB in H.264 or FFV1) has no matrix, and ffmpeg made it
+BT.601 with no tag to say so, up to 40 levels off (#1248). It's made BT.709, in a draft's proxy
+too, and so is the rest of its edit.
 When the first clip is BT.601 the file is too, what's laid over it is right, and nothing changes.
 The labelled clips are encoded, and a BT.709 one beside them can still be copied (#166).
 A video laid over an edit that has no tag is read as BT.709 whatever is under it (#1225).
@@ -294,7 +297,7 @@ with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of 
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
-`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
+`effects/{catalog,clear,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{held,matrix,probe,track}.ts`, `png.ts`,
 `render/{batch,camera,caption-track,clip-sound,copy,cut,duck,graph,mix,overlays,pieces,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
