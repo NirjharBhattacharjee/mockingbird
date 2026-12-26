@@ -308,6 +308,8 @@ export async function launch(): Promise<{
         }
       },
       first: async (source) => {
+        // Without it Chrome takes the script and never runs it.
+        await send("Page.enable", {}, s);
         await send("Page.addScriptToEvaluateOnNewDocument", { source }, s);
       },
       close: async () => {
