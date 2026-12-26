@@ -195,7 +195,7 @@ export function acp(o: {
       async function open(program: string): Promise<Peer> {
         const p = connect([program, ...(o.args ?? [])], start.dir, on);
         peer = p;
-        p.exited.then(() => {
+        void p.exited.then(() => {
           if (peer === p) peer = undefined;
         });
         try {
@@ -289,7 +289,7 @@ export function acp(o: {
           const out = channel<AgentEvent>();
           const mine = { out, seen: seen() };
           turn = mine;
-          run(t, out).then((done) => {
+          void run(t, out).then((done) => {
             prompting = false;
             clearTimeout(giveUp);
             giveUp = undefined;

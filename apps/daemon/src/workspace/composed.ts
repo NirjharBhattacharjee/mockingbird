@@ -72,7 +72,7 @@ export type Composed = {
 export function composed(o: Composed): Promise<string | undefined> {
   const asked = JSON.stringify([o.dir, o.version, o.file, o.at, o.w]);
   const known = making.get(asked);
-  if (known) return known;
+  if (known !== undefined) return known;
   const made = draw(o).finally(() => making.delete(asked));
   making.set(asked, made);
   return made;

@@ -82,4 +82,18 @@ test("the page and the desktop window import only the wire package", () => {
   expect(forbidden("apps/desktop/src/main.ts", `${D}workspace/server.ts`)).toContain(
     "only packages/wire",
   );
+  const sqlite = 'import { Database } from "bun:sqlite";';
+  expect(
+    check(
+      new Map([
+        ["apps/web/src/db.ts", sqlite],
+        ["apps/desktop/src/db.ts", sqlite],
+        ["apps/web/test/db.test.ts", sqlite],
+        ["packages/store/src/db.ts", sqlite],
+      ]),
+    ),
+  ).toEqual([
+    "apps/web/src/db.ts: imports bun:sqlite; only the engine opens SQLite databases",
+    "apps/desktop/src/db.ts: imports bun:sqlite; only the engine opens SQLite databases",
+  ]);
 });

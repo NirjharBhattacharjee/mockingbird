@@ -66,10 +66,10 @@ export async function main(args: string[]): Promise<number> {
     if (!hangupIgnored()) process.on("SIGHUP", done);
     // The desktop app holds our stdin open; when it goes, so do we.
     if (values.json) {
-      (async () => {
+      void (async () => {
         for await (const _ of Bun.stdin.stream());
         done();
-      })();
+      })().catch(() => done());
     }
   });
   await running.stop();
