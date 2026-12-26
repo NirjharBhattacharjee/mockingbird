@@ -64,4 +64,12 @@ test("appendDigest writes and appends HTML-escaped cards with local image figure
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>");
   expect(html).toContain(pathToFileURL(shot).href);
+
+  // Preserves literal $$/$& sequences and replaces prior same-day entries for the same PR.
+  appendDigest(dir, "2026-12-27", "10", "PROOF #10 · echo $$ && echo $& (updated)", []);
+  const updated = readFileSync(join(dir, "2026-12-27.html"), "utf8");
+  expect(updated.match(/id="pr-10"/g)).toHaveLength(1);
+  expect(updated).toContain("echo $$ &amp;&amp; echo $&amp; (updated)");
+  expect(updated).not.toContain("Fix &lt;script&gt; escaping");
+  expect(updated).toContain('id="pr-11"');
 });

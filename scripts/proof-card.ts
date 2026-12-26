@@ -93,7 +93,9 @@ const DIGEST_SHELL = (day: string) => `<!doctype html>
 </html>
 `;
 
-/** Appends a proof card and optional local screenshots to `<dir>/<day>.html`. Returns `<file>#pr-<N>`. */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Appends or replaces a proof card and optional local screenshots in `<dir>/<day>.html`. Returns `<file>#pr-<N>`. */
 export function appendDigest(
   dir: string,
   day: string,
@@ -113,10 +115,17 @@ export function appendDigest(
         })
         .join("")}</div>`
     : "";
-  const entry = `<article id="pr-${escapeHtml(pr)}"><pre>${escapeHtml(card)}</pre>${shots}</article>\n<!-- ENTRIES -->`;
-  const next = existing.includes("<!-- ENTRIES -->")
-    ? existing.replace("<!-- ENTRIES -->", entry)
-    : `${existing}\n${entry}`;
+  const id = `pr-${escapeHtml(pr)}`;
+  const article = `<article id="${id}"><pre>${escapeHtml(card)}</pre>${shots}</article>`;
+  const prior = new RegExp(`<article id="${escapeRegExp(id)}">[\\s\\S]*?</article>`);
+  let next: string;
+  if (prior.test(existing)) {
+    next = existing.replace(prior, () => article);
+  } else if (existing.includes("<!-- ENTRIES -->")) {
+    next = existing.replace("<!-- ENTRIES -->", () => `${article}\n<!-- ENTRIES -->`);
+  } else {
+    next = `${existing}\n${article}`;
+  }
   writeFileSync(file, next);
   return `${file}#pr-${pr}`;
 }
