@@ -17,24 +17,25 @@ test("classifies files, first rule wins", () => {
   expect(limitFor("apps/daemon/test/characterize/__snapshots__/surface.test.ts.snap")).toBe(
     Infinity,
   );
-  expect(limitFor("packages/timeline/src/index.ts")).toBe(350);
+  expect(limitFor("packages/timeline/src/index.ts")).toBe(500);
+  expect(limitFor("plugin/skills/motion-graphics/styles/felt-quilt.ts")).toBe(Infinity);
   expect(limitFor("plugin/skills/motion-graphics/vendor/three.module.min.js")).toBe(Infinity);
 });
 
 test("allowlist can only shrink", () => {
-  const big = "x\n".repeat(400);
+  const big = "x\n".repeat(550);
   const files = new Map([["a.ts", big]]);
   expect(check(files, {})).toHaveLength(1);
-  expect(check(files, { "a.ts": { max: 400, why: "x" } })).toEqual([]);
-  expect(check(files, { "a.ts": { max: 399, why: "x" } })[0]).toContain("ceiling");
-  expect(check(new Map([["a.ts", "x\n"]]), { "a.ts": { max: 400, why: "x" } })[0]).toContain(
+  expect(check(files, { "a.ts": { max: 550, why: "x" } })).toEqual([]);
+  expect(check(files, { "a.ts": { max: 549, why: "x" } })[0]).toContain("ceiling");
+  expect(check(new Map([["a.ts", "x\n"]]), { "a.ts": { max: 550, why: "x" } })[0]).toContain(
     "remove",
   );
-  expect(check(new Map(), { "a.ts": { max: 400, why: "x" } })[0]).toContain("not tracked");
-  expect(check(files, { "a.ts": { max: 400, why: " " } })[0]).toContain("no why");
+  expect(check(new Map(), { "a.ts": { max: 550, why: "x" } })[0]).toContain("not tracked");
+  expect(check(files, { "a.ts": { max: 550, why: " " } })[0]).toContain("no why");
 });
 
 test("only code under test/ gets the test limit", () => {
   expect(limitFor("apps/daemon/test/fixtures/x.json")).toBe(500);
-  expect(limitFor("apps/daemon/test/fixtures/x.html")).toBe(350);
+  expect(limitFor("apps/daemon/test/fixtures/x.html")).toBe(500);
 });

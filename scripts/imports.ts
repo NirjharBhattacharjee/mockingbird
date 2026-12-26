@@ -136,6 +136,10 @@ export function check(files: Map<string, string>): string[] {
     if (specs.includes("onnxruntime-node") && !specs.includes("@mockingbird/privacy"))
       if (layerOf(path).kind !== "test")
         errors.push(`${path}: imports onnxruntime-node without @mockingbird/privacy`);
+    // Only the engine opens SQLite databases (docs/DATABASE.md §1).
+    if (specs.includes("bun:sqlite") && /^apps\/(web|desktop)\//.test(path))
+      if (layerOf(path).kind !== "test")
+        errors.push(`${path}: imports bun:sqlite; only the engine opens SQLite databases`);
     for (const spec of specs) {
       const to = resolve(path, spec);
       if (!to) continue;

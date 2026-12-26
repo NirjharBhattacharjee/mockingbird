@@ -145,7 +145,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
       async function open(program: string): Promise<Peer> {
         const p = connect([program, ...args], start.dir, on);
         peer = p;
-        p.exited.then(() => {
+        void p.exited.then(() => {
           if (peer === p) peer = undefined;
           turn?.end(stopped ? { type: "done", reason: "stopped" } : failed(why(null, true)));
         });
@@ -247,7 +247,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
             },
           };
           turn = mine;
-          run(mine, promptOf(t));
+          void run(mine, promptOf(t));
           try {
             yield* out;
           } finally {

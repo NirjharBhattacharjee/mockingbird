@@ -134,7 +134,7 @@ const sizeOf = (g: Grade) => (fine(g) ? 65 : SMALL);
 export async function bakeSoon(g: Grade, looks?: string, luts?: string, size = sizeOf(g)) {
   const { key, parts } = recipe(g, looks, luts, size);
   const known = baked.get(key) ?? baking.get(key);
-  if (known) return known;
+  if (known !== undefined) return known;
   const made = (async () => {
     const done: string[] = [];
     for (const p of parts()) {
