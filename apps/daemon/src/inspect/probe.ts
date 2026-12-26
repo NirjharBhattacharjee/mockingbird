@@ -73,7 +73,7 @@ export async function probe(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,channels,channel_layout:stream_tags=alpha_mode,DURATION:stream_side_data=side_data_type,rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_primaries,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,channels,channel_layout:stream_tags=alpha_mode,DURATION:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -90,6 +90,7 @@ export async function probe(
     codec_name?: string;
     pix_fmt?: string;
     color_transfer?: string;
+    color_primaries?: string;
     color_space?: string;
     tags?: Record<string, string>;
     width?: number;
@@ -152,7 +153,7 @@ export async function probe(
     // In capitals in some files. The other tag asked for is a length.
     alpha: Object.values(picture?.tags ?? {}).includes("1"),
     sides: { layout: sound?.channel_layout ?? "", channels: sound?.channels ?? 0 },
-    transfer: transferOf(picture?.color_transfer),
+    transfer: transferOf(picture?.color_transfer, picture?.color_primaries),
     video: has("video"),
     audio: has("audio"),
     seconds,

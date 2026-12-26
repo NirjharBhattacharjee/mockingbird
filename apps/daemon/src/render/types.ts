@@ -1,5 +1,6 @@
 import type { Compiled, Move } from "@mockingbird/timeline";
 import type { Effect } from "../effects/catalog.ts";
+import type { SoundFrames } from "../inspect/sound-frames.ts";
 import type { TrackPoint } from "../inspect/track.ts";
 
 /**
@@ -46,6 +47,8 @@ export type Shaped = Clip & {
   frames?: number;
   heard?: { from: number; to: number };
   piece?: boolean;
+  /** A piece's: where the frames of its file's sound are, when their times are rounded (#1148). */
+  soundFrames?: SoundFrames;
   /** Of a clip's first piece, how long its picture is on before its sound starts, in seconds. */
   hush?: number;
 };
