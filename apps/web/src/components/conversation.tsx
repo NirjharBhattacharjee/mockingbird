@@ -42,7 +42,10 @@ export function Conversation(props: {
     const mine = props.items.findLast((i) => i.kind === "user")?.id;
     if (mine && mine !== sent.current && takeSent(props.thread.id)) following.current = true;
     sent.current = mine;
-    if (el && following.current) top.current = toEnd(el);
+    if (el && following.current) {
+      top.current = toEnd(el);
+      size.current = `${el.clientWidth} ${el.clientHeight}`;
+    }
   });
   // A smaller window keeps them in view too, or the question the agent waits on slides out (#951).
   useEffect(() => {
