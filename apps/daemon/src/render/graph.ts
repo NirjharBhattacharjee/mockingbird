@@ -314,14 +314,27 @@ function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
           `${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`,
     );
     if (audio) {
+      const own = (c.heard.to - c.heard.from) / fps;
       steps.push(
-        `${a}[a${i}]${t && heard > 0 ? `acrossfade=d=${heard / fps}` : "concat=n=2:v=0:a=1"}${na}`,
+        t && heard > 0
+          ? `[a${i}]${endsLast(own)}[ax${i}];${a}[ax${i}]acrossfade=d=${heard / fps}${na}`
+          : `${a}[a${i}]concat=n=2:v=0:a=1${na}`,
       );
     }
     [v, a] = [nv, na];
   });
   return steps.join(";");
 }
+
+/**
+ * A sound of `seconds` as it was, but it only ends once what reads it asks for more than it has.
+ * Before ffmpeg 8, acrossfade stopped when its second sound had ended, faded or not, and a short
+ * clip that arrived whole while the first still played was lost, with everything after it early
+ * (#1073). apad gives its first 4096 samples of silence unasked and the rest when asked; none of
+ * them are kept, as each frame of them starts where the sound ends.
+ */
+const endsLast = (seconds: number) =>
+  `apad=pad_len=8192,aselect='lt(t,${num(seconds)}-0.5/sample_rate)'`;
 
 /** A size in pixels rounded to an even number, at least 2. */
 const evenSize = (n: number) => Math.max(2, Math.round(n / 2) * 2);
