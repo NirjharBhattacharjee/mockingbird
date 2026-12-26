@@ -218,7 +218,7 @@ stretch after the join was heard seconds off. `inspect/clock.ts` finds that out
 from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
 or 0.2 s when the system has it in memory. It also chooses, for each file, how long a step
 forward ffmpeg takes for time that passed (#1231). A gap in the recording stays,
-up to a minute, and a join gets none: with ffmpeg's own 10 s, a clock that went
+up to a minute, sound stored a few seconds from its picture stays in step, and a join gets no gap: with ffmpeg's own 10 s, a clock that went
 back 8 s left 8 s of nothing. Where no limit suits the whole file, the tools say
 where the gap is. They also say how much isn't used when a recording joined on
 has other track numbers, and how to split it off. Any other MPEG-TS is heard without a copy. The workspace's library asks ffmpeg how long a

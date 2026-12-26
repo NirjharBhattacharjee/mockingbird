@@ -77,10 +77,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     return Buffer.concat([all.subarray(0, byte(from)), all.subarray(byte(to))]);
   };
 
+  /** `file` with its sound stored `by` seconds later than it was, or earlier, and every time as it was. */
+  const stored = (name: string, file: string, by: number) => {
+    const rows = run(
+      ...(["ffprobe", "-select_streams", "v", "-show_entries", "packet=dts_time,pos"] as const),
+      ...["-of", "csv=p=0", at(file)],
+    );
+    const seen = rows
+      .toString()
+      .split("\n")
+      .filter(Boolean)
+      .map((r) => r.split(",").map(Number) as [number, number]);
+    const all = readFileSync(at(file));
+    const packets = Array.from({ length: all.length / 188 }, (_, n) => {
+      const packet = all.subarray(n * 188, (n + 1) * 188);
+      const time = seen.findLast(([, pos]) => pos <= n * 188)?.[0] ?? Number.NEGATIVE_INFINITY;
+      const sound = (packet.readUInt16BE(1) & 0x1fff) === 0x101;
+      return { packet, time: time + (sound ? by : 0) };
+    });
+    packets.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    writeFileSync(at(name), Buffer.concat(packets.map((p) => p.packet)));
+  };
+
   beforeAll(() => {
     process.env.MOCKINGBIRD_HOME = at("home");
     make("eight.ts", 8);
     make("ten.ts", 10);
+    for (const [way, by] of [
+      ["late", 2],
+      ["early", -2],
+    ] as const) {
+      stored(`eight-${way}.ts`, "eight.ts", by);
+      stored(`ten-${way}.ts`, "ten.ts", by);
+      join2(`joined-${way}.ts`, `eight-${way}.ts`, `ten-${way}.ts`);
+    }
+    make("quiet.ts", 8, "-an");
+    join2("sound-later.ts", "quiet.ts", "ten-early.ts");
     make("other.ts", 10, "-mpegts_start_pid", "0x200");
     make("program.ts", 10, "-mpegts_start_pid", "0x200", "-mpegts_pmt_start_pid", "0x1100");
     make("long.ts", 40);
@@ -152,6 +184,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
 
   test.each([
     ["two recordings joined", "joined.ts", 18, []],
+    ["two whose sound is stored 2 s late", "joined-late.ts", 18, []],
+    ["two whose sound is stored 2 s early", "joined-early.ts", 18, []],
     ["a stream that dropped, its clock 3 s back", "dropped.ts", 16, []],
     ["3 s missing, the clock going on", "gap3.ts", 40, [8]],
     ["12 s missing, the clock going on", "gap12.ts", 40, [15]],
@@ -186,6 +220,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     expect(await startsAgain(at("sound.ts"))).toBe(true);
     const { holes, end } = played(await seekable(at("sound.ts")), "a");
     expect([holes, Math.round(end)]).toEqual([[], 18]);
+  });
+
+  test("a file that never dropped is read as ffmpeg reads it, however its sound is stored", async () => {
+    for (const name of ["eight.ts", "eight-late.ts", "eight-early.ts"])
+      expect(await clockOf(at(name))).toEqual({ again: false, limit: 10, gaps: [] });
+  });
+
+  test("a first recording with no sound doesn't put the next one's far from it", async () => {
+    // Its sound begins 8 s back from the picture before it, and 2 s from its own.
+    const { again, limit } = await clockOf(at("sound-later.ts"));
+    expect([again, Math.round(limit)]).toEqual([true, 3]);
+    expect(played(await seekable(at("sound-later.ts")), "v").holes).toEqual([]);
   });
 
   test("only a file ffmpeg reads at the wrong times is read through a copy for its sound", async () => {

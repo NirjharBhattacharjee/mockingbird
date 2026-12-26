@@ -44,6 +44,8 @@ type Track = {
   times: number;
   since: number;
   until: number;
+  /** For the first picture and the first sound: how far its first time is from the other's stored next to it. */
+  apart: number;
 };
 
 /** The clock of each file read so far, as it was then. */
@@ -67,6 +69,8 @@ export function clockOf(path: string): Promise<Clock> {
  * after the first picture of the next. ffmpeg has moved its clock by then, so that sound is as far
  * ahead as the step back was. Under the limit it stays there, and the next recording goes after it:
  * a gap as long as the step (#1231). So the limit is just over the longest time that really passed.
+ * ffmpeg holds a track's first time to it as well, against the last one of any track, so it's also
+ * over how far apart picture and sound are stored: TV can have its sound a second or two from it.
  */
 export function clockFrom(tracks: Track[]): Clock {
   const heard = tracks.some((t) => !t.sparse) ? tracks.filter((t) => !t.sparse) : tracks;
@@ -76,7 +80,9 @@ export function clockFrom(tracks: Track[]): Clock {
   const later = lead.longest > PASSED;
   const passed = Math.max(...heard.map((t) => (later ? t.on : t.longest)));
   const again = later || passed > LIMIT || tracks.some((t) => t.back.length > 0);
-  const limit = again ? passed + 1 : LIMIT;
+  // Over ffmpeg's own limit they aren't stored apart: each has a clock of its own.
+  const apart = tracks.map((t) => t.apart).filter((by) => by <= LIMIT);
+  const limit = again ? Math.max(passed, ...apart) + 1 : LIMIT;
   const gaps: Clock["gaps"] = [];
   // One track alone has nothing stored late.
   if (heard.length > 1)
@@ -99,6 +105,8 @@ async function tracksIn(path: string): Promise<Track[]> {
   const byte = (at: number) => bytes[at] as number;
   const tracks = new Map<number, Track>();
   const first: { picture?: Track; sound?: Track } = {};
+  /** The one of them that began last, until the other's next time. */
+  let begun: Track | undefined;
   /** Where `bytes` starts in the file, and the last list of programmes, which a recording starts with. */
   let start = 0;
   let list = 0;
@@ -125,7 +133,7 @@ async function tracksIn(path: string): Promise<Track[]> {
           else {
             track = {
               ...{ picture: got.picture, sparse: got.sparse, last: got.time, byte: list },
-              ...{ played: 0, longest: 0, on: 0, back: [], times: 0, since: 0, until: 0 },
+              ...{ played: 0, longest: 0, on: 0, back: [], times: 0, since: 0, until: 0, apart: 0 },
             };
             tracks.set(number, track);
           }
@@ -133,7 +141,19 @@ async function tracksIn(path: string): Promise<Track[]> {
           track.times++;
           if (!track.sparse) {
             const kind = got.picture ? "picture" : "sound";
+            const other = first[kind === "picture" ? "sound" : "picture"];
             first[kind] ??= track;
+            if (other && first[kind] === track) {
+              const by = Math.abs(between(other.last, got.time));
+              if (track.times === 1) {
+                track.apart = by;
+                begun = track;
+              } else if (begun === other) {
+                // The nearer of the times on either side: a recording joined on can be the first with sound.
+                other.apart = Math.min(other.apart, by);
+                begun = undefined;
+              }
+            }
             track.until = first[kind].times;
             if (track.times === 1) track.since = track.until;
           }
@@ -147,9 +167,12 @@ async function tracksIn(path: string): Promise<Track[]> {
   }
 }
 
+/** How many seconds `to` is after `from`, by a clock that goes round. */
+const between = (from: number, to: number) => ((to - from + 1.5 * AROUND) % AROUND) - AROUND / 2;
+
 /** Takes `track` on to `time`. */
 function step(track: Track, time: number): void {
-  const by = ((time - track.last + 1.5 * AROUND) % AROUND) - AROUND / 2;
+  const by = between(track.last, time);
   track.last = time;
   if (by < -BACK) track.back.push({ at: track.played, seconds: -by });
   track.longest = Math.max(track.longest, by);
