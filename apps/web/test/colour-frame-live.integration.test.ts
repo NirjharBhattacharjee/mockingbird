@@ -88,16 +88,28 @@ const reload = async (page: Page) => {
   await page.eval("window.old = true; location.reload()");
   await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
 };
-/** Makes the page's two calibration clips (`decode.ts`) late, or not playable, as `reloadWith` says. */
+/**
+ * Makes the page's two calibration clips (`decode.ts`) late, not playable, or held until
+ * `letGo()`, as `reloadWith` says. While `midSeek` is set every video says it's seeking.
+ */
 const CLIPS = `(() => {
   const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
   Object.defineProperty(HTMLMediaElement.prototype, "src", { ...src, set(v) {
     const how = /calibrate-/.test(v) && sessionStorage.clips;
-    if (how === "late") setTimeout(() => src.set.call(this, v), 6000);
+    if (how === "held") {
+      const before = window.letGo;
+      window.letGo = () => { before?.(); src.set.call(this, v); };
+    } else if (how === "late") setTimeout(() => src.set.call(this, v), 6000);
     else src.set.call(this, how === "broken" ? "data:video/mp4,no" : v);
   } });
+  const seeking = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "seeking");
+  Object.defineProperty(HTMLMediaElement.prototype, "seeking", { ...seeking, get() {
+    if (!window.midSeek) return seeking.get.call(this);
+    window.asked = this;
+    return true;
+  } });
 })()`;
-const reloadWith = async (page: Page, clips: "late" | "broken") => {
+const reloadWith = async (page: Page, clips: "late" | "broken" | "held") => {
   await page.eval(`sessionStorage.clips = "${clips}"`);
   await reload(page);
 };
@@ -205,6 +217,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     const server = await startServer({ home, agents: [scripted(script)], page: buildPage() });
     const chrome = await launch();
     const diffs: Record<string, number> = {};
+    let early = true;
     try {
       const page = await chrome.open("about:blank");
       await page.view({ width: 1600, height: 1000, dark: true });
@@ -247,6 +260,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await renderDraft(page);
       // Its live view against the plain log file's, which the pinned Chrome reads as the engine does.
       diffs.boxed = compared("boxed vs plain", (await paused(page, "boxed")).live, range.live);
+
+      // 2c. The answer comes in the middle of a seek, when no frame is drawn: the live view
+      // isn't said to be corrected until the seek's frame is.
+      await reloadWith(page, "held");
+      await page.until(`${LIVE}?.dataset.lut && window.letGo`, 20_000);
+      await page.eval("window.midSeek = true; window.letGo()");
+      await page.until("window.asked", 20_000);
+      early = await page.eval<boolean>(`${LIVE}.dataset.fixed !== undefined`);
+      await page.eval(`window.midSeek = false; window.asked.dispatchEvent(new Event("seeked"))`);
+      await page.until(`${LIVE}.dataset.fixed !== undefined`);
 
       // 3. 9:16, the focus moving from left to right over the clip.
       edit(projectFile(), [
@@ -293,6 +316,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     // The fix (#639): the pinned Chrome follows a `colr` box, and the live view turns that back.
     // 0.28, or 3.53 when the late clips' answer is dropped (#1259).
     expect(diffs.boxed).toBeLessThan(1.5);
+    // On the old page the view was said to be corrected with the uncorrected frame still on it.
+    expect(early).toBe(false);
     // The same frame read twice: the same pixels but for the LUT's rounding.
     expect(diffs.movesExact).toBeLessThan(0.5);
     for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
