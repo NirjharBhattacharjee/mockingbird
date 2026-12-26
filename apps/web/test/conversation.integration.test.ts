@@ -120,6 +120,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     await page.eval(
       `document.head.append(Object.assign(document.createElement("style"), { textContent: "body { margin: 0 } body > div { display: flex; flex-direction: column; height: 100vh } body > div > div { flex: 1; min-height: 0; overflow-y: auto }" }))`,
     );
+    // Let the ResizeObserver from constraining the box's height settle before the test begins.
+    await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     return page;
   };
 
