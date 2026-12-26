@@ -248,12 +248,14 @@ export function renderGraph(
       if (solid) {
         return [
           ...steps,
-          // Said to be yuv420p, or ffmpeg runs the second `blend` in RGB.
-          `${label(i)}format=yuv420p,split[ik${i}][iu${i}]`,
+          `${label(i)}split[ik${i}][iu${i}]`,
+          // Said to be yuv420p, or ffmpeg runs the second `blend` in RGB. Only this branch: the
+          // blend itself keeps the picture's full colour.
+          `[ik${i}]format=yuv420p[iy${i}]`,
           `[iu${i}]format=gbrp[ig${i}]`,
           `[i${i}]format=gbrp[ic${i}]`,
           `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p[ir${i}]`,
-          `[ik${i}][ir${i}]blend=all_mode=normal:all_opacity=0:eof_action=pass:${when}${label(i + 1)}`,
+          `[iy${i}][ir${i}]blend=all_mode=normal:all_opacity=0:eof_action=pass:${when}${label(i + 1)}`,
         ];
       }
       return [
