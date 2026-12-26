@@ -28,6 +28,8 @@ import { readSources, sourcesOf } from "./sources.ts";
 import { subjectMasks } from "./subjects.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
 
+type Pass = Parameters<typeof onePass>[2];
+
 /** What `render` lays over the cut, and how it writes the file. */
 type Cut = {
   progress?: Fraction;
@@ -52,7 +54,7 @@ type Cut = {
   kind?: string;
   /** Half the size, encoded as fast as x264 goes: a preview to check the edit with. */
   draft?: boolean;
-  /** The sound alone, as an .m4a: the picture is built but not encoded (#170). */
+  /** The sound alone, as an .m4a: no picture is read, drawn or encoded (#170, #906). */
   soundOnly?: boolean;
   /** A project's: rendered from cached segments, so an edit renders only what it changed (#165). */
   cache?: boolean;
@@ -304,7 +306,8 @@ async function renderCut(
     language,
   };
   const look = { audio, size: frameSize, fps: rate, split };
-  if (clips.length > CLIPS_PER_PASS) {
+  // Clips with no sound aren't opened for the sound alone, however many.
+  if (clips.length > CLIPS_PER_PASS && (audio || !soundOnly)) {
     return await renderBatches(path, cut, look, { ...over, inserts: placed, progress });
   }
   return await onePass(path, cut, { ...over, ...look, inserts: placed, progress, bare, probes });
@@ -317,21 +320,29 @@ async function renderCut(
 async function renderBatches(
   path: string,
   clips: (Shaped & Placed)[],
-  look: Parameters<typeof joinBatches>[3],
-  { progress, ...over }: Cut,
+  look: Pick<Pass, "audio" | "size" | "fps" | "split">,
+  { progress, ...over }: Omit<Pass, keyof typeof look | "bare" | "probes">,
 ): Promise<string> {
   const batches = mkdtempSync(join(tmpdir(), "mockingbird-batches-"));
   try {
     // The batches are the first half of the progress, the pass over them the second.
     const length = framesOf(clips) / look.fps;
     const half = (s: number) => progress?.((s / length) * 0.5);
-    const joined = await joinBatches(path, clips, batches, look, half);
+    const { soundOnly } = over;
+    const joined = await joinBatches(path, clips, batches, { ...look, soundOnly }, half);
+    const rest = progress && ((f: number) => progress(0.5 + f / 2));
+    if (soundOnly) {
+      const frames = framesOf(clips);
+      const one = { from: 0, to: length, at: 0, frames, heard: { from: 0, to: frames } };
+      const as = { progress: rest, bare: false, probes: new Map() };
+      return await onePass(joined, [one], { ...over, ...look, ...as });
+    }
     // The file's own length is rounded to the millisecond, and a clip can't end past it.
     const { seconds } = await probe(joined);
     // Framed and split already; this pass lays everything else over it.
     return await renderCut(joined, [{ from: 0, to: Math.min(seconds, length) }], {
       ...{ ...over, onFrames: true, fps: look.fps },
-      progress: progress && ((f) => progress(0.5 + f / 2)),
+      progress: rest,
     });
   } finally {
     rmSync(batches, { recursive: true, force: true });

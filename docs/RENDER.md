@@ -35,6 +35,9 @@ demuxer, and then given the overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
 Where one ends at a J or L cut, the sound is joined apart from the picture,
 so it keeps its lead (#740).
+The sound alone (`soundOnly`) has a graph of its own, the sound half of the
+whole one (`render/sound-graph.ts`): no picture is decoded, drawn or encoded,
+its batches hold only sound, and clips with no sound aren't opened (#906).
 Measured on an M3 with a 96-clip edit of a 908 s 1080p60 recording
 (#137): 152.9 s with one trimmed input, 63.4 s seeking, 103.1 s in two
 batches.

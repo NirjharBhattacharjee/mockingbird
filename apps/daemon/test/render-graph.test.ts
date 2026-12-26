@@ -3,6 +3,7 @@ import { onClock } from "@mockingbird/audio";
 import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
+import { soundGraph } from "../src/render/sound-graph.ts";
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
 const FULL =
@@ -142,7 +143,7 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   );
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
-    "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
+    "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[a0][a1]acrossfade=d=0.5[ja1];[ja1][a2]concat=n=2:v=0:a=1[speech]",
   );
   // 2 + 2 - 0.5 + 1 = 4.5 s of sound.
   expect(graph).toEndWith("[speech]atrim=duration=4.5[a]");
@@ -342,4 +343,22 @@ test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
   expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
   // atrim reads duration=0 as no limit, so a sound of no length is never written.
   expect(() => fitted(0, 1, 0)).toThrow("can't last 0 s");
+});
+
+test("the sound alone is the sound half of the whole graph, and reads no picture (#906)", () => {
+  const clips = [
+    { from: 0, to: 2 },
+    { from: 5, to: 7, transition: { type: "fadeblack", duration: 0.5 } },
+    { from: 9, to: 11, speed: 2, sound: { from: 8.5, to: 11 } },
+  ];
+  const sounds = [{ at: 1, volume: 0.4, loop: false, duck: true }];
+  const graph = soundGraph(clips, { audio: true, fps: 30, sounds, gain: 3 });
+  expect(graph).not.toMatch(/:v\]|\[v\d*\]/);
+  const whole = renderGraph(clips, { audio: true, size: "640x360", fps: 30, sounds, gain: 3 });
+  const steps = whole.split(";");
+  for (const step of graph.split(";")) expect(steps).toContain(step);
+  // With no sound of their own the clips aren't inputs, so the music is the first.
+  const under = soundGraph(clips, { audio: false, fps: 30, sounds });
+  expect(under).toStartWith("[0:a:0]");
+  expect(under).toEndWith("[a]");
 });

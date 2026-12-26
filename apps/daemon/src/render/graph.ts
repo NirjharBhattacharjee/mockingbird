@@ -6,9 +6,10 @@ import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
-import { alike, fitted, soundOf } from "./clip-sound.ts";
+import { alike } from "./clip-sound.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
+import { chainSounds, clipSound } from "./sound-graph.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -125,14 +126,7 @@ export function renderGraph(
           `[e${i}]${tb ? tb.slice(1) : "null"}[v${i}]`,
         ].join(";")
       : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
-    if (!audio) return v;
-    const heard = (clip.heard.to - clip.heard.from) / fps;
-    const own = clip.sound ?? clip;
-    const has = (own.to - own.from) / (clip.speed ?? 1);
-    const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard, clip.hush)}${same}[a${i}]`;
-    return `${v};${a}`;
+    return audio ? `${v};${clipSound(clip, i, fps, same)}` : v;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
   const joined = chained
@@ -296,16 +290,14 @@ export function renderGraph(
  */
 function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
   const steps: string[] = [];
-  let [v, a] = ["[v0]", "[a0]"];
+  let v = "[v0]";
   const first = (clips[0] as Placed).at;
   clips.slice(1).forEach((c, k) => {
     const i = k + 1;
     const before = clips[k] as Placed;
     // How many frames of each overlap: none if the transition is shorter than half a frame.
     const seen = before.at + before.frames - c.at;
-    const heard = before.heard.to - c.heard.from;
-    const last = i === clips.length - 1;
-    const [nv, na] = last ? ["[joined]", "[speech]"] : [`[jv${i}]`, `[ja${i}]`];
+    const nv = i === clips.length - 1 ? "[joined]" : `[jv${i}]`;
     const t = c.transition;
     steps.push(
       t && seen > 0
@@ -313,14 +305,9 @@ function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
         : // concat's timebase isn't xfade's: set it back.
           `${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`,
     );
-    if (audio) {
-      steps.push(
-        `${a}[a${i}]${t && heard > 0 ? `acrossfade=d=${heard / fps}` : "concat=n=2:v=0:a=1"}${na}`,
-      );
-    }
-    [v, a] = [nv, na];
+    v = nv;
   });
-  return steps.join(";");
+  return [...steps, ...(audio ? chainSounds(clips, fps) : [])].join(";");
 }
 
 /** A size in pixels rounded to an even number, at least 2. */
