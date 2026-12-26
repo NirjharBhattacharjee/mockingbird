@@ -143,9 +143,9 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
-/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame, before #1152, not the nearest or in a gap the one on screen, or of another in a slow video, before #1229. */
+/** In the keys of an MPEG-TS, whose stills were of the next keyframe before #900 and off after a join before #1231, of a photo, whose colours were wrong before #898, and of any but a first frame: of the next frame, before #1152, not the nearest or in a gap the one on screen, or of another in a slow video, before #1229. */
 const made = (real: string, t: number) => [
-  ...(isStream(real) || isHeif(real) ? ["copy"] : []),
+  ...(isStream(real) ? ["copy-4"] : isHeif(real) ? ["copy"] : []),
   ...(t > 0 ? ["nearest-2"] : []),
 ];
 
