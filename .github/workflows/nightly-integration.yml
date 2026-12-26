@@ -33,8 +33,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - uses: ./.github/actions/apt
         with:
-          packages: ffmpeg
+          packages: ffmpeg tesseract-ocr
       - run: bun apps/daemon/src/cli.ts models pull whisper-server
+      - run: bun apps/daemon/src/cli.ts models pull modnet
       - id: fonts
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -55,8 +56,12 @@ jobs:
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
           curl --retry 7 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
           curl --retry 7 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
-      - name: Put the pulled whisper-server on the PATH
-        run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
+      - name: Expose pulled binaries and default home link
+        run: |
+          dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
+          chrome="$(find "$MOCKINGBIRD_HOME/bin" -name 'chrome-headless-shell*' -type f | head -1)"
+          if [ -n "$chrome" ]; then echo "MOCKINGBIRD_CHROME=$chrome" >> "$GITHUB_ENV"; fi
+          ln -sfn "$MOCKINGBIRD_HOME" "$HOME/.mockingbird"
       - run: bun run build:web
       - run: bun apps/daemon/src/cli.ts status || true
       - run: bun run test:integration

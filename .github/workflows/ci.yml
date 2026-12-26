@@ -447,32 +447,32 @@ jobs:
 
   # Every commit in a pull request carries a Signed-off-by line for its author
   # (`git commit -s`): the Developer Certificate of Origin, CONTRIBUTING.md §11.
-  # Same-repo promote/* -> main PRs carry commits already merged to staging, so
-  # they pass without re-checking historical sign-offs.
+  # Same-repo promote/* -> main PRs skip commits already on origin/staging so
+  # historical squash commits do not block promotion; new commits still require
+  # sign-off.
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Exempt same-repo promote/* -> main
-        id: exempt
-        if: >-
-          github.event.pull_request.base.ref == 'main' &&
-          startsWith(github.event.pull_request.head.ref, 'promote/') &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        run: echo "Same-repo promotion PR to main; skipping DCO sign-off check."
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: steps.exempt.outcome != 'success'
         with:
           fetch-depth: 0
       - name: Check sign-offs
-        if: steps.exempt.outcome != 'success'
+        id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          PROMOTE: ${{ github.event.pull_request.base.ref == 'main' && startsWith(github.event.pull_request.head.ref, 'promote/') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
+          if [ "$PROMOTE" = true ]; then
+            git fetch --no-tags origin refs/heads/staging:refs/remotes/origin/staging
+          fi
           missing=0
           for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            if [ "$PROMOTE" = true ] && git merge-base --is-ancestor "$c" origin/staging 2>/dev/null; then
+              continue
+            fi
             author="$(git log -1 --format='%an <%ae>' "$c")"
             if ! git log -1 --format=%B "$c" | grep -qixF "Signed-off-by: $author"; then
               echo "::error::$(git log -1 --format='%h %s' "$c") has no \"Signed-off-by: $author\" line."
