@@ -22,20 +22,23 @@ export function framesFrom(times: number[], rate: number): SoundFrames | undefin
   return every > 0 && most - least < 1.1e-3 ? { start: (least + most) / 2, every } : undefined;
 }
 
-/** Each file's, by its size and time. */
-const known = new Map<string, Promise<SoundFrames | undefined>>();
+/**
+ * Each file's, by its size and time. Only what a read found, not one still going: that dies with
+ * the call it's in, and another render waiting for it would have taken that for the answer.
+ */
+const known = new Map<string, SoundFrames | undefined>();
 
 /**
  * `framesFrom` the first few seconds of `path`'s sound, where its times are rounded to the
  * millisecond, as a Matroska file's are (#1148). Undefined for any other: its own times are exact.
- * `zero`: the file's start in its own time, which `-ss` counts from.
+ * `zero`: the file's start in its own time, which `-ss` counts from. Throws if ffprobe fails or
+ * is stopped, which says nothing of the file.
  */
-export function soundFrames(path: string, zero: number): Promise<SoundFrames | undefined> {
+export async function soundFrames(path: string, zero: number): Promise<SoundFrames | undefined> {
   const { size, mtimeMs } = statSync(path);
   const key = JSON.stringify([path, size, mtimeMs]);
-  const read = known.get(key) ?? reading(path, zero);
-  known.set(key, read);
-  return read;
+  if (!known.has(key)) known.set(key, await reading(path, zero));
+  return known.get(key);
 }
 
 async function reading(path: string, zero: number): Promise<SoundFrames | undefined> {
@@ -47,7 +50,7 @@ async function reading(path: string, zero: number): Promise<SoundFrames | undefi
     { stderr: "ignore" },
   );
   const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return;
+  if ((await proc.exited) !== 0) throw new Error(`ffprobe couldn't read the sound of ${path}`);
   const { streams: [sound] = [], packets = [] } = JSON.parse(out);
   if (sound?.time_base !== "1/1000") return;
   const times = (packets as { pts_time?: string }[]).map((p) => Number(p.pts_time) - zero);

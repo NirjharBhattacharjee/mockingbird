@@ -189,7 +189,8 @@ export function pieceRuns<C extends Cuttable & Placed>(
  * start (#1036), into `held`. Only for a segment about to be drawn: the source
  * and that start, both in its key, settle it. False if one can't be found:
  * drawn from the next frame instead, the piece would be kept under that key.
- * Reads where the file's sound frames are too, into `soundFrames` (#1148).
+ * Reads where the file's sound frames are too, into `soundFrames` (#1148), and
+ * is false if that fails: the piece would be kept with a jump at its join.
  */
 export async function readHeld(
   pieces: Pick<Shaped, "from" | "path" | "piece" | "held" | "soundFrames">[],
@@ -199,7 +200,11 @@ export async function readHeld(
     if (!c.piece) continue;
     const file = c.path ?? path;
     const { zero, audio } = await probe(file, { grid: false });
-    if (audio) c.soundFrames = await soundFrames(file, zero);
+    if (audio) {
+      const frames = await soundFrames(file, zero).catch(() => null);
+      if (frames === null) return false;
+      c.soundFrames = frames;
+    }
     if (!("held" in c) || c.held !== undefined) continue;
     c.held = await heldFrom(file, c.from, zero);
     // One from after its start isn't on screen there: the picture starts late (#879).

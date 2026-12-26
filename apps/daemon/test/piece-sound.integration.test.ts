@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cancellable } from "@mockingbird/motion/children";
+import { soundFrames } from "../src/inspect/sound-frames.ts";
 import { render } from "../src/render/cut.ts";
 
 /** A held note runs on over the joins of a long clip cut in pieces (#1091). */
@@ -135,4 +137,49 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pieces' sound (integratio
     const [, pieces] = await both(file, 1, 30);
     expect(broken(pieces)).toBeLessThan(0.15);
   }, 60_000);
+
+  test("a read of where the sound frames are that's cancelled isn't kept, nor another's answer", async () => {
+    const file = source("cancelled.mkv", "30", "null", "-c:a", "aac");
+    const stop = new AbortController();
+    const first = cancellable(stop.signal, () => soundFrames(file, 0)).catch(() => {});
+    const beside = soundFrames(file, 0);
+    stop.abort();
+    await first;
+    expect((await beside)?.every).toBeCloseTo(1024 / 48000, 9);
+    expect((await soundFrames(file, 0))?.every).toBeCloseTo(1024 / 48000, 9);
+  });
+
+  // The stand-in is a shell script, and Windows has none.
+  test.skipIf(process.platform === "win32")(
+    "with that read failing it still renders, and keeps no piece for the next one to use",
+    async () => {
+      const file = source("failing.mkv", "30");
+      const spawn = Bun.spawn;
+      const [bin, segments] = [join(dir, "bin"), join(dir, "home", "cache", "segments-draft")];
+      mkdirSync(bin);
+      const real = Bun.which("ffprobe");
+      const script = `#!/bin/sh\ncase "$*" in *%+6*) exit 1;; esac\nexec "${real}" "$@"\n`;
+      writeFileSync(join(bin, "ffprobe"), script, { mode: 0o755 });
+      const clip = { from: 1.013, to: 25.5, effects: [{ name: "vignette" }] };
+      const out = join(dir, "failing-out.mp4");
+      const draw = () =>
+        render(file, [structuredClone(clip)], { fps: 30, draft: true, out, cache: true });
+      const kept = () => (existsSync(segments) ? readdirSync(segments).length : 0);
+      const before = kept();
+      try {
+        // Bun.spawn looks programs up on the PATH the process started with, unless given an env.
+        const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+        Bun.spawn = ((cmd: string[], o?: object) => spawn(cmd, { env, ...o })) as typeof spawn;
+        expect(await draw()).not.toContain("segments reused");
+      } finally {
+        Bun.spawn = spawn;
+      }
+      expect(sound(out).length / 48000).toBeCloseTo(24.5, 1);
+      expect(kept()).toBe(before);
+      rmSync(out);
+      expect(await draw()).toContain("0 of 3 segments reused");
+      expect(broken(sound(out))).toBeLessThan(0.1);
+    },
+    60_000,
+  );
 });
