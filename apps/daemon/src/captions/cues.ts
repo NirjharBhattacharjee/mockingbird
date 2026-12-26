@@ -72,6 +72,15 @@ export function wordCaptions(
     upper = false,
     maxSeconds = CUE_BREAKS.maxSeconds.fallback,
     pauseSeconds = CUE_BREAKS.pauseSeconds.fallback,
+    onTrim,
+  }: {
+    perCue?: number;
+    lit?: boolean;
+    upper?: boolean;
+    maxSeconds?: number;
+    pauseSeconds?: number;
+    /** Told when a word loses the punctuation it ends in, for render's result (#977). */
+    onTrim?: () => void;
   } = {},
 ): string {
   type Said = { text: string; start: number; end: number; ends: boolean };
@@ -93,6 +102,7 @@ export function wordCaptions(
       const { start, end } = w;
       // Whisper puts a space before most words; a lit cue marks a word as `*word*`, so trim it.
       const text = w.word.trim().replace(/[,.;:]+$/, "");
+      if (text !== w.word.trim()) onTrim?.();
       const said = {
         text: upper ? text.toLocaleUpperCase() : text,
         start: at(Math.max(start, from)),
