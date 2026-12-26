@@ -113,6 +113,7 @@ export const ENGINE_CODE = [
   "../captions/style.ts",
   "../inspect/clock.ts",
   "../inspect/held.ts",
+  "../inspect/matrix.ts",
   "../inspect/probe.ts",
   "../inspect/stream.ts",
   "../inspect/track.ts",

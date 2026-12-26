@@ -26,39 +26,22 @@ their ranges; `packages/grade/src/index.ts` (`GRADE_RANGES`) is the source.
 | `gammaR/G/B/M` | 0.2 to 5, 1 | Above 1 lifts the mids: `v^(1/gamma)` |
 | `gainR/G/B/M` | 0 to 4, 1 | Scales: `v × gain` |
 | `offsetR/G/B/M` | −0.5 to 0.5, 0 | Adds: `v + offset` |
-| `contrast`, `pivot` | 0 to 3, 1; 0 to 1, 0.5 | `(v − pivot) × contrast + pivot` |
-| `curve`, `curveR/G/B` | up to 16 points, `""` | `"0/0 0.5/0.58 1/1"`, x rising, as ffmpeg's `curves` writes them. A smooth curve through the points that never overshoots (Fritsch-Butland). The master curve runs before each channel's |
-| `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | 0 to 4, 1; −1 to 1, 0; 0.1 to 4, 1; 0 to 4, 1 | ASC CDL v1.2, clamped: `clamp(v × slope + offset)^power`, then `clamp(y + sat × (v − y))` about Rec.709 luma `y` |
-| `highlights`, `shadows`, `whites`, `blacks` | −100 to 100, 0 | Lumetri's tone sliders: one curve `T` on Rec.709 luma (below) |
-| `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | −0.1 to 0.1, 0; −1 to 1, 0 | Colour wheels: `a += Σ w·zoneA`, `b += Σ w·zoneB` in Oklab, L kept, `w` the zones' weights `(1 − x)², 2x(1 − x), x²` with `x = L^(2^−zoneBalance)`. Split toning is the shadow and highlight wheels |
-| `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | up to 16 points, `""` | Resolve's secondary curves in OkLCh (below). y 0.5 is no change; hue curves wrap round |
-| `vibrance` | −100 to 100, 0 | OkLCh chroma `C × (1 + v/100 × (1 − min(1, C/0.32))² × (1 − 0.7 s))`, `s = max(0, 1 − |hue − 45°|/25°)`: dull colours most, skin's hue at 30% |
-| `saturation` | 0 to 3, 1 | About Rec.709 luma; 0 is black and white |
+| `contrast`, `pivot` | 0 to 3, 1; 0 to 1, 0.5 | Spreads light and dark apart round the pivot: `(v − pivot) × contrast + pivot` |
+| `curve`, `curveR/G/B` | up to 16 points, `""` | Brightness in to brightness out: `"0/0 0.5/0.58 1/1"`, x rising, as ffmpeg's `curves` writes them. A smooth curve through the points that never overshoots (Fritsch-Butland). The master curve runs before each channel's |
+| `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | 0 to 4, 1; −1 to 1, 0; 0.1 to 4, 1; 0 to 4, 1 | The ten numbers colourists send each other. ASC CDL v1.2, clamped: `clamp(v × slope + offset)^power`, then `clamp(y + sat × (v − y))` about Rec.709 luma `y` |
+| `highlights`, `shadows`, `whites`, `blacks` | −100 to 100, 0 | Lumetri's tone sliders, each for one part of the brightness range. One curve on Rec.709 luma that never turns back (`tone.ts`) |
+| `density` | 0 to 2, 0 | Film's colour: a vivid colour gets deeper and darker, not louder, and greys don't move (`density.ts`) |
+| `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | −0.1 to 0.1, 0; −1 to 1, 0 | Colour wheels: they tint the darks, the mids and the lights in Oklab, lightness kept (`secondary.ts`). Split toning is the shadow and highlight wheels |
+| `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | up to 16 points, `""` | Resolve's secondary curves in OkLCh (`secondary.ts`): change one hue, or one level of light or colour, and leave the rest. y 0.5 is no change; hue curves wrap round |
+| `vibrance` | −100 to 100, 0 | More or less colour, dull colours most and skin's hue at 30% |
+| `saturation` | 0 to 3, 1 | All colour alike, about Rec.709 luma; 0 is black and white |
 | `lut`, `lutMix` | `""` or a library name; 0 to 1, 1 | A `.cube` of any size from `<home>/luts`: imported with `color_lut`, or a match's. A missing one is an error naming it |
 | `look`, `lookMix` | `""` or `clean`, `punchy`, `warm-film`, `teal-orange`, `faded`; 0 to 1, 1 | One of the color-grade playbook's LUTs, mixed in |
+| `warp` | up to 8 `from>to`, `""` | "This colour becomes that one", such as `"c48a7e>c58f72"` for a face, with what's near it (`warp.ts`) |
 | `grain`, `halation`, `bloom`, `vignette`, `diffusion`, `sharpen` and their shape settings | see `effects` | Finishing, after the LUT (§7). 0 turns each off |
 
 `GRADE_ABOUT` in `packages/grade/src/about.ts` says what each one does in a
 line.
-
-**The tone curve** (`tone.ts`) is three monotone maps one after the other,
-so it's monotone at every setting: `t = y + 0.9s·y(1 − y)³ + 0.9h·y³(1 − y)`
-(shadows `s`, highlights `h`, each ±1 at ±100; the ends kept, at most
-±0.095, slope at least 0.1), then `t + b(1 − t)³` and `t + w·t³` (blacks
-`b`, whites `w`, ±0.1 at ±100: the end moves by up to 0.1, y 0.5 by an
-eighth of that). A colour is scaled by `T(y)/y`, which keeps its hue
-exactly; below luma 0.05 it blends to `c + T(y) − y`, so blacks can lift
-black.
-
-**The secondary curves** (`secondary.ts`) all read the colour as it came
-in, `L₀, C₀, h₀`, with `f(x)` the curve and x 0 to 1:
-`h = h₀ + (hueHue(h₀/360) − 0.5) × 120°`,
-`C = C₀ × 2hueSat(h₀/360) × 2lumaSat(L₀) × 2satSat(min(1, C₀/0.32))`,
-`L = L₀ + (hueLuma(h₀/360) − 0.5) × 0.4 × min(1, C₀/0.1)`. Hue curves are
-the points repeated one turn either side through the same never-overshooting
-curve. The wheels, these curves and vibrance are one trip into Oklab: the
-colour goes in clipped to 0–1, and one pushed out of gamut comes back with
-its chroma bisected down until it fits, its hue kept.
 
 Measured on a dull orange (OkLCh 0.58, 0.023, 61°) scaled to luma y, each
 setting at its strong end:
@@ -93,11 +76,13 @@ Fixed, with no nodes:
 4. The ASC CDL.
 5. Lift, gain, gamma, offset, then contrast about the pivot.
 6. Highlights, shadows, whites and blacks.
-7. Curves, then the colour wheels, then the hue and saturation curves.
+7. Curves, then film density, then the colour wheels, then the hue and
+   saturation curves.
 8. Vibrance, then saturation, then everything is clipped to 0 to 1.
    The wheels, the hue and saturation curves and vibrance are one trip
    through Oklab, with the gamut fitted on the way out.
-9. The library LUT, mixed by `lutMix`, then the look, mixed by `lookMix`.
+9. The library LUT, mixed by `lutMix`, then the look, mixed by `lookMix`,
+   then the colour warps.
 10. The finishing filters, after the LUT (§7).
 
 Steps 1 to 9 are the LUT. A new setting slots in between the old ones, so
@@ -191,217 +176,74 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 
 ## 5. Who uses it
 
-- **`render`** asks the catalog for each clip's filter, as for every effect.
-  A graded clip's graph has one `lut3d`.
-- **`color_grade`** fits a film grade to every clip of a project, or to one
-  ([COLOUR_FILM.md](./COLOUR_FILM.md)); with `film: "off"` it only puts the camera's faults right.
-- **`scopes`** takes `grade`, the effect's settings without its name, and
-  measures the picture through it, to check a grade before it's saved.
-- **The agent** writes `{op: "set", id, effects: [...]}` with `edit`. `set`
-  replaces a clip's whole `effects`, so it sends the clip's other effects
-  too.
-- **The page** sends the hand op `{op: "grade", id, grade}`
-  (`workspace/hand-grade.ts`). It keeps the clip's other effects, replaces
-  its `grade` with the settings that aren't the identity, and `null` takes
-  the grade off. It's one version, refused while the agent works, like
-  every change by hand. `Bar.grade` gives the page a clip's grade with
-  every setting filled in, and `ThreadVideo.looks` the looks' names.
-- **The still route** is the clip's `still` address with `&grade=<JSON>`
-  (and `w`, up to 1280): the frame through the grade's filter, then scaled
-  and made a JPEG in BT.601 full range, as a JPEG wants. The frame is
-  decoded once for each clip, time and width (`workspace/stills.ts`
-  `frame`): an HDR source (HLG, PQ) brought to SDR with render's own LUT
-  first, made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
-  `w` (a narrower source too: the finishing is sized for that width) and
-  kept as a one-frame FFV1 `.mkv` in `<home>/cache/frames/`, apart from the
-  stills. Each new grade of that moment runs only the LUT and the scale on
-  it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
-  filter, which names the LUT's hash. A bad grade is a 400, one whose LUT is gone a 422.
-- **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
-  `lutOf`), answers the text of the `.cube` `render` and the still read, a
-  pending match's LUT included (§11), from memory: it writes no file (#891).
-  `&moving=1`, which the page sends while a control
-  moves, gets 33 points for a hue curve's 65 (#894), and a still with it keeps no
-  LUT. The clip's file comes from `source`, the still's address without `t`, for
-  a video only. The live view (§11) plays both.
+- `render`, `scopes`, the page's still and its live view all apply the same
+  baked LUT, so they agree.
+- `color_grade` writes a grade ([COLOUR_FILM.md](./COLOUR_FILM.md)), and so do
+  the agent, with `edit`, and the person, with the Colour tab (§11).
+- `edit`'s `set` replaces all of a clip's effects, so the agent sends the others
+  too. The Colour tab changes only the `grade`.
 
 ## 6. How close the still is
 
-`apps/daemon/test/grade.integration.test.ts` grades colour bars with the
-contrast taken out (`input: slog3`, a few settings, `warm-film`) through
-`render` and through the still, and fails if they differ by a mean of more
-than 2 in 255. They differed by 1.43 grading the full frame, and 1.45 from
-the kept frame at 1.5 times the still's width. At the still's own width it
-was 2.23: the filter's 4:2:0 step halves the colour of a small picture, so
-the kept frame stays larger than the still. Grading the frame before
-scaling it matters: scaling first gave 1.9 on the identity grade, grading
-first 0.57. A second grade with every new group (CDL, tone, wheels, a hue
-curve and so the 65-point tetrahedral LUT, vibrance and a library LUT)
-differs by 1.14.
+A graded still may differ from the render by a mean of 2 in 255 at most.
+`apps/daemon/test/grade.integration.test.ts` checks it on colour bars with the
+contrast taken out: 1.79 for a log grade with a look, 1.64 with the tone sliders,
+wheels, a hue curve and a library LUT as well.
 
-`apps/web/test/colour-engine.integration.test.ts` reads the picture the
-page shows off its canvas and compares it with a frame of a full render
-from the same page: 1.73.
+The frame is kept at 1.5 times the still's width, graded, and only then scaled.
+At the still's own width the first one is 2.07 off: the filter's 4:2:0 step
+halves the colour of a small picture.
 
-A new grade's still, measured through `still()` on this Mac (Apple
-Silicon), the median of 11 grades after the first:
+Keeping that frame also makes each new grade of a moment quick. A still on an
+Apple Silicon Mac, the median of 11 grades after the first:
 
-| Source | Before (seek, decode, grade at full size) | Kept frame |
+| Source | Seek, decode and grade at full size | From the kept frame |
 |---|---|---|
 | 1080p H.264 | 127 ms | 62 ms |
 | 2160p 10-bit HEVC | 407 ms | 75 ms |
 
-About 40 ms of what's left is ffmpeg starting (20 ms) and reading the
-`.cube` (20 ms). The first still of a moment also decodes it, so it costs
-what it did before.
+The first still of a moment costs what it did before.
 
 ## 7. Finishing
 
-`packages/grade/src/finish.ts` builds these as ffmpeg filters that go inside
-the grade's filter, right after `lut3d`, on its 16-bit RGB (section 4). Each
-effect is off at amount 0, and with all six off the filter is the one it was
-before finishing existed, byte for byte. In order:
+Six effects run after the LUT, as ffmpeg filters on its 16-bit RGB
+(`packages/grade/src/finish.ts`), in this order. Each is off at 0. The cost is
+the time added to 10 s of 1080p at the effect's strongest, where the plain grade
+takes 3.4 s:
 
-| Effect | What it does | Radius or size |
+| Effect | What you see | Cost |
 |---|---|---|
-| Halation | the light above `halationThreshold`, blurred wider in red (1.4) than green (1) and blue (0.7), tinted from red toward yellow by `halationHue`, added back | `halationRadius` x width |
-| Bloom | the light above `bloomThreshold` through Gaussians at 1, 2 and 4 sigma, weighted 1, 0.5, 0.25, screened on | `bloomRadius` x width |
-| Diffusion | the picture mixed toward a blur of itself, most where it's bright | `diffusionRadius` x width |
-| Vignette | the picture times a gain in light, so `(1 + amount x mask)^(1/2.4)` on the signal; the mask is a closed form of the pixel's place, drawn at an eighth of the size | `vignetteSize`, `vignetteFeather`, `vignetteRoundness` |
-| Grain | fixed-seed noise round grey, blurred to the grain's size, added in proportion to 4x(1-x) | `grainSize` px at 1080p, scaled by width |
-| Sharpen | an unsharp mask on the luma, last | kernel scales with width |
+| Halation | a red glow round bright lights, as on film | 2.9 s |
+| Bloom | a soft white glow round them | 8.3 s |
+| Diffusion | the whole picture softened, its bright parts most | 4.6 s |
+| Vignette | darker corners, or lighter ones | 2.6 s |
+| Grain | film grain, strongest in the mids and the same on every render | 5.9 s |
+| Sharpen | crisper edges | 2.2 s |
 
-Amount 1 of grain is a standard deviation of 0.1 at mid grey, and 0.19 of
-that at levels 0.05 and 0.95. `grainColor` shifts it from luma noise (the same
-in all three channels) to colour noise at the same total.
-
-Every graph label starts with the caller's tag (`c0g0` for clip 0's first
-effect; `s` for the workspace's still), so two clips in one graph never share
-one, and nothing changes between runs: two renders of a project give
-identical frames. The width a radius goes by is the picture's: the clip's
-size for a render, and 1.5 times the still's width for the workspace's still.
-
-Measured on 10 s of 1080p (a Blender open-movie clip, x264 veryfast), time
-added to the 3.4 s the plain grade takes, at each effect's strongest:
-
-| Halation | Bloom | Diffusion | Vignette | Grain | Sharpen | All six, middle |
-|---|---|---|---|---|---|---|
-| 2.9 s | 8.3 s | 4.6 s | 2.6 s | 5.9 s | 2.2 s | 22.4 s |
-
-`blend`'s expressions run about 100 times slower than its modes, so the
-vignette and the grain use multiply, addition and subtract.
+All six at half strength add 22.4 s. `blend`'s expressions run about 100 times
+slower than its modes, so the vignette and the grain use only modes.
 
 ## 8. Reference match
 
-A reference, a clip or a still from a film, and a clip become a grade that
-gives the clip the reference's look (#561). `matchSamples` in
-`packages/grade/src/match.ts` does the maths on frames; `matchFiles` in
-`apps/daemon/src/colour/match.ts` reads up to 60 reference frames spread
-over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
-`correction(base)`, in 16-bit RGB. It saves the LUT it makes to the library.
-
-Since #574 a global match comes first: black point, median, white balance,
-colourfulness, the background's colour in shadows, midtones and highlights,
-and skin moved toward the reference's in a closed loop. The steps below
-then run as a residual, mixed in only as far as they bring the clip closer
-without banding its dark gradients or greying its vivid colours, and tone
-isn't matched between log and Rec.709. The result's `notes` say what was
-left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
-
-1. **Read the look apart from the content** (`estimate.ts`). Pixels in
-   Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
-   and for the whole reference it reads black, white, median and contrast
-   of L, the neutral line, chroma's second moment about that line per zone,
-   and skin's hue. The neutral line is the tint grey has in shadows, mids
-   and highlights, found by reweighted least squares from the low-chroma,
-   darkest and brightest pixels. Each cue takes the whole reference's
-   value, shrunk toward no change by how far the shots stray from it: `θ = n + (m − n)·d²/(d² + k·s²)`, `k` from 0 to
-   16 with `contentTolerance`. That shrink factor is the cue's `confidence`.
-2. **Move the clip in closed form** (`transfer.ts`): L by histogram
-   specification, smoothed, made non-decreasing and held to slopes 1/6 to
-   6. Then the neutral line moves from the clip's to the reference's,
-   chroma about it goes through a 2×2 Monge-Kantorovich map per zone, and
-   skin is held within `skinLock` degrees.
-3. **Refine on the palettes** (`match-refine.ts`): unbalanced Sinkhorn
-   between 128 clusters of each, kept only if it lowers the
-   cluster-balanced sliced distance.
-4. **Fit a 33³ LUT** (`lattice.ts`): lattice regression, the closed form as
-   the prior where the clip has no colours, `smoothness` setting the
-   Laplacian's weight from 1e-4 to 1e-1, 17³ then 33³. A fold raises it
-   tenfold, up to three times. A refined fit that folds is dropped for the
-   unrefined one, and the closed form alone is the last resort.
-5. **Read it back as settings** (`fit.ts`, `editable` mode): zone wheels
-   and lift, gamma, gain and offset from the LUT's grey axis by
-   Levenberg-Marquardt through `gradePixel` itself, the rest of the tone as
-   at most 16 curve points, saturation, and hue curves from 24 hue bins.
-   What they can't say is a residual LUT. `exact` keeps the LUT alone.
-
-`strength` scales the settings toward the identity and is the LUT's
-`lutMix`. The result's `residual` is ΔE2000 between the settings alone and
-the whole match. `checks` describe the match LUT. Grey must stay in order
-and no cell may turn inside out, counting only cells that land inside 0-1,
-since the render clips the rest onto the gamut's edge.
-
-Two limits. When most of a picture is clipped, as in colour bars, its
-neutral line and chroma cues fade out, because the few unclipped pixels left
-are a biased sample. And one shot can't vote against its own content, so a still of a sand dune reads as a warm grade unless
-`contentTolerance` has other shots to compare.
-
-On 10 s of a Blender open movie (Tears of Steel, CC-BY 3.0) with each free
-look as the reference, a match took 7 to 8 s. About 4 s of that is the
-before and after `compare` (section 9). The sliced distance to the
-reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
-
-The test that matters is a different film's look on a different clip: a
-NASA interview and the colour-bars fixture matched to Tears of Steel.
-Before #574 the interview's blue suit went grey and its near-black
-backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
-numbers and stills, before and after.
+`color_match` and the Colour tab's Match turn a reference, a film clip or a
+still, into a grade that gives a clip its look (#561).
+[COLOUR_MATCH.md](./COLOUR_MATCH.md) says how, where it falls short and what the
+bench measures. One still can't vote against its own content, so a sand dune
+reads as a warm grade; a film clip with several shots can.
 
 ## 9. Scopes and match metrics
 
-`read(samples)` and `compare(clip, reference, paired)` in
-`packages/grade/src/metrics.ts` measure in Oklab. Each set of samples is
-cut to at most 65,536 pixels, drawn with seed 1, so the same frames give
-the same numbers; 60 + 30 frames of 256-wide 720p film compare in about
-2.1 s on an M4 Mac.
+`scopes` and the match measure in Oklab, with the same numbers every run
+(`packages/grade/src/metrics.ts`). [MCP.md](./MCP.md#tools) has what `scopes`
+takes and prints.
 
-| Metric | How |
-|---|---|
-| `sw`, `swTone`, `swColour` | Sliced W2 over 64 Fibonacci-sphere directions (64 over half the circle for a, b), 256 quantiles each, times √dim so a whole cloud moved by d reads d; in JNDs of ΔE_OK 0.02 |
-| `swGrade` | The same after a systematic resample that gives each k-means cluster (k 12, seed 1) the square root of its share |
-| `tone` | W1 and Kolmogorov-Smirnov on L; `curveDist` is W1 with the medians lined up |
-| `zones` | Means under `zoneWeights`; Δhue is counter-clockwise positive |
-| `skin` | Pixels on the skin locus (`isSkinRgb`, below), 1% of the picture at least in both |
-| `palette` | k-means k 6, seed 1; EMD solved exactly (successive shortest paths) with ΔE2000 cost; unmatched over ΔE2000 10 |
-| `colourfulness` | Hasler and Süsstrunk's M on 0-1 display RGB |
-| `de00` | Paired only: ΔE2000 per pixel over the same draw |
+**Skin** is an ellipse in BT.601 Cb and Cr (`isSkinRgb`, #576). It finds 10 of
+12 skin tones (a light flushed one and a sunburnt one fall just outside) and
+leaves out 9 of 10 warm surfaces that aren't skin (a dark brown sign gets in).
 
-**Skin** (`colour.ts`, ported from color-grade-ai's `grade_metrics.py`, #576)
-is an ellipse in BT.601 Cb and Cr (0-255) round (112, 149), 17 along the
-line skin of every tone lies on and 8 across it toward flushed skin, 4.5
-toward wood, khaki and amber, at luma 0.10 to 0.96. `scopes`' skin share, the
-metrics, the match's skin cue and its skin hold all use it. On twelve skin
-tones and ten warm surfaces that aren't skin, it keeps 10 of the 12 (a light
-flushed and a sunburnt tone fall just outside) and leaves out 9 of the 10 (a
-dark brown sign gets in). The OkLCh box it replaced kept 11 and left out 7,
-and `scopes`' old vectorscope test kept 12 and left out 3.
-
-Six colours summarise footage well but not colour bars: on the fixture
-clip, k-means splits eight bars differently in each picture, and the
-palette reads 16 ΔE2000 apart where pixel by pixel it's 4.
-
-`scopes` takes three more arguments; without them its answer is
-unchanged. `detail: true` adds each RGB channel's 1st and 99th percentile
-with where blacks and whites lean, `read`'s tone line and zone means, and
-twelve 30° OkLCh hue sectors (pixels under 0.01 chroma left out).
-`reference: { path, from?, to? }` reads 60 frames of a video or a still
-and prints `compare` in words: per zone the hue turn toward a named hue
-(when both sides have 0.02 chroma), chroma, a as greener or more magenta,
-b as yellower or bluer, and L, each left out under a small threshold. Skin's
-hue has an aim of 3° and the tone curve's shape one of 0.01; the distance has none. `images: true` writes waveform, RGB
-parade, vectorscope with the skin-tone line at 123°, and histogram PNGs,
-each averaged over the measured frames with `tmix`, to a new temp folder.
+**Colour bars mislead the palette distance.** Six colours sum up footage well,
+but k-means splits eight bars differently in each picture. With the `clean` look
+on them the palettes read 7.9 ΔE2000 apart, where pixel by pixel it's 2.2.
 
 ## 10. The LUT library and interchange files
 
@@ -444,55 +286,34 @@ costs 0.016 mean and 0.46 max on its own.
 
 What an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
+[WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab) has its pages, how a
+grade is saved and what happens while the agent works.
 
-- **Controls.** Five pages (#665, [WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab)):
-  Basic (with the tone sliders), Wheels (with the three zone wheels, whose
-  puck is Oklab a and b, and the CDL), Curves (with the five secondary
-  curves, flat at 0.5, hue wrapping round), Finish and Match. A LUT is
-  picked from the library (`listLuts`). Each control works from the keyboard.
-- **Match.** Drop a picture or a video on the tab, or pick one of the
-  project's sources or an earlier drop, and press Match. The engine
-  (`workspace/colour.ts`) keeps a dropped file in the project's
-  `references/` (a file ffmpeg can't read as a picture or video is refused
-  and nothing is kept), runs `matchFiles` on the clip under the playhead
-  with its saved grade, and answers with the grade, the confidence and how
-  much closer the clip got, without the LUT's text. The match's LUT waits
-  in `<home>/luts-pending` (`pendingLuts` in `colour/library.ts`), where
-  the still is graded from, and reaches the library only once the grade is
-  kept (#574). Each new match drops the pending LUTs older than a day and
-  all but the newest 20. Saving the grade copies the LUT into the library
-  before it writes the grade, and takes the copy back if the write is
-  refused, so both land or neither does. A LUT pruned since the match is refused with
-  "Match again" and nothing is written. The page shows the matched still
-  at once, the numbers in a few words, and a strength slider that matches
-  again, in under 2 s since the engine keeps the fit (#617). The match is
-  unsaved like any move, until Save grade (#661,
-  [WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab)). The page names a reference by a path the engine listed and
-  never sends its own. Like every hand change it's refused while the agent works.
-- **Compare.** A wipe between the graded still and the clip as shot, or the
-  reference, with a split that drags and moves with the arrow keys.
-- **Live.** While the video plays, the clip under the playhead plays from its
-  file, muted, through the grade's LUT in a WebGL2 shader over the player
-  (`components/colour/live.ts`), at the speed menu's rate (#1132); paused, the
-  engine's still is the reference. Both are framed as the render is (#620, #633), and Live is on the render's own frame (#1219).
-  LUT only: finishing and texts show in the still, a grade's mask in neither (the tab says so, #917).
-  After a cut the file seeks a little ahead and waits; until its frame is within 0.3 s the player's own
-  picture shows, not marked Live (#916). None shows over a stale render, a full-frame insert, or without
-  WebGL2 or a playable file. A new still replaces the last once loaded (#811).
-- **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
-  full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
-  `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips
-  and the shader maps the browser's read to the engine's. BT.2020 isn't
-  calibrated; a file decoded another way (HEVC, ProRes, a tiny one) may be off.
+Paused, the tab shows the engine's still. While the video plays, the clip's own
+file plays, muted, through the grade's LUT in a WebGL2 shader over the player,
+framed as the render is (#620, #633). What that live view can't do:
 
-On the integration fixtures the page's still is 1.72 in 255 off a full
-render of the matched grade (target under 2), a plain grade's 1.83. Paused
-2 s into the S-Log3 fixture, the live view is 2.20 off the engine's still
-(`colour-live.integration.test.ts`, bound 4). Every still but a picture
-file's is made a JPEG with ffmpeg's exact rounding and its matrix named
-(#1213): the usual rounding made it up to 2 levels dark (3.05 off here). In
-`colour-frame-live.integration.test.ts` the two tagged files' live views
-are 4.96 and 1.93 off the still, a `colr`-boxed log file's 0.28 off the
-plain one's (3.53 before), and in Safari, ungraded, the log file's was 0.42 off
-the engine (8.09 before). A 9:16 draft with a moving focus 10.80 (100.56
-unframed), a split 7.48 (107.07) and its still 7.80 (117.92).
+- It has only the LUT. Finishing and texts show in the still, a grade's mask in
+  neither (the tab says so, #917).
+- After a cut the file seeks. Until its frame is within 0.3 s, the player's own
+  picture shows, not marked Live (#916).
+- It doesn't show over a stale render, under an insert that fills the frame, or
+  without WebGL2 or a file the browser can play.
+- Browsers follow different colour tags (#639): Safari and Chrome with a GPU a
+  file's full-range and BT.601 tags, software Chrome (pinned, desktop) only an
+  MP4's `colr` box. The page learns which from two tiny clips and corrects for it.
+  BT.2020 isn't calibrated, and a file decoded another way (HEVC, ProRes, a tiny
+  one) may be off.
+
+How far apart they are, in 255, on the integration fixtures:
+
+| Compared | Off by |
+|---|---|
+| The tab's still and a full render, a plain grade | 1.83 |
+| The same, a matched grade | 1.72 |
+| Live view and still, S-Log3, paused (test's limit 4) | 2.20 |
+| Live view and still, two files with full-range or BT.601 tags | 4.96, 1.93 |
+| Live view of a log file with a `colr` box and of one without | 0.28 |
+| Live view and the render, playing, a 9:16 draft with a moving focus | 3.9 to 7.4 |
+| The same, a split screen | 7.48 |
+| Still and the render, the 9:16 draft and the split | 6.40, 7.80 |

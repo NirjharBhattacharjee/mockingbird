@@ -1,5 +1,6 @@
-import { type ColourInfo, fine, type Grade, type Matched } from "@mockingbird/wire";
+import { type ColourInfo, fine, type Grade, type Matched, type Thread } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useWorkspace } from "@/lib/context";
 import { unlessFolder } from "@/lib/library";
 import { changed, colour, isGone, noPicture, stills } from "./grade";
 
@@ -257,9 +258,9 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /**
  * The colour tab's side of a match: what the project can be matched against and the LUTs
  * in the library, the reference picked, a file dropped, and the match of `clip` (of `video`
- * in thread `thread`). A match's answer is only kept for the clip it was asked of.
+ * in `thread`). A match's answer is only kept for the clip it was asked of.
  */
-export function useColour(thread: string, video: string, clip: string) {
+export function useColour({ id: thread, project }: Thread, video: string, clip: string) {
   const [info, setInfo] = useState<ColourInfo>();
   const [picked, setPicked] = useState<string>();
   const [busy, setBusy] = useState<"drop" | "match">();
@@ -271,10 +272,14 @@ export function useColour(thread: string, video: string, clip: string) {
   const keyNow = useRef(key);
   keyNow.current = key;
 
+  const { t } = useWorkspace();
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    // Only the newest answer is used: an older one can come back after it.
+    const mine = ++asked.current;
     try {
       const got = await colour.info(thread);
-      if (alive.current) setInfo(got);
+      if (alive.current && mine === asked.current) setInfo(got);
     } catch {
       // Without a list the pickers are empty, and a match still says what's wrong.
     }
@@ -282,10 +287,17 @@ export function useColour(thread: string, video: string, clip: string) {
   useEffect(() => {
     alive.current = true;
     void load();
+    const off = t.subscribe((m) => {
+      // A file brought into the library is a reference too, and a whole thread arrives after a
+      // reconnect, when this list may have failed to come (#953).
+      if (m.type === "library" ? m.project === project : m.type === "thread" && m.thread === thread)
+        void load();
+    });
     return () => {
       alive.current = false;
+      off();
     };
-  }, [load]);
+  }, [load, t, project, thread]);
 
   /** Sends `file` to be kept with the project and picks it. */
   const drop = async (file: File, folders: string[] = []) => {

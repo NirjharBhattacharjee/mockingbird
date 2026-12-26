@@ -59,6 +59,10 @@ export function Wipe(props: {
           if (dragging.current) fromPointer(e.clientX);
           dragging.current = false;
         }}
+        // A touch the system cancels has no pointerup (#956).
+        onLostPointerCapture={() => {
+          dragging.current = false;
+        }}
       >
         {image(props.before, "before", props.beforeLabel)}
         {image(props.after, "after", props.afterLabel)}

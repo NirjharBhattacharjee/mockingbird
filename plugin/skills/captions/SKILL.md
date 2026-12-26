@@ -47,11 +47,24 @@ The rest is for an SRT you pass on yourself, to `motion` or to `render` as
 
 ## Style them
 
-`style` in a project's `captions` (`render`'s `captionStyle`) picks the look:
-`classic` (the default), `subtitle`
-for long-form (restrained, about 42 characters a line), `creator` (heavy
-capitals, the spoken word popping) or `pill`. Fields go on top of a preset,
-and `{ look: "<style id>" }` takes an approved motion look's font and accent.
+`style` in a project's `captions` picks the look: `classic` (the default),
+`subtitle` for long-form (restrained, about 42 characters a line), `creator`
+(heavy capitals, the spoken word popping) or `pill`. To change one, give an
+object with `preset` and the fields to change, such as
+`{ preset: "creator", active: "#00E5FF" }`:
+
+| Field | What it sets |
+|---|---|
+| `font`, `weight` | The family, one of the pinned ones or a file in the project's `assets/fonts` (a wrong name lists them), and 100–1000 |
+| `upper`, `tracking` | Capitals, and the space between letters in em (0.06 with capitals) |
+| `fill`, `stroke`, `outline`, `shadow` | The letters' colour, their outline's, how thick it is (0–0.5 of the text's height), and a shadow or none |
+| `active` | The colour of the spoken word, or of one written `*like this*` |
+| `pill` | A colour behind the spoken word |
+| `pop` | How much bigger the spoken word is drawn, 1–1.4 |
+| `keyword` | The colour of a word written `**like this**`, drawn 15% bigger |
+| `maxChars` | About how many characters fit on a line |
+| `look` | A motion style's id: its title font and accent, so the captions match the graphics |
+
 Chinese, Japanese and Thai captions come out a dozen characters a cue with no
 spaces; Arabic and Hebrew read right to left.
 

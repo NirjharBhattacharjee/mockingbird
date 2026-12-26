@@ -111,7 +111,7 @@ export async function withGrade<T>(
 /**
  * `GET /api/lut?grade=<JSON>`: the `.cube` the grade bakes to, the same text
  * `render` and the still put through `lut3d`, for the colour tab's live view
- * (docs/COLOUR.md §5); with `&moving=1`, the small one. It comes from memory
+ * (docs/COLOUR.md §11); with `&moving=1`, the small one. It comes from memory
  * and is never written.
  */
 export async function lutOf(url: URL): Promise<Response> {

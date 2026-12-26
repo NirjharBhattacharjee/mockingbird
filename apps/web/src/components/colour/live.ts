@@ -4,7 +4,7 @@ import { shownFrom } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { useMoving, useReplaced } from "@/lib/use-grade";
-import { fixFor, follows } from "./decode.ts";
+import { type Follows, fixFor, follows, UNKNOWN } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
 
@@ -214,20 +214,29 @@ export function useLive(
     st.view.fix(IDENTITY);
     if (canvas.current) delete canvas.current.dataset.fixed;
     let gone = false;
+    let late: ReturnType<typeof setTimeout> | undefined;
     fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
       .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))
       .then(async (tags) => {
         setFrames((had) => ({ ...had, [source]: tags.frames }));
-        const f = await follows();
-        if (gone || s.current !== st || !st.view) return;
-        st.view.fix(fixFor(f, tags, input));
-        draw();
+        const fix = (f: Follows) => {
+          if (gone || s.current !== st || !st.view) return false;
+          st.view.fix(fixFor(f, tags, input));
+          draw();
+          return true;
+        };
+        // Until the answer comes, go by a browser that follows no tag; then the frame is drawn again.
+        late = setTimeout(() => fix(UNKNOWN), 5000);
+        const known = await follows();
+        clearTimeout(late);
+        if (!fix(known)) return;
         // Frames drawn before this one weren't corrected for the file's tags.
         if (canvas.current) canvas.current.dataset.fixed = "";
       })
       .catch(() => {});
     return () => {
       gone = true;
+      clearTimeout(late);
     };
   }, [source, input, on]);
 

@@ -59,7 +59,8 @@ export function Finish(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-x-6 gap-y-3 @lg:grid-cols-2 @3xl:grid-cols-3">
+    // The numbers are wider here: a spread has five places, as 0.00825.
+    <div className="grid [&_input]:w-17 min-w-0 flex-1 grid-cols-1 content-start gap-x-6 gap-y-3 @lg:grid-cols-2 @3xl:grid-cols-3">
       {GROUPS.map((group) => (
         <div key={group.name} className="grid min-w-0 content-start gap-1">
           <h4
