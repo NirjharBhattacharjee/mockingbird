@@ -346,9 +346,9 @@ is built except the self-hosted cloud.
 
 ## 17. Versioning & how this doc evolves
 
-- A PR that changes architecture, data handling, a model or a tool updates
-  the matching doc (this one, [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md),
-  [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md), [WORKSPACE.md](./WORKSPACE.md))
-  in the same PR.
+- Update this doc (or [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md),
+  [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md),
+  [WORKSPACE.md](./WORKSPACE.md)) when changing user-facing contracts, models,
+  privacy boundaries, or database schema; internal refactors need not churn docs.
 - Releases follow semver on the git tag. The `0.x` series can still change
   any tool's parameters.

@@ -3,9 +3,8 @@
 This page says where each capability lives in the engine and which code may
 import which. The goal: to change one capability, you read its folder and
 nothing unrelated. `scripts/imports.ts` checks the rules below as part of
-`bun run lint`, so CI fails on a wrong import. Line limits per file are in
-[AGENTS.md §File size](../AGENTS.md#file-size), checked by
-`scripts/file-size.ts`.
+`bun run lint`, so CI fails on a wrong import. Line limits per file live in
+[`scripts/file-size.ts`](../scripts/file-size.ts).
 
 ## Layers
 
