@@ -181,7 +181,7 @@ line fits.
 **A style's typography**: `import { ROLES } from "STYLES"`; `ROLES[id]` is
 the style's `title` and `body` fonts (`{ family, weight }`) and its `ink`,
 `accent` and `background`, read from what it draws. Use them for anything
-you add to a look, and pass `captionStyle: { look: id }` to render so the
+you add to a look, and set the project's caption `style` to `{ look: id }` so the
 captions match.
 
 **Sounds**: `sfx("whoosh" | "pop" | "tick" | "impact" | "riser" |
