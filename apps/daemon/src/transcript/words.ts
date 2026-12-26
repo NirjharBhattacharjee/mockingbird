@@ -140,7 +140,8 @@ export const DEFAULT_SILENCE_DB = -35;
  * Where a source's words are kept: a file per source, model and language
  * under ~/.mockingbird/cache/words/. A source that changes on disk gets a new
  * one, so its old words are never used. `again` is whether its clock starts
- * again (#1170): words heard before that was known are at the wrong times.
+ * again (#1170): words heard before that was known are at the wrong times, and so are those from
+ * before its copy had no gaps of its own (#1231).
  */
 export function heardFile(
   source: string,
@@ -157,7 +158,7 @@ export function heardFile(
       JSON.stringify([
         ...[5, source, size, mtimeMs, resolve(model), language],
         ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
-        ...(again ? ["one clock"] : []),
+        ...(again ? ["one clock", 2] : []),
       ]),
     )
     .digest("hex")

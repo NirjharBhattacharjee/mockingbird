@@ -55,11 +55,12 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     const to = on ? Math.max(end, on.start + (firstOf(on, c) + 0.5) / on.rate) : end;
     const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
-    // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).
-    // 9 to 16 are RGB made BT.709: 1 to 8 of one had the wrong colours (#1248).
+    // 9 to 12 are RGB made BT.709: 1 to 4 of one had the wrong colours (#1248).
+    // 17 to 20, or 25 to 28 in RGB, are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong
+    // frame (#900), and 5 to 8, or 13 to 16, could have a gap (#1231).
     const rgb = RGB.test(p.pix) && !p.transfer;
     const kind =
-      (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4) + (rgb ? 8 : 0);
+      (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (rgb ? 8 : 0) + (path === own ? 0 : 16);
     const key = createHash("sha256")
       .update(JSON.stringify([kind, own, size, mtimeMs, from, to]))
       .digest("hex")

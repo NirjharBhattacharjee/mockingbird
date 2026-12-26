@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, launch, type Page, sideShows } from "./browser.ts";
+import { type launch, type Page, sideShows } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * The Review tab on the in-page fake server in the pinned headless Chrome
@@ -31,24 +30,14 @@ const CHIPS = `(() => {
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    await chrome?.close();
-    server?.stop(true);
+    await close?.();
   });
 
   // The page before is closed, so a save it still has pending can't write over the next one's.

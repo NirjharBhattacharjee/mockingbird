@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { dockShows, type launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * The Colour tab's number fields and its controls shut mid-change (#559), in
@@ -27,27 +26,14 @@ const typeIn = async (page: Page, text: string) => {
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number fields", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   const open = async (id: string) => {
