@@ -112,7 +112,8 @@ option, its range and its default, and that list is the one to go by
   `chromeMissing` and `whisperServerError`. `whisperServerPending` means
   whisper-server was only slow to answer; `mockingbird doctor` waits longer.
 - **In a workspace thread** the tools write only in that thread's folder, and
-  `edit` and `render` take only its project files
+  `edit` and `render` take only its project files. `render` lists only
+  `project`, `draft`, `soundOnly`, `captions` and `out` there
   ([WORKSPACE.md](./WORKSPACE.md)).
 
 The four screen inspection tools report the supplied file and pixel coordinate

@@ -2,7 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeFile } from "@mockingbird/motion/children";
+import { RGB } from "../effects/clear.ts";
 import { EARLY, firstOf, heldAt } from "../inspect/held.ts";
+import { RGB_709 } from "../inspect/matrix.ts";
 import { type Grid, probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { hit } from "../install/cache.ts";
@@ -52,14 +54,17 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
     // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).
-    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4);
+    // 9 to 16 are RGB made BT.709: 1 to 8 of one had the wrong colours (#1248).
+    const rgb = RGB.test(p.pix) && !p.transfer;
+    const kind =
+      (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4) + (rgb ? 8 : 0);
     const key = createHash("sha256")
       .update(JSON.stringify([kind, own, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
     if (!made.has(file))
-      made.set(file, makeProxy(path, from, to, file, !p.grid, on && Math.min(from, EARLY)));
+      made.set(file, makeProxy(path, from, to, file, !p.grid, rgb, on && Math.min(from, EARLY)));
     await made.get(file);
     // The proxy starts where the clip's input opened, and can end a frame short of it. Off a grid
     // it ends with its last frame, seconds short on a still screen: render holds that one (#899).
@@ -82,6 +87,7 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
  * Off a grid, each frame keeps its time to the source's tick: on the output rate's, a frame a
  * few milliseconds after its place would move to it (#851). On one, `from` is a frame's time, and
  * the file is opened `early` seconds before it, so that frame isn't dropped for a rounding.
+ * An `rgb` one is made BT.709.
  */
 async function makeProxy(
   path: string,
@@ -89,6 +95,7 @@ async function makeProxy(
   to: number,
   file: string,
   off: boolean,
+  rgb: boolean,
   early = 0,
 ) {
   if (hit(file)) return;
@@ -107,7 +114,7 @@ async function makeProxy(
           "-map",
           "0:a:0?",
           "-vf",
-          "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
+          `${rgb ? `${RGB_709},` : ""}scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'`,
         ],
         ...(off ? ["-fps_mode", "passthrough", "-enc_time_base", "demux"] : []),
         ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],

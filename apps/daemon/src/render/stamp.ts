@@ -112,6 +112,7 @@ export const ENGINE_CODE = [
   "../captions/burn.ts",
   "../captions/style.ts",
   "../inspect/held.ts",
+  "../inspect/matrix.ts",
   "../inspect/probe.ts",
   "../inspect/track.ts",
   "../png.ts",

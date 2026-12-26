@@ -98,3 +98,18 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   },
   60_000,
 );
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "a wait on a page that crashed ends, and says it doesn't answer (#1276)",
+  async () => {
+    const chrome = await launch();
+    try {
+      const page = await chrome.open("about:blank");
+      await page.goto("chrome://crash").catch(() => {});
+      await expect(page.until("true", 100)).rejects.toThrow("the page doesn't answer");
+    } finally {
+      await chrome.close();
+    }
+  },
+  20_000,
+);
