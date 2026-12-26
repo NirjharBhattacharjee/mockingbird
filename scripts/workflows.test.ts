@@ -429,6 +429,8 @@ test("dco exempts only same-repo promote/* -> main commits already on origin/sta
 test("tier0-review uses pull_request_target with no checkout and only statuses: write", () => {
   const tier0 = workflow("tier0-review");
   expect(Object.keys(tier0.on)).toEqual(["pull_request_target"]);
+  // Job name must not be "review", or its check-run would satisfy a required `review` status on every PR.
+  expect(Object.keys(tier0.jobs)).not.toContain("review");
   expect(tier0.permissions).toEqual({
     contents: "read",
     "pull-requests": "read",
@@ -443,7 +445,12 @@ sh(
   () => {
     const runTier0 = (
       files: { filename: string; previous_filename?: string }[],
-      { changed = files.length, headAfter = "abc", base = "staging", baseAfter = base } = {},
+      {
+        changed = files.length,
+        headAfter = "abc",
+        base = "staging",
+        baseAfter = base,
+      }: { changed?: number; headAfter?: string; base?: string; baseAfter?: string } = {},
     ) => {
       const dir = mkdtempSync(join(tmpdir(), "tier0-"));
       writeFileSync(
@@ -482,7 +489,8 @@ if [ -n "$jq" ]; then exec jq -r "$jq" "${dir}/$file"; else exec cat "${dir}/$fi
       );
       chmodSync(join(dir, "gh"), 0o755);
       const script =
-        workflow("tier0-review").jobs.review?.steps.find((s) => s.id === "check")?.run ?? "";
+        workflow("tier0-review").jobs["tier0-check"]?.steps.find((s) => s.id === "check")?.run ??
+        "";
       const ran = Bun.spawnSync(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
         {
