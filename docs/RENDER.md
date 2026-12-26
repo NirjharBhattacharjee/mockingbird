@@ -177,6 +177,10 @@ changed speeds, reversed clips and J and L cuts, 5 to 9 of the 23 cuts had a hol
 longest 38 to 58 ms, depending on the frame rate. Now none has. A tone cut out right after each clip is at least 36 dB
 under the speech, where it was 21, and nearly as much is there with no tone at all. Where a file's sound stops before the clip does, the rest is silent.
 
+Each clip's file is opened 0.1 s before the clip, and what's before it is cut off again (`opened` in
+`render/camera.ts`, #1215). A seek to a keyframe reads none of the sound ahead of it, which AAC, Opus
+and MP3 need to start with, so a clip that began on one had up to 41 ms of silence first.
+
 Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
 where rounding makes it longer, by less than a frame, its last frame is held. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
 sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal
