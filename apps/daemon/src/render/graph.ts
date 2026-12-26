@@ -290,6 +290,7 @@ export function renderGraph(
  */
 function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
   const steps: string[] = [];
+  const sounds = audio ? chainSounds(clips, fps) : [];
   let v = "[v0]";
   const first = (clips[0] as Placed).at;
   clips.slice(1).forEach((c, k) => {
@@ -304,10 +305,11 @@ function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
         ? `${v}[v${i}]xfade=transition=${t.type}:duration=${seen / fps}:offset=${((c.at - first) / fps).toFixed(6)}${nv}`
         : // concat's timebase isn't xfade's: set it back.
           `${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`,
+      ...sounds.slice(k, i),
     );
     v = nv;
   });
-  return [...steps, ...(audio ? chainSounds(clips, fps) : [])].join(";");
+  return steps.join(";");
 }
 
 /** A size in pixels rounded to an even number, at least 2. */

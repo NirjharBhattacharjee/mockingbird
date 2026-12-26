@@ -143,7 +143,7 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   );
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
-    "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[a0][a1]acrossfade=d=0.5[ja1];[ja1][a2]concat=n=2:v=0:a=1[speech]",
+    "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
   );
   // 2 + 2 - 0.5 + 1 = 4.5 s of sound.
   expect(graph).toEndWith("[speech]atrim=duration=4.5[a]");
