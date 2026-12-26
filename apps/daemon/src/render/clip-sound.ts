@@ -74,7 +74,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const speed =
     by === 1
       ? ""
-      : `${longer(`s${i}`, long, 0.1 * Math.max(1, by))},${tempo(by)},atrim=duration=${num(long / by)}`;
+      : `${longer(`s${i}`, long, 0.1 * Math.max(1, by))},${tempo(by, String(i))},atrim=duration=${num(long / by)}`;
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }

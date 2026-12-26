@@ -38,10 +38,10 @@ test("speed and transitions set where each clip starts and how long the cut is",
     ]),
   ).toEqual({ starts: [0, 3.5, 7.5], length: 9.5 });
   // atempo takes 0.5-2 a step.
-  expect(tempo(2)).toBe("atempo=2");
-  expect(tempo(4)).toBe("atempo=2,atempo=2");
-  expect(tempo(0.25)).toBe("atempo=0.5,atempo=0.5");
-  expect(tempo(1.5)).toBe("atempo=1.5");
+  expect(tempo(2)).toEndWith("a=1,atempo=2");
+  expect(tempo(4)).toEndWith("a=1,atempo=2,atempo=2");
+  expect(tempo(0.25)).toEndWith("a=1,atempo=0.5,atempo=0.5");
+  expect(tempo(1.5)).toEndWith("a=1,atempo=1.5");
 });
 
 test("moves frame each frame with perspective, eased between them", () => {
