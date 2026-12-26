@@ -247,8 +247,7 @@ More: [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
 
 Code lives in `apps/daemon` (the engine: commands and the MCP server) and
 `packages/` (audio, speech detection, speech-to-text, captions, motion
-graphics, storage). The agent skills are a submodule in `agent-skills/`; see
-[AGENTS.md](../AGENTS.md).
+graphics, storage); see [AGENTS.md](../AGENTS.md).
 
 # Design docs
 

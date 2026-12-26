@@ -147,9 +147,9 @@ These are enforced, not stylistic suggestions:
 - **Headless-testable.** Point 4 of §2: every tool must run and be
   testable with no GUI, mic or permission prompt. If your change makes that
   untestable, that's a design problem to raise before merging, not after.
-- **Files stay short.** Each file has a line limit by type (code 350,
-  docs 500, tests 600, entry points 200); see
-  [AGENTS.md §File size](./AGENTS.md#file-size). `bun run lint` checks it.
+- **Files stay short.** Each file has a line limit by type (entry points 200,
+  tests 600, code and docs 500; motion styles exempt); see
+  [`scripts/file-size.ts`](./scripts/file-size.ts). `bun run lint` checks it.
 - **Degrade, don't break.** Point 5 of §2: a dependency dying should degrade
   functionality, not break every tool. New integrations with external
   processes (a new ASR backend, say) need a defined fallback
@@ -249,18 +249,12 @@ A PR that only "probably passes CI" is not ready for review — run it first.
 New code needs new tests; a bug fix without a regression test that would
 have caught the bug is treated as incomplete.
 
-## 9. Docs move in the same PR as the change
+## 9. Docs
 
-This project treats documentation as load-bearing, not optional:
-
-- Any PR that changes architecture, adds/removes a dependency, or moves
-  where state lives **must** update `docs/ARCHITECTURE.md` in the same PR
-  ([ARCHITECTURE.md §17](./docs/ARCHITECTURE.md#17-versioning--how-this-doc-evolves)).
-- Any PR that changes data handling, storage, or network behavior must
-  reconcile with `docs/SECURITY_PRIVACY.md` in the same PR.
-- Any PR that adds, removes, or swaps a model must update `docs/MODELS.md`.
-- If review finds the docs and the code disagree, that's a bug against the
-  docs, filed and fixed like any other — don't leave it for later.
+Update the relevant doc (`docs/ARCHITECTURE.md`, `docs/SECURITY_PRIVACY.md`,
+`docs/MODELS.md`, `docs/DATABASE.md`, `docs/MCP.md`, or `docs/WORKSPACE.md`)
+when a PR changes user-facing behavior, tool contracts, models, security/privacy,
+or database schema. Internal refactors do not need doc churn.
 
 ## 10. Pull request process
 
