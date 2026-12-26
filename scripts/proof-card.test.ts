@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { appendDigest, classify, formatCard } from "./proof-card.ts";
+import { appendDigest, changedPaths, classify, formatCard } from "./proof-card.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "mb-proof-card-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -72,4 +72,37 @@ test("appendDigest writes and appends HTML-escaped cards with local image figure
   expect(updated).toContain("echo $$ &amp;&amp; echo $&amp; (updated)");
   expect(updated).not.toContain("Fix &lt;script&gt; escaping");
   expect(updated).toContain('id="pr-11"');
+});
+
+test("changedPaths preserves both sides of renames and non-ASCII filenames unquoted", () => {
+  const repo = mkdtempSync(join(dir, "repo-"));
+  const run = (...args: string[]) => {
+    const r = Bun.spawnSync(["git", ...args], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+    return r.stdout.toString().trim();
+  };
+  run("init", "-q", "-b", "main");
+  run("config", "user.name", "Test");
+  run("config", "user.email", "test@example.com");
+  mkdirSync(join(repo, "packages/store/src"), { recursive: true });
+  mkdirSync(join(repo, "docs"), { recursive: true });
+  writeFileSync(join(repo, "packages/store/src/db.ts"), "export const a = 1;\n");
+  run("add", ".");
+  run("commit", "-q", "-m", "base");
+  const base = run("rev-parse", "HEAD");
+
+  run("mv", "packages/store/src/db.ts", "docs/db.ts");
+  writeFileSync(join(repo, "packages/store/src/café.ts"), "export const b = 2;\n");
+  run("add", ".");
+  run("commit", "-q", "-m", "rename and non-ascii");
+  const head = run("rev-parse", "HEAD");
+
+  const paths = changedPaths(base, head, repo);
+  expect(paths).toContain("packages/store/src/db.ts");
+  expect(paths).toContain("docs/db.ts");
+  expect(paths).toContain("packages/store/src/café.ts");
+  expect(classify(paths)).toEqual({
+    tier: 2,
+    riskPaths: expect.arrayContaining(["packages/store/src/db.ts", "packages/store/src/café.ts"]),
+  });
 });

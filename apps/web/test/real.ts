@@ -25,13 +25,8 @@ export async function workspace(o: WorkspaceOptions = {}) {
   const root = mkdtempSync(join(tmpdir(), o.prefix ?? "web-real-"));
   const home = join(root, "home");
   const projects = join(root, "projects");
-  mkdirSync(home, { recursive: true });
-  mkdirSync(projects, { recursive: true });
   const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
   const real = saved.home ?? join(homedir(), ".mockingbird");
-  shareInto(real, home);
-  process.env.MOCKINGBIRD_HOME = home;
-  process.env.MOCKINGBIRD_PROJECTS = projects;
 
   const restore = () => {
     for (const [k, v] of [
@@ -48,10 +43,16 @@ export async function workspace(o: WorkspaceOptions = {}) {
     await removeDir(root);
   };
 
-  const { startServer } = await import("../../daemon/src/workspace/server.ts");
-  let server: Awaited<ReturnType<typeof startServer>> | undefined;
+  let server: { url: string; stop(): Promise<void> } | undefined;
   let chrome: Awaited<ReturnType<typeof launch>> | undefined;
   try {
+    mkdirSync(home, { recursive: true });
+    mkdirSync(projects, { recursive: true });
+    shareInto(real, home);
+    process.env.MOCKINGBIRD_HOME = home;
+    process.env.MOCKINGBIRD_PROJECTS = projects;
+
+    const { startServer } = await import("../../daemon/src/workspace/server.ts");
     const agents = o.agents ?? [scripted(o.script ?? defaultScript)];
     const srv = await startServer({ home, agents, page: buildPage() });
     server = srv;

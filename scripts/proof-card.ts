@@ -130,11 +130,18 @@ export function appendDigest(
   return `${file}#pr-${pr}`;
 }
 
-function git(args: string[]): string {
-  const r = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
+function git(args: string[], cwd?: string): string {
+  const r = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
   if (r.exitCode !== 0)
     throw new Error(`git ${args.join(" ")} failed: ${r.stderr.toString().trim()}`);
-  return r.stdout.toString().trim();
+  return r.stdout.toString();
+}
+
+/** Lists every changed path (both sides of renames, unquoted NUL-delimited) between base and head. */
+export function changedPaths(base: string, head: string, cwd?: string): string[] {
+  return git(["diff", "-z", "--no-renames", "--name-only", `${base}...${head}`], cwd)
+    .split("\0")
+    .filter(Boolean);
 }
 
 if (import.meta.main) {
@@ -165,11 +172,9 @@ if (import.meta.main) {
     );
     process.exit(2);
   }
-  const baseSha = git(["rev-parse", values.base]);
-  const headSha = git(["rev-parse", values.head]);
-  const changed = git(["diff", "--name-only", `${baseSha}...${headSha}`])
-    .split("\n")
-    .filter(Boolean);
+  const baseSha = git(["rev-parse", values.base]).trim();
+  const headSha = git(["rev-parse", values.head]).trim();
+  const changed = changedPaths(baseSha, headSha);
   const { tier, riskPaths } = classify(changed);
   const images = values.image ?? [];
   const day = new Date().toISOString().slice(0, 10);
