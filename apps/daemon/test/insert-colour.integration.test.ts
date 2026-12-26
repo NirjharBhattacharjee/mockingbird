@@ -85,7 +85,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
       .toString()
       .trim();
     const m = /smpte170m|bt470bg/.test(matrix) ? "smpte170m" : "bt709";
-    const vf = `select='eq(n,${n})',scale=in_color_matrix=${m},format=rgb24`;
+    const vf = `select='eq(n,${n})',scale=${W}:${H}:in_color_matrix=${m},format=rgb24`;
     const raw = ffmpeg(
       ...["-i", file, "-vf", vf, "-frames:v", "1"],
       ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -188,8 +188,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
       const top = { x: 0, y: 0, w: 1, h: 0.25 };
       for (const tags of [["none"], ["none", "bt709"], ["bt709", "none"], ["smpte170m", "none"]]) {
         for (const insert of ["bars.png", "bars-none.mp4"]) {
-          // An untagged insert beside BT.601 is still read as BT.601.
-          if (insert === "bars-none.mp4" && tags[0] === "smpte170m") continue;
           for (const mode of [{}, { draft: true, kind: "draft" }, { cache: true }]) {
             const out = at(`over-${count++}.mp4`);
             const clips = tags.map((tag) => ({ path: main(tag), ...bare }));
@@ -227,6 +225,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     },
     240_000,
   );
+
+  test("an untagged video insert shows the same colours over any footage (#1225)", async () => {
+    const plain = shot(at("bars-709.mp4"));
+    const { shot: gradedWant } = await on("grey-709.mp4", "bars-709.mp4", [grade]);
+    for (const [effects, want] of [
+      [[], plain],
+      [[grade], gradedWant],
+    ] as const) {
+      for (const main of ["grey-none.mp4", "grey-709.mp4", "grey-601.mp4", "hlg.mkv"]) {
+        for (const mode of [{}, { draft: true, kind: "draft" as const }, { cache: true }]) {
+          const out = at(`out-${count++}.mp4`);
+          const inserts = [{ path: at("bars-none.mp4"), from: 0, to: 0.4, effects: [...effects] }];
+          await render(at(main), [{ from: 0, to: 0.4 }], { ...mode, inserts, out });
+          near(shot(out), want);
+        }
+      }
+    }
+  }, 180_000);
 
   const flatGrade: Effect = { ...grade, exposure: 0.001 };
   const half = { from: 0, to: 0.2 };

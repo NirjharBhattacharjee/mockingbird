@@ -241,7 +241,7 @@ More: [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
 | `bun run typecheck` | Type-check |
 | `bun run lint` / `bun run format` | Check / fix style |
 | `bun run bench:models` | Compare Whisper models |
-| `bun run bench:colour` | Score the reference match ([COLOUR_BENCH.md](./COLOUR_BENCH.md)) |
+| `bun run bench:colour` | Score the reference match ([COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results)) |
 | `bun run bench:grade` | Score the film grade, and bad grades, against a real film's colourist ([COLOUR_FILM.md](./COLOUR_FILM.md)) |
 | `bun apps/daemon/src/cli.ts <cmd>` | The `mockingbird` command, from a clone |
 
@@ -254,7 +254,7 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 
 - **[PHILOSOPHY.md](./PHILOSOPHY.md)** — why this exists and what it must
   never become: free, every feature, open to everyone, local-first.
-- **[MCP.md](./MCP.md)** — the tools an agent gets, their options, and where
+- **[MCP.md](./MCP.md)** — what each tool is for, `render`'s options, and where
   results go.
 - **[MCP_PROJECTS.md](./MCP_PROJECTS.md)** — project files and `edit`.
 - **[MCP_MOTION.md](./MCP_MOTION.md)** — `motion`, `look` and `music`.

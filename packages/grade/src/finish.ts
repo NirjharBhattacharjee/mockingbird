@@ -34,7 +34,10 @@ const lut = (r: string, g = r, b = r) => `lutrgb=r='${r}':g='${g}':b='${b}'`;
 const above = (t: number) => `clip((val-${n(t * MAX)})*${n(1 / Math.max(1 - t, 0.001))},0,${MAX})`;
 const scaled = (k: number) => `clip(val*${n(k)},0,${MAX})`;
 
-/** Halation: highlights blurred wider in red than in blue, tinted, added back. */
+/**
+ * Halation: highlights blurred wider in red than in blue, tinted, added back. The radii, 1.4 to 1
+ * to 0.7 for red, green and blue, are Deep Analog's (Mu 2026, arxiv.org/abs/2608.14702).
+ */
 function halation(f: FinishSettings, w: number, l: (s: string) => string): string {
   const s = f.halationRadius * w;
   const hue = f.halationHue / 60;
@@ -120,7 +123,7 @@ function vignette(f: FinishSettings, l: (s: string) => string): string {
  * Grain: a field of fixed-seed noise round a flat grey (luma noise, the same
  * in all three channels, and colour noise, one per channel), blurred to the
  * grain's size, added to the picture in proportion to 4x(1-x): 1 in the
- * mids, 0.19 at 0.05 and at 0.95.
+ * mids, 0.19 at 0.05 and at 0.95. Strongest in the mids is how AV1's film grain has it (Norkin).
  */
 function grain(f: FinishSettings, w: number, l: (s: string) => string): string {
   const c = f.grainColor;

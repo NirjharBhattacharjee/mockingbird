@@ -18,6 +18,7 @@ import { compile, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
+import { to709, toJpeg } from "../inspect/matrix.ts";
 import { type Grid, probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
@@ -129,7 +130,7 @@ async function draw(o: Composed): Promise<string | undefined> {
   // A caption line can hold another clip's words, at a transition or a J or L cut.
   if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-5"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-6"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
@@ -231,6 +232,8 @@ async function render(
     if (!video) return;
     mkdirSync(folder, { recursive: true });
     const part = `${jpg}.${process.pid}.part.jpg`;
+    const { matrix } = await probe(join(temp, video), { grid: false });
+    const label = to709(matrix, false);
     // The frame on screen at the moment (#1183): the last one that has come by then, each
     // written over the one before. What's more than a second ahead of it is skipped.
     const skipped = Math.max(0, whole.shows - 1);
@@ -238,7 +241,15 @@ async function render(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-copyts"],
         ...["-ss", `${skipped}`, "-i", join(temp, video), "-fps_mode", "passthrough"],
-        ...["-vf", `trim=end=${whole.shows},scale=${o.w}:-2`, "-update", "1", "-q:v", "4", part],
+        ...[
+          "-vf",
+          `trim=end=${whole.shows},${label ? `${label},` : ""}${toJpeg(o.w)}`,
+          "-update",
+          "1",
+          "-q:v",
+          "4",
+          part,
+        ],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
     );

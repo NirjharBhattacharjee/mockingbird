@@ -81,8 +81,8 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("stills a frame a
   test("a second a frame: stills closer than that, up to where the picture ends", async () => {
     numbered("slow.mp4", "1");
     run("-i", at("slow.mp4"), "-f", "lavfi", "-i", "sine=d=6", "-c:v", "copy", at("slow-on.mp4"));
-    // The next frame at each, and the last one from when it starts: the render's rule.
-    expect((await call("slow.mp4", 0.4, 0, 1.9)).seen).toEqual([0, 1, 1, 2, 2]);
+    // The frame nearest each, as the render has it, and the last one until it's over.
+    expect((await call("slow.mp4", 0.4, 0, 1.9)).seen).toEqual([0, 0, 1, 1, 2]);
     expect((await call("slow-on.mp4", 0.5, 0.5)).seen).toEqual([1, 1, 2, 2, 2]);
   }, 60_000);
 
