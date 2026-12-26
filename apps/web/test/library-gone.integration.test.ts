@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { launch, type Page } from "./browser.ts";
+import type { launch, Page } from "./browser.ts";
+import { serveScript } from "./serve.ts";
 
 /**
  * A project's library alone in the pinned headless Chrome (#559): a dropped
@@ -13,6 +14,7 @@ const LIB = `${DIALOGS}.find((d) => d.querySelector("[data-group]"))`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
   let page: Page;
   beforeAll(async () => {
@@ -21,21 +23,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
       define: { "process.env.NODE_ENV": '"production"' },
     });
     const script = await built.outputs[0]?.text();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: (req) =>
-        new URL(req.url).pathname === "/page.js"
-          ? new Response(script, { headers: { "content-type": "text/javascript" } })
-          : new Response('<!doctype html><body><script type="module" src="/page.js"></script>', {
-              headers: { "content-type": "text/html" },
-            }),
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await serveScript(script));
   });
   afterAll(async () => {
-    await chrome?.close();
-    server?.stop(true);
+    await close?.();
   });
   const open = async () => {
     page = await chrome.open(`http://127.0.0.1:${server.port}/`);

@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import type { launch, Page } from "./browser.ts";
 import { bar, clips, go, hand, PANEL, pick, q, rows, said, saved, versions } from "./hand-page.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * Editing by hand where it lost or spoiled a change (#915, #918, #931, #957),
@@ -35,27 +34,14 @@ const pointer = (page: Page, type: string, dx: number, o: object = {}) =>
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses nothing", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   const open = async (hash = "#t2", size = { width: 1440, height: 900 }) => {

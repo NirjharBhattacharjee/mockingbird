@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { launch } from "./browser.ts";
+import { serveScript } from "./serve.ts";
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "an hour of captions isn't drawn again on each frame the video plays (#944)",
@@ -10,17 +10,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       define: { "process.env.NODE_ENV": '"production"' },
     });
     const script = await built.outputs[0]?.text();
-    const server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: (req) =>
-        new URL(req.url).pathname === "/page.js"
-          ? new Response(script, { headers: { "content-type": "text/javascript" } })
-          : new Response('<!doctype html><body><script type="module" src="/page.js"></script>', {
-              headers: { "content-type": "text/html" },
-            }),
-    });
-    const chrome = await launch();
+    const { server, chrome, close } = await serveScript(script);
     try {
       const page = await chrome.open(`http://127.0.0.1:${server.port}/`);
       const word = (n: number) => `document.querySelectorAll("[data-word]")[${n}]`;
@@ -43,8 +33,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.eval("window.lock(true)");
       await page.until(`${word(10)}.disabled && ${word(8999)}.disabled`);
     } finally {
-      await chrome.close();
-      server.stop(true);
+      await close();
     }
   },
   30_000,

@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
+import { allText, GIT_WORDS, type launch, type Page, versionsIn } from "./browser.ts";
 import {
   BAR,
   bar,
@@ -22,6 +20,7 @@ import {
   shot,
   versions,
 } from "./hand-page.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * Changing the timeline by hand (#384), in the pinned headless Chrome on the
@@ -33,27 +32,14 @@ import {
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by hand", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   const open = async (o: { width: number; height: number; dark?: boolean }, hash: string) => {

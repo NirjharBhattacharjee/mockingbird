@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
+import { allText, GIT_WORDS, type launch, type Page, versionsIn } from "./browser.ts";
+import { servePage, shot } from "./serve.ts";
 
 /**
  * The video panel in the pinned headless Chrome, on the in-page fake server
@@ -10,13 +9,6 @@ import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./
  * player and phone width. The tests of changing the timeline by hand are in
  * hand.integration.test.ts.
  */
-
-const shots = process.env.MOCKINGBIRD_SHOTS;
-const shot = async (page: Page, name: string) => {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
 
 const PANEL = `document.querySelector('#review-panel')`;
 const panelText = (page: Page) => page.eval<string>(`${allText(PANEL)}`);
@@ -28,24 +20,14 @@ const versions = (page: Page) => page.eval<number>(versionsIn(PANEL));
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    await chrome?.close();
-    server?.stop(true);
+    await close?.();
   });
 
   const open = async (o: { width: number; height: number; dark?: boolean }, hash: string) => {

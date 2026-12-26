@@ -7,11 +7,11 @@ import {
   buildPage,
   GIT_WORDS,
   launch,
-  type Page,
   removeDir,
   sideShows,
   versionsIn,
 } from "./browser.ts";
+import { shot } from "./serve.ts";
 
 /**
  * Fixing a misheard caption word by hand (#408), in the pinned headless
@@ -23,13 +23,6 @@ import {
 
 const root = mkdtempSync(join(tmpdir(), "web-captions-"));
 afterAll(() => removeDir(root));
-
-const shots = process.env.MOCKINGBIRD_SHOTS;
-const shot = async (page: Page, name: string) => {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
 
 /** hello.wav's words, each word's middle where Whisper's base.en heard it, "Mockingbird" misheard. */
 const HEARD = (
