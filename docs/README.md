@@ -274,5 +274,3 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where
 to report a vulnerability privately.
-
-If code contradicts a doc, the doc is wrong and gets fixed in the same PR.
