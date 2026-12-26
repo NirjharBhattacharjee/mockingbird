@@ -23,7 +23,7 @@ type Job = {
   strategy?: {
     matrix: { os?: string | string[]; include?: string | { os: string; part?: string }[] };
   };
-  steps: { id?: string; run?: string }[];
+  steps: { id?: string; uses?: string; if?: string; env?: Record<string, string>; run?: string }[];
 };
 type Workflow = {
   on: Record<string, { paths?: string[]; branches?: string[]; tags?: string[] } | null>;
@@ -105,19 +105,23 @@ const value = (expression: string, github: object, needs: object = {}) =>
     "github",
     "needs",
     "format",
+    "startsWith",
     `return ${expression.replace(/^\$\{\{|\}\}$/g, "").replace(/(?<=\w)\.(?=\w)/g, "?.")}`,
-  )({ workflow: "ci", ...github }, needs, (text: string, ...args: string[]) =>
-    text.replace(/\{(\d)\}/g, (_, n) => String(args[n])),
+  )(
+    { workflow: "ci", ...github },
+    needs,
+    (text: string, ...args: string[]) => text.replace(/\{(\d)\}/g, (_, n) => String(args[n])),
+    (text: string, prefix: string) => String(text ?? "").startsWith(prefix),
   );
 
-test("a newer push cancels the older run of a PR or staging, and nothing else (#1052)", () => {
+test("a newer push cancels the older run of a PR, queues staging, and leaves main separate (#1052)", () => {
   const { group, "cancel-in-progress": cancel } = workflow("ci").concurrency;
   const name = (github: object, sha: string) =>
     group.replace(/\$\{\{.*?\}\}/g, (e) => String(value(e, { ...github, sha })));
   const replaces = (event: object) => name(event, "aaa") === name(event, "bbb");
   const { pull, staging, main } = EVENTS;
   expect([pull, staging, main].map(replaces)).toEqual([true, true, false]);
-  expect([pull, staging, main].map((e) => value(cancel, e))).toEqual([true, true, false]);
+  expect([pull, staging, main].map((e) => value(cancel, e))).toEqual([true, false, false]);
   const groups = [pull, staging, main].map((e) => name(e, "aaa"));
   expect(new Set(groups).size).toBe(3);
   // A PR's branch can have any name, staging's too: its number is what counts.
@@ -399,9 +403,144 @@ bash(
 );
 
 test("no Linux job installs ffmpeg past the shared step (#1065)", () => {
-  for (const name of ["ci", "install", "release"])
+  for (const name of ["ci", "install", "release", "nightly-integration"])
     for (const { steps } of Object.values(workflow(name).jobs))
       for (const { run } of steps) expect(run ?? "").not.toContain("apt-get");
+});
+
+test("dco exempts only same-repo promote/* -> main commits already on origin/staging", () => {
+  const step = workflow("ci").jobs.dco?.steps.find((s) => s.id === "check");
+  const promoteExpr = step?.env?.PROMOTE ?? "";
+  expect(promoteExpr).toContain("promote/");
+  const isPromote = (base: string, head: string, headRepo: string) =>
+    value(promoteExpr, {
+      repository: "o/r",
+      event: {
+        pull_request: { base: { ref: base }, head: { ref: head, repo: { full_name: headRepo } } },
+      },
+    });
+  expect(isPromote("main", "promote/abc123", "o/r")).toBe(true);
+  expect(isPromote("main", "promote/abc123", "fork/r")).toBe(false);
+  expect(isPromote("staging", "promote/abc123", "o/r")).toBe(false);
+  expect(isPromote("main", "agent/fix", "o/r")).toBe(false);
+  expect(step?.run).toContain('git merge-base --is-ancestor "$c" origin/staging');
+});
+
+test("tier0-review uses pull_request_target with no checkout and only statuses: write", () => {
+  const tier0 = workflow("tier0-review");
+  expect(Object.keys(tier0.on)).toEqual(["pull_request_target"]);
+  expect(tier0.permissions).toEqual({
+    contents: "read",
+    "pull-requests": "read",
+    statuses: "write",
+  });
+  for (const { steps } of Object.values(tier0.jobs))
+    for (const { uses } of steps) expect(uses ?? "").not.toContain("checkout");
+});
+
+sh(
+  "tier0-review posts review=success only when every changed path is under docs/ on staging",
+  () => {
+    const runTier0 = (
+      files: { filename: string; previous_filename?: string }[],
+      { changed = files.length, headAfter = "abc", base = "staging", baseAfter = base } = {},
+    ) => {
+      const dir = mkdtempSync(join(tmpdir(), "tier0-"));
+      writeFileSync(
+        join(dir, "pr1"),
+        JSON.stringify({ head: { sha: "abc" }, base: { ref: base }, changed_files: changed }),
+      );
+      writeFileSync(
+        join(dir, "pr2"),
+        JSON.stringify({
+          head: { sha: headAfter },
+          base: { ref: baseAfter },
+          changed_files: changed,
+        }),
+      );
+      writeFileSync(join(dir, "files"), JSON.stringify(files));
+      writeFileSync(join(dir, "calls"), "");
+      writeFileSync(join(dir, "pr_count"), "0");
+      writeFileSync(
+        join(dir, "gh"),
+        `#!/bin/bash
+if [ "$1" = api ] && [ "$2" = -X ] && [ "$3" = POST ]; then
+  echo "$*" >> "${dir}/calls"
+  exit 0
+fi
+url="" jq=""
+while [ $# -gt 0 ]; do case "$1" in --jq) jq="$2"; shift ;; repos/*) url="$1" ;; esac; shift; done
+case "$url" in
+  repos/o/r/pulls/9)
+    n=$(cat "${dir}/pr_count"); n=$((n + 1)); echo "$n" > "${dir}/pr_count"
+    file="pr$n" ;;
+  repos/o/r/pulls/9/files*) file=files ;;
+  *) echo "unexpected: $url" >&2; exit 9 ;;
+esac
+if [ -n "$jq" ]; then exec jq -r "$jq" "${dir}/$file"; else exec cat "${dir}/$file"; fi
+`,
+      );
+      chmodSync(join(dir, "gh"), 0o755);
+      const script =
+        workflow("tier0-review").jobs.review?.steps.find((s) => s.id === "check")?.run ?? "";
+      const ran = Bun.spawnSync(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+        {
+          env: {
+            PATH: `${dir}:${process.env.PATH}`,
+            GH_REPO: "o/r",
+            PR_NUMBER: "9",
+            HEAD_SHA: "abc",
+          },
+        },
+      );
+      const calls = readFileSync(join(dir, "calls"), "utf8").trim();
+      rmSync(dir, { recursive: true });
+      return {
+        code: ran.exitCode,
+        posted: calls.includes("statuses/abc") && calls.includes("context=review"),
+      };
+    };
+    expect(runTier0([{ filename: "docs/README.md" }])).toEqual({ code: 0, posted: true });
+    expect(runTier0([{ filename: "docs/a.md", previous_filename: "docs/b.md" }])).toEqual({
+      code: 0,
+      posted: true,
+    });
+    expect(runTier0([{ filename: "docs/a.md" }], { base: "main" })).toEqual({
+      code: 0,
+      posted: false,
+    });
+    expect(runTier0([{ filename: "docs/a.md" }], { baseAfter: "main" })).toEqual({
+      code: 0,
+      posted: false,
+    });
+    expect(runTier0([{ filename: "docs/a.md", previous_filename: "apps/a.ts" }])).toEqual({
+      code: 0,
+      posted: false,
+    });
+    expect(runTier0([{ filename: "docs/a.md" }, { filename: "README.md" }])).toEqual({
+      code: 0,
+      posted: false,
+    });
+    expect(runTier0([{ filename: "docs/a.md" }], { changed: 2 })).toEqual({
+      code: 0,
+      posted: false,
+    });
+    expect(runTier0([{ filename: "docs/a.md" }], { headAfter: "def" })).toEqual({
+      code: 0,
+      posted: false,
+    });
+  },
+);
+
+test("nightly-integration runs on schedule/dispatch on Linux only", () => {
+  const nightly = workflow("nightly-integration");
+  expect(Object.keys(nightly.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+  expect(mac("nightly-integration", "push")).toEqual([]);
+  const runs = nightly.jobs.integration?.steps.map((s) => s.run ?? "").join("\n") ?? "";
+  expect(runs).toContain("models pull modnet");
+  expect(runs).toContain("MOCKINGBIRD_CHROME=");
+  expect(runs).toContain(".mockingbird");
 });
 
 test("a failed job fails its run (#928)", () => {

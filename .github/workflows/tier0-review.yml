@@ -1,0 +1,68 @@
+name: tier0-review
+
+# Auto-approves docs-only PRs targeting staging (Tier 0) by posting the
+# required `review` commit status without invoking an LLM reviewer. Runs via
+# pull_request_target with no checkout so a PR cannot edit this workflow or run
+# untrusted code to approve itself.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: tier0-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post review=success for docs/**-only PRs targeting staging
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
+          current_head="$(jq -r '.head.sha' <<< "$pr")"
+          base_ref="$(jq -r '.base.ref' <<< "$pr")"
+          changed="$(jq -r '.changed_files' <<< "$pr")"
+          if [ "$base_ref" != "staging" ]; then
+            echo "Skipping: base branch is $base_ref, not staging."
+            exit 0
+          fi
+          if [ "$current_head" != "$HEAD_SHA" ]; then
+            echo "Skipping: PR head moved to $current_head."
+            exit 0
+          fi
+          if [ "$changed" -le 0 ] || [ "$changed" -gt 3000 ]; then
+            echo "Skipping: changed_files=$changed."
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add // []')"
+          count="$(jq 'length' <<< "$files")"
+          if [ "$count" -ne "$changed" ]; then
+            echo "Skipping: listed $count files, expected $changed."
+            exit 0
+          fi
+          if ! jq -e 'length > 0 and all(.[]; (.filename | startswith("docs/")) and ((.previous_filename // "docs/") | startswith("docs/")))' <<< "$files" >/dev/null; then
+            echo "Not Tier 0: PR touches files outside docs/."
+            exit 0
+          fi
+          after="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
+          if [ "$(jq -r '.head.sha' <<< "$after")" != "$HEAD_SHA" ] || [ "$(jq -r '.base.ref' <<< "$after")" != "staging" ]; then
+            echo "Skipping: PR head or base changed during check."
+            exit 0
+          fi
+          gh api -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \
+            -f state=success \
+            -f context=review \
+            -f description="Tier 0: docs-only PR"
