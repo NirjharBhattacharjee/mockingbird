@@ -443,7 +443,12 @@ sh(
   () => {
     const runTier0 = (
       files: { filename: string; previous_filename?: string }[],
-      { changed = files.length, headAfter = "abc", base = "staging", baseAfter = base } = {},
+      {
+        changed = files.length,
+        headAfter = "abc",
+        base = "staging",
+        baseAfter = base,
+      }: { changed?: number; headAfter?: string; base?: string; baseAfter?: string } = {},
     ) => {
       const dir = mkdtempSync(join(tmpdir(), "tier0-"));
       writeFileSync(
