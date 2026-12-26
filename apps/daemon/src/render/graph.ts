@@ -6,9 +6,10 @@ import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
-import { alike, fitted, soundOf } from "./clip-sound.ts";
+import { alike } from "./clip-sound.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
+import { chainSounds, clipSound } from "./sound-graph.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -125,14 +126,7 @@ export function renderGraph(
           `[e${i}]${tb ? tb.slice(1) : "null"}[v${i}]`,
         ].join(";")
       : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
-    if (!audio) return v;
-    const heard = (clip.heard.to - clip.heard.from) / fps;
-    const own = clip.sound ?? clip;
-    const has = (own.to - own.from) / (clip.speed ?? 1);
-    const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}${same}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(i, has, heard, clip.hush)}${same}[a${i}]`;
-    return `${v};${a}`;
+    return audio ? `${v};${clipSound(clip, i, fps, same)}` : v;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
   const joined = chained
@@ -239,7 +233,25 @@ export function renderGraph(
     ];
     if (blended) {
       // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue. Then laid
-      // over the picture as see-through as the insert is, or its clear parts blend as black (#907).
+      // over the untouched picture, or an insert with no colour tag takes the tag off the video.
+      // One that's see-through is laid as see-through as it is, or its clear parts blend as black
+      // (#907). A solid one is spared the work of that (#1230): at no opacity, `blend` gives its
+      // second picture, tagged as its first.
+      const solid =
+        !layer.clear && !effects.some((e) => e.mask || e.name === "chromakey" || e.name === "crop");
+      if (solid) {
+        return [
+          ...steps,
+          `${label(i)}split[ik${i}][iu${i}]`,
+          // Said to be yuv420p, or ffmpeg runs the second `blend` in RGB. Only this branch: the
+          // blend itself keeps the picture's full colour.
+          `[ik${i}]format=yuv420p[iy${i}]`,
+          `[iu${i}]format=gbrp[ig${i}]`,
+          `[i${i}]format=gbrp[ic${i}]`,
+          `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p[ir${i}]`,
+          `[iy${i}][ir${i}]blend=all_mode=normal:all_opacity=0:eof_action=pass:${when}${label(i + 1)}`,
+        ];
+      }
       return [
         ...steps,
         `${label(i)}split[ik${i}][iu${i}]`,
@@ -248,7 +260,6 @@ export function renderGraph(
         `[ih${i}]format=gbrp[ic${i}]`,
         `[ia${i}]alphaextract[im${i}]`,
         `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when}[ir${i}]`,
-        // Kept in RGB: as YUV, an insert with no colour tag took the tag off the whole video.
         `[ir${i}][im${i}]alphamerge,format=gbrap[il${i}]`,
         `[ik${i}][il${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
@@ -296,45 +307,27 @@ export function renderGraph(
  */
 function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
   const steps: string[] = [];
-  let [v, a] = ["[v0]", "[a0]"];
+  const sounds = audio ? chainSounds(clips, fps) : [];
+  let v = "[v0]";
   const first = (clips[0] as Placed).at;
   clips.slice(1).forEach((c, k) => {
     const i = k + 1;
     const before = clips[k] as Placed;
     // How many frames of each overlap: none if the transition is shorter than half a frame.
     const seen = before.at + before.frames - c.at;
-    const heard = before.heard.to - c.heard.from;
-    const last = i === clips.length - 1;
-    const [nv, na] = last ? ["[joined]", "[speech]"] : [`[jv${i}]`, `[ja${i}]`];
+    const nv = i === clips.length - 1 ? "[joined]" : `[jv${i}]`;
     const t = c.transition;
     steps.push(
       t && seen > 0
         ? `${v}[v${i}]xfade=transition=${t.type}:duration=${seen / fps}:offset=${((c.at - first) / fps).toFixed(6)}${nv}`
         : // concat's timebase isn't xfade's: set it back.
           `${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`,
+      ...sounds.slice(k, i),
     );
-    if (audio) {
-      const own = (c.heard.to - c.heard.from) / fps;
-      steps.push(
-        t && heard > 0
-          ? `[a${i}]${endsLast(own)}[ax${i}];${a}[ax${i}]acrossfade=d=${heard / fps}${na}`
-          : `${a}[a${i}]concat=n=2:v=0:a=1${na}`,
-      );
-    }
-    [v, a] = [nv, na];
+    v = nv;
   });
   return steps.join(";");
 }
-
-/**
- * A sound of `seconds` as it was, but it only ends once what reads it asks for more than it has.
- * Before ffmpeg 8, acrossfade stopped when its second sound had ended, faded or not, and a short
- * clip that arrived whole while the first still played was lost, with everything after it early
- * (#1073). apad gives its first 4096 samples of silence unasked and the rest when asked; none of
- * them are kept, as each frame of them starts where the sound ends.
- */
-const endsLast = (seconds: number) =>
-  `apad=pad_len=8192,aselect='lt(t,${num(seconds)}-0.5/sample_rate)'`;
 
 /** A size in pixels rounded to an even number, at least 2. */
 const evenSize = (n: number) => Math.max(2, Math.round(n / 2) * 2);

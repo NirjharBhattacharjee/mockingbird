@@ -81,7 +81,7 @@ async function kept(path: string, home: string, kind: "streams" | "photos"): Pro
   const real = realpathSync.native(path);
   const { size, mtimeMs } = statSync(real);
   // The number is the copies' version: a change to how they're made has to raise it.
-  const version = kind === "streams" ? 3 : 2;
+  const version = 3;
   const key = createHash("sha256").update(JSON.stringify([version, real, size, mtimeMs]));
   const folder = join(home, "cache", kind);
   const ext = kind === "streams" ? "copy" : "png";
@@ -116,6 +116,24 @@ async function kept(path: string, home: string, kind: "streams" | "photos"): Pro
  */
 export async function oneClock(path: string): Promise<string> {
   return (await startsAgain(path)) ? seekable(path) : path;
+}
+
+/**
+ * How long `path`, an MPEG-TS whose clock starts again, plays: as long as `seekable`'s copy of it,
+ * read the same way and written nowhere, for a list that needs only that (#1232). 0 if it can't be read.
+ */
+export async function lengthOnOneClock(path: string): Promise<number> {
+  const proc = spawn(
+    [
+      ...["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", ...READ, "-i", path],
+      ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "null"],
+      ...["-progress", "pipe:1", "-"],
+    ],
+    { stderr: "ignore" },
+  );
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  return Number(out.match(/.*out_time_us=(\d+)/s)?.[1] ?? 0) / 1e6;
 }
 
 /** `startsAgain` of each file read so far, as it was then. */

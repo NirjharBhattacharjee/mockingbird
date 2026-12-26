@@ -16,7 +16,8 @@ export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
 
 /**
- * `insert` with what its file says of how to read it. A still with no effects needs nothing. A
+ * `insert` with what its file says of how to read it. A still with no effects needs nothing, unless
+ * it's blended: only one that can be see-through is laid a second time (#1230). A
  * video with no tag is labelled BT.709, whatever is under it (#1225): ffmpeg took it for BT.601
  * over a tagged clip, and changed its colours. A picture with none is, in an edit that's `bt709`.
  */
@@ -26,9 +27,13 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   const insert = { ...given, path: await asPng(given.path) };
   const still = STILL.test(insert.path);
   const fx = !!insert.effects?.length;
-  if (still && !fx) return insert;
+  const blends = !!insert.blend && insert.blend !== "normal";
+  if (still && !fx && !blends) return insert;
   const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
   const decoder = alpha ? decoderFor(codec) : undefined;
+  const clear = CLEAR.test(pix) || !!decoder;
+  // A blend alone changes nothing about how a still is read.
+  if (still && !fx) return clear ? { ...insert, clear } : insert;
   const sdr = [
     labelled(decoder, matrix),
     (still ? undefined : toSdrFor(transfer)) ??
@@ -41,8 +46,8 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   return {
     ...insert,
     ...(sdr && { sdr }),
-    // Whether it can be see-through, which its effects keep (#887).
-    ...(fx && (CLEAR.test(pix) || decoder) && { clear: true }),
+    // Whether it can be see-through, which its effects and its blend keep (#887, #907).
+    ...((fx || blends) && clear && { clear }),
     ...(RGB.test(pix) && { rgb: true }),
     ...(decoder && { decoder }),
   };

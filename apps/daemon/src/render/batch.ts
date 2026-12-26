@@ -4,6 +4,7 @@ import { seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ffmpeg, graphFile, spawn } from "./run.ts";
+import { soundGraph } from "./sound-graph.ts";
 import type { Area, Shaped } from "./types.ts";
 
 /**
@@ -119,7 +120,8 @@ export async function sameSound(files: string[], dir: string): Promise<string[]>
  * each is encoded at a high quality, and they're joined without encoding
  * again. The sound is levelled after render's last pass, over all of it.
  * `heard`: the seconds of the cut made so far, over all batches. `number`:
- * the first clip's in the whole edit, from 0.
+ * the first clip's in the whole edit, from 0. `soundOnly`: the file has no
+ * picture, and none is read or encoded for it (#906).
  */
 export async function joinBatches(
   path: string,
@@ -130,6 +132,7 @@ export async function joinBatches(
     size: string;
     fps: number;
     split?: { top: Area; bottom: Area };
+    soundOnly?: boolean;
   },
   heard?: (seconds: number) => void,
   number = 0,
@@ -138,24 +141,28 @@ export async function joinBatches(
   // A J or L cut where two batches meet: one's sound is shorter than its
   // picture and the other's longer, and concat would start both of the next
   // file's streams after the longer. So the sound is kept and joined apart.
-  const apart = look.audio && runs.some(([a]) => clips[a]?.at !== clips[a]?.heard.from);
+  const { soundOnly = false } = look;
+  const apart =
+    soundOnly || (look.audio && runs.some(([a]) => clips[a]?.at !== clips[a]?.heard.from));
+  const sound = ["-map", "[a]", "-c:a", "pcm_f32le"];
   const files: string[] = [];
   const lasts: string[] = [];
   let done = 0;
   for (const [k, [a, b]] of runs.entries()) {
     const batch = clips.slice(a, b);
     const file = `batch-${k}.mkv`;
-    const sound = ["-map", "[a]", "-c:a", "pcm_f32le"];
     const args = [
       ...seekClips(path, batch),
-      ...graphFile(renderGraph(batch, { ...look, whole: true }), dir),
+      ...graphFile((soundOnly ? soundGraph : renderGraph)(batch, { ...look, whole: true }), dir),
       ...(apart ? [...sound, join(dir, `${file}.mka`)] : []),
-      "-map",
-      "[v]",
-      ...(look.audio && !apart ? sound : []),
-      // Encoded once more in the last pass, so near-lossless here.
-      ...["-c:v", "libx264", "-crf", "10", "-preset", "veryfast", "-pix_fmt", "yuv420p"],
-      join(dir, file),
+      ...(soundOnly
+        ? []
+        : [
+            ...["-map", "[v]", ...(look.audio && !apart ? sound : [])],
+            // Encoded once more in the last pass, so near-lossless here.
+            ...["-c:v", "libx264", "-crf", "10", "-preset", "veryfast", "-pix_fmt", "yuv420p"],
+            join(dir, file),
+          ]),
     ];
     const [from, to] = [number + a, number + b];
     await together(from, to, () =>
@@ -176,15 +183,15 @@ export async function joinBatches(
   writeFileSync(list, shown.flatMap((f, k) => [`file '${basename(f)}'`, lasts[k]]).join("\n"));
   const joined = join(dir, "joined.mkv");
   // Each batch's sound runs from its own first clip's to the next one's, exactly.
-  const mix = `${files.map((_, k) => `[${k + 1}:a]`).join("")}concat=n=${files.length}:v=0:a=1[a]`;
+  const mix = `${files.map((_, k) => `[${soundOnly ? k : k + 1}:a]`).join("")}concat=n=${files.length}:v=0:a=1[a]`;
   await ffmpeg(
     [
-      ...["-f", "concat", "-i", list],
+      ...(soundOnly ? [] : ["-f", "concat", "-i", list]),
       ...(apart
         ? [
             ...ready.flatMap((f) => ["-i", f]),
-            ...["-filter_complex", mix, "-map", "0:v", "-map", "[a]", "-c:a", "pcm_f32le"],
-            ...["-c:v", "copy"],
+            ...["-filter_complex", mix, ...(soundOnly ? [] : ["-map", "0:v", "-c:v", "copy"])],
+            ...sound,
           ]
         : ["-c", "copy"]),
       joined,

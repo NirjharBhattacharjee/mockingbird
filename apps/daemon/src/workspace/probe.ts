@@ -1,6 +1,8 @@
 import { realpathSync, statSync } from "node:fs";
 import type { SourceTags } from "@mockingbird/wire";
-import { colourTags, turns } from "./stills.ts";
+import { lengthOnOneClock, startsAgain } from "../inspect/stream.ts";
+import { turns } from "./in-turn.ts";
+import { colourTags } from "./stills.ts";
 
 /** What ffprobe makes of a library file, each file read once (#458, #580). */
 
@@ -26,7 +28,10 @@ async function probe(path: string): Promise<Probed> {
   };
   return {
     streams: streams.some((s) => s.codec_type === "video" || s.codec_type === "audio"),
-    seconds: Number(format?.duration ?? 0) || 0,
+    // ffprobe's is one recording's where a stream's clock starts again (#1232).
+    seconds: (await startsAgain(path))
+      ? await lengthOnOneClock(path)
+      : Number(format?.duration ?? 0) || 0,
   };
 }
 

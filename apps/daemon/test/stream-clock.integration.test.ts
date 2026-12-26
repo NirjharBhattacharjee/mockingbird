@@ -19,6 +19,7 @@ import { mcpTools } from "../src/mcp/tools.ts";
 import { renderProject } from "../src/render/project.ts";
 import { sourceWords } from "../src/transcript/words.ts";
 import { inFootage } from "../src/workspace/hand-check.ts";
+import { read } from "../src/workspace/probe.ts";
 
 /**
  * An MPEG-TS whose clock starts again is heard where its picture is (#1170): 8 s with a sentence at
@@ -85,6 +86,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound on a clock that sta
     await call("pauses", { path: at("one.ts"), from: 2 });
     expect(existsSync(at("home/cache/streams"))).toBe(false);
   }, 120_000);
+
+  test("the library says how long all of it plays, and makes no copy for that (#1232)", async () => {
+    const { seconds } = (await read(at("joined.ts"))) ?? { seconds: 0 };
+    expect((await read(at("one.ts")))?.seconds).toBeCloseTo(8.03, 1);
+    expect(seconds).toBeGreaterThan(18);
+    const copies = join(at("home"), "cache", "streams");
+    expect(existsSync(copies)).toBe(false);
+    expect((await probe(await seekable(at("joined.ts")))).seconds).toBeCloseTo(seconds, 2);
+  });
 
   test("its pauses, loudness and length are the ones after the join", async () => {
     const pauses = await call("pauses", { path: at("joined.ts"), from: 9 });
