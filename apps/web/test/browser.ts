@@ -89,6 +89,8 @@ export type Page = {
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
+  /** Fails the next request whose address has `part` in it, as a machine off the network does. Not a socket's. */
+  cut(part: string): Promise<void>;
   /** Runs `script` in every page loaded from now on, before the page's own. */
   first(script: string): Promise<void>;
   /** Closes the page, so nothing it has pending runs after the next test starts. */
@@ -101,22 +103,49 @@ type Event = {
   request?: { method: string; url: string };
   response?: { status: number; url: string };
   type?: string;
+  errorText?: string;
   args?: { value?: unknown; description?: string }[];
   exceptionDetails?: { text: string; exception?: { description?: string } };
 };
 
-/** Keeps a page's last console errors and the requests it is still waiting on. */
-function heed(method: string, e: Event, errors: string[], pending: Map<string, string>) {
+/** What a page has done since it was opened, for a wait that times out to say. */
+type Heard = {
+  /** Its last console errors. */
+  errors: string[];
+  /** The requests it's still waiting on, by their ids. */
+  pending: Map<string, string>;
+  /** Its last requests that got no answer, each with Chrome's reason. */
+  failed: { what: string; type?: string; why: string }[];
+};
+
+/**
+ * The machine lost its network for a moment, as a CI one does (#1068, #1276): what Chrome was
+ * fetching then fails, from this machine too. Or it had no socket to give for a moment, as a
+ * Windows one does. The page and its server had no part in it.
+ */
+const OFFLINE = /^net::ERR_(NETWORK_CHANGED|INTERNET_DISCONNECTED|NO_BUFFER_SPACE)$/;
+
+/** How long Chrome has to answer a command, in ms: a crashed page never does. Less than a test has. */
+const ANSWER = 30_000;
+
+/** Keeps what `Heard` holds. */
+function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
   const error = (text: string) => errors.push(text.slice(0, 500)) > 10 && errors.shift();
   const id = e.requestId ?? "";
   if (method === "Network.requestWillBeSent")
     pending.set(id, `${e.request?.method} ${e.request?.url.slice(0, 200)}`);
+  if (method === "Network.loadingFailed") {
+    const what = pending.get(id) ?? "a request from before";
+    if (failed.push({ what, type: e.type, why: e.errorText ?? "" }) > 10) failed.shift();
+  }
   if (method === "Network.loadingFinished" || method === "Network.loadingFailed")
     pending.delete(id);
   if (method === "Network.responseReceived" && (e.response?.status ?? 0) >= 400)
     error(`${e.response?.status} from ${e.response?.url}`);
   if (method === "Runtime.consoleAPICalled" && e.type === "error")
     error((e.args ?? []).map((a) => a.description ?? String(a.value)).join(" "));
+  // Not on Windows, where a crashed page only stops answering.
+  if (method === "Inspector.targetCrashed") error("the page crashed");
   if (method === "Runtime.exceptionThrown")
     error(e.exceptionDetails?.exception?.description ?? e.exceptionDetails?.text ?? "");
 }
@@ -181,9 +210,15 @@ export async function launch(): Promise<{
     new Promise<T>((resolve, reject) => {
       if (gone) return reject(new Error(`${method}: ${gone.message}`));
       const n = ++id;
-      waiting.set(n, (m) =>
-        m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result as T),
-      );
+      const late = setTimeout(() => {
+        waiting.delete(n);
+        reject(new Error(`${method}: no answer from Chrome in ${ANSWER / 1000} s`));
+      }, ANSWER);
+      waiting.set(n, (m) => {
+        clearTimeout(late);
+        if (m.error) reject(new Error(`${method}: ${m.error.message}`));
+        else resolve(m.result as T);
+      });
       input.write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
     });
 
@@ -209,9 +244,21 @@ export async function launch(): Promise<{
         s,
       );
     await media(false);
-    const errors: string[] = [];
-    const pending = new Map<string, string>();
-    heard.set(s, (method, params) => heed(method, params as Event, errors, pending));
+    const { errors, pending, failed }: Heard = { errors: [], pending: new Map(), failed: [] };
+    let cut: string | undefined;
+    heard.set(s, (method, params) => {
+      const e = params as Event;
+      heed(method, e, { errors, pending, failed });
+      if (method !== "Fetch.requestPaused") return;
+      const { requestId } = e;
+      const fails = cut !== undefined && e.request?.url.includes(cut);
+      if (fails) cut = undefined;
+      const [what, how] = fails
+        ? ["Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }]
+        : ["Fetch.continueRequest", { requestId }];
+      // A page closed or left meanwhile has no such request any more.
+      send(what as string, how as object, s).catch(() => {});
+    });
     await send("Runtime.enable", {}, s);
     await send("Network.enable", {}, s);
     const page: Page = {
@@ -225,8 +272,11 @@ export async function launch(): Promise<{
         return r.result.value;
       },
       until: async (expression, timeout = 10_000) => {
+        // A page that crashed never answers, and mustn't hold the wait past its time (#1276).
+        const late = Bun.sleep(timeout + 2000).then(() => false);
         for (const end = Date.now() + timeout; ; await Bun.sleep(20)) {
-          if (await page.eval(`!!(${expression})`).catch(() => false)) return;
+          const met = page.eval(`!!(${expression})`).catch(() => false);
+          if (await Promise.race([met, late])) return;
           if (Date.now() <= end) continue;
           // A page too stuck to answer must not hang the failure that says so.
           const seen = await Promise.race([
@@ -238,6 +288,7 @@ export async function launch(): Promise<{
               `timed out waiting for ${expression}`,
               seen,
               `console errors: ${errors.join("\n  ") || "none"}`,
+              `requests failed: ${failed.map((f) => `${f.what}: ${f.why}`).join("\n  ") || "none"}`,
               `requests not finished: ${[...pending.values()].join("\n  ") || "none"}`,
             ].join("\n"),
           );
@@ -299,13 +350,25 @@ export async function launch(): Promise<{
       },
       goto: async (to) => {
         for (let tries = 1; ; tries++) {
+          failed.length = 0;
           const { errorText } = await send<{ errorText?: string }>("Page.navigate", { url: to }, s);
-          if (!errorText) return;
-          // A CI machine's network can change mid-load (#1068). Any other error is the page's own.
-          if (errorText !== "net::ERR_NETWORK_CHANGED" || tries === 5)
-            throw new Error(`${to.replace(/[?#].*/, "")} didn't load: ${errorText}`);
+          // Without its script a page stays blank, with no error (#1276). By this event it has run, or failed.
+          if (!errorText)
+            await page.until(
+              `performance.getEntriesByType("navigation")[0]?.domContentLoadedEventEnd > 0`,
+            );
+          const script = failed.find((f) => f.type === "Script" && OFFLINE.test(f.why));
+          const why = errorText ?? (script && `${script.what}: ${script.why}`);
+          if (!why) return;
+          // Any other error is the page's own.
+          if (!OFFLINE.test(errorText ?? script?.why ?? "") || tries === 5)
+            throw new Error(`${to.replace(/[?#].*/, "")} didn't load: ${why}`);
           await Bun.sleep(200);
         }
+      },
+      cut: async (part) => {
+        cut = part;
+        await send("Fetch.enable", {}, s);
       },
       first: async (source) => {
         await send("Page.addScriptToEvaluateOnNewDocument", { source }, s);

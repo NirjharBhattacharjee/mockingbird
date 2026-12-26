@@ -171,9 +171,11 @@ async function needs(path: string, said: string): Promise<{ colour?: string; cle
   const streams: Of[] = out ? (JSON.parse(out).streams ?? []) : [];
   const [first, other] = streams;
   // The profile's name is in UTF-16.
-  const p3 =
-    said.replaceAll("\0", "").includes("Display P3") || first?.color_primaries === "smpte432";
-  const hdr = toSdrFor(transferOf(first?.color_transfer));
+  const primaries =
+    first?.color_primaries !== "bt2020" && said.replaceAll("\0", "").includes("Display P3")
+      ? "smpte432"
+      : first?.color_primaries;
+  const hdr = toSdrFor(transferOf(first?.color_transfer, primaries));
   const clearSaid = /auxiliary:alpha|auxid:1/.test(said);
   const sameSize = (s: Partial<Of> | undefined) =>
     s?.width === first?.width && s?.height === first?.height;
@@ -189,7 +191,7 @@ async function needs(path: string, said: string): Promise<{ colour?: string; cle
     );
   }
   return {
-    ...((hdr || p3) && { colour: hdr ?? FROM_P3 }),
+    ...((hdr || primaries === "smpte432") && { colour: hdr ?? FROM_P3 }),
     ...(clear !== undefined && { clear }),
   };
 }

@@ -75,7 +75,7 @@ async function known(
   const proc = Bun.spawn(
     [
       ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", "v:0", ...near, "-show_entries"],
-      `stream=color_space,color_transfer,r_frame_rate,avg_frame_rate:format=start_time${t > 0 ? ":packet=pts_time" : ""}`,
+      `stream=color_space,color_transfer,color_primaries,r_frame_rate,avg_frame_rate:format=start_time${t > 0 ? ":packet=pts_time" : ""}`,
       ...["-of", "json", real],
     ],
     { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
@@ -83,7 +83,7 @@ async function known(
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return { first: "", seek: seek(t) };
   const { streams: [picture] = [], format, packets = [] } = JSON.parse(out);
-  const hdr = toSdrFor(transferOf(picture?.color_transfer));
+  const hdr = toSdrFor(transferOf(picture?.color_transfer, picture?.color_primaries));
   // A picture with no tag, as a GIF or a BMP, is RGB: a BT.709 label would only turn its JPEG BT.709.
   const as = hdr ?? (PICTURE.test(real) ? undefined : to709(picture?.color_space ?? "", false));
   const zero = Number(format?.start_time) || 0;
