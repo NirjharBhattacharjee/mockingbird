@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, launch } from "./browser.ts";
+import type { launch } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * The library's rows at a phone's width, on the in-page fake server in the
@@ -13,23 +12,13 @@ const LONG = `Recording 2024-11-03 at 14.22.07 - interview final take 2 with the
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library's rows (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    await chrome?.close();
-    server?.stop(true);
+    await close?.();
   });
 
   test("a music row with a long name stays inside a phone's screen, its menu in reach", async () => {

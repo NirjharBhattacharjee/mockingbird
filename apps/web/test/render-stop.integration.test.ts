@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { allText, GIT_WORDS, type launch } from "./browser.ts";
 import { BAR, fill, PANEL, panelText, pick, rows, saved, shot, versions } from "./hand-page.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * A change made by hand while the full video is made (#567): the render goes
@@ -11,27 +10,14 @@ import { BAR, fill, PANEL, panelText, pick, rows, saved, shot, versions } from "
  */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping the full video", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   test("a change during the full video waits for it, and Stop ends it", async () => {

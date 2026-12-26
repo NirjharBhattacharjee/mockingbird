@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import type { launch } from "./browser.ts";
+import { servePage, shot } from "./serve.ts";
 
 /**
  * The conversation's redraws, what a screen reader hears of it, and how it and
@@ -11,48 +11,28 @@ import { buildPage, launch, type Page } from "./browser.ts";
  * folder, it saves screenshots there.
  */
 
-const shot = async (page: Page, name: string) => {
-  const shots = process.env.MOCKINGBIRD_SHOTS;
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
-
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, "conversation-page.tsx")],
       define: { "process.env.NODE_ENV": '"production"' },
     });
     const script = await built.outputs[0]?.text();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const { pathname } = new URL(req.url);
-        const type = (t: string) => ({ headers: { "content-type": t } });
-        if (pathname === "/long.js") return new Response(script, type("text/javascript"));
-        if (pathname === "/long") {
-          const html = '<!doctype html><body><script type="module" src="/long.js"></script>';
-          return new Response(html, type("text/html"));
-        }
-        const path = join(dist, pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage((req) => {
+      const { pathname } = new URL(req.url);
+      const type = (t: string) => ({ headers: { "content-type": t } });
+      if (pathname === "/long.js") return new Response(script, type("text/javascript"));
+      if (pathname !== "/long") return;
+      const html = '<!doctype html><body><script type="module" src="/long.js"></script>';
+      return new Response(html, type("text/html"));
+    }));
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   const open = async (o: { width: number; height: number }, hash = "") => {
