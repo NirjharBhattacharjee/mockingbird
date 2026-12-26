@@ -89,6 +89,8 @@ export type Page = {
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
+  /** Runs `script` in every page loaded from now on, before the page's own. */
+  first(script: string): Promise<void>;
   /** Closes the page, so nothing it has pending runs after the next test starts. */
   close(): Promise<void>;
   shot(path: string): Promise<void>;
@@ -304,6 +306,9 @@ export async function launch(): Promise<{
             throw new Error(`${to.replace(/[?#].*/, "")} didn't load: ${errorText}`);
           await Bun.sleep(200);
         }
+      },
+      first: async (source) => {
+        await send("Page.addScriptToEvaluateOnNewDocument", { source }, s);
       },
       close: async () => {
         await send("Target.closeTarget", { targetId }).catch(() => {});
