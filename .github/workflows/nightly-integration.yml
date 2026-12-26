@@ -1,0 +1,69 @@
+name: nightly-integration
+
+# Runs the full integration suite on Linux once a day (and on demand) so
+# engine, render, motion and caption integration tests are exercised regularly
+# without slowing down PRs or burning macOS runner minutes.
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
+      MOCKINGBIRD_PROJECTS: ${{ github.workspace }}/.mb-projects
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/apt
+        with:
+          packages: ffmpeg
+      - run: bun apps/daemon/src/cli.ts models pull whisper-server
+      - id: fonts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.MOCKINGBIRD_HOME }}/fonts
+          key: fonts-${{ runner.os }}-${{ hashFiles('apps/daemon/src/install/*fonts.ts') }}
+      - run: bun apps/daemon/src/cli.ts models pull chrome
+      - id: whole
+        if: steps.fonts.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bun scripts/fonts-whole.ts
+      - if: steps.whole.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.MOCKINGBIRD_HOME }}/fonts
+          key: ${{ steps.fonts.outputs.cache-primary-key }}
+      - name: Models (base.en and the VAD, as the integration tests use)
+        run: |
+          mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
+          curl --retry 7 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+          curl --retry 7 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
+      - name: Put the pulled whisper-server on the PATH
+        run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
+      - run: bun run build:web
+      - run: bun apps/daemon/src/cli.ts status || true
+      - run: bun run test:integration
+      - run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nightly-integration-stills
+          path: edit-out/*.png
+          if-no-files-found: ignore
