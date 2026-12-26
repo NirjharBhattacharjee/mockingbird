@@ -14,6 +14,7 @@ import { FaceFinder } from "@mockingbird/matte/faces";
 import { cancellable } from "@mockingbird/motion/children";
 import { initProject, walk } from "@mockingbird/versions";
 import { drawnFace, H, W } from "../../../packages/matte/test/drawn-face.ts";
+import { dropFaceFinder } from "../src/colour/grade.ts";
 import { colourTools } from "../src/colour/tools.ts";
 import { checkEffects } from "../src/effects/filters.ts";
 import type { Mask } from "../src/effects/masks.ts";
@@ -106,9 +107,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     rmSync(dir, { recursive: true, force: true });
   });
 
-  // First, while nothing has loaded the model.
   test("with the face model gone it still grades, and says so", async () => {
     const file = projectOf("faceless", [{ path: room }]);
+    // An earlier test, in another file too, may have loaded it: they share one process (#1157).
+    dropFaceFinder();
     const load = spyOn(FaceFinder, "load").mockRejectedValue(new Error("no such file"));
     try {
       const r = await grade({ project: file });
