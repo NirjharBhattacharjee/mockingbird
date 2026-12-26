@@ -203,32 +203,6 @@ export function onRate(times: number[], rate: number, off = 1e-3): boolean {
 }
 
 /**
- * Whether the frames up to `t`, and the one after it, are on the places of the rate the file says,
- * with none missing: then render opens a clip at the first frame from its start on, and a still
- * does too. Anywhere else, a gap in a screen recording above all, it's the frame on screen then
- * (#1169). With none after it in `times`, that's the last frame there is, or a long gap.
- */
-export function steady(
-  times: number[],
-  t: number,
-  picture?: { r_frame_rate?: string; avg_frame_rate?: string },
-): boolean {
-  const [said = 0, mean = 0] = [picture?.r_frame_rate, picture?.avg_frame_rate].map((r) => {
-    const [n = 0, d = 0] = (r ?? "").split("/").map(Number);
-    return n && d ? n / d : 0;
-  });
-  const before = times.filter((x) => x <= t + ON_TIME);
-  const next = Math.min(...times.filter((x) => x > t + ON_TIME));
-  return (
-    said > 0 &&
-    Math.abs(mean / said - 1) < 0.01 &&
-    before.length > 0 &&
-    // From partway in, the first one's time is rounded to a millisecond too.
-    onRate([...before, next], said, 1.1e-3)
-  );
-}
-
-/**
  * Whether every frame of `path`'s picture is on `rate` (0 when it can't be), and if not, the rate
  * it runs at. Kept under cache/grids by the file's size and time: a long phone video takes a
  * second or two to read.
@@ -237,7 +211,7 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const { size, mtimeMs: at } = statSync(path);
   // A cached file is named by what it was made from, and `hit` sets its time.
   const mtimeMs = isCached(path) ? 0 : at;
-  const key = createHash("sha256").update(JSON.stringify([4, path, size, mtimeMs, rate]));
+  const key = createHash("sha256").update(JSON.stringify([5, path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
   const said = (kept: string) =>
     kept === "grid" ? { grid: rate } : { running: Number(kept) || undefined };
@@ -251,14 +225,14 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const proc = spawn(
     [
       ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
-      ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+      ...["-show_entries", "packet=pts_time,dts_time", "-of", "csv=p=0", path],
     ],
     { stderr: "ignore" },
   );
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return {};
-  // An MPEG-TS's lines end in a comma, for what else its packets have.
-  const times = onOneClock(out.split("\n").map(Number.parseFloat).filter(Number.isFinite));
+  const packets = out.split("\n").map((line) => line.split(",").map(Number.parseFloat));
+  const times = onOneClock(packets.filter(([t]) => Number.isFinite(t)) as [number, number][]);
   const kept = rate && onRate(times, rate) ? "grid" : (runningAt(times) ?? 0).toFixed(3);
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -269,12 +243,17 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   return said(kept);
 }
 
-/** `times`, in the order they're stored, of a recording whose clock can start again (#900): one after the other. */
-function onOneClock(times: number[]): number[] {
-  let [ahead, last] = [0, Number.NEGATIVE_INFINITY];
-  return times.map((t) => {
-    // Frames stored ahead of the ones they're shown after are a few back, not a second.
-    if (t + ahead < last - 1) ahead = last - t;
+/**
+ * When each packet's frame shows, for `packets` in the order they're stored: of a recording whose
+ * clock can start again (#900), one after the other. A new start is seen in when they're decoded,
+ * which only goes on: a frame can be stored seconds before one shown ahead of it (#1229).
+ */
+function onOneClock(packets: [shown: number, decoded: number][]): number[] {
+  let [ahead, last, before] = [0, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  return packets.map(([t, decoded]) => {
+    if (decoded < before - 1) ahead = last - t;
+    // Some of a Matroska file's have no such time.
+    if (Number.isFinite(decoded)) before = decoded;
     last = Math.max(last, t + ahead);
     return t + ahead;
   });
@@ -301,18 +280,19 @@ export async function heldFrom(
   zero: number,
   only: string[] = [],
 ): Promise<number | undefined> {
-  for (let back = 1, first = false; ; back *= 4) {
+  for (let back = 1, on = 0.5, first = false; ; ) {
     const from = Math.max(0, t - back);
     // ffprobe stops at the first packet past the end in decode order, before
-    // the B-frames shown ahead of it, so it reads half a second further.
+    // the B-frames shown ahead of it, so it reads half a second further, and
+    // on from there in a slow video, whose are later (#1229).
     const proc = spawn(
       [
         ...["ffprobe", "-v", "error", ...only, "-select_streams", "v:0"],
         ...[
           "-show_entries",
-          "packet=pts_time",
+          "packet=pts_time,dts_time",
           "-read_intervals",
-          first ? "%+#16" : `${zero + from}%${zero + t + 0.5}`,
+          first ? "%+#16" : `${zero + from}%${zero + t + on}`,
         ],
         ...["-of", "json", path],
       ],
@@ -323,11 +303,17 @@ export async function heldFrom(
     const times: number[] = packets
       .map((p: { pts_time?: string }) => Number(p.pts_time) - zero)
       .filter(Number.isFinite);
+    const decoded = packets.some((p: { dts_time?: string }) => Number(p.dts_time) - zero > t);
+    if (!first && !decoded && times.some((s) => s >= t + on)) {
+      on *= 4;
+      continue;
+    }
     const before = times.filter((s) => s <= t + ON_TIME);
     if (before.length) return Math.max(...before);
     if (times.length && !from) return Math.min(...times);
     if (first) return;
     first = !from;
+    back *= 4;
   }
 }
 
