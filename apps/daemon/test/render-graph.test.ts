@@ -138,7 +138,10 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   );
   expect(graph).toContain(`,${at30(60)},settb=1/30[v0];`);
   expect(graph).toContain("[v0][v1]xfade=transition=fadeblack:duration=0.5:offset=1.500000[jv1]");
-  expect(graph).toContain("[a0][a1]acrossfade=d=0.5[ja1]");
+  // The second sound ends only when acrossfade asks for more, or ffmpeg 7 can drop it (#1073).
+  expect(graph).toContain(
+    "[a1]apad=pad_len=8192,aselect='lt(t,2-0.5/sample_rate)'[ax1];[a0][ax1]acrossfade=d=0.5[ja1]",
+  );
   // The third clip at 2x: half the frames, the sound sped up to match.
   expect(graph).toContain(`[2:v]${led(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
   expect(graph).toContain(

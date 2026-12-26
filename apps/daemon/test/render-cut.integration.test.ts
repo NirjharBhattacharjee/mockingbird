@@ -250,6 +250,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", (
     }
   }, 120_000);
 
+  test("a short clip a transition brings in keeps its sound (#1073)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-render-"));
+    try {
+      const source = join(dir, "source.mp4");
+      // Silent for its first 5 s, then a tone.
+      Bun.spawnSync([
+        ...["ffmpeg", "-loglevel", "error", "-f", "lavfi"],
+        ...["-i", "testsrc2=size=160x120:rate=30:duration=10", "-f", "lavfi"],
+        ...["-i", "aevalsrc='0.3*gte(t,5)*sin(2*PI*440*t)':d=10:s=48000"],
+        ...["-pix_fmt", "yuv420p", source],
+      ]);
+      const transition = { type: "dissolve", duration: 0.1 };
+      const clips = [
+        { from: 1, to: 3 },
+        { from: 6, to: 6.2, transition },
+        { from: 1, to: 3 },
+      ];
+      // The whole render and the sound alone join the sounds in graphs of their own.
+      for (const soundOnly of [false, true]) {
+        const out = join(dir, soundOnly ? "out.m4a" : "out.mp4");
+        await render(source, clips, { out, soundOnly });
+        const pcm = Bun.spawnSync([
+          ...["ffmpeg", "-v", "error", "-i", out, "-map", "0:a"],
+          ...["-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+        ]).stdout;
+        const all = new Float32Array(new Uint8Array(pcm).buffer);
+        const loud = (v: number) => Math.abs(v) > 0.02;
+        // It fades in from 1.9 s and is cut at 2.1 s. ffmpeg 7 left it out.
+        expect(all.findIndex(loud) / 48000).toBeCloseTo(1.9, 1);
+        expect(all.findLastIndex(loud) / 48000).toBeCloseTo(2.1, 1);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("batches whose sources differ in channels or sample rate keep their pitch and sync (#740)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mb-render-"));
     try {

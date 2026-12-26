@@ -137,6 +137,7 @@ export const ENGINE_CODE = [
   "proxy.ts",
   "segmented.ts",
   "segments.ts",
+  "sound-graph.ts",
   "types.ts",
 ]
   .map((f) => join(import.meta.dir, f))

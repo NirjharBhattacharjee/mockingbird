@@ -412,4 +412,5 @@ A project's clips can also change speed (`setpts`, `atempo`), move
 and come in with a transition: then the clips are joined one at a time,
 `xfade` and `acrossfade` where there's a transition and `concat` where
 there isn't, each step set back to one timebase (`settb`), which `xfade`
-needs.
+needs. The sound a transition fades in is held open until `acrossfade` asks
+for more of it: before ffmpeg 8, one that ended sooner was dropped.
