@@ -239,7 +239,23 @@ export function renderGraph(
     ];
     if (blended) {
       // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue. Then laid
-      // over the picture as see-through as the insert is, or its clear parts blend as black (#907).
+      // over the untouched picture, or an insert with no colour tag takes the tag off the video.
+      // One that's see-through is laid as see-through as it is, or its clear parts blend as black
+      // (#907). A solid one is spared the work of that (#1230): at no opacity, `blend` gives its
+      // second picture, tagged as its first.
+      const solid =
+        !layer.clear && !effects.some((e) => e.mask || e.name === "chromakey" || e.name === "crop");
+      if (solid) {
+        return [
+          ...steps,
+          // Said to be yuv420p, or ffmpeg runs the second `blend` in RGB.
+          `${label(i)}format=yuv420p,split[ik${i}][iu${i}]`,
+          `[iu${i}]format=gbrp[ig${i}]`,
+          `[i${i}]format=gbrp[ic${i}]`,
+          `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p[ir${i}]`,
+          `[ik${i}][ir${i}]blend=all_mode=normal:all_opacity=0:eof_action=pass:${when}${label(i + 1)}`,
+        ];
+      }
       return [
         ...steps,
         `${label(i)}split[ik${i}][iu${i}]`,
@@ -248,7 +264,6 @@ export function renderGraph(
         `[ih${i}]format=gbrp[ic${i}]`,
         `[ia${i}]alphaextract[im${i}]`,
         `[ig${i}][ic${i}]blend=all_mode=${blend}:eof_action=pass:${when}[ir${i}]`,
-        // Kept in RGB: as YUV, an insert with no colour tag took the tag off the whole video.
         `[ir${i}][im${i}]alphamerge,format=gbrap[il${i}]`,
         `[ik${i}][il${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
