@@ -89,7 +89,7 @@ export type Page = {
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
-  /** Fails the next request whose address has `part` in it, as a machine off the network does. */
+  /** Fails the next request whose address has `part` in it, as a machine off the network does. Not a socket's. */
   cut(part: string): Promise<void>;
   /** Runs `script` in every page loaded from now on, before the page's own. */
   first(script: string): Promise<void>;

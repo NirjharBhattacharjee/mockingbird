@@ -36,7 +36,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const server = await startServer({ home, agents: [], page: buildPage() });
     const chrome = await launch();
     try {
-      for (const part of [".js", "/api/state", "/api/prefs", "/api/ws"]) {
+      for (const part of [".js", "/api/state", "/api/prefs"]) {
         const page = await chrome.open("about:blank");
         await page.cut(part);
         await page.goto(server.url);
