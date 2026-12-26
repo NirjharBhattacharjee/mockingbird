@@ -172,7 +172,12 @@ room tone. So the end of the clip's own sound is played again there, backwards (
 in it, where a word may have been cut out. A copied render, whose frames can start before the
 clip, does the same with the clip's start. After 2 ms it's 9 dB quieter, so a consonant right at
 the cut isn't as loud again. `atempo` drops the end of what it's given, so a clip at any speed
-but 1 gets some of its end again before its speed is changed. On a 24-clip edit with
+but 1 gets some of its end again before its speed is changed. It also plays a slowed sound early (#1251): five voices by 14 ms
+on average at half speed, and 9 at 0.8. So a slowed clip gets 11 ms of its start in front, backwards and 9 dB
+quieter (`early` in `packages/audio`), and the same voices are then 6 and 4 ms late. Above normal speed voices are
+within 4 ms as they are, and more in front made them 4 to 11 ms late. A steady tone is another matter: there its middle is
+5 to 8 ms early and its start 12 to 18. `atempo` moves whole 43 ms windows, so at half speed one sound can be 10 ms from the
+mean, and a click is heard up to three times. Shorter windows put a tone of 110 Hz or lower off its pitch. On a 24-clip edit with
 changed speeds, reversed clips and J and L cuts, 5 to 9 of the 23 cuts had a hole over 5 ms, the
 longest 38 to 58 ms, depending on the frame rate. Now none has. A tone cut out right after each clip is at least 36 dB
 under the speech, where it was 21, and nearly as much is there with no tone at all. Where a file's sound stops before the clip does, the rest is silent.
