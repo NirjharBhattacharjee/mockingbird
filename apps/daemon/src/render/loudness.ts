@@ -168,7 +168,9 @@ export async function level(
       ...["ffmpeg", "-nostdin", "-y", "-hide_banner", "-nostats", "-i", file],
       ...["-map", "0", "-c", "copy", "-c:s", "mov_text"],
       ...["-af", `volume=${db.toFixed(2)}dB,${LIMIT},ebur128=framelog=quiet`],
-      ...["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out],
+      // FFmpeg's default twoloop AAC coder can overshoot hard-limited mono transients by >3 dB
+      // past 0 dBFS; `-aac_coder fast` at 192k keeps true peaks within ~0.2 dB of LIMIT (-2 dB).
+      ...["-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k", "-movflags", "+faststart", out],
     ],
     { stderr: "pipe" },
   );

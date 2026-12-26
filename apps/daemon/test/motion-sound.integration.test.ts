@@ -67,4 +67,52 @@ mockingbird.draw = () => {};
     },
     60_000,
   );
+
+  test("mixing an impact hit at 0 over rendered speech stays under -1 dBTP without clipping", async () => {
+    const speech = join(import.meta.dir, "../../../bench/fixtures/hello.wav");
+    const impact = join(
+      import.meta.dir,
+      "../../../plugin/skills/motion-graphics/assets/sfx/impact.wav",
+    );
+    const talk = join(dir, "talk.mp4");
+    run(
+      ...["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=6"],
+      ...["-i", speech, "-af", "apad", "-t", "6", "-pix_fmt", "yuv420p", "-shortest", talk],
+    );
+    const tools = mcpTools(
+      async () => ({}),
+      () => {},
+    );
+    const cut = join(dir, "cut.mp4");
+    await tools
+      .find((t) => t.name === "render")
+      ?.run({ path: talk, clips: [{ from: 0, to: 5.5 }], vertical: true, out: cut });
+    const script = join(dir, "impact.html");
+    writeFileSync(
+      script,
+      `<!doctype html><body><script>
+mockingbird.audio = [{ path: ${JSON.stringify(impact)}, at: 0, volume: 0.9 }];
+mockingbird.draw = () => {};
+</script></body>`,
+    );
+    const out = join(dir, "impact-out.mp4");
+    await tools.find((t) => t.name === "motion")?.run({ path: cut, script, out, fps: 10 });
+    const scan = run(
+      "ffmpeg",
+      "-hide_banner",
+      "-nostdin",
+      "-i",
+      out,
+      "-af",
+      "ebur128=peak=true+sample",
+      "-f",
+      "null",
+      "-",
+    );
+    const peaks = [...scan.matchAll(/Peak:\s+(-?[\d.]+) dBFS/g)].map((m) => Number(m[1]));
+    expect(peaks.length).toBeGreaterThanOrEqual(2);
+    const [samplePeak, truePeak] = peaks.slice(-2) as [number, number];
+    expect(samplePeak).toBeLessThan(0);
+    expect(truePeak).toBeLessThanOrEqual(-1);
+  }, 60_000);
 });

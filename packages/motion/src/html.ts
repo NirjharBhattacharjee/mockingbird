@@ -184,8 +184,22 @@ async function render(
       ? ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]
       : ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p"];
     // Cut to the page's length, not to the shorter of picture and sound (#886).
+    // `-aac_coder fast` at 192k avoids twoloop AAC peak overshoot on limited transients.
     const sound =
-      video && audio ? ["-map", "0:a", "-c:a", "aac", "-b:a", "160k", "-t", `${total / fps}`] : [];
+      video && audio
+        ? [
+            "-map",
+            "0:a",
+            "-c:a",
+            "aac",
+            "-aac_coder",
+            "fast",
+            "-b:a",
+            "192k",
+            "-t",
+            `${total / fps}`,
+          ]
+        : [];
     encoder = Bun.spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...inputs],
