@@ -174,7 +174,17 @@ export function step(
         }
       };
       if (id === undefined) {
-        obj(fields, what, ["size", "fps", "split", "captions", "level", "look", "transcription"]);
+        obj(fields, what, [
+          "size",
+          "fps",
+          "split",
+          "captions",
+          "level",
+          "loudness",
+          "ducking",
+          "look",
+          "transcription",
+        ]);
         merge(p as unknown as Obj);
         return;
       }

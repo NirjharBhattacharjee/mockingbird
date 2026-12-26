@@ -132,7 +132,7 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
       streams(kind, p),
       ...spec(kind, p),
       stats
-        ? loudness(stats)
+        ? loudness(stats, project?.loudness)
         : kind === "demo"
           ? skip("loudness", "3.3", "no sound")
           : { name: "loudness", topic: "3.3", verdict: "fail", measured: "no sound" },

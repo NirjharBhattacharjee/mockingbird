@@ -1,4 +1,5 @@
 import { CAPTION_FONTS, CAPTION_PRESETS } from "@mockingbird/captions";
+import { DUCKING } from "@mockingbird/timeline";
 import { checkPath } from "../effects/masks.ts";
 import type { TrackPoint } from "../inspect/track.ts";
 import { area, fromTo, within } from "../mcp/args.ts";
@@ -235,11 +236,15 @@ export const THREAD_RENDER_INPUT = {
 /** render's `ducking` input, each setting inside sidechaincompress's range. */
 export function duckFrom(given: unknown): Duck {
   const d = (given ?? {}) as Record<string, unknown>;
+  const read = (k: keyof Duck) => {
+    const [min, max] = DUCKING[k];
+    return within(d[k], min, max, `ducking.${k}`, DUCK[k]);
+  };
   return {
-    threshold: within(d.threshold, 0.000976563, 1, "ducking.threshold", DUCK.threshold),
-    ratio: within(d.ratio, 1, 20, "ducking.ratio", DUCK.ratio),
-    attack: within(d.attack, 0.01, 2000, "ducking.attack", DUCK.attack),
-    release: within(d.release, 0.01, 9000, "ducking.release", DUCK.release),
+    threshold: read("threshold"),
+    ratio: read("ratio"),
+    attack: read("attack"),
+    release: read("release"),
   };
 }
 

@@ -30,7 +30,7 @@ there first, then here.
 |---|---|---|---|---|
 | streams | picture and sound | fails; a demo with no sound is a `report`, since only its brief says whether it should be silent | `probe` | 3.3 |
 | size, length | a short is 1080x1920 and 15 to 180 s | `report`; long-form and demos are skipped (the reviewer checks them against the source or brief) | `probe` | 3.3 |
-| loudness | -14 LUFS ±1, true peak at or below -1 dBTP | `report`; clipped (sample peak at full scale) or silent fails | `audioStats` (ebur128) | 3.3 |
+| loudness | -14 LUFS ±1, or with `--project` its `loudness` (no aim when that's off), and true peak at or below -1 dBTP | `report`; clipped (sample peak at full scale) or silent fails | `audioStats` (ebur128) | 3.3 |
 | music under voice | the sound between phrases 18 dB or more under the voice | `report`; skipped with no speech or no VAD model | `audioStats` (Silero VAD) | 3.3 |
 | black frames | none | with `--project`, black inside a `fadeblack` is a `report` and any other fails, however short; without one it's a `report` | ffmpeg `blackdetect=d=0` | 3.3 |
 | freezes | none of 0.5 s or more | `report` | ffmpeg `freezedetect=n=-60dB:d=0.5` | 3.3 |

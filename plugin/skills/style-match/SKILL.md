@@ -45,7 +45,7 @@ Then with mockingbird:
 | Words per caption, case | `captions`' `perCue` and `upper` |
 | Caption height | `captions.y` |
 | B-roll every N seconds | `inserts` spacing (only where the speech supports it) |
-| Loudness | nothing: mockingbird renders at −14 LUFS regardless |
+| Loudness | nothing: mockingbird renders at −14 LUFS, what the platforms play at, unless the project sets `loudness` |
 | Colour | `color_match` with the reference as `reference` and each clip as `clip`: it fits the clip's `grade` to the reference's look, content aside (**color-grade**, "Match a reference"). Send its `effect` with `edit`, then check with `scopes` and `reference` set, and look at a frame beside the reference: the distance only compares two tries on the same clip. For a reference that is only numbers, grade the clip on its own first (`color_grade`), then move `exposure`, `curve` and `saturation` to land within about 0.05 of its mean luma and spread and 0.03 of its saturation |
 
 Render, run `measure`, `scenes` and `scopes` (with `reference` set to the

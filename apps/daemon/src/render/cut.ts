@@ -5,8 +5,7 @@ import { type CaptionStyle, captionStyle, parseSrt } from "@mockingbird/captions
 import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
-import { EFFECTS, type Effect } from "../effects/catalog.ts";
-import { checkEffects } from "../effects/filters.ts";
+import type { Effect } from "../effects/catalog.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { heldAt } from "../inspect/held.ts";
@@ -15,9 +14,11 @@ import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, stretch, timeline } from "./camera.ts";
+import { checkCut } from "./check-cut.ts";
 import { colours } from "./colours.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import { read, solidNote } from "./insert.ts";
+import type { Target } from "./loudness.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
@@ -26,7 +27,7 @@ import type { Fraction } from "./progress.ts";
 import { segmented } from "./segmented.ts";
 import { readSources, sourcesOf } from "./sources.ts";
 import { subjectMasks } from "./subjects.ts";
-import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
+import type { Area, Clip, Insert, Shaped, Text } from "./types.ts";
 
 type Pass = Parameters<typeof onePass>[2];
 
@@ -47,6 +48,8 @@ type Cut = {
   /** Adjustment layers (#198): effects on everything under the text, each for its stretch. */
   adjust?: { from: number; to: number; effects: Effect[] }[];
   sounds?: (Sound & { path: string })[];
+  /** What the finished sound is brought to; LUFS if not given. */
+  loudness?: Target;
   out?: string;
   /** The file the default output is named after and put beside: the source, unless this is render's last pass over joined batches. */
   named?: string;
@@ -61,53 +64,6 @@ type Cut = {
   /** Everything over the cut and its sounds are where `onClips` puts them already (#1089). */
   onFrames?: boolean;
 };
-
-/**
- * `effects` checked, and each LUT they read there. On an insert or an
- * adjustment layer (`picture`), only effects that work on a picture laid
- * over the cut: a sound effect or interpolate there would do nothing (#257).
- */
-function checkFx(effects: unknown, what: string, picture = false) {
-  for (const [n, e] of checkEffects(effects, what).entries()) {
-    if (picture && (EFFECTS[e.name]?.kind !== "video" || e.name === "interpolate")) {
-      throw new Error(`${what}[${n}]: ${e.name} works on a clip, not on what's laid over the cut`);
-    }
-    if (typeof e.file === "string") requireFile(e.file, "LUT");
-  }
-}
-
-/** Every clip, insert and layer checked before anything is read, and each file they name there. */
-function checkCut(
-  path: string,
-  clips: Clip[],
-  { inserts, adjust, sounds }: Required<Pick<Cut, "inserts" | "adjust" | "sounds">>,
-) {
-  if (!clips.length) throw new Error("No clips: give at least one { from, to } in seconds.");
-  for (const [i, c] of clips.entries()) {
-    if (!(Number.isFinite(c.from) && Number.isFinite(c.to) && c.from >= 0 && c.to > c.from)) {
-      throw new Error(`A clip needs 0 <= from < to, in seconds; got ${JSON.stringify(c)}.`);
-    }
-    checkFx(c.effects, `clips[${i}].effects`);
-  }
-  for (const [i, t] of inserts.entries()) {
-    if (t.blend !== undefined && !BLENDS.includes(t.blend)) {
-      throw new Error(`inserts[${i}].blend must be one of ${BLENDS.join(", ")}; got ${t.blend}`);
-    }
-    if (t.blend && t.blend !== "normal" && t.box) {
-      throw new Error(`inserts[${i}]: a blend mode covers the whole frame, so it can't have a box`);
-    }
-    checkFx(t.effects, `inserts[${i}].effects`, true);
-  }
-  for (const [i, a] of adjust.entries()) {
-    if (!(a.to > a.from)) throw new Error(`adjust[${i}] needs from < to`);
-    if (!a.effects.length) throw new Error(`adjust[${i}] needs effects`);
-    checkFx(a.effects, `adjust[${i}].effects`, true);
-  }
-  const files = sourcesOf(path, clips);
-  for (const file of [...files, ...inserts.map((i) => i.path), ...sounds.map((s) => s.path)]) {
-    requireFile(file, "File");
-  }
-}
 
 /**
  * Cuts `clips` out of a video and joins them into one MP4, optionally 9:16
@@ -155,6 +111,7 @@ async function renderCut(
     inserts = [],
     adjust = [],
     sounds = [],
+    loudness,
     out,
     named = path,
     kind = "short",
@@ -282,6 +239,7 @@ async function renderCut(
       inserts: placed,
       adjust: layers,
       sounds: heard,
+      loudness,
       out,
       named,
       kind,
@@ -297,6 +255,7 @@ async function renderCut(
     ...{ captions: said, texts: lines, adjust: layers, sounds: heard },
     captionsY,
     captionStyle: style,
+    loudness,
     out,
     named,
     kind,
