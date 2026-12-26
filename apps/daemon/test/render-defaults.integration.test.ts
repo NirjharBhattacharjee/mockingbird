@@ -10,6 +10,8 @@ import { heardFile } from "../src/transcript/words.ts";
 
 setDefaultTimeout(120_000);
 
+const LOUD = "Defaults used: sound aimed at -14 LUFS (`loudness`).";
+
 /** A render's last line names what it chose, cropped and converted (#977). */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render's defaults (#977)", () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-defaults-"));
@@ -59,7 +61,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render's defaults (#977
     expect(line).toMatch(/clip \S+ cropped to the middle to fill 360x640, losing 68% of/);
     // A draft reads a proxy or the source, and says the same.
     expect(await last({ project, draft: true })).toBe(line);
-    expect(await last({ project, soundOnly: true })).not.toContain("Defaults used");
+    expect(line).toEndWith("; sound aimed at -14 LUFS (`loudness`).");
+    expect(await last({ project, soundOnly: true })).toBe(LOUD);
   });
 
   test("a set focus isn't said, nor is a clip of the frame's own shape", async () => {
@@ -69,6 +72,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render's defaults (#977
       { op: "add", type: "clip", path: "wide.mp4", from: 0, to: 1, focus: { x: 0.3, y: 0.5 } },
       { op: "add", type: "clip", path: "tall.mp4", from: 0, to: 1 },
     ]);
+    expect(await last({ project })).toBe(LOUD);
+    edit(project, [{ op: "set", loudness: -23 }]);
     expect(await last({ project })).not.toContain("Defaults used");
   });
 
@@ -79,7 +84,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render's defaults (#977
       { op: "add", type: "insert", path: "hdr.mkv", from: 0, to: 1 },
       { op: "set", look: { skipped: true } },
     ]);
-    expect(await last({ project })).toBe("Defaults used: HDR made SDR in hdr.mkv.");
+    expect(await last({ project })).toBe(
+      "Defaults used: HDR made SDR in hdr.mkv; sound aimed at -14 LUFS (`loudness`).",
+    );
   });
 
   test("clips cut from one video", async () => {

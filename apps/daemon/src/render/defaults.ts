@@ -6,6 +6,7 @@ import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { inBatches } from "./batch.ts";
 import { STILL } from "./insert.ts";
+import { LUFS } from "./loudness.ts";
 import type { Clip } from "./types.ts";
 
 /** A crop that loses less of a clip than this isn't worth a word: 854x480 is a hair off 16:9. */
@@ -23,6 +24,8 @@ const list = (names: string[], all: number) =>
       : names.join(", ");
 
 type Edit = {
+  /** Whether a project's sound was brought to LUFS, its `loudness` not set. */
+  levelled?: boolean;
   /** The finished picture, `WxH`; none for a split or the source's own, which crop to no clip's focus. */
   size?: string;
   /** Each with the name the caller knows it by, and its own source. */
@@ -42,11 +45,15 @@ type Edit = {
 /**
  * What render chose for this edit that nobody told it to, and what it cropped, took off or
  * converted, as the last line of its result (#977): each with the field that changes it, if one
- * does. Nothing that was set is said back, and "" if there's nothing to say. The loudness and a
- * frame rate nobody set are in the result already. It never fails a render that's done.
+ * does. Nothing that was set is said back, and "" if there's nothing to say. A frame rate nobody
+ * set is in the result already. It never fails a render that's done.
  */
 export async function defaultsNote(edit: Edit): Promise<string> {
-  const said = [...captionsSaid(edit), ...(await picturesSaid(edit).catch(() => []))];
+  const said = [
+    ...captionsSaid(edit),
+    ...(await picturesSaid(edit).catch(() => [])),
+    ...(edit.levelled ? [`sound aimed at ${LUFS} LUFS (\`loudness\`)`] : []),
+  ];
   return said.length ? `\nDefaults used: ${said.join("; ")}.` : "";
 }
 

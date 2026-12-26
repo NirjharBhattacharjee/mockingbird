@@ -89,3 +89,9 @@ test("punctuation taken off a word is told", () => {
   expect(trims("well,")).toBe(true);
   expect(trims("well?")).toBe(false);
 });
+
+test("a project's sound at the usual loudness is told, with the field that changes it", async () => {
+  expect(await note({}, { captions: undefined, levelled: true })).toBe(
+    "\nDefaults used: sound aimed at -14 LUFS (`loudness`).",
+  );
+});

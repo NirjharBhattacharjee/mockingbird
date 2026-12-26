@@ -8,6 +8,9 @@ import { graphFile, spawn } from "./run.ts";
 /** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
 export const LUFS = -14;
 
+/** What the finished sound is brought to: a target in LUFS, or "off" for the loudness it's mixed at (#977). */
+export type Target = number | "off";
+
 /**
  * Holds peaks under -1.5 dBTP, oversampled 4x so the peaks between samples
  * are caught too, as a true-peak meter reads them. It limits at -2 dB, since
@@ -117,7 +120,7 @@ export function integrated(said: string): number {
 }
 
 /**
- * The gain, in dB, that brings `file`'s sound to LUFS through LIMIT. The
+ * The gain, in dB, that brings `file`'s sound to `target` LUFS through LIMIT. The
  * limiter takes a little loudness off as it holds the peaks, so the sound is
  * measured as it is, then again through the limiter, and the gain corrected
  * once: within about half a dB (#127). Silence gets none. `clamped` if
@@ -125,12 +128,13 @@ export function integrated(said: string): number {
  */
 export async function levelGain(
   file: string,
+  target = LUFS,
 ): Promise<{ db: number; measured: number; clamped: boolean }> {
   const measured = await loudness(file);
   if (!(measured > -70)) return { db: 0, measured, clamped: false };
-  const first = Math.min(MAX_GAIN, LUFS - measured);
+  const first = Math.min(MAX_GAIN, target - measured);
   const after = await loudness(file, `volume=${first}dB,${LIMIT},`);
-  const wanted = first + LUFS - after;
+  const wanted = first + target - after;
   return {
     db: Math.min(MAX_GAIN, wanted),
     measured,
@@ -139,11 +143,11 @@ export async function levelGain(
 }
 
 /** The loudness `level` found and reached, for render's result (#359). */
-export type Levelled = { measured: number; reached: number; clamped: boolean };
+export type Levelled = { measured: number; reached: number; clamped: boolean; off?: boolean };
 
 /**
  * `file` (render's or motion's, its sound not yet levelled) saved as the MP4
- * `out` with its sound at LUFS and its peaks held by LIMIT. The picture and
+ * `out` with its sound at `target` and its peaks held by LIMIT, which is all "off" does. The picture and
  * any subtitles are copied, not encoded again. The loudness reached is
  * measured in the same pass, after the limiter. `step` hears how far it is,
  * 0 to 1: the two measuring passes, then the one that writes `out`.
@@ -152,8 +156,12 @@ export async function level(
   file: string,
   out: string,
   step?: (fraction: number) => void,
+  target: Target = LUFS,
 ): Promise<Levelled> {
-  const { db, measured, clamped } = await levelGain(file);
+  const off = target === "off";
+  const { db, measured, clamped } = off
+    ? { db: 0, measured: 0, clamped: false }
+    : await levelGain(file, target);
   step?.(0.6);
   const proc = spawn(
     [
@@ -166,15 +174,19 @@ export async function level(
   );
   const said = await new Response(proc.stderr).text();
   if ((await proc.exited) !== 0) {
-    throw new Error(`ffmpeg couldn't bring ${out}'s sound to ${LUFS} LUFS: ${tail(said)}`);
+    throw new Error(
+      `ffmpeg couldn't ${off ? "save" : "bring"} ${out}'s sound${off ? "" : ` to ${target} LUFS`}: ${tail(said)}`,
+    );
   }
   step?.(1);
-  return { measured, reached: integrated(said), clamped };
+  const reached = integrated(said);
+  return off ? { measured: reached, reached, clamped, off } : { measured, reached, clamped };
 }
 
 /** How `level` went, as a clause for render's result. */
-export function levelledNote({ measured, reached, clamped }: Levelled): string {
+export function levelledNote({ measured, reached, clamped, off }: Levelled): string {
   if (!(measured > -70)) return ", no sound loud enough to level";
+  if (off) return `, sound left at ${reached.toFixed(1)} LUFS`;
   const sound = `sound ${measured.toFixed(1)} LUFS, brought to ${reached.toFixed(1)} LUFS`;
   return clamped ? `, ${sound} (gain clamped at +${MAX_GAIN} dB)` : `, ${sound}`;
 }

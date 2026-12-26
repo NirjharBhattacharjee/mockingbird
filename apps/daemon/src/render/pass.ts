@@ -23,8 +23,8 @@ import { alike, soundOf } from "./clip-sound.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
-import { level, levelledNote, speechGain } from "./loudness.ts";
-import { onTime, type Sound, soundFiles } from "./mix.ts";
+import { level, levelledNote, speechGain, type Target } from "./loudness.ts";
+import { atLevel, onTime, type Sound, soundFiles } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
@@ -82,6 +82,7 @@ export async function onePass(
     inserts,
     adjust,
     sounds: given,
+    loudness,
     out,
     named,
     kind,
@@ -103,6 +104,7 @@ export async function onePass(
     inserts: Read[];
     adjust: { from: number; to: number; effects: Effect[] }[];
     sounds: (Sound & { path: string })[];
+    loudness?: Target;
     out?: string;
     named: string;
     kind: string;
@@ -116,7 +118,7 @@ export async function onePass(
     probes: Map<string, Awaited<ReturnType<typeof probe>>>;
   },
 ): Promise<string> {
-  const sounds = await onTime(given);
+  const timed = await onTime(given);
   const text = captions?.trim();
   const cues = text ? parseSrt(text) : [];
 
@@ -133,8 +135,8 @@ export async function onePass(
     const srt = text && !images ? join(dir, CAPTIONS) : undefined;
     // One cue a word for libass and other players, which can't light a word in a page (#354).
     if (srt) writeFileSync(srt, `${toSrt(cues)}\n`);
-    const gain =
-      audio && sounds.length
+    const raise =
+      audio && timed.length
         ? await speechGain(
             seekClips(path, clips),
             clips.flatMap((c, i) => {
@@ -144,6 +146,7 @@ export async function onePass(
             }),
           )
         : 0;
+    const { sounds, gain } = atLevel(timed, raise, loudness);
     const tracks = images
       ? captionTracks(
           cues.map((c, i) => ({ ...c, image: images[i] as string })),
@@ -234,7 +237,7 @@ export async function onePass(
         );
       }
     }
-    const loud = hasSound ? levelledNote(await level(unlevelled, target)) : "";
+    const loud = hasSound ? levelledNote(await level(unlevelled, target, undefined, loudness)) : "";
     if (!hasSound) {
       await ffmpeg(
         [

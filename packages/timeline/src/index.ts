@@ -26,6 +26,8 @@ export {
   type Captions,
   type Clip,
   CUE_BREAKS,
+  DUCKING,
+  type Ducking,
   framing,
   type Insert,
   lengthOf,
