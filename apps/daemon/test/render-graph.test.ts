@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { onClock, tempo } from "@mockingbird/audio";
+import { onClock } from "@mockingbird/audio";
 import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
@@ -138,7 +138,7 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   // The third clip at 2x: half the frames, the sound sped up to match.
   expect(graph).toContain(`[2:v]${own(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
   expect(graph).toContain(
-    `[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,${more("s2", 2, 1.8)},${tempo(2, "2")},atrim=duration=1,${fit(1)}[a2]`,
+    `[2:a:0]${onClock(2)},asetpts=PTS-STARTPTS,${more("s2", 2, 1.8)},atempo=2,atrim=duration=1,${fit(1)}[a2]`,
   );
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
@@ -311,13 +311,17 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   };
   // A project's level puts a gain on each clip: measuring without it would lift the speech twice.
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,${more("s0", 2.5, 2.3)},${tempo(2, "0")},atrim=duration=1.25,volume=15dB`,
+    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,${more("s0", 2.5, 2.3)},atempo=2,atrim=duration=1.25,volume=15dB`,
   );
   // atempo drops the end of what it's given, so it gets some of it again, backwards (#1154).
+  // Slowed down it's early too, so it gets some of the start in front, quieter (#1251).
+  const front =
+    "asplit[e0a][e0b];[e0b]atrim=end=0.010667,areverse,asetpts=N/SR/TB," +
+    "afade=t=in:st=0.008667:d=0.002:curve=exp:silence=0.35[e0c];[e0c][e0a]concat=n=2:v=0:a=1";
   expect(
     soundOf({ from: 2, to: 4, speed: 0.5 }, 0, { width: 1, height: 1, fps: 30, length: 4 }),
   ).toBe(
-    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,${more("s0", 2, 1.9)},${tempo(0.5, "0")},atrim=duration=4`,
+    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,${more("s0", 2, 1.9)},${front},aresample=48000,atempo=0.5,atrim=duration=4`,
   );
 });
 
