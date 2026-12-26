@@ -1,5 +1,5 @@
 /**
- * Film density, the grade's step 7b (docs/COLOUR.md §2). A screen makes
+ * Film density, part of the grade's step 7 (docs/COLOUR.md §2). A screen makes
  * colour by adding light; film makes it with dyes that take light away, and
  * each dye takes a little of its neighbours' too. So a vivid colour on film
  * gets deeper and darker where video gets louder: leaves go quiet, reds go

@@ -83,6 +83,10 @@ export async function stillOf(page: Page, t: number) {
 /** The mean level of a picture, in 255: 0 is black. */
 const level = (b: Buffer) => meanDiff(b, Buffer.alloc(b.length)).toFixed(2);
 
+/** The scale to read a render with: ffmpeg's usual rounding makes it up to 2 levels dark (#1213). */
+export const exactly = (w: number, h: number) =>
+  `scale=${w}:${h}:flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp`;
+
 /** The mean difference of two pictures, logged with each side's own level, so a big one says which was black. */
 export function compared(name: string, a: Buffer | Read, b: Buffer | Read) {
   const [x, y] = [a, b].map((p) => (Buffer.isBuffer(p) ? { rgb: p, state: "" } : p)) as [

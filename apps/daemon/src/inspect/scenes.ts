@@ -59,7 +59,9 @@ export async function scenes(
     const proc = spawn(
       [
         ...["ffmpeg", "-nostdin", "-nostats", ...(hw ? ["-hwaccel", "auto"] : [])],
-        ...["-ss", String(start), ...(end === undefined ? [] : ["-t", String(end - start)])],
+        // A bare stream, one of unknown length, can't be sought even to 0: ffmpeg reads nothing.
+        ...(start ? ["-ss", String(start)] : []),
+        ...(end === undefined ? [] : ["-t", String(end - start)]),
         ...["-i", file, "-an"],
         ...["-vf", `scale=-2:180,scdet=threshold=${threshold}`, "-f", "null", "-"],
       ],

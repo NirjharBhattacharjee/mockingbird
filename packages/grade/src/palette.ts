@@ -1,6 +1,5 @@
 /**
- * A picture's main colours and how far one palette is from another
- * (docs/COLOUR_RESEARCH.md §8): six colours by weighted k-means in Oklab,
+ * A picture's main colours and how far one palette is from another: six colours by weighted k-means in Oklab,
  * and the earth mover's distance between two palettes with CIEDE2000 as the
  * cost, solved exactly.
  */

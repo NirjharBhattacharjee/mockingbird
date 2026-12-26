@@ -1,11 +1,5 @@
 export { AudioDecodeError, type DecodeOptions, decodeWithFfmpeg, loadAudio } from "./load.ts";
 export {
-  loudestWindowRms,
-  type NormalizeOptions,
-  normalizeLoudness,
-} from "./normalize.ts";
-export { peak, rms } from "./pcm.ts";
-export {
   bandShare,
   beat,
   levelOf,

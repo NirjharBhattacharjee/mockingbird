@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { shownFrom } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
-import { useMoving } from "@/lib/use-grade";
-import { fixFor, follows } from "./decode.ts";
+import { useMoving, useReplaced } from "@/lib/use-grade";
+import { type Follows, fixFor, follows, UNKNOWN } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
 
@@ -28,6 +28,8 @@ type State = {
   next?: string;
   /** The file's time of the frame last presented, where the browser says (`requestVideoFrameCallback`). */
   media?: number;
+  /** Whether frames are drawn with what this browser does with the file's tags, not a guess. */
+  sure?: boolean;
   /** The file's time of the frame on the canvas. */
   drawn?: number;
   /** When the last seek was asked for (ms), and the seconds it took. */
@@ -82,7 +84,10 @@ export function useLive(
   const settled = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
   const moving = useMoving(settled ?? "");
-  const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  const sized = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
+  // The engine goes by the grade alone; the number makes it another address, so it's asked again.
+  const replaced = useReplaced(grade?.lut, tl?.luts);
+  const lut = sized && replaced ? `${sized}&replaced=${replaced}` : sized;
   const lutGone = !!grade?.lut && !!tl?.lutsGone?.includes(grade.lut);
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
@@ -103,6 +108,8 @@ export function useLive(
     s.current.drawn = s.current.media ?? video.currentTime;
     c.dataset.at = s.current.drawn.toFixed(2);
     c.dataset.lut = shown;
+    // Said only of a frame drawn with it: an answer in the middle of a seek waits for `seeked`.
+    if (s.current.sure) c.dataset.fixed = "";
     setReady(true);
   };
 
@@ -209,22 +216,30 @@ export function useLive(
     if (!st.view || !source || !input) return;
     // Until it's known the frame is drawn as the browser decodes it, as before #639.
     st.view.fix(IDENTITY);
+    st.sure = false;
     if (canvas.current) delete canvas.current.dataset.fixed;
     let gone = false;
+    let late: ReturnType<typeof setTimeout> | undefined;
     fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
       .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))
       .then(async (tags) => {
         setFrames((had) => ({ ...had, [source]: tags.frames }));
-        const f = await follows();
-        if (gone || s.current !== st || !st.view) return;
-        st.view.fix(fixFor(f, tags, input));
-        draw();
-        // Frames drawn before this one weren't corrected for the file's tags.
-        if (canvas.current) canvas.current.dataset.fixed = "";
+        const fix = (f: Follows, sure: boolean) => {
+          if (gone || s.current !== st || !st.view) return;
+          st.view.fix(fixFor(f, tags, input));
+          st.sure = sure;
+          draw();
+        };
+        // Until the answer comes, go by a browser that follows no tag; then the frame is drawn again.
+        late = setTimeout(() => fix(UNKNOWN, false), 5000);
+        const known = await follows();
+        clearTimeout(late);
+        fix(known, true);
       })
       .catch(() => {});
     return () => {
       gone = true;
+      clearTimeout(late);
     };
   }, [source, input, on]);
 

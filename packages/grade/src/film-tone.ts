@@ -41,7 +41,7 @@ export const WEIGH = [1, 1, 1, 1, 1, 10, 1];
 /**
  * Where a picture's tones go. Finished films against camera footage say the
  * blacks go deeper and the midtones nearly hold; blind rankings
- * (docs/COLOUR_BENCH.md) say how far, and that the light tones of a dim
+ * (docs/COLOUR_FILM.md) say how far, and that the light tones of a dim
  * picture want lifting. Night, a black backdrop and a white room stay what
  * they are.
  *

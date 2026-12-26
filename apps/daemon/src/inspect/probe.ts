@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { sawTracks } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { hit, isCached } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
+import { notDrawn } from "./photo.ts";
 import { runningAt } from "./rate.ts";
 
 /** Rounds down to an even number, as most codecs need. */
@@ -57,18 +58,22 @@ export async function probe(
   matrix: string;
   /** Whether a WebM's VP8 or VP9 picture is see-through, which its pixel format doesn't say (#1083). */
   alpha: boolean;
+  /** How its sound's channels are laid out, as ffmpeg names it ("mono", "5.1(side)"), and how many: 0 for no sound. */
+  sides: { layout: string; channels: number };
   /** Its HDR transfer, or undefined for SDR. */
   transfer?: Transfer;
   /** Its frames' grid, for a picture at one rate throughout: see Grid. */
   grid?: Grid;
   /** The file's start time, which `-ss` counts from. */
   zero: number;
+  /** When its picture ends, counted from there: before `seconds` where the sound runs on (#948). */
+  pictureEnd: number;
 }> {
   const proc = spawn(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_tags=alpha_mode:stream_side_data=side_data_type,rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_primaries,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,channels,channel_layout:stream_tags=alpha_mode,DURATION:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -85,6 +90,7 @@ export async function probe(
     codec_name?: string;
     pix_fmt?: string;
     color_transfer?: string;
+    color_primaries?: string;
     color_space?: string;
     tags?: Record<string, string>;
     width?: number;
@@ -93,11 +99,19 @@ export async function probe(
     avg_frame_rate?: string;
     r_frame_rate?: string;
     start_time?: string;
+    duration?: string;
+    channels?: number;
+    channel_layout?: string;
     side_data_list?: { side_data_type?: string; rotation?: number }[];
   };
   sawTracks(path, streams.filter((s: { codec_type?: string }) => s.codec_type === "audio").length);
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
+  const sound: Stream | undefined = streams.find((s: Stream) => s.codec_type === "audio");
+  // An ffmpeg that draws SVG knows its pixels; any other says so here, for a clip and an insert.
+  const drawing =
+    /^(unknown)?$/.test(picture?.pix_fmt ?? "") && picture && notDrawn(basename(path));
+  if (drawing) throw new Error(drawing);
   const { width: w = 0, height: h = 0 } = picture ?? {};
   const [num, den] = (picture?.sample_aspect_ratio ?? "1:1").split(":").map(Number);
   const sar = num && den ? num / den : 1;
@@ -124,18 +138,26 @@ export async function probe(
       : await timing(path, Math.abs(fn / fd / said - 1) < 0.01 ? said : 0);
   const rate = own.grid ?? 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
+  const seconds =
+    Number(format?.duration) || (await packetsEnd(path, Number(format?.start_time) || 0));
+  // A Matroska file says it in a tag, "00:00:02.000000000".
+  const [hours, minutes, secs] = (picture?.tags?.DURATION ?? "").split(":").map(Number);
+  const lasts =
+    Number(picture?.duration) || (hours ?? 0) * 3600 + (minutes ?? 0) * 60 + (secs ?? 0);
   return {
     fps: Number((rate || own.running || fps).toFixed(3)),
     ...(rate && { grid: { rate, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     matrix: picture?.color_space ?? "",
-    // Its only tag asked for, in capitals in some files.
+    // In capitals in some files. The other tag asked for is a length.
     alpha: Object.values(picture?.tags ?? {}).includes("1"),
-    transfer: transferOf(picture?.color_transfer),
+    sides: { layout: sound?.channel_layout ?? "", channels: sound?.channels ?? 0 },
+    transfer: transferOf(picture?.color_transfer, picture?.color_primaries),
     video: has("video"),
     audio: has("audio"),
-    seconds: Number(format?.duration ?? 0),
+    seconds,
+    pictureEnd: lasts > 0 ? start + lasts : seconds,
     zero: Number(format?.start_time) || 0,
     side: Math.min(width, height),
     size: `${width}x${height}`,
@@ -146,14 +168,22 @@ export async function probe(
 }
 
 /**
- * What `scopes` reads the picture through, `grade` alone and `sdr` with an
- * HDR source's tone map (`toSdr`) first: with a grade, square pixels before
- * it, in render's order, so finishing sized for the picture's width (grain,
- * bloom, halation) is measured at the size render gives it (#574).
+ * How long a file is that doesn't say (#883), as a browser's recording doesn't: to the end of its
+ * last packet, listed without decoding. 0 for one that can't be told, and for a picture file,
+ * whose one packet isn't a length.
  */
-export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
-  const squared = grade && `${SQUARE},${grade}`;
-  return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
+async function packetsEnd(path: string, zero: number): Promise<number> {
+  const entries = ["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"];
+  const proc = spawn(["ffprobe", "-v", "error", ...entries, path], { stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  let end = 0;
+  for (const line of out.split("\n")) {
+    const [pts, lasts] = line.split(",").map(Number.parseFloat);
+    const at = (pts as number) + (lasts || 0) - zero;
+    if (at > end) end = at;
+  }
+  return end > 0.1 ? Number(end.toFixed(3)) : 0;
 }
 
 /**
@@ -173,32 +203,6 @@ export function onRate(times: number[], rate: number, off = 1e-3): boolean {
 }
 
 /**
- * Whether the frames up to `t`, and the one after it, are on the places of the rate the file says,
- * with none missing: then render opens a clip at the first frame from its start on, and a still
- * does too. Anywhere else, a gap in a screen recording above all, it's the frame on screen then
- * (#1169). With none after it in `times`, that's the last frame there is, or a long gap.
- */
-export function steady(
-  times: number[],
-  t: number,
-  picture?: { r_frame_rate?: string; avg_frame_rate?: string },
-): boolean {
-  const [said = 0, mean = 0] = [picture?.r_frame_rate, picture?.avg_frame_rate].map((r) => {
-    const [n = 0, d = 0] = (r ?? "").split("/").map(Number);
-    return n && d ? n / d : 0;
-  });
-  const before = times.filter((x) => x <= t + ON_TIME);
-  const next = Math.min(...times.filter((x) => x > t + ON_TIME));
-  return (
-    said > 0 &&
-    Math.abs(mean / said - 1) < 0.01 &&
-    before.length > 0 &&
-    // From partway in, the first one's time is rounded to a millisecond too.
-    onRate([...before, next], said, 1.1e-3)
-  );
-}
-
-/**
  * Whether every frame of `path`'s picture is on `rate` (0 when it can't be), and if not, the rate
  * it runs at. Kept under cache/grids by the file's size and time: a long phone video takes a
  * second or two to read.
@@ -207,7 +211,7 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const { size, mtimeMs: at } = statSync(path);
   // A cached file is named by what it was made from, and `hit` sets its time.
   const mtimeMs = isCached(path) ? 0 : at;
-  const key = createHash("sha256").update(JSON.stringify([4, path, size, mtimeMs, rate]));
+  const key = createHash("sha256").update(JSON.stringify([5, path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
   const said = (kept: string) =>
     kept === "grid" ? { grid: rate } : { running: Number(kept) || undefined };
@@ -221,14 +225,14 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const proc = spawn(
     [
       ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
-      ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+      ...["-show_entries", "packet=pts_time,dts_time", "-of", "csv=p=0", path],
     ],
     { stderr: "ignore" },
   );
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return {};
-  // An MPEG-TS's lines end in a comma, for what else its packets have.
-  const times = onOneClock(out.split("\n").map(Number.parseFloat).filter(Number.isFinite));
+  const packets = out.split("\n").map((line) => line.split(",").map(Number.parseFloat));
+  const times = onOneClock(packets.filter(([t]) => Number.isFinite(t)) as [number, number][]);
   const kept = rate && onRate(times, rate) ? "grid" : (runningAt(times) ?? 0).toFixed(3);
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -239,26 +243,20 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   return said(kept);
 }
 
-/** `times`, in the order they're stored, of a recording whose clock can start again (#900): one after the other. */
-function onOneClock(times: number[]): number[] {
-  let [ahead, last] = [0, Number.NEGATIVE_INFINITY];
-  return times.map((t) => {
-    // Frames stored ahead of the ones they're shown after are a few back, not a second.
-    if (t + ahead < last - 1) ahead = last - t;
+/**
+ * When each packet's frame shows, for `packets` in the order they're stored: of a recording whose
+ * clock can start again (#900), one after the other. A new start is seen in when they're decoded,
+ * which only goes on: a frame can be stored seconds before one shown ahead of it (#1229).
+ */
+function onOneClock(packets: [shown: number, decoded: number][]): number[] {
+  let [ahead, last, before] = [0, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  return packets.map(([t, decoded]) => {
+    if (decoded < before - 1) ahead = last - t;
+    // Some of a Matroska file's have no such time.
+    if (Number.isFinite(decoded)) before = decoded;
     last = Math.max(last, t + ahead);
     return t + ahead;
   });
-}
-
-/**
- * When the first frame of a picture on `grid` shows in a clip from `t`, before
- * the picture starts: its own time, less the part of a frame every clip on a
- * grid is early by. Undefined if it starts less than a frame after `t`. The
- * clip holds that frame until then, or the picture would start early (#879).
- */
-export function firstAfter({ rate, start }: Grid, t: number): number | undefined {
-  const frames = Math.floor((start - t) * rate + 1e-6);
-  return frames > 0 ? t + frames / rate : undefined;
 }
 
 /** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */
@@ -282,18 +280,19 @@ export async function heldFrom(
   zero: number,
   only: string[] = [],
 ): Promise<number | undefined> {
-  for (let back = 1, first = false; ; back *= 4) {
+  for (let back = 1, on = 0.5, first = false; ; ) {
     const from = Math.max(0, t - back);
     // ffprobe stops at the first packet past the end in decode order, before
-    // the B-frames shown ahead of it, so it reads half a second further.
+    // the B-frames shown ahead of it, so it reads half a second further, and
+    // on from there in a slow video, whose are later (#1229).
     const proc = spawn(
       [
         ...["ffprobe", "-v", "error", ...only, "-select_streams", "v:0"],
         ...[
           "-show_entries",
-          "packet=pts_time",
+          "packet=pts_time,dts_time",
           "-read_intervals",
-          first ? "%+#16" : `${zero + from}%${zero + t + 0.5}`,
+          first ? "%+#16" : `${zero + from}%${zero + t + on}`,
         ],
         ...["-of", "json", path],
       ],
@@ -304,11 +303,17 @@ export async function heldFrom(
     const times: number[] = packets
       .map((p: { pts_time?: string }) => Number(p.pts_time) - zero)
       .filter(Number.isFinite);
+    const decoded = packets.some((p: { dts_time?: string }) => Number(p.dts_time) - zero > t);
+    if (!first && !decoded && times.some((s) => s >= t + on)) {
+      on *= 4;
+      continue;
+    }
     const before = times.filter((s) => s <= t + ON_TIME);
     if (before.length) return Math.max(...before);
     if (times.length && !from) return Math.min(...times);
     if (first) return;
     first = !from;
+    back *= 4;
   }
 }
 

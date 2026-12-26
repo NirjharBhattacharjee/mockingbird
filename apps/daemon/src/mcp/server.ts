@@ -1,8 +1,9 @@
 import { cancellable } from "@mockingbird/motion/children";
 import { INSTRUCTIONS } from "../guide.ts";
+import { callFor } from "./call.ts";
 import { Client } from "./client.ts";
 import { mcpTools } from "./tools.ts";
-import type { Call, Message, Prompt, Tool } from "./types.ts";
+import type { Message, Prompt, Tool } from "./types.ts";
 
 /**
  * `mockingbird mcp` (#88): mockingbird's local functions as Model Context
@@ -29,30 +30,6 @@ export const PROMPTS: Prompt[] = [
  * with a client that offers it).
  */
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-
-/**
- * A call's progress as `notifications/progress` for its `progressToken`
- * (#320), each one further on than the last, as MCP requires. No token, no
- * notifications. `ask` is the client's, if it can ask the user (#321).
- */
-function callFor(
-  message: Message,
-  send: (message: object) => void,
-  client: Client,
-  signal: AbortSignal,
-): Call {
-  const progressToken = message.params?._meta?.progressToken;
-  let last = Number.NEGATIVE_INFINITY;
-  return {
-    ask: client.ask,
-    progress: (progress, total, text) => {
-      if (progressToken === undefined || signal.aborted || !(progress > last)) return;
-      last = progress;
-      const params = { progressToken, progress, total, ...(text ? { message: text } : {}) };
-      send({ jsonrpc: "2.0", method: "notifications/progress", params });
-    },
-  };
-}
 
 /**
  * One JSON-RPC message in, its reply out; undefined for a notification or a
@@ -118,9 +95,12 @@ export async function handle(
       // what it started is killed, and it fails and cleans up as on any error.
       const signal = client.begin(id);
       try {
-        const call = callFor(message, send, client, signal);
+        const pictures: object[] = [];
+        const call = callFor(message, send, client, signal, pictures);
         const text = await cancellable(signal, () => tool.run(params?.arguments ?? {}, call));
-        return signal.aborted ? undefined : reply({ content: [{ type: "text", text }] });
+        return signal.aborted
+          ? undefined
+          : reply({ content: [{ type: "text", text }, ...pictures] });
       } catch (error) {
         if (signal.aborted) return undefined;
         const text = error instanceof Error ? error.message : String(error);

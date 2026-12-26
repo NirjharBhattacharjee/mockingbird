@@ -19,6 +19,8 @@ import streamClip from "@/assets/calibrate-stream.mp4";
 type Tagged = { range: boolean; matrix: boolean };
 export type Follows = { stream: Tagged; box: Tagged };
 const NOTHING: Tagged = { range: false, matrix: false };
+/** What to go by when there's no answer: a browser that follows no tag. */
+export const UNKNOWN: Follows = { stream: NOTHING, box: NOTHING };
 
 /** Kr and Kb of each matrix. */
 const K = { bt709: [0.2126, 0.0722], bt601: [0.299, 0.114], bt2020: [0.2627, 0.0593] } as const;
@@ -108,13 +110,11 @@ export function nearest(got: number[], reads: Read[]): number | undefined {
   return (off[best] as number) <= 6 ? best : undefined;
 }
 
-/** The middle pixel of `src`'s first frame as the live view's texture gets it, or none within 5 s. */
+/** The middle pixel of `src`'s first frame as the live view's texture gets it, or none when it can't play. */
 function sample(src: string): Promise<number[] | undefined> {
   return new Promise((done) => {
     const video = document.createElement("video");
-    const stop = setTimeout(() => finish(undefined), 5000);
     const finish = (rgb: number[] | undefined) => {
-      clearTimeout(stop);
       video.removeAttribute("src");
       video.load();
       done(rgb);
@@ -159,11 +159,14 @@ export function learn(rgb: number[] | undefined): Tagged {
   return i === undefined ? NOTHING : { range: i >= 2, matrix: i % 2 === 1 };
 }
 
-/** What this browser follows, learnt once per page: nothing when a clip doesn't play. */
+/**
+ * What this browser follows, learnt once per page: nothing when a clip doesn't play. It has no
+ * time limit, since a busy computer can take many seconds over the clips (#1259): show something meanwhile.
+ */
 export function follows(): Promise<Follows> {
   learnt ??= Promise.all([sample(streamClip), sample(boxClip)]).then(
     ([stream, box]) => ({ stream: learn(stream), box: learn(box) }),
-    () => ({ stream: NOTHING, box: NOTHING }),
+    () => UNKNOWN,
   );
   return learnt;
 }

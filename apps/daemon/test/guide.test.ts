@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { guide, INSTRUCTIONS, PLUGIN, playbooks } from "../src/guide.ts";
 import { handle } from "../src/mcp/server.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
+import { INSTRUCTIONS as IN_WORKSPACE } from "../src/workspace/instructions.ts";
 
 test("every skill in plugin/ and the reviewer are playbooks", () => {
   expect(playbooks().map((p) => p.topic)).toEqual([
@@ -172,6 +173,18 @@ test("the look page is short, and sets no cards, bans or number of looks (#966)"
   const rule =
     /three\s+vibes|\*\*look\*\*\s+(first|before)|only\s+(once|after)\s+they\s+approve|approval\s+first|sound\s+on\s+(every|each)\s+beat|without\s+a\s+sound/i;
   for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(rule);
+});
+
+test("every page cuts in a project, the only thing a workspace conversation renders (#1005)", () => {
+  // `render`'s own names for what a project holds: clips, captions and their height.
+  const own =
+    /captionsY|vertical: true|same clips|clips you'll pass|`render`'s `(clips|texts|captions)`/;
+  for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(own);
+  expect(IN_WORKSPACE).toContain("Where a playbook says something else, follow this list.");
+});
+
+test("no page says a quiet recording comes out quiet (#1000)", () => {
+  for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(/#127\b/);
 });
 
 test("no page or tool says every graphic is a motion page (#986)", () => {

@@ -217,7 +217,8 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 ### On Linux and Windows
 
 `ci.yml` runs typecheck, lint and `bun run test` on macOS (`check`), and on Linux
-and Windows (`check-other`). The Go checks run on Linux (`cli`) and Windows
+and Windows (`check-other`, where Windows runs the tests in three parts on
+three machines). The Go checks run on Linux (`cli`) and Windows
 (`cli-other`). `web` runs the page's Chrome tests on Linux and Windows, and on
 macOS after the merge. A failure in any job fails the run (#928).
 `transcribe-other` also pulls whisper-server on Linux x64, Linux arm64 and

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   loadAudio,
@@ -12,6 +12,7 @@ import {
 } from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
+import { renameOver } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
 import { seekable, startsAgain } from "../inspect/stream.ts";
 import type { Engines } from "../install/whisper.ts";
@@ -313,7 +314,7 @@ export async function sourceWords(
           mkdirSync(dirname(file), { recursive: true });
           const temp = `${file}.${process.pid}.tmp`;
           writeFileSync(temp, JSON.stringify(heard));
-          renameSync(temp, file);
+          renameOver(temp, file);
           return heard;
         } finally {
           await (mine as Engines | undefined)?.close();

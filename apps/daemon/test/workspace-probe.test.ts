@@ -131,7 +131,8 @@ test("a length read once is kept for the next start, and only for the file it's 
   process.env.PATH = `${bin}${delimiter}${PATH}`;
   const db = workspaceDb(home);
   const key = `library-lengths:${project.id}`;
-  const kept = () => JSON.parse(db.setting(key) ?? "{}") as Record<string, number>;
+  const as = (lengths: Record<string, number>) => JSON.stringify({ by: 2, lengths });
+  const kept = () => JSON.parse(db.setting(key) ?? as({})).lengths as Record<string, number>;
   const seconds = async (name: string) =>
     (await list()).items.find((i) => i.name === name)?.seconds;
   const real = (name: string) => realpathSync.native(join(project.dir, "footage", name));
@@ -142,7 +143,7 @@ test("a length read once is kept for the next start, and only for the file it's 
   // As a start finds it: a file this process hasn't read, its length kept by the one before.
   const later = join(project.dir, "footage", "b.mp4");
   writeFileSync(later, "another take");
-  db.setSetting(key, JSON.stringify({ ...kept(), [keyOf(real("b.mp4"))]: 7 }));
+  db.setSetting(key, as({ ...kept(), [keyOf(real("b.mp4"))]: 7 }));
   const before = fake.runs();
   expect(await seconds("b.mp4")).toBe(7);
   expect(fake.runs()).toBe(before);
@@ -154,6 +155,13 @@ test("a length read once is kept for the next start, and only for the file it's 
   rmSync(later);
   await list();
   expect(kept()).toEqual({ [keyOf(real("a.mp4"))]: 2 });
+
+  // Kept before a stream whose clock starts again had its whole length (#1232): read again.
+  const c = join(project.dir, "footage", "c.mp4");
+  writeFileSync(c, "one more take");
+  db.setSetting(key, JSON.stringify({ [keyOf(real("c.mp4"))]: 7 }));
+  expect(await seconds("c.mp4")).toBe(2);
+  rmSync(c);
 
   // Damaged, it's only read again and written anew.
   db.setSetting(key, "{");
@@ -169,7 +177,7 @@ test("a file that couldn't be read isn't remembered for the next start (#943)", 
   process.env.PATH = `${bin}${delimiter}${PATH}`;
   expect((await list()).items[0]?.seconds).toBeUndefined();
   const db = workspaceDb(home);
-  expect(db.setting(`library-lengths:${project.id}`) ?? "{}").toBe("{}");
+  expect(db.setting(`library-lengths:${project.id}`)).toBeUndefined();
   db.close();
 });
 

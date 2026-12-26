@@ -59,7 +59,11 @@ export class Client {
       void Promise.race([Promise.all(calls), Bun.sleep(3000)]).finally(() => process.exit(143));
     };
     const signals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
-    for (const signal of signals) process.once(signal, term);
+    // A closed terminal hangs up twice, the system and its shell (zsh): the second mustn't
+    // end the server while it's still cleaning up (#1272).
+    for (const signal of signals) {
+      process[signal === "SIGHUP" ? "on" : "once"](signal, term);
+    }
     return () => {
       for (const signal of signals) process.off(signal, term);
     };

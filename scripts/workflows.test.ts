@@ -20,7 +20,9 @@ type Job = {
   if?: string;
   needs?: string | string[];
   permissions?: Record<string, string>;
-  strategy?: { matrix: { os?: string | string[] } };
+  strategy?: {
+    matrix: { os?: string | string[]; include?: string | { os: string; part?: string }[] };
+  };
   steps: { id?: string; run?: string }[];
 };
 type Workflow = {
@@ -39,7 +41,9 @@ const workflow = (name: string) =>
 const mac = (name: string, event: "pull_request" | "push") =>
   Object.entries(workflow(name).jobs)
     .filter(([, job]) => {
-      const os = job.strategy?.matrix.os ?? job["runs-on"];
+      const { os: list, include } = job.strategy?.matrix ?? {};
+      const listed = Array.isArray(include) ? include.map((m) => m.os) : include;
+      const os = list ?? listed ?? job["runs-on"];
       if (typeof os !== "string" || !os.includes("fromJSON")) return String(os).includes("macos");
       const [onPull, onPush] = os.split("||");
       return (event === "pull_request" ? onPull : onPush)?.includes("macos");
@@ -51,6 +55,32 @@ test("a PR takes one macOS machine and a push two (#870)", () => {
   expect(mac("ci", "push")).toEqual(["check", "web"]);
   expect(mac("release", "push")).toEqual([]);
   expect(mac("release", "pull_request")).toEqual([]);
+});
+
+test("Windows runs every part of the unit and page tests, and Linux all of them at once (#1246, #1255)", () => {
+  const { "check-other": unit, web } = workflow("ci").jobs;
+  type Part = { os: string; part?: string };
+  // `web` lists its machines once for a pull request and once for a push.
+  const lists = (job?: Job): Part[][] => {
+    const include = job?.strategy?.matrix.include ?? [];
+    if (Array.isArray(include)) return [include];
+    return [...include.matchAll(/'(\[.*?\])'/g)].map((m) => JSON.parse(m[1] ?? "") as Part[]);
+  };
+  for (const [job, step] of [
+    [unit, unit?.steps.at(-1)],
+    [web, web?.steps.find((s) => s.run?.includes("apps/web/test"))],
+  ] as const) {
+    expect(lists(job).length).toBe(job === web ? 2 : 1);
+    for (const list of lists(job)) {
+      const parts = (os: string) => list.filter((m) => m.os === os).map((m) => m.part);
+      expect(parts("ubuntu-latest")).toEqual([undefined]);
+      const windows = parts("windows-latest");
+      expect(windows.length).toBeGreaterThan(0);
+      expect(windows).toEqual(windows.map((_, i) => `${i + 1}/${windows.length}`));
+    }
+    // A part nobody reads would run everything twice.
+    expect(step?.run).toMatch(/bun run test .*--shard=.*matrix\.part/);
+  }
 });
 
 /** What starts a run, as the `github` context has it. */

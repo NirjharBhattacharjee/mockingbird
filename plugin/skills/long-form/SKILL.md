@@ -32,8 +32,9 @@ that should belong together, **look** covers making a look for them.
 2. **Plan, and tell the user.** In a few lines: what the video promises (the
    title it deserves), the sections it actually has, what you'll cut, and how
    it'll open. If the recording has no structure (no clear point, the payoff
-   never comes), say so, because editing can remove but can't add. Wait for a go-ahead
-   unless the user said to just do it.
+   never comes), say so, because editing can remove but can't add. Then start.
+   Wait for a go-ahead only when there's no structure to work with, or the user
+   asked to approve plans.
 3. **Cut the dead air.** Over the whole file:
 
    `pauses` with `path: video.mp4, minPause: 0.5, margin: 0.2`.
@@ -72,8 +73,9 @@ that should belong together, **look** covers making a look for them.
    see" when the sheet looks wrong, "Log and HDR" when a tool says a clip reads
    as log, "Across the cuts" for shots that don't sit together, "Match a
    reference" when the user gives one.
-7. **Captions file.** `captions` with the clips, `perCue: 8, lit: false`. Fix
-   misheard names, then write it as `<name>.srt` beside the render for the
+7. **Captions file.** Fix misheard names with `edit`'s `fix_word`, then
+   `captions` with the `project`, `perCue: 8, lit: false`. Write it as
+   `<name>.srt` beside the render for the
    user to upload to YouTube; uploaded captions beat YouTube's automatic ones
    on names. Draw them on the picture only if the user asks.
 8. **Chapters.** The captions are timed to the finished video, so a section
@@ -82,9 +84,8 @@ that should belong together, **look** covers making a look for them.
    what the viewer gets, not "Part 2".
 9. **Render.** Where the speech names something visual, add b-roll inserts to the project with `edit`, then give `render` only the `project`.
    No music under explanation; music only on an intro, an
-   outro or a montage, ducked. A long video takes a while (about a quarter of
-   its length on an M3); in Claude Code, raise `MCP_TOOL_TIMEOUT` if it's cut
-   off.
+   outro or a montage, ducked. A long video takes a while: about a quarter of
+   its length on an M3.
 10. **Animate.** Per **motion-graphics**, from its explainer template: a
     chapter card where the topic changes sharply, a name the first time
     someone's named, `look` scenes that glide the camera to what the speaker
@@ -99,9 +100,10 @@ that should belong together, **look** covers making a look for them.
     watch time, so honest beats extreme. Write thumbnail text as three words
     or fewer; the user puts it on in their own tool.
 12. **Review.** Hand the render to the **reviewer** agent. Fix and re-render.
-13. **Report.** The paths (video, `.srt`), the length before and after, what
-    you cut and why, the chapters, the titles and stills, and a description
-    draft with the chapters in it.
+13. **Report.** The length before and after, what you cut and why, the
+    chapters, the titles and stills, and a description draft with the chapters
+    in it. Outside mockingbird's workspace, also where the video and the `.srt`
+    are.
 
 ## The bar
 
@@ -112,6 +114,4 @@ that should belong together, **look** covers making a look for them.
 - Chapters valid and named for the viewer.
 - The `.srt` spelled right; names checked against `dictionary_list`.
 - Music never under explanation; speech always clearly on top.
-- −14 LUFS. mockingbird aims for it, but a quiet recording can land around
-  −15 (mockingbird#127). Measure the render; if it's under −15, tell the user
-  the number rather than re-rendering, which won't change it.
+- About −14 LUFS.

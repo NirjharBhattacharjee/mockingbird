@@ -12,9 +12,14 @@ export const LUFS = -14;
  * Holds peaks under -1.5 dBTP, oversampled 4x so the peaks between samples
  * are caught too, as a true-peak meter reads them. It limits at -2 dB, since
  * encoding to AAC afterwards adds about 0.3 dB to the peaks.
+ *
+ * alimiter holds all of the sound back by its attack, 959 samples at 192 kHz
+ * (#1218). They're cut from the front again, and as many added at the end so
+ * the last ones come out. alimiter's own `latency` option does the same, but
+ * an older ffmpeg doesn't have it.
  */
 export const LIMIT =
-  "aresample=192000,alimiter=limit=-2dB:level=false:attack=5:release=50,aresample=48000";
+  "aresample=192000,apad=pad_len=959,alimiter=limit=-2dB:level=false:attack=5:release=50,atrim=start_sample=959,asetpts=PTS-959/SR/TB,aresample=48000";
 
 /** The most gain `level` adds: past it is mostly the noise floor of a near-silent file. */
 export const MAX_GAIN = 30;

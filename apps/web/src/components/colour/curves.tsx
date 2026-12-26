@@ -232,7 +232,8 @@ export function CurveEditor(props: {
           onPointerMove={(e) => {
             if (drag.current !== null) move(drag.current, where(e));
           }}
-          onPointerUp={() => {
+          // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+          onLostPointerCapture={() => {
             if (drag.current === null) return;
             drag.current = null;
             props.onCommit();

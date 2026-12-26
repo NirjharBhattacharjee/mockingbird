@@ -7,7 +7,7 @@ import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
-import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
+import { useColour, usePreview, useReplaced, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { AWAY } from "@/lib/video";
 import { Clips, Compare } from "../colour/bar";
@@ -90,7 +90,7 @@ function Grading(props: { picture?: boolean }) {
     storeView(v);
     pick(v);
   };
-  const col = useColour(thread.id, tl.name, clip.id);
+  const col = useColour(thread, tl.name, clip.id);
   // A move is saved by Save grade, not when it's let go.
   const commit = () => {};
   const reset = (keys: (keyof Grade)[]) =>
@@ -108,6 +108,9 @@ function Grading(props: { picture?: boolean }) {
   const { playing } = useViewer();
   const held = useRef(e.time);
   if (!playing) held.current = e.time;
+  // The looks' pictures are of the clip it was paused on: one crossed since has names alone (#956).
+  const pausedOn = useRef(clip.id);
+  if (!playing) pausedOn.current = clip.id;
   const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
   const lutGone = !!g.lut && !!tl.lutsGone?.includes(g.lut);
   // Nothing is asked for while it plays: each clip it crosses would be a request.
@@ -119,6 +122,7 @@ function Grading(props: { picture?: boolean }) {
     e.video,
     e.state.reload,
     lutGone,
+    useReplaced(g.lut, tl.luts),
   );
   const [compare, setCompare] = useState(false);
   const [wiping, setWiping] = useState(false);
@@ -168,6 +172,7 @@ function Grading(props: { picture?: boolean }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the Match view has the same thing as a button.
     <div
+      data-colour
       className={cn(
         "@container/colour min-h-full rounded-md",
         over && "outline-2 outline-primary outline-dashed",
@@ -295,7 +300,7 @@ function Grading(props: { picture?: boolean }) {
               g={g}
               looks={looks}
               luts={col.luts}
-              still={clip.still}
+              still={clip.id === pausedOn.current ? clip.still : undefined}
               onLive={live}
               onCommit={commit}
               disabled={off}

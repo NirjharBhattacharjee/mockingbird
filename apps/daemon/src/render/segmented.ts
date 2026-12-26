@@ -212,7 +212,9 @@ export async function segmented(
         continue;
       }
       if (!(await readHeld(part, path))) {
-        console.error(`${named}: a piece's first frame wasn't found, rendering in one pass`);
+        console.error(
+          `${named}: a piece's first frame or its sound couldn't be read, rendering in one pass`,
+        );
         return undefined;
       }
       // Its own temp name, so two renders of the same segment don't write one file.

@@ -1,6 +1,5 @@
 /**
- * Colour spaces every colour feature shares (docs/COLOUR_PLAN.md,
- * foundation): display signal to light, Oklab and OkLCh (Ottosson 2020),
+ * Colour spaces every colour feature shares: display signal to light, Oklab and OkLCh (Ottosson 2020),
  * CIELAB and CIEDE2000 (Sharma, Wu and Dalal 2005), the soft tonal zones,
  * and what counts as skin. Plain maths on numbers, no I/O.
  *

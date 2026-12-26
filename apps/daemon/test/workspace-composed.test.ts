@@ -79,6 +79,20 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(readFileSync(second as string).equals(red)).toBe(false);
   });
 
+  test("a render with no colour tag is drawn as the BT.709 it is (#1213)", async () => {
+    const vf = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
+    const made = Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=128x96:d=1"],
+      ...["-vf", `format=gbrp,${vf},setparams=colorspace=unknown`, "-c:v", "libx264", "-qp", "1"],
+      join(dir, "footage", "a.mp4"),
+    ]);
+    expect(made.exitCode).toBe(0);
+    const jpg = (await composed(o({ at: 0.2 }))) as string;
+    const read = ["-i", jpg, "-vf", "format=rgb24", "-f", "rawvideo", "-"];
+    const [r = 0, g = 9, b = 9] = Bun.spawnSync(["ffmpeg", "-v", "error", ...read]).stdout;
+    expect([r > 251, g < 4, b < 4, r, g, b]).toEqual([true, true, true, r, g, b]);
+  });
+
   test("a thread with no assets folder searches an empty one for fonts", async () => {
     asked.length = 0;
     await composed(o({ at: 0.3 }));

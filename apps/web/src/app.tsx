@@ -115,6 +115,7 @@ export function App({ transport: t }: { transport: Transport }) {
   useEffect(() => {
     if (!state || !first.current) return;
     first.current = false;
+    setError(undefined); // what stopped it opening before (#1276)
     const last = current ? undefined : lastUsed(state.projects);
     if (!last) return;
     // In place, so Back doesn't lead to an empty page first.

@@ -1,9 +1,8 @@
 /**
- * Frames as numbers for measuring and matching colour (docs/COLOUR_PLAN.md,
- * foundation): up to `frames` frames spread over a stretch of a video, or a
+ * Frames as numbers for measuring and matching colour: up to `frames` frames spread over a stretch of a video, or a
  * still's one, made small, read as 16-bit RGB the way the grade's LUT sees
- * the picture, with any letterbox cut off. The reference match (F1) and the
- * scopes' comparison (F4) both read pictures through this.
+ * the picture, with any letterbox cut off. The reference match and the
+ * scopes' comparison both read pictures through this.
  */
 import type { Samples } from "@mockingbird/grade";
 import { spawn } from "@mockingbird/motion/children";

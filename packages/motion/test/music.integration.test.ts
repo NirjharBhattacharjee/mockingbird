@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { renderMusic, wavHeader } from "../src/music.ts";
+import { renderMusic, waitForLoad, wavHeader } from "../src/music.ts";
 
 /** MOCKINGBIRD_CHROME, or the one `mockingbird models pull chrome` put in ~/.mockingbird/bin. */
 function chrome(): string {
@@ -39,6 +39,18 @@ test("the WAV header says 32-bit float stereo at the rate, with the data's lengt
   expect(h.readUInt32LE(24)).toBe(48000);
   expect(h.readUInt32LE(40)).toBe(8000);
   expect(h.readUInt32LE(4)).toBe(8036);
+});
+
+test("a page gets its whole time to load, and one that never does fails with the limit (#1258)", async () => {
+  const start = performance.now();
+  await expect(waitForLoad(async () => false, 300)).rejects.toThrow("didn't load in 0.3 s");
+  expect(performance.now() - start).toBeGreaterThanOrEqual(299);
+  let asked = 0;
+  await waitForLoad(async () => ++asked === 3);
+  expect(asked).toBe(3);
+  // Cancelling closes Chrome, and the next question to it fails.
+  const gone = async () => Promise.reject(new Error("Chrome closed"));
+  await expect(waitForLoad(gone)).rejects.toThrow("Chrome closed");
 });
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderMusic (integration)", () => {

@@ -11,11 +11,22 @@ export const is601 = (matrix = "") => matrix === "smpte170m" || matrix === "bt47
 const untagged = (matrix: string) => !matrix || matrix === "unknown";
 
 /**
- * Whether an edit with a picture over it is made BT.709 for its clips with no tag, by its clips'
- * matrices in order: ffmpeg made a PNG BT.601 over one (#1138). Not when a BT.601 clip is first:
- * the file is BT.601 then, the PNG is right in it, and the untagged clip would be changed.
+ * A picture scaled to `w` wide for a JPEG, which every viewer reads as full-range BT.601. ffmpeg
+ * leaves BT.709 as it is there, and red came out 233, 0, 2 (#1213). Its usual rounding makes a grey
+ * 2 levels darker on the way, and exact rounding takes no longer. For a picture with no tag,
+ * `to709` goes first, or ffmpeg takes it for BT.601.
  */
-export const needs709 = (matrices: string[]) => matrices.some(untagged) && !is601(matrices[0]);
+export const toJpeg = (w: number | string) =>
+  `scale=${w}:-2:out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp`;
+
+/**
+ * Whether an edit is made BT.709 for its clips with no tag, by its clips' matrices in order, and
+ * whether anything's drawn `over` them: ffmpeg made a PNG BT.601 over one (#1138), captions and
+ * texts too, and changed the clips when only some had a tag (#1212). Not when a BT.601 clip is
+ * first: the file is BT.601 then, a PNG is right in it, and the untagged clip would be changed.
+ */
+export const needs709 = (matrices: string[], over: boolean) =>
+  matrices.some(untagged) && !is601(matrices[0]) && (over || !matrices.every(untagged));
 
 type Effects = { name: string; [k: string]: unknown }[] | undefined;
 
@@ -37,8 +48,14 @@ export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
  */
 export const TO_709 =
   "scale=out_color_matrix=bt709:flags=neighbor+accurate_rnd+full_chroma_int+full_chroma_inp";
+/**
+ * An RGB picture made BT.709 (#1248). Left to itself ffmpeg makes it BT.601, with no tag to say so,
+ * and players read that as BT.709: a red came out 240, 57, 21. Its colour isn't halved yet, as the
+ * picture may still be cropped.
+ */
+export const RGB_709 = `${TO_709}:out_range=tv,format=yuv444p|yuv444p10le`;
 /** An untagged one labelled as what it's read as, its pixels left alone. */
-const LABEL = "setparams=colorspace=bt709";
+export const LABEL = "setparams=colorspace=bt709";
 
 /**
  * The filters a picture in an edit that's BT.709 starts with, by its tag: a BT.601 one is

@@ -11,7 +11,7 @@ export {
   type Words,
   wordsIn,
 } from "./cut-words.ts";
-export { edit, load, save, saveYes } from "./file.ts";
+export { edit, load, renameOver, save, saveYes } from "./file.ts";
 export { type Fix, fixed, wordList } from "./fixes.ts";
 export { hasGraphics, lookBy, needsYes, sayYes } from "./look.ts";
 export { apply, drop, findClip, ms } from "./ops.ts";

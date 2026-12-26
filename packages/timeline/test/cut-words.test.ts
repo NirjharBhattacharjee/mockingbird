@@ -44,6 +44,13 @@ describe("cut_words margin and snap (#346)", () => {
     expect(() => cut({ snap: "wide" })).toThrow("snap must be a number from 0 to 2");
   });
 
+  test("a cut_words or fix_word with nothing quoted says how to quote it (#973)", () => {
+    expect(() => cut({ text: undefined })).toThrow(/give text.*or from and to.*margin.*snap/);
+    expect(() => cut({ text: undefined, from: "um" })).toThrow("give text");
+    const fix = { op: "fix_word", word: "am", clip: "c1" };
+    expect(() => apply(project(), [fix], words)).toThrow(/give text.*or clip and at, the seconds/);
+  });
+
   test("margin also sets where the cut lands inside a measured pause", () => {
     expect(spans(cut({}, pauses).project)).toEqual([
       ["c1", 0, 1.775],

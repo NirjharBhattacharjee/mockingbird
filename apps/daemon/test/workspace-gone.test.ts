@@ -143,8 +143,18 @@ test("a grade's LUT that's gone from the library is named, until it's back or th
   await until(async () => !(await s.video()).rendering);
   const gone = async () => (await s.video()).timelines[0]?.lutsGone;
   expect(await gone()).toBeUndefined();
+  // Each has a mark, another one once it's replaced (#1224).
+  const marks = async () => (await s.video()).timelines[0]?.luts;
+  const first = await marks();
+  expect(Object.keys(first ?? {})).toEqual(["my-look", "night"]);
+  expect(await marks()).toEqual(first);
+  saveLut("night", `${cube}\n`);
+  const next = await marks();
+  expect(next?.["my-look"]).toBe(first?.["my-look"] ?? "");
+  expect(next?.night).not.toBe(first?.night);
 
   rmSync(lutPath("my-look"));
+  expect(Object.keys((await marks()) ?? {})).toEqual(["night"]);
   expect(await gone()).toEqual(["my-look"]);
   const engine = `the grade's LUT "my-look" isn't in the library: ${lutPath("my-look")}`;
   expect(await s.fails(engine)).toEqual({

@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "@mockingbird/motion/children";
+import { ffmpeg, GAP, layout } from "../contact-sheet.ts";
 import type { Effect } from "../effects/catalog.ts";
 import { pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
@@ -19,11 +19,8 @@ import type { Seen } from "./see.ts";
 /** One shot's row: its moment through each of `looks`, an effect list apiece. */
 export type Row = { shot: Seen; looks: Effect[][] };
 
-/** A sheet no bigger than what models look at without shrinking it, and the pictures no bigger than this. */
-const [SIDE, WIDEST] = [1560, 760];
 /** Pictures are as big as this many sheets let them be, and no more than so many shots go on one. */
 const [SHEETS, MOST] = [4, 12];
-const GAP = 4;
 
 /** The digits 0 to 9, three pixels across and five down, a row at a time. */
 const FONT = [
@@ -31,22 +28,6 @@ const FONT = [
   ...["101101111001001", "111100111001111", "111100111101111", "111001001010010"],
   ...["111101111101111", "111101111001111"],
 ];
-
-/** The size of each picture and how many rows go side by side, as big as `n` rows of `across` fit. */
-export function layout(n: number, across: number, aspect: number) {
-  let best = { w: 0, h: 0, columns: 1 };
-  for (let columns = 1; columns <= n; columns++) {
-    const down = Math.ceil(n / columns);
-    const w = Math.min(
-      WIDEST,
-      SIDE / (columns * across) - GAP,
-      (SIDE / down - GAP) * aspect,
-      WIDEST * aspect,
-    );
-    if (w > best.w) best = { w: even(w), h: even(w / aspect), columns };
-  }
-  return best;
-}
 
 /** How many of `n` rows go on a sheet: three when that's few sheets, so skin is big enough to judge, and any more that fit at the same size. */
 export function perSheet(n: number, across: number, aspect: number): number {
@@ -166,18 +147,4 @@ function number(sheet: Uint8Array, width: number, x: number, y: number, n: numbe
       const on = c >= 0 && c % 4 < 3 && r >= 0 && r < 5 && glyph?.[r * 3 + (c % 4)] === "1";
       sheet.fill(on ? 255 : 0, ((y + j) * width + x + i) * 3, ((y + j) * width + x + i + 1) * 3);
     }
-}
-
-async function ffmpeg(args: string[], input?: Uint8Array): Promise<Uint8Array> {
-  const proc = spawn(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...args], {
-    ...(input ? { stdin: input } : {}),
-    ...{ stdout: "pipe", stderr: "pipe" },
-  });
-  const [out, why, code] = await Promise.all([
-    new Response(proc.stdout).arrayBuffer(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) throw new Error(`ffmpeg couldn't draw the sheet: ${why.trim()}`);
-  return new Uint8Array(out);
 }

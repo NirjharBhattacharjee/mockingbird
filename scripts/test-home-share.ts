@@ -23,6 +23,7 @@ import {
   statSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
 } from "node:fs";
 import { join } from "node:path";
 
@@ -44,8 +45,16 @@ function linkFile(target: string, link: string) {
 /** Half-written: `m.bin.<sha>.part`, `x.tmp`, `<key>.<pid>.part.jpg`, a folder `chrome.part`. */
 const unfinished = (name: string) => /\.(part|tmp)(\.|$)/.test(name);
 
-/** A clone where the disk can, so it takes no space or time; a plain copy elsewhere. */
-const copy = (from: string, to: string) => copyFileSync(from, to, constants.COPYFILE_FICLONE);
+/**
+ * A clone where the disk can, so it takes no space or time; a plain copy elsewhere. A clone keeps
+ * the original's dates, and every night at 03:35 macOS deletes what nobody has used for three days
+ * from the temp folder, so a run going on then lost its fonts (#1157). It's dated now instead.
+ */
+function copy(from: string, to: string) {
+  copyFileSync(from, to, constants.COPYFILE_FICLONE);
+  const now = new Date();
+  utimesSync(to, now, now);
+}
 
 /** `seen` holds the folders being walked, so a link back up the tree can't loop. */
 function mirror(from: string, to: string, put = linkFile, seen = new Set<string>()) {

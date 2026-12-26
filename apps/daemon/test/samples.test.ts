@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listLuts, lutPath, matchName, saveLut } from "../src/colour/library.ts";
+import { listLuts, lutPath, saveLut } from "../src/colour/library.ts";
 import { cropBars } from "../src/inspect/samples.ts";
 
 test("letterbox and pillarbox bars are cut off, a dark picture isn't", () => {
@@ -20,12 +20,11 @@ test("letterbox and pillarbox bars are cut off, a dark picture isn't", () => {
   expect(dark.width).toBeGreaterThanOrEqual(w * 0.4);
 });
 
-test("the LUT library names, saves and lists LUTs, and refuses a path for a name", () => {
+test("the LUT library saves and lists LUTs, and refuses a path for a name", () => {
   const dir = mkdtempSync(join(tmpdir(), "luts-"));
   try {
     const text = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
-    const name = matchName(text);
-    expect(name).toMatch(/^match-[0-9a-f]{12}$/);
+    const name = "match-0123456789ab";
     expect(saveLut(name, text, dir)).toBe(join(dir, `${name}.cube`));
     expect(listLuts(dir)).toEqual([name]);
     expect(() => lutPath("../x", dir)).toThrow("isn't a LUT name");

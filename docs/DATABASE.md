@@ -200,7 +200,7 @@ The settings:
 - `library-at:<project id>`: when each library file came in, by its path.
 - `library-lengths:<project id>`: how long each clip and sound in the library
   plays, by its path, size and times, so a start doesn't read them all again
-  (#943). A file that couldn't be read isn't there, and each listing keeps only
+  (#943), under `lengths`, with `by`, the version of how they were read. A file that couldn't be read isn't there, and each listing keeps only
   the files it lists.
 - `renders-copied:<project id>`: each finished video copied to the project's
   `renders/`, so one the user removes there isn't copied back.

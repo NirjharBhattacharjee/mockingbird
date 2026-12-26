@@ -2,7 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeFile } from "@mockingbird/motion/children";
-import { firstAfter, heldFrom, probe } from "../inspect/probe.ts";
+import { RGB } from "../effects/clear.ts";
+import { EARLY, firstOf, heldAt } from "../inspect/held.ts";
+import { RGB_709 } from "../inspect/matrix.ts";
+import { type Grid, probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -40,18 +43,30 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     // Render can't tell from the proxy.
     if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
-    const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
-    const { from, to } = opened({ ...c, held });
+    const held = await heldAt(path, c.from, p);
+    const { from: open, to: end } = opened({ ...c, held });
+    // On a grid it opens on a frame, the picture's first or one before it for its sound. An
+    // encoder puts frames on its own grid from there, and moved them by part of one (#1152).
+    const frame = (g: Grid) =>
+      Math.min(firstOf(g, c), Math.floor((open - g.start) * g.rate + 1e-6)) / g.rate;
+    const on = p.grid && held === undefined ? p.grid : undefined;
+    const from = on ? Math.max(0, on.start + frame(on)) : open;
+    // Past its first frame, which in a slow video can start after a short clip ends (#1229).
+    const to = on ? Math.max(end, on.start + (firstOf(on, c) + 0.5) / on.rate) : end;
     const { size, mtimeMs } = statSync(own);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
     // 5 to 8 are from an MPEG-TS's copy: 1 to 4 of one opened on the wrong frame (#900).
-    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4);
+    // 9 to 16 are RGB made BT.709: 1 to 8 of one had the wrong colours (#1248).
+    const rgb = RGB.test(p.pix) && !p.transfer;
+    const kind =
+      (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0) + (path === own ? 0 : 4) + (rgb ? 8 : 0);
     const key = createHash("sha256")
       .update(JSON.stringify([kind, own, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
-    if (!made.has(file)) made.set(file, makeProxy(path, from, to, file, !p.grid));
+    if (!made.has(file))
+      made.set(file, makeProxy(path, from, to, file, !p.grid, rgb, on && Math.min(from, EARLY)));
     await made.get(file);
     // The proxy starts where the clip's input opened, and can end a frame short of it. Off a grid
     // it ends with its last frame, seconds short on a still screen: render holds that one (#899).
@@ -72,9 +87,19 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
 /**
  * A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there.
  * Off a grid, each frame keeps its time to the source's tick: on the output rate's, a frame a
- * few milliseconds after its place would move to it (#851).
+ * few milliseconds after its place would move to it (#851). On one, `from` is a frame's time, and
+ * the file is opened `early` seconds before it, so that frame isn't dropped for a rounding.
+ * An `rgb` one is made BT.709.
  */
-async function makeProxy(path: string, from: number, to: number, file: string, off: boolean) {
+async function makeProxy(
+  path: string,
+  from: number,
+  to: number,
+  file: string,
+  off: boolean,
+  rgb: boolean,
+  early = 0,
+) {
   if (hit(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   // One per attempt: another call may be making the same proxy, and cancelling this one removes it.
@@ -83,18 +108,20 @@ async function makeProxy(path: string, from: number, to: number, file: string, o
     await ffmpeg(
       [
         // No seek at 0, as in seekClips.
-        ...["-hwaccel", "auto", ...(num(from) === "0" ? [] : ["-ss", num(from)])],
-        ...["-t", num(to - from), "-i", path],
+        ...["-hwaccel", "auto", ...(num(from) === "0" ? [] : ["-ss", num(from - early)])],
+        ...["-t", num(to - from + early), "-i", path],
         ...[
           "-map",
           "0:v:0",
           "-map",
           "0:a:0?",
           "-vf",
-          "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
+          `${rgb ? `${RGB_709},` : ""}scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'`,
         ],
         ...(off ? ["-fps_mode", "passthrough", "-enc_time_base", "demux"] : []),
         ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
+        // The sound starts at `from` itself, or a hair of what's before a clip was heard in it.
+        ...(early ? ["-af", `atrim=start=${num(early)},asetpts=PTS-${num(early)}/TB`] : []),
         ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
       ],
       `make a draft proxy of ${path}`,

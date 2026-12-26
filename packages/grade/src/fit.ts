@@ -1,5 +1,5 @@
 /**
- * The editable match (docs/COLOUR_RESEARCH.md §4.8): the full match's LUT
+ * The editable match: the full match's LUT
  * read back as grade settings a person can change. Its grey axis gives the
  * colour wheels and a master tone (lift, gamma, gain and offset by
  * Levenberg-Marquardt, the rest as a curve); the clip's colours give the

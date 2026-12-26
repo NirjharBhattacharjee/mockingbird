@@ -1,5 +1,6 @@
 import { type Bar, GRADE_DEFAULTS, type Grade, type Timeline } from "@mockingbird/wire";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Editor } from "./editor";
 import { changed, gradeOp, same } from "./grade";
 import { typing } from "./keys";
@@ -256,9 +257,13 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   useEffect(() => {
     const down = (ev: KeyboardEvent) => {
       if (ev.key.toLowerCase() !== "s" || !(ev.metaKey || ev.ctrlKey)) return;
-      // Not while typing (the chat), not a key already taken, and not Shift or Alt with it.
-      if (ev.shiftKey || ev.altKey || ev.defaultPrevented || typing(ev.target)) return;
+      // Not while typing outside Colour (the chat), not a key already taken, and not Shift or Alt with it.
+      const field = typing(ev.target) ? (ev.target as HTMLElement) : undefined;
+      if (ev.shiftKey || ev.altKey || ev.defaultPrevented) return;
+      if (field && !field.closest("[data-colour]")) return;
       ev.preventDefault();
+      // Leaving a number or a curve keeps what's typed in it, drawn before the save reads it (#956).
+      if (field) flushSync(() => field.blur());
       last.current();
     };
     addEventListener("keydown", down);

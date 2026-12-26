@@ -13,9 +13,10 @@ const sourceOf = (still: string) => {
 /**
  * The file the clip at the timeline's moment `time` plays from, and where in it that moment is
  * (`at`), counted from `first`, where the clip opens. In a video of `fps`, once the file's `frames`
- * are known, it's inside the frame the render shows then (#1219), as render/graph.ts picks it: on a
- * grid the clip opens on the first frame from its start on, and each of the video's frames has the
- * one nearest to it; off one, each has the frame on screen at its own time.
+ * are known, it's inside the frame the render shows then (#1219), as `stretch` in render/camera.ts
+ * picks it: on a grid the clip opens on the frame nearest its start, and each of the video's frames
+ * has the one nearest to it, up to the clip's last (#1152); off one, each has the frame on screen at
+ * its own time.
  */
 export function fileAt(
   clips: readonly Bar[],
@@ -32,17 +33,16 @@ export function fileAt(
   if (!clip || !fps || !frames) return read(from, clip ? from + into * speed : 0);
   const { zero, grid } = frames;
   const frame = Math.floor((into + 1e-4) * fps);
-  // A frame that starts at the clip's end, to a millisecond, is the next shot's.
-  const to = (clip.to ?? Number.POSITIVE_INFINITY) - 1e-3;
+  // A frame that starts less than half a frame of the video before the clip's end is the next shot's.
+  const to = (clip.to ?? Number.POSITIVE_INFINITY) - (0.5 * speed) / fps;
   if (!grid) return read(zero + from, zero + Math.min(from + (frame / fps) * speed + 1e-4, to));
   const { rate, start } = grid;
-  const first = start + Math.max(0, Math.ceil((from - start) * rate - 1e-4)) / rate;
+  const first = Math.max(0, Math.round((from - start) * rate + 1e-6));
   // The last of the file's frames that's nearest to this one or before it, aimed at its middle.
   const nth = Math.ceil(((frame + 0.5) / fps) * speed * rate - 1e-4) - 1;
-  const ends = Math.ceil((to - first) * rate - 1e-6) - 1;
-  // ponytail: ffmpeg sometimes holds the frame before a clip's last one, 3 clips in 100 at mixed rates; this doesn't.
-  const shown = Math.max(0, Math.min(nth, ends));
-  return read(zero + first, zero + first + (shown + 0.5) / rate);
+  const last = Math.floor((to - start) * rate + 1e-6);
+  const on = (n: number) => zero + start + n / rate;
+  return read(on(first), on(Math.min(first + nth, Math.max(first, last)) + 0.5));
 }
 
 /** The moment `clip` stops being the one at the playhead: its end, or earlier where the next overlaps it. */

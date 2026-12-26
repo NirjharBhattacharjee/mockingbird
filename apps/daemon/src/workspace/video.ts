@@ -232,7 +232,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return send(path, type, req, saving(url, name as string));
       }
       const real = footage(ctx.ws, t, url);
-      // The clip's own file, for the colour tab's live view (docs/COLOUR.md §5). The whole
+      // The clip's own file, for the colour tab's live view (docs/COLOUR.md §11). The whole
       // file goes out, so only a video: a project file can name any path.
       if (what === "source") {
         if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");

@@ -1,4 +1,6 @@
 import { lengthOf } from "@mockingbird/timeline";
+import { EARLY, firstOf } from "../inspect/held.ts";
+import type { Grid } from "../inspect/probe.ts";
 import type { Area, Clip } from "./types.ts";
 
 /**
@@ -6,6 +8,7 @@ import type { Area, Clip } from "./types.ts";
  * the frame on screen at its start (#846), a millisecond before it so `-ss` doesn't drop it for a rounding.
  * One of a long clip's pieces opens half a second sooner, for its sound to find its place by (#1091).
  * Before the picture's first frame it opens at 0: a seek there goes to that frame, past the sound ahead of it (#879).
+ * On a grid it opens sooner for a first frame from before `from` too: see `stretch`.
  */
 export const opened = (c: Clip & { piece?: boolean }) => ({
   from:
@@ -14,7 +17,7 @@ export const opened = (c: Clip & { piece?: boolean }) => ({
       : Math.min(
           c.from,
           Math.max(0, (c.sound?.from ?? c.from) - (c.piece ? 0.5 : 0)),
-          c.held === undefined ? c.from : Math.max(0, c.held - 1e-3),
+          Math.max(0, c.held === undefined ? (c.shown?.from ?? c.from) : c.held - 1e-3),
         ),
   to: Math.max(c.to, c.sound?.to ?? c.to),
 });
@@ -48,6 +51,25 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
 export const num = (t: number) => (Math.abs(t) < 1e-6 ? "0" : String(Number(t.toFixed(6))));
 
 export const frameAt = (t: number, fps: number) => Math.round(t * fps + 1e-6);
+
+/**
+ * The stretch of the source, on its grid, with the frames `c` shows in a video at `fps` (#1152):
+ * from `firstOf` to the last that starts half a frame of the video or more before `c` ends. One
+ * nearer its end is for the next shot, though the clip's place can be a frame longer than what's
+ * left: that holds the last. It ends half way between two frames, where a time that was rounded
+ * can't move it to the wrong side of one. It starts where the clip does, if a seek there drops
+ * nothing it needs, or a hair before its first frame.
+ */
+export function stretch(grid: Grid, c: Clip, fps: number): { from: number; to: number } {
+  const first = firstOf(grid, c);
+  const on = grid.start + first / grid.rate;
+  const last = Math.floor((c.to - grid.start - (0.5 * (c.speed ?? 1)) / fps) * grid.rate + 1e-6);
+  const cut = (n: number) => grid.start + (n - 0.5) / grid.rate;
+  return {
+    from: Math.abs(on - c.from) < 1e-6 || on > c.from + 1e-3 ? c.from : Math.max(0, on - EARLY),
+    to: cut(Math.max(first, last) + 1),
+  };
+}
 
 /**
  * `layer`'s stretch of the finished video as the frames it covers, each edge

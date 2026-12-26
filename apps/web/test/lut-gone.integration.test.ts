@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, move, type Page, removeDir, rendered } from "./browser.ts";
-import { ffmpeg, LIVE as LIVE_VIEW, STILL } from "./pixels.ts";
+import { compared, ffmpeg, LIVE as LIVE_VIEW, read, STILL } from "./pixels.ts";
 
 /** A grade's LUT gone from the library (#1191): the player and the Colour tab name it, on the real server and engine. */
 
@@ -91,6 +91,62 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       await page.until(rendered(before), 60_000);
       await dockShows(page, "Colour");
       await page.until(`${LIVE}?.dataset.lut && document.querySelector('${STILL}')`, 30_000);
+
+      // Replaced by another of its name with the tab open (#1224): the still and the live view are of
+      // the new one without a reload, and nothing is asked for when the page looks and it's the same.
+      await page.eval(`(() => {
+        const ask = window.fetch;
+        window.asks = { lut: 0, still: 0, video: 0 };
+        window.fetch = async (...a) => {
+          const url = new URL(String(a[0]), location.origin);
+          const r = await ask(...a);
+          const k = url.pathname.split("/").at(-1);
+          // The tab's own still, not the looks' small ones.
+          if (k in window.asks && (k !== "still" || url.searchParams.get("w") === "640")) window.asks[k]++;
+          return r;
+        };
+      })()`);
+      const asks = () =>
+        page.eval<{ lut: number; still: number; video: number }>("({ ...window.asks })");
+      const colours = async () =>
+        [await read(page, STILL, 64, 36), await read(page, LIVE_VIEW, 64, 36)] as const;
+      const old = await colours();
+      const first = await page.eval<string>(`document.querySelector('${STILL}').src`);
+      const looked = async () => {
+        const { video } = await asks();
+        await back();
+        await page.until(`window.asks.video > ${video}`);
+        await Bun.sleep(700);
+      };
+      await looked();
+      expect(await asks()).toMatchObject({ lut: 0, still: 0 });
+      const punchy = await Bun.file(lut).text();
+      const grey = "LUT_3D_SIZE 2\n".concat("0.5 0.5 0.5\n".repeat(8));
+      saveLut("my-look", grey);
+      // Dated before the preview, as one copied in can be, so the live view stays on over it.
+      utimesSync(lut, new Date("2020-01-01"), new Date("2020-01-01"));
+      await looked();
+      await page.until("window.asks.lut === 1 && window.asks.still === 1");
+      await page.until(`${LIVE}?.dataset.lut?.includes("replaced=1")`);
+      await page.until(`document.querySelector('${STILL}').src !== ${JSON.stringify(first)}`);
+      const now = await colours();
+      for (const i of [0, 1] as const) {
+        expect(compared("the LUT before and after", old[i], now[i])).toBeGreaterThan(20);
+        expect(compared("grey", now[i], Buffer.alloc(64 * 36 * 3, 128))).toBeLessThan(4);
+      }
+      await looked();
+      expect(await asks()).toMatchObject({ lut: 1, still: 1 });
+      // Dated after it, the preview is from before the change: the live view is back with the next one.
+      const rendering = await page.eval<string>(`document.querySelector("video").src`);
+      saveLut("my-look", punchy);
+      await looked();
+      await page.until(`window.asks.still === 2 && !${LIVE}`);
+      await render();
+      await page.until(rendered(rendering), 60_000);
+      await page.until(`${LIVE}?.dataset.lut`, 30_000);
+      for (const [i, c] of (await colours()).entries()) {
+        expect(compared("the first LUT again", old[i as 0 | 1], c)).toBeLessThan(2);
+      }
 
       // Gone with the tab open: it says so once the page looks, though it still has its picture.
       await move(lut, `${lut}.away`);

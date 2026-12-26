@@ -77,14 +77,16 @@ function opens(c: Clip, [a, b]: Stretch, seen: number, { fps, grids }: Clock) {
   if (!grid) return inFile(c, [a, b], fps);
   const nth = (frame: number) =>
     Math.ceil((frame + 0.5) * ((grid.rate * (c.speed ?? 1)) / fps) - 1e-6) - 1;
-  const from = (t: number) => Math.ceil((t - grid.start) * grid.rate - 1e-6);
-  const first = Math.max(0, from(c.from));
-  // The clip's last is held when it has a frame more than its stretch of the file.
-  const shown = Math.min(first + nth(seen), Math.max(first, from(c.to - 1e-3) - 1));
+  // The clip's first and last frames of the file, as the engine's `stretch` has them (#1152). The
+  // last is held when the clip has a frame more than that.
+  const first = Math.max(0, Math.round((c.from - grid.start) * grid.rate + 1e-6));
+  const end = c.to - grid.start - (0.5 * (c.speed ?? 1)) / fps;
+  const last = Math.max(first, Math.floor(end * grid.rate + 1e-6));
+  const shown = Math.min(first + nth(seen), last);
   const n = shown - nth(seen - a);
   // A millisecond before it, so a rounding doesn't lose it. A frame of the file is shown from half
   // a frame before its time.
-  return inFile(c, [a, b], fps, Math.max(c.from, grid.start + n / grid.rate - 1e-3), 0.49);
+  return inFile(c, [a, b], fps, Math.max(0, grid.start + n / grid.rate - 1e-3), 0.49);
 }
 
 /**

@@ -157,6 +157,44 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       args: [join(import.meta.dir, "../src/cli.ts"), "mcp"],
     };
 
+    test("an engine hung up on twice mid-render leaves nothing behind", async () => {
+      const server = Bun.spawn([engine.command, ...engine.args], {
+        env: { ...process.env },
+        stdin: "pipe",
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      try {
+        const args = { path: src, clips: [{ from: 0, to: 120 }], draft: true };
+        const params = { name: "render", arguments: args };
+        const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
+        server.stdin.write(`${JSON.stringify(call)}\n`);
+        server.stdin.flush();
+        const until = performance.now() + 30_000;
+        while (!(left().length && outputs().length) && performance.now() < until) {
+          await Bun.sleep(20);
+        }
+        expect(outputs()).not.toEqual([]);
+        expect(readdirSync(join(dir, "tmp"))).not.toEqual([]);
+        // A closed terminal window hangs up twice (#1272). The clean-up can take as little as
+        // 2 ms, so hang up every millisecond until it's gone: one is sure to land inside it.
+        while (server.exitCode === null && server.signalCode === null) {
+          server.kill("SIGHUP");
+          await Bun.sleep(1);
+        }
+        await server.exited;
+        expect({ code: server.exitCode, signal: server.signalCode }).toEqual({
+          code: 143,
+          signal: null,
+        });
+        expect(left()).toEqual([]);
+        expect(outputs()).toEqual([]);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      } finally {
+        server.kill("SIGKILL");
+      }
+    }, 60_000);
+
     test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
       "an engine stopped mid-draw leaves no temp folder",
       async () => {

@@ -1,7 +1,8 @@
 /**
- * What each grade setting does, in a line: the effects catalog lists it, the
- * page can show it, and docs/COLOUR.md §1 says the same at length. Keyed by
- * every setting of `Grade`; a test fails on a setting without a line.
+ * What each grade setting does, in a line: the effects catalog lists it and the
+ * page can show it. docs/COLOUR.md §1 has the ranges and what a strong setting
+ * measures. Keyed by every setting of `Grade`; a test fails on a setting without
+ * a line.
  */
 import type { Grade } from "./index.ts";
 

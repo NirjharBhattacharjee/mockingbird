@@ -16,6 +16,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,6 +84,21 @@ test("fonts are copies, since a page may not read a link out of the home (#1038)
   expect(realpathSync(font)).toBe(join(realpathSync(home), "fonts", "f.ttf"));
   writeFileSync(font, "scribbled");
   expect(snapshot(real)).toEqual(before);
+});
+
+test("a font's copy is as new as the run, so macOS's nightly clean-up leaves it (#1157)", () => {
+  const real = fakeReal();
+  const font = join(real, "fonts", "f.ttf");
+  // Bun clones a file only over 128 KB, and a clone is what keeps the old dates.
+  writeFileSync(font, Buffer.alloc(200_000));
+  const old = new Date("2026-01-01T00:00:00Z");
+  utimesSync(font, old, old);
+  const before = Date.now() - 5000;
+  const home = temp();
+  shareInto(real, home);
+  const { atimeMs, mtimeMs } = statSync(join(home, "fonts", "f.ttf"));
+  expect(Math.min(atimeMs, mtimeMs)).toBeGreaterThan(before);
+  expect(statSync(font).mtimeMs).toBe(old.getTime());
 });
 
 test("a download still on its way in isn't shared, so resuming it can't append to the real one", () => {

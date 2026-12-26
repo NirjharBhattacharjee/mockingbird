@@ -184,8 +184,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound at cuts (integratio
         };
         place(structuredClone(clips) as Shaped[], fps).forEach(({ heard }, i) => {
           const { from, to } = clips[i] as Clip;
-          // The limiter holds all of the sound back by 5 ms.
-          const [first, last] = [heard.from / fps + 0.005, heard.to / fps + 0.005];
+          const [first, last] = [heard.from / fps, heard.to / fps];
           const start = first + (plain ? Math.max(0, from - Math.round(from * fps) / fps) : 0);
           const end = start + to - from;
           for (const [a, b, own] of [

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { probeVideoSource } from "@mockingbird/video";
+import { probe } from "../src/inspect/probe.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 import { transcriptTools } from "../src/transcript/tools.ts";
 
@@ -32,6 +34,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integra
     ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:sample_rate=16000", "-t", "320", long);
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("a browser's recording, which doesn't store its length, is read to its end (#883)", async () => {
+    // Written to a pipe, so ffmpeg can't go back and put the length in, as MediaRecorder doesn't.
+    const made = Bun.spawnSync([
+      ...[
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x180:rate=25",
+      ],
+      ...["-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "4", "-c:v", "libvpx-vp9"],
+      ...["-deadline", "realtime", "-c:a", "libopus", "-live", "1", "-f", "webm", "pipe:1"],
+    ]);
+    const path = join(dir, "browser.webm");
+    writeFileSync(path, made.stdout);
+    expect((await tool("frames")({ path, every: 1 })).split("\n")).toHaveLength(4);
+    expect(await tool("pauses")({ path })).toContain('{"from":0,"to":4');
+    expect(await tool("scopes")({ path })).toContain("0.00-4.0");
+    const box = { x: 0.4, y: 0.4, w: 0.1, h: 0.1 };
+    expect(JSON.parse(await tool("track")({ path, to: 2, box })).points.length).toBeGreaterThan(9);
+    expect(await tool("measure")({ path })).toContain("length 4.0s");
+    const { duration } = await probeVideoSource(path, Date.now() + 60_000);
+    expect(duration).toBeCloseTo(4, 1);
+    // A picture's one packet isn't a length.
+    const picture = join(dir, "still.png");
+    ffmpeg("-f", "lavfi", "-i", "color=size=64x64", "-frames:v", "1", picture);
+    expect((await probe(picture)).seconds).toBe(0);
+  }, 60_000);
+
+  test("measure gives the size a phone's video is shown at, and none for sound alone (#883)", async () => {
+    const path = join(dir, "phone.mp4");
+    ffmpeg("-display_rotation", "90", "-i", silent, "-c", "copy", path);
+    expect(await tool("measure")({ path })).toContain("size 180x320\n");
+    expect(await tool("measure")({ path: long })).toContain("size no picture\nlength 320.0s");
+  }, 60_000);
 
   test("scopes measures a stretch under half a second (#936)", async () => {
     expect(await tool("scopes")({ path: silent, from: 1, to: 1.3 })).toContain("1.00-1.30 s");

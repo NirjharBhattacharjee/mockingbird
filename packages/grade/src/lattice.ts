@@ -229,7 +229,7 @@ function solve(s: ReturnType<typeof bin>, prior: Lut, lambda: number, init?: Lut
   return x;
 }
 
-/** The checks of §4.7 on `lut`. */
+/** Whether `lut`'s greys stay in order and no cell folds, its steepest slope and its largest shift. */
 export function check(lut: Lut): Checks {
   const { size, data } = lut;
   const top = size - 1;

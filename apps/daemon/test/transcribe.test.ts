@@ -3,11 +3,11 @@ import { mkdtempSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-const cli = join(import.meta.dir, "../src/transcribe.ts");
+const cli = join(import.meta.dir, "../src/cli.ts");
 const hello = join(import.meta.dir, "../../../bench/fixtures/hello.wav");
 
 async function run(args: string[], env: Record<string, string> = {}) {
-  const proc = Bun.spawn(["bun", cli, ...args], {
+  const proc = Bun.spawn(["bun", cli, "transcribe", ...args], {
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",

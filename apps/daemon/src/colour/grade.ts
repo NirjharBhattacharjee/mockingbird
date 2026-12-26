@@ -56,6 +56,11 @@ function faceFinder() {
   return finder;
 }
 
+/** Has the next grade load it again: a test of what happens without it can't have it loaded already. */
+export const dropFaceFinder = () => {
+  finder = undefined;
+};
+
 /** What a reply says when the face model can't be loaded, and nothing when it can. */
 export const faceless = async () =>
   (await faceFinder())

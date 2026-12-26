@@ -154,26 +154,21 @@ test("the source route serves a clip's video whole, and no other kind of file", 
   expect([other.status, await other.json()]).toEqual([400, { error: "That file isn't a video." }]);
 });
 
-test("the LUT route answers a grade's .cube, a 304 for the one the page has, and refuses no grade", async () => {
+test("the LUT route answers a grade's .cube, and refuses no grade", async () => {
   const at = (g?: object) =>
     new URL(
       `http://127.0.0.1/api/lut${g ? `?grade=${encodeURIComponent(JSON.stringify(g))}` : ""}`,
     );
-  const get = (u: URL, etag?: string) =>
-    lutOf(new Request(u.href, { headers: etag ? { "if-none-match": etag } : {} }), u);
+  const get = (u: URL) => lutOf(u);
   const g = { input: "slog3", look: "teal-orange" };
   const res = await get(at(g));
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("LUT_3D_SIZE 33");
-  const etag = res.headers.get("etag") ?? "";
-  expect(etag).toMatch(/^"mockingbird-grade-[0-9a-f]{12}"$/);
-  expect((await get(at(g), etag)).status).toBe(304);
-  expect((await get(at({ ...g, saturation: 1.2 }), etag)).status).toBe(200);
-  // While a control moves, a grade with a hue curve answers the small LUT, under its own ETag (#894).
+  // While a control moves, a grade with a hue curve answers the small LUT (#894).
   const hue = at({ hueSat: "0/0.5 0.4/0.9" });
   const full = await get(hue);
   hue.searchParams.set("moving", "1");
-  const small = await get(hue, full.headers.get("etag") ?? "");
+  const small = await get(hue);
   expect([small.status, await small.text()]).toEqual([200, expect.stringContaining("SIZE 33")]);
   expect(await full.text()).toContain("LUT_3D_SIZE 65");
   await expect(get(at())).rejects.toThrow("A LUT needs a grade.");
@@ -189,7 +184,7 @@ test("a drag writes no LUT, and a settled still keeps the one the live view show
   try {
     for (let i = 0; i < 12; i++) {
       const u = at({ exposure: i / 100 }, "&moving=1");
-      expect((await lutOf(new Request(u.href), at({ exposure: i / 100 }))).status).toBe(200);
+      expect((await lutOf(at({ exposure: i / 100 }))).status).toBe(200);
       const during = await withGrade(u, async (f) => [f?.includes("mockingbird-moving"), kept()]);
       expect(during).toEqual([
         true,
@@ -201,11 +196,11 @@ test("a drag writes no LUT, and a settled still keeps the one the live view show
     const u = at({ exposure: 0.5 }, "&moving=1");
     await expect(withGrade(u, () => Promise.reject(new Error("no")))).rejects.toThrow("no");
     expect(kept()).toEqual([]);
-    // Settled, the still's LUT is the live view's, to the hash.
+    // Settled, the still's LUT is the live view's, to the byte.
     const settled = at({ exposure: 0.2 });
-    const etag = (await lutOf(new Request(settled.href), settled)).headers.get("etag");
+    const live = await (await lutOf(settled)).text();
     expect(await withGrade(settled, async (f) => f?.includes("mockingbird-grade"))).toBe(true);
-    expect(kept().map((f) => `"${f.replace(".cube", "")}"`)).toEqual([etag as string]);
+    expect(kept().map((f) => readFileSync(join(dir, f), "utf8"))).toEqual([live]);
   } finally {
     bakeInto(tmpdir());
   }
@@ -285,7 +280,7 @@ test("a match's LUT waits with the pending ones and reaches the library only whe
     expect(existsSync(lutPath(name))).toBe(false);
     // The live view's LUT route reads it from there too.
     const url = new URL(`http://127.0.0.1/api/lut?grade=${JSON.stringify({ lut: name })}`);
-    const live = await lutOf(new Request(url.href), url);
+    const live = await lutOf(url);
     expect(live.status).toBe(200);
     expect(await live.text()).toContain("LUT_3D_SIZE 33");
     const res = await hand([{ op: "grade", id: "c1", grade: { lut: name, lutMix: 0.8 } }]);

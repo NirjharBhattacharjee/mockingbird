@@ -6,7 +6,7 @@
  * It judges itself first. The film's own colourist has to pass, and bad
  * grades have to fail, a look laid on with no correction above all. The film
  * grade is only held to a floor: the checks are one film's taste, and blind
- * judges put `natural` above that film's own colourist (docs/COLOUR_BENCH.md).
+ * judges put `natural` above that film's own colourist (docs/COLOUR_FILM.md).
  * The floor is there for the change that breaks it, such as the one that left
  * dim pictures' blacks milky and took it to 43%. It exits with 1 when any of
  * these fails.

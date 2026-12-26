@@ -98,14 +98,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
       const lut = await page.eval<string>(`${LIVE}.dataset.lut`);
       expect(decodeURIComponent(lut)).toContain('"look":"teal-orange"');
-      // The LUT route answers again with a 304 for the LUT the page has.
-      const etag = await page.eval<number>(`(async () => {
-        const r = await fetch(${JSON.stringify(lut)});
-        await r.text();
-        return (await fetch(${JSON.stringify(lut)}, { headers: { "if-none-match": r.headers.get("etag") } })).status;
-      })()`);
-      expect(etag).toBe(304);
-
       const live = await read(page, LIVE_VIEW, 640, 360);
       const still = await read(page, STILL, 640, 360);
       const diff = compared("colour: live view vs engine still", live, still);

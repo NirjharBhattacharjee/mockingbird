@@ -3,6 +3,7 @@ import { type Footage, footage, footageWords, shape } from "@mockingbird/grade/f
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
 import { spawn } from "@mockingbird/motion/children";
+import { SQUARE } from "./probe.ts";
 import { samples } from "./samples.ts";
 import { SCOPE_IMAGES, scopeImages } from "./scope-images.ts";
 import { comparison, detail, pct } from "./scope-words.ts";
@@ -204,4 +205,15 @@ export async function extras(path: string, o: Extras): Promise<string[]> {
     );
   }
   return out;
+}
+
+/**
+ * What `scopes` reads the picture through, `grade` alone and `sdr` with an
+ * HDR source's tone map (`toSdr`) first: with a grade, square pixels before
+ * it, in render's order, so finishing sized for the picture's width (grain,
+ * bloom, halation) is measured at the size render gives it (#574).
+ */
+export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
+  const squared = grade && `${SQUARE},${grade}`;
+  return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
 }

@@ -1,5 +1,6 @@
 import type { Range } from "@mockingbird/wire";
 import { type CSSProperties, type KeyboardEvent, useRef } from "react";
+import { rounded } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 import { NumberField } from "./number";
 
@@ -33,7 +34,7 @@ export function Slider(props: {
   const bar = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; v: number; fine: boolean } | null>(null);
   const last = useRef(value);
-  const fix = (v: number) => Math.round(Math.min(max, Math.max(min, v)) * 1000) / 1000;
+  const fix = (v: number) => rounded(Math.min(max, Math.max(min, v)), min, max);
   const live = (v: number) => {
     last.current = fix(v);
     props.onLive(last.current);
@@ -116,7 +117,8 @@ export function Slider(props: {
             drag.current = { x: e.clientX, v: last.current, fine: e.shiftKey };
           else live(at(e.clientX, e.shiftKey));
         }}
-        onPointerUp={() => {
+        // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+        onLostPointerCapture={() => {
           if (!drag.current) return;
           drag.current = null;
           props.onCommit(last.current);

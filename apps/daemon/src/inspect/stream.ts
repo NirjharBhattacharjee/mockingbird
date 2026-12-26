@@ -1,10 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync,
   mkdirSync,
-  openSync,
   readFileSync,
-  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -17,6 +14,7 @@ import { basename, join } from "node:path";
 import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
 import { CAPS, GRACE, hit, hold, trim, trimSoon } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
+import { head, isPhoto, toPng, Unread } from "./photo.ts";
 
 /**
  * MPEG-TS footage (a camcorder's .mts and .m2ts, a stream recording's .ts), read through a copy
@@ -28,21 +26,10 @@ import { mockingbirdHome } from "../runtime.ts";
 
 /** Whether `path` is an MPEG-TS, by its packets: each starts with 0x47, every 188 bytes, or 192 on a camcorder's card. */
 export function isStream(path: string): boolean {
-  const start = Buffer.alloc(4096);
-  let read = 0;
-  try {
-    const fd = openSync(path, "r");
-    try {
-      read = readSync(fd, start, 0, start.length, 0);
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return false; // not there or not readable: whoever opens it next says so
-  }
+  const start = head(path, 4096);
   // A recording can start in the middle of a packet.
   return [188, 192].some((size) => {
-    for (let at = 0; at < size && at + 8 * size < read; at++) {
+    for (let at = 0; at < size && at + 8 * size < start.length; at++) {
       if ([0, 1, 2, 3, 4, 5, 6, 7, 8].every((n) => start[at + n * size] === 0x47)) return true;
     }
     return false;
@@ -70,37 +57,55 @@ const ZERO = `data:text/plain;base64,${btoa("1\n00:00:00,000 --> 00:00:00,001\n.
 /** Room left on the disk for everything else, in bytes. */
 const SPARE = 1024 ** 3;
 
-/** Files ffmpeg couldn't copy, by their copy's name, and when: the next few stills don't each try again. */
+/** Files ffmpeg couldn't copy or convert, by their copy's name, and when: the next few stills don't each try again. */
 const refused = new Map<string, { at: number; error: Error }>();
 const TRY_AGAIN = 60_000;
 
 /**
- * The file to read `path`'s picture from: itself, or for an MPEG-TS its copy under
- * cache/streams, made the first time (6 to 11 s for 4 GB on an M3's disk) and again when the file
- * changes. Copies are made one at a time, by all the engines on this computer together, so each
- * sees the room the last one left and two that want the same one make it once.
+ * The file to read `path`'s picture from: itself, a photo's PNG (`asPng`), or an MPEG-TS's copy
+ * under cache/streams, made the first time (6 to 11 s for 4 GB on an M3's disk) and again when the
+ * file changes. Copies are made one at a time, by all the engines on this computer together, so
+ * each sees the room the last one left and two that want the same one make it once.
  */
 export async function seekable(path: string, home = mockingbirdHome()): Promise<string> {
-  if (!isStream(path)) return path;
+  return isStream(path) ? kept(path, home, "streams") : asPng(path, home);
+}
+
+/** `path`, or a photo's PNG under cache/photos (#898): a HEIC's, an AVIF's or a one-frame GIF's. */
+export async function asPng(path: string, home = mockingbirdHome()): Promise<string> {
+  return (await isPhoto(path)) ? kept(path, home, "photos") : path;
+}
+
+/** The copy of `path` in the cache's `kind` folder, made if it isn't there. */
+async function kept(path: string, home: string, kind: "streams" | "photos"): Promise<string> {
   const real = realpathSync.native(path);
   const { size, mtimeMs } = statSync(real);
-  const key = createHash("sha256").update(JSON.stringify([3, real, size, mtimeMs]));
-  const folder = join(home, "cache", "streams");
-  const file = join(folder, `${key.digest("hex").slice(0, 32)}.copy`);
+  // The number is the copies' version: a change to how they're made has to raise it.
+  const version = 3;
+  const key = createHash("sha256").update(JSON.stringify([version, real, size, mtimeMs]));
+  const folder = join(home, "cache", kind);
+  const ext = kind === "streams" ? "copy" : "png";
+  const file = join(folder, `${key.digest("hex").slice(0, 32)}.${ext}`);
   if (hit(file)) return file;
   await alone(folder, async () => {
     if (hit(file)) return;
     const had = refused.get(file);
     if (had && Date.now() - had.at < TRY_AGAIN) throw had.error;
-    await copy(path, file, size, () => {
+    const same = () => {
       const now = statSync(real, { throwIfNoEntry: false });
       if (!now) throw new Error(`${path} was moved or deleted while it was being read.`);
       if (now.size !== size || now.mtimeMs !== mtimeMs) {
         throw new Error(`${path} changed while it was being read. Try again when it's finished.`);
       }
-    });
+    };
+    try {
+      await (kind === "streams" ? copy(path, file, size, same) : toPng(path, file, same));
+    } catch (error) {
+      if (error instanceof Unread) refused.set(file, { at: Date.now(), error });
+      throw error;
+    }
   });
-  trimSoon(folder, CAPS.streams as number, Date.now(), GRACE);
+  trimSoon(folder, CAPS[kind] as number, Date.now(), GRACE);
   return file;
 }
 
@@ -111,6 +116,24 @@ export async function seekable(path: string, home = mockingbirdHome()): Promise<
  */
 export async function oneClock(path: string): Promise<string> {
   return (await startsAgain(path)) ? seekable(path) : path;
+}
+
+/**
+ * How long `path`, an MPEG-TS whose clock starts again, plays: as long as `seekable`'s copy of it,
+ * read the same way and written nowhere, for a list that needs only that (#1232). 0 if it can't be read.
+ */
+export async function lengthOnOneClock(path: string): Promise<number> {
+  const proc = spawn(
+    [
+      ...["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", ...READ, "-i", path],
+      ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "null"],
+      ...["-progress", "pipe:1", "-"],
+    ],
+    { stderr: "ignore" },
+  );
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return 0;
+  return Number(out.match(/.*out_time_us=(\d+)/s)?.[1] ?? 0) / 1e6;
 }
 
 /** `startsAgain` of each file read so far, as it was then. */
@@ -266,11 +289,9 @@ async function copy(path: string, file: string, size: number, same: () => void):
       callSignal()?.throwIfAborted();
       same();
       const why = said.split("\n").slice(-3).join("\n");
-      const error = new Error(
+      throw new Unread(
         `ffmpeg couldn't copy ${basename(path)} to read it at the right times. Convert it to an MP4 and use that.\n${why}`,
       );
-      refused.set(file, { at: Date.now(), error });
-      throw error;
     }
     same();
     renameSync(part, file);

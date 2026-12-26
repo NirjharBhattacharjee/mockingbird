@@ -1,5 +1,5 @@
 /**
- * The closed-form transfer (docs/COLOUR_RESEARCH.md §4.4): a tone curve by
+ * The closed-form transfer: a tone curve by
  * histogram specification on Oklab L, the neutral line moved from the
  * clip's to the reference's, chroma about it mapped zone by zone with a 2×2
  * Monge-Kantorovich map (Pitié and Kokaram 2007), and skin held within
@@ -164,7 +164,7 @@ export function holdSkin(pl: Plan, input: V3, out: V3): V3 {
 const allOf = (p: Pixels) => Array.from({ length: p.n }, (_, i) => i);
 const Ls = (p: Pixels) => Float64Array.from({ length: p.n }, (_, i) => p.lab[i * 3] as number);
 
-/** The plan that moves `clip`'s colour toward `ref`'s look (§4.3 and §4.4). */
+/** The plan that moves `clip`'s colour toward `ref`'s look. */
 export function plan(ref: Pixels, clip: Pixels, o: MatchOptions): Plan {
   const k = shrinkK(o.contentTolerance);
   const shots = byShot(ref).map((idx) => cues(ref, idx));

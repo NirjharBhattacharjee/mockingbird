@@ -7,12 +7,12 @@ import { trackNotes } from "../inspect/tracks.ts";
 import { area, items, projectOnly, srtText, stretch, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { MOTION_MAX_SECONDS } from "../motion/run.ts";
-import { renderInThread } from "../project/thread.ts";
+import { renderInThread, threadOf } from "../project/thread.ts";
 import { notDraft } from "../runtime.ts";
 import { render } from "./cut.ts";
 import { music } from "./music.ts";
 import { renderProject } from "./project.ts";
-import { duckFrom, RENDER_INPUT, tracked } from "./render.schema.ts";
+import { duckFrom, RENDER_INPUT, THREAD_RENDER_INPUT, tracked } from "./render.schema.ts";
 
 /** For the motion and screen tools: mcp/ imports only a domain's tools.ts. */
 export { motion, motionHost } from "./motion-host.ts";
@@ -36,12 +36,14 @@ function energy(value: unknown): MusicParams["energy"] {
 
 /** render, and `music`, the beds it mixes under speech. */
 export function renderTools(log: (m: string) => void): [render: Tool, music: Tool] {
+  const thread = !!threadOf();
   return [
     {
       name: "render",
-      description:
-        "Render an `edit` project to MP4 (`project`), or cut clips out of one video and join them (`path` and `clips`), for a Short, Reel or long-form video. You choose the clips (cut on word ends from `transcribe` with `words: true`) and write the captions; this runs ffmpeg on the Mac. A project's captions are made from its clips' words when it renders. Returns the new file's path and length. It never overwrites a file.",
-      inputSchema: RENDER_INPUT,
+      description: thread
+        ? "Render an `edit` project to MP4, with captions made from its clips' words. Returns the new file's path and length, and never overwrites a file."
+        : "Render an `edit` project to MP4 (`project`), or cut clips out of one video and join them (`path` and `clips`), for a Short, Reel or long-form video. You choose the clips (cut on word ends from `transcribe` with `words: true`) and write the captions; this runs ffmpeg on the Mac. A project's captions are made from its clips' words when it renders. Returns the new file's path and length. It never overwrites a file.",
+      inputSchema: thread ? THREAD_RENDER_INPUT : RENDER_INPUT,
       // Absolute paths, since ffmpeg runs in a temp folder.
       run: async (a, call) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));

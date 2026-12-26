@@ -67,10 +67,16 @@ made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left 
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size. An insert over a clip with no tag needs the same with
-no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
-in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
-When the first clip is BT.601 the file is too, the PNG is right in it, and nothing changes.
+guessed BT.601 from its size. An insert, a caption or a text over a clip with no tag
+needs the same with no grade (#1138, #1212): ffmpeg made a red 255, 24, 0 there. So does
+an edit where only some clips have a tag, whose colours it changed. So every clip with no tag
+in those edits is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+RGB footage (a PNG or Animation `.mov`, RGB in H.264 or FFV1) has no matrix, and ffmpeg made it
+BT.601 with no tag to say so, up to 40 levels off (#1248). It's made BT.709, in a draft's proxy
+too, and so is the rest of its edit.
+When the first clip is BT.601 the file is too, what's laid over it is right, and nothing changes.
+The labelled clips are encoded, and a BT.709 one beside them can still be copied (#166).
+A video laid over an edit that has no tag is read as BT.709 whatever is under it (#1225).
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
 transparency, so one that says it has some (`alpha_mode`) is opened with
@@ -78,6 +84,13 @@ transparency, so one that says it has some (`alpha_mode`) is opened with
 colour tag, so it's put back (#983). Without them in this ffmpeg it's drawn
 solid, and what `render` returns says so. Every other file keeps its decoder. A masked effect lasts as long as the insert's own
 file, not its place in the cut (#1071).
+With a blend mode, the blended picture is laid over the untouched one as
+see-through as the insert is, so a logo's clear parts change nothing (#907).
+
+**Sources that differ (#948).** Clips are joined at the widest channel layout among
+them, so a mono clip first doesn't make a stereo one mono, and a mono-only edit stays
+mono. A stereo edit with one 5.1 or 4-channel clip comes out as 5.1 or 4 channels. An insert's pixels are made square first, as a clip's are. Where a source's sound
+runs on past its picture, a clip from there shows its last frame.
 
 **Stream copy (#166).** When nothing is drawn over the picture (no
 captions, text or inserts), there's no split or draft, and no clip has a
@@ -113,6 +126,11 @@ change one of these:
   the clip it's on (`onClips`). Where a clip's place is longer than its sound,
   the end of that sound fills it, backwards (`fitted` in
   `render/clip-sound.ts`, #1154).
+- **A clip shows its own frames** (`stretch` in `render/camera.ts`, #1152). On a
+  source at a steady rate it opens on the frame nearest its `from` and shows none
+  that starts less than half an output frame before its `to`, whether it's
+  copied, encoded, cut in pieces or drafted. `frames` and the workspace's stills
+  take the nearest frame too.
 - **A source with no steady rate opens on the frame on screen** (`heldFrom` in
   `inspect/probe.ts`, #851), not on the next one. `runningAt`
   (`inspect/rate.ts`, #899) says what rate an edit of one runs at. MPEG-TS
@@ -127,6 +145,10 @@ change one of these:
 - **A long clip is cut in 10 s pieces** (`inPieces` in `render/pieces.ts`,
   #567, #1036) where it looks and sounds the same in pieces, so a text over a
   minute-long clip draws 10 s again.
+- **A photo ffmpeg can't use as it is becomes a PNG** (`asPng` in
+  `inspect/stream.ts`, #898): a HEIC, an AVIF and a GIF of one frame. It's turned
+  as the photo says, keeps its clear parts, and is made sRGB from Display P3 and
+  SDR from HDR. A moving GIF or AVIF stays a video.
 
 What was measured, and what happens when something goes wrong:
 
@@ -141,7 +163,21 @@ What was measured, and what happens when something goes wrong:
 - A 100-clip draft of a phone file took 49.4 s, against 49.2 s before #851.
 - An MPEG-TS's copy took 5 to 10 s for 4 GB, and finding out whether its clock
   starts again 0.7 s for 1.5 GB. Without room for the copy and 1 GB to spare,
-  the call fails and says so.
+  the call fails and says so. The library shows how long a restarted one plays
+  without a copy (#1232).
+- A cut on frame 50 at 30 fps is 1.667 s in a project, a hair after that frame.
+  Before #1152 an encoded clip opened on frame 51 there and held its last for
+  two.
+- A clip from inside its source's last frame holds that frame, which in a time
+  lapse lasts seconds (#1229).
+- In pieces, the sound of a clip that starts between two frames keeps step with
+  the frame it opens on, up to half a frame from where one pass has it. In an `.mkv`, ffmpeg goes by one time rounded to the millisecond
+  after a seek, so `soundFrames` (`inspect/sound-frames.ts`, #1148) reads where
+  the sound's frames are, and a join is within a sample. Vorbis has frames of two
+  lengths, and there a join can still be up to a millisecond off.
+- Making a 12-megapixel photo's PNG takes 1 to 3 s on an M3, once. Display P3 comes
+  out within 2 of 255 of what macOS makes. If this ffmpeg can't read a photo, or
+  gives one tile of it, the call fails and asks for a PNG. An SVG isn't drawn.
 - With changed speeds and J and L cuts, 5 to 9 of 23 cuts had a hole in the room
   tone, up to 58 ms long. Since #1154 none has.
 - On an 88 s cut, a draft after a trim went from 7.6 s to 3.1 s with segments.

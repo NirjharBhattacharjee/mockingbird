@@ -8,7 +8,14 @@ export const INPUT = {
     type: "object",
     properties: {
       path,
-      every: { type: "number", description: "Seconds between stills, 0.04 or more (default 60)" },
+      every: {
+        type: "number",
+        description: "Seconds between stills, one frame or more (default 60)",
+      },
+      sheet: {
+        type: "boolean",
+        description: "One picture of the stills in a grid, with their times",
+      },
       from: { type: "number", description: "Start, in seconds from the start of the file" },
       to: { type: "number", description: "End, in seconds from the start of the file" },
     },
@@ -112,7 +119,8 @@ export const INPUT = {
       },
       window: {
         type: "number",
-        description: "Seconds of each to compare (default 120); offsets up to half of it are found",
+        description:
+          "Seconds of each to compare, 10 to 1200 (default 120); offsets up to half of it are found",
       },
     },
     required: ["paths"],

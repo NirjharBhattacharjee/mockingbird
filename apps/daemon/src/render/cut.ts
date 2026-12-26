@@ -9,11 +9,12 @@ import { EFFECTS, type Effect } from "../effects/catalog.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
-import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
+import { heldAt } from "../inspect/held.ts";
+import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
-import { opened, timeline } from "./camera.ts";
+import { opened, stretch, timeline } from "./camera.ts";
 import { colours } from "./colours.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import { read, solidNote } from "./insert.ts";
@@ -188,11 +189,12 @@ async function renderCut(
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
-  const { sdr, made } = colours(clips, inserts, adjust, of);
+  const { sdr, made } = colours(clips, inserts, adjust, of, !!captions?.trim() || !!texts.length);
   const shaped = clips.map((c, i) => ({
     ...c,
     path: copies.get(c.path ?? path),
     silent: audio && !of(c).audio,
+    sides: of(c).sides,
     sdr: sdr[i],
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
@@ -212,22 +214,22 @@ async function renderCut(
       );
     }
   }
-  // A source without a grid of frames can have gaps, or frames off their places: each clip is
-  // opened at the frame on screen at its start (#846, #851). A proxy says which.
+  // Off a grid of frames there can be gaps: a clip opens on the frame on screen (#846, #851). A proxy says which.
   await inBatches(shaped, 8, async (c) => {
     if ("held" in c) return;
-    const { grid, zero } = of(c);
-    const held = grid ? firstAfter(grid, c.from) : await heldFrom(c.path ?? path, c.from, zero);
+    const { grid } = of(c);
+    const held = await heldAt(c.path ?? path, c.from, of(c));
     if (held !== undefined) c.held = held;
+    else if (grid) c.shown = stretch(grid, c, rate);
   });
-  await inBatches(shaped, 8, (c, i) =>
-    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c)),
-  );
+  for (const [i, c] of shaped.entries())
+    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate);
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
     masked.map((c) => ({
-      ...{ path: c.path ?? path, from: c.from, to: c.to, size: of(c).size, fps: of(c).fps },
+      ...{ path: c.path ?? path, from: c.shown?.from ?? c.from, to: c.shown?.to ?? c.to },
+      ...{ size: of(c).size, fps: of(c).fps },
       prefix: `${c.sdr ? `${c.sdr},` : ""}${SQUARE},`,
       home: mockingbirdHome(),
     })),
@@ -284,7 +286,8 @@ async function renderCut(
       draft,
       language,
       progress,
-      grid: (c) => of(c).grid,
+      // A clip well past its picture's end stays whole: a piece from there has no frame (#948).
+      grid: (c) => (c.to > of(c).pictureEnd + 0.1 ? undefined : of(c).grid),
     });
     if (made) return made;
   }

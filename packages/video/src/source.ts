@@ -153,18 +153,20 @@ export async function probeVideoSource(
   if (!base) throw new Error("Video has no usable presentation time base.");
   if (metadata.width * metadata.height > 40_000_000)
     throw new Error("Video dimensions exceed 40 megapixels.");
-  const reportedDuration = Number(formatTiming.duration);
   // CSV, not JSON: about a third the size, so a two-hour 60 fps source stays under
   // runBoundedProcess's 64 MB cap and MAX_FRAMES is the real limit.
   // Each line is key=value pairs, parsed by key, because ffprobe leaves out an entry
   // it doesn't know: before FFmpeg 6.0 a frame has pkt_duration and no duration.
   // `side_data=` keeps side data off the line; a display matrix would otherwise span lines.
+  // Every frame is decoded, whatever range is asked for, so on every core (#882).
   const csv = (
     await runBoundedProcess(
       [
         "ffprobe",
         "-v",
         "error",
+        "-threads",
+        "0",
         "-protocol_whitelist",
         "file,pipe",
         "-select_streams",
@@ -181,7 +183,13 @@ export async function probeVideoSource(
       false,
       undefined,
       signal,
-    )
+    ).catch((e: Error) => {
+      if (!/ (timed out during|ran out of time)/.test(e.message)) throw e;
+      throw new Error(
+        "Reading the time of every frame in this video took too long. A narrower range won't help, " +
+          "as the whole file is read first: cut out the part you need, or make the picture smaller, and use that file.",
+      );
+    })
   ).toString();
   // ffprobe writes N/A for a value a frame doesn't have.
   const field = (v: string | undefined) => (v === undefined || v === "N/A" ? undefined : Number(v));
@@ -243,21 +251,24 @@ export async function probeVideoSource(
   const origin = rationalToNumber(originExact);
   const lastTick = requireFrameData(ticks.at(-1));
   const lastPts = rationalToNumber(ticksToTime(lastTick, base));
-  // Matroska reports its end timestamp as duration when the timeline starts above zero.
-  const formatDuration =
-    formatTiming.name?.split(",").includes("matroska") && origin > 0 && reportedDuration > lastPts
-      ? reportedDuration - origin
-      : reportedDuration;
-  const videoDuration = Number(videoTiming.duration);
-  const videoStart = Number.isSafeInteger(videoTiming.startPts)
-    ? rationalToNumber(ticksToTime(BigInt(videoTiming.startPts as number), base))
-    : Number(videoTiming.startTime);
-  const videoEnd = videoStart + videoDuration - origin;
   const lastDuration = frames.frames.at(-1)?.duration;
   const lastEnd =
     Number.isSafeInteger(lastDuration) && (lastDuration as number) > 0
       ? rationalToNumber(ticksToTime(lastTick + BigInt(lastDuration as number), base)) - origin
       : lastPts - origin;
+  const reportedDuration = Number(formatTiming.duration);
+  // Matroska reports its end timestamp as duration when the timeline starts above zero.
+  const formatDuration =
+    formatTiming.name?.split(",").includes("matroska") && origin > 0 && reportedDuration > lastPts
+      ? reportedDuration - origin
+      : Number.isFinite(reportedDuration)
+        ? reportedDuration
+        : lastEnd; // a browser's recording doesn't say (#883)
+  const videoDuration = Number(videoTiming.duration);
+  const videoStart = Number.isSafeInteger(videoTiming.startPts)
+    ? rationalToNumber(ticksToTime(BigInt(videoTiming.startPts as number), base))
+    : Number(videoTiming.startTime);
+  const videoEnd = videoStart + videoDuration - origin;
   const knownVideoEnd =
     Number.isFinite(videoEnd) && videoDuration > 0
       ? videoEnd

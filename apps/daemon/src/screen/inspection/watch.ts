@@ -3,10 +3,12 @@ import {
   decodeScaledFrames,
   probeVideoMetadata,
   probeVideoSource,
+  requireFrameData,
   runBoundedProcess,
   sampleFramesAt,
   type VideoSource,
 } from "@mockingbird/video";
+import { contactSheet } from "../../contact-sheet.ts";
 import {
   DEADLINE_MS,
   fields,
@@ -17,7 +19,7 @@ import {
   pathArg,
   timing,
 } from "./common.ts";
-import { createContactSheet, publishContactSheet } from "./sheet.ts";
+import { publishContactSheet } from "./sheet.ts";
 
 async function measureSection(
   source: VideoSource,
@@ -82,7 +84,10 @@ export async function screenWatch(a: Record<string, unknown>): Promise<string> {
   const coverage = interval(a, source, MAX_SAMPLES);
   const samples = sampleFramesAt(source, coverage.times);
   const pixels = await decodeScaledFrames(source, samples, 320, 180, deadline, signal);
-  const sheet = createContactSheet(samples, pixels, columns);
+  const sheet = contactSheet(
+    samples.map((s) => ({ at: s.requested, rgb: requireFrameData(pixels.get(s.index)) })),
+    columns,
+  );
   const sections = [];
   for (const [i, sample] of samples.entries())
     sections.push(

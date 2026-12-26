@@ -183,14 +183,9 @@ export function fromNewer(dir: string, name: string): boolean {
   }
 }
 
-/** A new, empty video in the project, saved as a version. Returns its project file. */
-export const addVideo = (dir: string, name: string) => runSync(addVideoSteps(dir, name));
-
-function* addVideoSteps(dir: string, name: string): Steps<string> {
-  const clean = folderName(name);
-  if (!clean) throw new Refuse(400, "Give the video a name.");
+/** A new, empty video in the project, saved as a version. Returns its project file. `clean` is a folder name in a new project. */
+function* addVideoSteps(dir: string, clean: string): Steps<string> {
   const file = join(dir, "videos", clean, "project.json");
-  if (existsSync(file)) throw new Refuse(400, `There's already a video called ${clean}.`);
   edit(file, []);
   yield* saveSteps(dir, `Video ${clean} added`);
   return file;

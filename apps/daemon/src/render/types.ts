@@ -1,5 +1,6 @@
 import type { Compiled, Move } from "@mockingbird/timeline";
 import type { Effect } from "../effects/catalog.ts";
+import type { SoundFrames } from "../inspect/sound-frames.ts";
 import type { TrackPoint } from "../inspect/track.ts";
 
 /**
@@ -24,6 +25,8 @@ export type Clip = {
   effects?: Effect[];
   /** Set by render, never given: when the frame on screen at `from` starts, in a source without a grid (#846, #851). Its input opens there, and each frame is timed from it. */
   held?: number;
+  /** Set by render, never given: the stretch its picture's frames are in, on a source's grid (#1152). See `stretch`. */
+  shown?: { from: number; to: number };
 };
 
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */
@@ -37,11 +40,17 @@ export type Area = { x: number; y: number; w: number; h: number };
 /** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece`: see inPieces (#567). */
 export type Shaped = Clip & {
   silent?: boolean;
+  /** Its source's sound channels, as probe gives them. */
+  sides?: { layout: string; channels: number };
   sdr?: string;
   at?: number;
   frames?: number;
   heard?: { from: number; to: number };
   piece?: boolean;
+  /** A piece's: where the frames of its file's sound are, when their times are rounded (#1148). */
+  soundFrames?: SoundFrames;
+  /** Of a clip's first piece, how long its picture is on before its sound starts, in seconds. */
+  hush?: number;
 };
 
 /** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */

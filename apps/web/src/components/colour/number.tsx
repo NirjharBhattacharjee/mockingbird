@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { typedNumber } from "@/lib/grade";
+import { rounded, typedNumber } from "@/lib/grade";
 import { decimal } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,7 @@ export function NumberField(props: {
   disabled?: boolean;
 }) {
   const { value, min, max, step } = props;
-  const shown = String(Math.round(value * 1000) / 1000);
+  const shown = String(rounded(value, min, max));
   // What's being typed; nothing when the field shows the saved number. The ref is the same
   // text for the handler of the event after the one that changed it (Escape, then its blur).
   const [typed, setTyped] = useState<string>();

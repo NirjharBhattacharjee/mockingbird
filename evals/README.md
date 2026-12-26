@@ -118,7 +118,7 @@ of two versions is better 76% of the time, and 87% when the versions are
 three or more places apart. They rank a feature film's own colourist low
 when the film has a strong tint, so this says which grade suits ordinary
 footage, not which is art. The results are in
-[COLOUR_BENCH.md](../docs/COLOUR_BENCH.md).
+[COLOUR_FILM.md](../docs/COLOUR_FILM.md#the-blind-comparison).
 
 ## Tests
 

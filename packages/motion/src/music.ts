@@ -123,14 +123,19 @@ export async function renderMusic(
   }
 }
 
-/** Waits for the page to finish loading, so the import comes from a file page. */
-async function waitForLoad(run: <T>(expression: string) => Promise<T>) {
-  for (let i = 0; i < 200; i++) {
-    const ready = 'location.protocol === "file:" && document.readyState === "complete"';
-    if (await run<boolean>(ready)) return;
-    await new Promise((r) => setTimeout(r, 25));
+/** How long the page gets to load, in ms: as long as a motion page (`READY` in clock.ts). */
+const LOAD = 35_000;
+
+/**
+ * Waits for the page to finish loading, so the import comes from a file page. By the clock: a slow
+ * computer gets the whole of `limit` (#1258). When the call is cancelled Chrome goes, and `run` fails.
+ */
+export async function waitForLoad(run: (expression: string) => Promise<unknown>, limit = LOAD) {
+  const ready = 'location.protocol === "file:" && document.readyState === "complete"';
+  for (const end = performance.now() + limit; performance.now() < end; await Bun.sleep(25)) {
+    if (await run(ready)) return;
   }
-  throw new Error("the generator's page didn't load in 5 s");
+  throw new Error(`the generator's page didn't load in ${limit / 1000} s`);
 }
 
 /** A WAV header for `frames` of 32-bit float stereo. */

@@ -181,7 +181,10 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
       targets.push({ path: s.clip.path, heard: s.word });
     }
   } else {
-    if (a.clip === undefined || a.at === undefined) fail(`${what}: give text, or clip and at`);
+    if (a.clip === undefined || a.at === undefined)
+      fail(
+        `${what}: give text, one word as \`transcribe\` with the project shows it, or clip and at, the seconds into that clip in the finished video it's said at`,
+      );
     if (a.all === true) fail(`${what}: all goes with text; clip and at name one word`);
     const c = findClip(p, a.clip);
     const s = soundOf(p, p.clips.indexOf(c));

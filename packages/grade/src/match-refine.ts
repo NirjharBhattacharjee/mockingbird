@@ -1,6 +1,6 @@
 /**
- * The optional refinement after the closed form (docs/COLOUR_RESEARCH.md
- * §4.5): unbalanced entropic transport (Sinkhorn with KL-relaxed marginals,
+ * The optional refinement after the closed form:
+ * unbalanced entropic transport (Sinkhorn with KL-relaxed marginals,
  * Chizat et al. 2018) between 128 palette clusters of the moved clip and of
  * the reference, so a colour the reference lacks isn't dragged across colour
  * space, and the sliced Wasserstein distance that decides whether to keep it.
@@ -26,7 +26,7 @@ function thin(xs: Float64Array, w: Float64Array, most: number): [Float64Array, F
 /**
  * Sliced Wasserstein-2 between two weighted sets of Oklab colours, over 64
  * fixed directions and 256 quantiles, in JNDs (ΔE_OK 0.02). With
- * cluster-balanced weights it's F4's `swGrade`.
+ * cluster-balanced weights it's the metrics' `swGrade`.
  */
 export function sliced(
   x: Float64Array,

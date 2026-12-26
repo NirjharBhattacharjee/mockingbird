@@ -110,6 +110,8 @@ export type Timeline = Captioned & {
   fps?: number;
   /** The library LUTs its grades name that the library hasn't got (#1191): it can't be rendered until it has. */
   lutsGone?: string[];
+  /** The rest of them, each with a mark that's another once its file is replaced (#1224). */
+  luts?: Record<string, string>;
   /** The clips, in order, end to end. */
   clips: Bar[];
   texts: Bar[];

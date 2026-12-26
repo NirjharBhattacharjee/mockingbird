@@ -1,5 +1,5 @@
 /**
- * What the colour features hand each other (docs/COLOUR_PLAN.md): frames as
+ * What the colour features hand each other: frames as
  * samples, a reference match's options and result, and the metrics that
  * compare two pictures. Types and a few constants, nothing that runs.
  */

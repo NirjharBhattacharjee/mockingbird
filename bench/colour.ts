@@ -1,5 +1,5 @@
 /**
- * `bun run bench:colour` (#578, docs/COLOUR_BENCH.md): how well the reference
+ * `bun run bench:colour` (#578, docs/COLOUR_MATCH.md): how well the reference
  * match works, in numbers. Pairs, each clip rendered through the grade the
  * match returns (the real filter, ending in 8-bit 4:2:0) and scored on
  * distance to the reference (sliced W2 in JNDs), banding (starved 8-bit luma

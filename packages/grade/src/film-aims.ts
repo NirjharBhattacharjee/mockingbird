@@ -31,7 +31,7 @@ export type FilmMood = ToneMood & {
  * `warm` to Tears of Steel's golden skin and teal shade, `moody` to the low
  * key and thin, cold colour of Sparks and Valkaama, `crisp` to the bright,
  * clean neutrals of Pioneer One. How far was settled by blind rankings
- * (docs/COLOUR_BENCH.md): a cast, burnt whites and shadows nobody can see
+ * (docs/COLOUR_FILM.md): a cast, burnt whites and shadows nobody can see
  * into are what lose them, and dyes so deep that a vivid colour goes dark.
  */
 export const MOODS = {

@@ -9,7 +9,7 @@ import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
 import { onClips, place } from "../render/place.ts";
 import { isThere, share } from "../runtime.ts";
-import { lutsGoneFrom } from "./gone.ts";
+import { lutMarks, lutsGoneFrom } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -156,11 +156,12 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   };
   const lost = (path?: string) =>
     path && there(resolve(base, path)) === false ? { missing: basename(path) } : {};
-  const luts = lutsGoneFrom(p);
+  const [gone, luts] = [lutsGoneFrom(p), lutMarks(p)];
   return {
     name,
     length,
-    ...(luts.length > 0 && { lutsGone: luts }),
+    ...(gone.length > 0 && { lutsGone: gone }),
+    ...(Object.keys(luts).length > 0 && { luts }),
     clips: p.clips.map((c) => {
       const grade = gradeOf(c);
       return {

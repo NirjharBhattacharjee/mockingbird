@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:f
 import { basename, dirname, join } from "node:path";
 import type { MusicParams } from "@mockingbird/motion";
 import type { compile } from "@mockingbird/timeline";
+import { renameOver } from "@mockingbird/timeline";
 import { clock } from "../clock.ts";
 import { hit } from "../install/cache.ts";
 import { MOTION_MAX_SECONDS, needChrome, sandboxed } from "../motion/run.ts";
@@ -72,7 +73,7 @@ export async function music(
       `bring ${target} to ${LUFS} LUFS`,
     );
     reached = await loudness(levelled);
-    renameSync(levelled, target);
+    renameOver(levelled, target);
   } catch (error) {
     rmSync(target, { force: true });
     throw error;

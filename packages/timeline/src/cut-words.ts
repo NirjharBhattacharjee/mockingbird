@@ -288,6 +288,10 @@ export function cutWords(
     }
     return;
   }
+  if (a.from === undefined || a.to === undefined)
+    fail(
+      `${what}: give text, the words to cut as \`transcribe\` with the project shows them, or from and to, the first words and the last of a longer stretch, across clips if it runs that far. margin is the seconds kept beside the words left (${MARGIN}), and snap how far a cut may move to land in a pause (${SNAP}; 0 is off)`,
+    );
   if (all) fail(`${what}: all works with text, not from and to`);
   const [start, end] = [query(a.from, "from"), query(a.to, "to")];
   const said = spoken(p, words);

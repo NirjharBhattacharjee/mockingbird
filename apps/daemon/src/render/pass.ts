@@ -19,7 +19,7 @@ import { findChrome } from "../install/chrome.ts";
 import { spokenLanguage } from "../runtime.ts";
 import { seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
-import { soundOf } from "./clip-sound.ts";
+import { alike, soundOf } from "./clip-sound.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
@@ -139,7 +139,7 @@ export async function onePass(
             clips.flatMap((c, i) => {
               if (c.silent) return [];
               const ctx = { width: 1, height: 1, fps, length: lengthOf(c) };
-              return [`${soundOf(c, i, ctx)}[m${i}]`];
+              return [`${soundOf(c, i, ctx)}${alike(clips)}[m${i}]`];
             }),
           )
         : 0;

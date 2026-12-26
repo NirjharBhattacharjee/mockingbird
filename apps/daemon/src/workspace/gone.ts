@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import type { Project } from "@mockingbird/timeline";
@@ -19,6 +20,16 @@ export function lutsOf(p: Project): string[] {
   const luts = new Set(effects.flatMap((e) => (e.name === "grade" && e.lut ? [e.lut] : [])));
   return [...luts].filter((l): l is string => typeof l === "string" && LUT_NAME.test(l));
 }
+
+/** Those the library has, each with its file's size and time: another LUT under its name has another (#1224). */
+export const lutMarks = (p: Project): Record<string, string> =>
+  Object.fromEntries(
+    lutsOf(p).flatMap((l) => {
+      const file = lutPath(l);
+      const s = isThere(file) ? statSync(file, { throwIfNoEntry: false }) : undefined;
+      return s ? [[l, `${s.size}-${s.mtimeMs}`]] : [];
+    }),
+  );
 
 /** Those the library hasn't got (#1191). */
 export const lutsGoneFrom = (p: Project) => lutsOf(p).filter((l) => isThere(lutPath(l)) === false);

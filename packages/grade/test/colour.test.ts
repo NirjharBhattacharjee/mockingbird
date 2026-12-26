@@ -37,7 +37,7 @@ test("Oklab: white is L 1 with no colour, and colours come back as they went in"
   expect(hueDelta(10, 350)).toBe(-20);
 });
 
-// Sharma, Wu and Dalal (2005), table 1: pairs 1, 7, 17, 25 and 34. F4 adds the other 29.
+// Sharma, Wu and Dalal (2005), table 1: pairs 1, 7, 17, 25 and 34. metrics.test.ts has the other 29.
 test.each([
   [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425],
   [[50, 0, 0], [50, -1, 2], 2.3669],

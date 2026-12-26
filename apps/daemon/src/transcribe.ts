@@ -73,17 +73,3 @@ const parse = (args: string[]) =>
     },
     allowPositionals: true,
   });
-
-if (import.meta.main) {
-  main().then(
-    (code) => process.exit(code),
-    (error) => {
-      if (error instanceof UsageError) {
-        log(`error: ${error.message}\n\n${USAGE}`);
-        process.exit(2);
-      }
-      log(`error: ${error instanceof Error ? error.message : String(error)}`);
-      process.exit(1);
-    },
-  );
-}

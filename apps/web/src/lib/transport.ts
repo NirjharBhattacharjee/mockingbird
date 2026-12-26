@@ -151,6 +151,8 @@ export function http(): Transport {
   let socket: WebSocket | undefined;
   let wait = 500;
   let link: Link = "up";
+  /** The state the server last sent: it sends one as the socket opens, which can be before the page listens. */
+  let sent: State | undefined;
   const set = (l: Link) => {
     if (l === link) return;
     link = l;
@@ -179,6 +181,7 @@ export function http(): Transport {
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(String(e.data)) as ServerMessage;
+      if (m.type === "state") sent = m.state;
       for (const fn of listeners) fn(m);
     };
     ws.onclose = async () => {
@@ -194,7 +197,12 @@ export function http(): Transport {
   connect();
 
   return {
-    state: () => call<State>("/api/state"),
+    // One lost request isn't mockingbird gone: while the socket is open, what came on it is current (#1276).
+    state: () =>
+      call<State>("/api/state").catch((e) => {
+        if (e.status === 0 && sent && socket?.readyState === WebSocket.OPEN) return sent;
+        throw e;
+      }),
     newProject: (p) => post("/api/projects", p),
     changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
     newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),
