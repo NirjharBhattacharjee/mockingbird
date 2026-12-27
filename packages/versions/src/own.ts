@@ -1,16 +1,21 @@
 import {
+  accessSync,
+  chmodSync,
   closeSync,
   constants,
+  copyFileSync,
   existsSync,
   fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
+  renameSync,
   rmSync,
+  utimesSync,
   writeSync,
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { chunks } from "./bytes.ts";
+import { areAlike, chunks, stampOf } from "./bytes.ts";
 import { linked, on } from "./holds.ts";
 
 /** Reading and copying only what's really a file in a thread or project, never what a link there leads to. */
@@ -45,28 +50,94 @@ export function isOpen(fd: number, path: string): boolean {
   return file.isFile() && !!there?.isFile() && file.ino === there.ino;
 }
 
+/** Copies made ready before a keep (`ready.ts`), by the `stamp` of the file each is of. */
+export const staged = new Map<string, string>();
+
+/** The mode of a copy of `fd`: it can be written, whatever the file could, or Windows won't remove it (#989). */
+export const modeOf = (fd: number) => (fstatSync(fd).mode & 0o777) | 0o200;
+
 /**
- * Copies the open file `fd` to `to`, which mustn't be there, not even as a link. `made` hears once it is.
- * The copy can be written, whatever the file could: Windows won't remove a read-only one (#989).
+ * Makes `to`, where nothing is, share the disk space of the file open as `fd`, at `from` (#1077):
+ * near instant whatever its size. False, with nothing left there, where the disk can't.
  */
-function copyOpen(fd: number, to: string, made: () => void): void {
-  const out = openSync(to, "wx", (fstatSync(fd).mode & 0o777) | 0o200);
+export function clone(fd: number, from: string, to: string): boolean {
+  if (process.platform === "win32") return false; // there it would be a plain copy
   try {
-    made();
-    for (const chunk of chunks(fd)) {
-      for (let n = 0; n < chunk.length; ) n += writeSync(out, chunk, n);
+    accessSync(from, constants.W_OK);
+  } catch (error) {
+    // Locked in Finder: its clone would be too, and couldn't be taken away again.
+    if ((error as NodeJS.ErrnoException).code !== "EACCES") return false;
+  }
+  if (on(to)) return false;
+  try {
+    copyFileSync(from, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE_FORCE);
+    chmodSync(to, modeOf(fd));
+    // As new as a copy is: a clone has the file's own time.
+    const now = new Date();
+    utimesSync(to, now, now);
+    // The system was given a path: what's there has to be what's open still, not a link put in its place.
+    if (isOpen(fd, from) && on(to)?.isFile() && lstatSync(to).size === fstatSync(fd).size) {
+      return true;
     }
-  } finally {
-    closeSync(out);
+  } catch {
+    // Another disk, or one that can't share.
+  }
+  rmSync(to, { force: true });
+  return false;
+}
+
+/** Moves the copy made ready of the file that was `was` to `to`. */
+function take(was: string | undefined, to: string): boolean {
+  const ready = staged.get(was ?? "");
+  if (!ready) return false;
+  try {
+    renameSync(ready, to);
+    return true;
+  } catch {
+    return false; // on another disk
   }
 }
 
-/** Copies the open file `fd` to `to`, making its folders. `made` and `folders` get each it makes. */
-export function copyTo(fd: number, to: string, made: string[], folders: string[]): void {
+/**
+ * Copies the open file `fd` to `to`, which mustn't be there, not even as a link. `made` hears once
+ * it is. `from` is its path, checked by `openOwn`, for a disk that can share its space.
+ */
+function copyOpen(fd: number, to: string, made: () => void, from?: string): void {
+  if (on(to)) throw new Error(`${to} is there already`);
+  const was = stampOf(fd);
+  if (take(was, to) || (from && clone(fd, from, to))) made();
+  else {
+    const out = openSync(to, "wx", modeOf(fd));
+    try {
+      made();
+      for (const chunk of chunks(fd)) {
+        for (let n = 0; n < chunk.length; ) n += writeSync(out, chunk, n);
+      }
+    } finally {
+      closeSync(out);
+    }
+  }
+  if (!was) return;
+  const copy = openSync(to, "r");
+  try {
+    areAlike(fd, copy, was);
+  } finally {
+    closeSync(copy);
+  }
+}
+
+/** Copies the open file `fd` to `to`, making its folders. `made` and `folders` get each it makes. `from` as in `copyOpen`. */
+export function copyTo(
+  fd: number,
+  to: string,
+  made: string[],
+  folders: string[],
+  from?: string,
+): void {
   for (let d = dirname(to); !existsSync(d); d = dirname(d)) folders.push(d);
   mkdirSync(dirname(to), { recursive: true });
   // Before its bytes: a copy cut short by a full disk is taken away too.
-  copyOpen(fd, to, () => made.push(to));
+  copyOpen(fd, to, () => made.push(to), from);
 }
 
 /** Copies the open file `fd` to `to`, or leaves nothing there. */

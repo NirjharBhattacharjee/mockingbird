@@ -9,6 +9,7 @@ import {
   keep,
   keepChanges,
   keeping,
+  readyToKeep,
   type Takable,
   walk,
 } from "@mockingbird/versions";
@@ -328,18 +329,29 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       return {};
     },
 
-    keep(t: WorkspaceThread, body: unknown): object {
-      idle(t, "keeping this edit");
-      there(t, "there's nothing to keep");
-      // Refused in words before the package's own guard, which would be logged as a crash.
-      askOnce(() => {
-        const k = keeping(t.dir).keeping;
-        if (k.refused) throw new Refuse(409, k.refused);
-        if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
-        if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
-        const leave = (body as Partial<Keep> | null)?.leave ?? [];
-        keep(t.dir, t.title, new Set(leave));
-      });
+    /** `check` refuses a thread that something else took meanwhile: a big clip is read and copied first (#1077). */
+    async keep(t: WorkspaceThread, body: unknown, check: () => void): Promise<object> {
+      const free = () => {
+        check();
+        idle(t, "keeping this edit");
+        there(t, "there's nothing to keep");
+      };
+      free();
+      const leave = new Set((body as Partial<Keep> | null)?.leave ?? []);
+      const done = await readyToKeep(t.dir, leave);
+      try {
+        free();
+        // Refused in words before the package's own guard, which would be logged as a crash.
+        askOnce(() => {
+          const k = keeping(t.dir).keeping;
+          if (k.refused) throw new Refuse(409, k.refused);
+          if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
+          if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
+          keep(t.dir, t.title, leave);
+        });
+      } finally {
+        done();
+      }
       ctx.changed();
       return {};
     },

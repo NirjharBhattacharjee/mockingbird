@@ -191,7 +191,7 @@ thread's folder holds links to the project's `footage/` and `assets/`
 finds the same file from any thread, and a file imported later is in every
 thread at once. Imported files are read-only, and so is a clip a keep copied
 into the project, so writing over it from a thread's link (or, where Windows
-allows none, its read-only copy) fails. A clip made again gets a new name.
+allows none, its read-only copy) fails. A clip made again gets a new name. A kept clip shares the thread's disk space where the disk can; elsewhere it's copied while the server goes on answering (#1077).
 
 The Colour tab (#566) edits the open clip's grade by hand, one control for
 every grade setting, with a wipe against the clip as shot or a reference.
