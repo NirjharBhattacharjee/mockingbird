@@ -2,7 +2,7 @@
 import { constants, cpSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Item } from "../../packages/wire/src/index.ts";
-import { type Ask, converse } from "../conversation.ts";
+import { type Ask, type Conversation, converse } from "../conversation.ts";
 import { box, boxEnv, closeRoot, openRoot } from "./box.ts";
 import { frames } from "./pictures.ts";
 import { promptFor, type Row } from "./shots.ts";
@@ -61,7 +61,8 @@ export function drewWith(items: Item[]): string[] {
   return [...(motion ? ["motion"] : []), ...ways];
 }
 
-export async function drawShot(s: Store, row: Row, shot: string, o: Setup): Promise<Drawn> {
+/** One conversation in a box and a temporary home of its own, gone when this returns. */
+export async function inBox(text: string, o: Setup): Promise<Conversation> {
   const root = openRoot();
   try {
     const home = join(root, "home");
@@ -77,34 +78,39 @@ export async function drawShot(s: Store, row: Row, shot: string, o: Setup): Prom
         ...{ ...boxEnv(root), SDKROOT: o.sdk, DISABLE_AUTOUPDATER: "1", ...o.env },
         ...{ MOCKINGBIRD_HOME: home, MOCKINGBIRD_PROJECTS: join(root, "projects") },
       },
-      ...{ cwd: root, text: promptFor(row, shot), agent: o.agent, model: o.model },
+      ...{ cwd: root, text, agent: o.agent, model: o.model },
       ...{ effort: o.effort, minutes: o.minutes },
     });
-    // Not the shot's fault, and the next one would fail the same way: nothing is saved.
+    // Not the run's fault, and the next one would fail the same way: nothing is saved.
     if (c.end === "failed") throw new Error(`The agent's turn failed: ${c.error}`);
-    save(join(s.out, row, `${shot}-items.json`), JSON.stringify(c.items, null, 1));
-    let why = c.end === "late" ? `no end after ${o.minutes} minutes` : "it made no video";
-    if (c.unread) why = "its video can't be read";
-    if (c.clip) {
-      const file = s.clip(row, shot);
-      save(file, c.clip);
-      if (!(await frames(file)).count) why = "its video can't be read";
-      else why = "";
-    }
-    const drawn: Drawn = {
-      ...{ clip: !why, ...(why && { why }), minutes: Math.round(c.minutes * 10) / 10 },
-      ...{
-        ...c.asked,
-        drewWith: drewWith(c.items),
-        costUsd: c.costUsd,
-        models: c.models,
-        claude: o.claude,
-      },
-    };
-    if (o.settings) s.settle(row, o.settings);
-    s.saveDrawn(row, shot, drawn);
-    return drawn;
+    return c;
   } finally {
     closeRoot(root);
   }
+}
+
+export async function drawShot(s: Store, row: Row, shot: string, o: Setup): Promise<Drawn> {
+  const c = await inBox(promptFor(row, shot), o);
+  save(join(s.out, row, `${shot}-items.json`), JSON.stringify(c.items, null, 1));
+  let why = c.end === "late" ? `no end after ${o.minutes} minutes` : "it made no video";
+  if (c.unread) why = "its video can't be read";
+  if (c.clip) {
+    const file = s.clip(row, shot);
+    save(file, c.clip);
+    if (!(await frames(file)).count) why = "its video can't be read";
+    else why = "";
+  }
+  const drawn: Drawn = {
+    ...{ clip: !why, ...(why && { why }), minutes: Math.round(c.minutes * 10) / 10 },
+    ...{
+      ...c.asked,
+      drewWith: drewWith(c.items),
+      costUsd: c.costUsd,
+      models: c.models,
+      claude: o.claude,
+    },
+  };
+  if (o.settings) s.settle(row, o.settings);
+  s.saveDrawn(row, shot, drawn);
+  return drawn;
 }

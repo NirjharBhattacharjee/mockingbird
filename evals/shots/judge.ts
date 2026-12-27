@@ -126,7 +126,7 @@ export async function judgeShot(
 }
 
 /** What `answer` gives, or nothing when it takes longer than `ms`. Closing its folder ends it. */
-async function inTime<T>(answer: Promise<T>, ms: number): Promise<T | undefined> {
+export async function inTime<T>(answer: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: Timer | undefined;
   const late = new Promise<undefined>((done) => {
     timer = setTimeout(done, ms);

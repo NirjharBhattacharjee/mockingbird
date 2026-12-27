@@ -2,12 +2,12 @@
 import { rmSync } from "node:fs";
 
 /** An agent made the file, so it's read as a video and nothing else: a list of other files isn't one. */
-const VIDEO = [
+export const VIDEO = [
   ...["-protocol_whitelist", "file"],
   ...["-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm"],
 ];
 
-async function run(args: string[]): Promise<string> {
+export async function run(args: string[]): Promise<string> {
   const proc = Bun.spawn(args, {
     ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe" },
     ...{ timeout: 5 * 60_000, killSignal: "SIGKILL" },
