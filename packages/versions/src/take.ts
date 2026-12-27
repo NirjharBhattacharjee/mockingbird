@@ -23,7 +23,7 @@ export type Take = {
   also: Set<string>;
   /** Videos the thread kept before and hasn't changed since, or left out of this keep: the project's stay. */
   left: Set<string>;
-  /** Those of `left` the user left out of a keep (#1186): the project's versions haven't got them. */
+  /** Videos the user left out of this keep or an earlier one (#1186): the project's versions haven't got them. */
   out: Set<string>;
   /** Clips made again since, by name, that the project has the one before of: no version says so. */
   again: string[];
@@ -75,13 +75,14 @@ export function taking(
   if (kept) {
     const since = [...changedIn(dir, kept.id, dirty, now)].filter(matters).map(([name]) => name);
     const only = new Set([...[...since, ...wait].map(videoOf), ...newer]);
-    takes = only.size ? only : new Set(kept.videos);
+    // One left out stays on offer until it's taken (#1186).
+    takes = new Set([...(only.size ? only : kept.videos), ...(kept.out ?? [])]);
   }
   const wanted = (video: string) => !leave.has(video) && (takes?.has(video) ?? true);
   const own = new Set([...every].filter(wanted));
   const files = new Map([...all].filter(([name]) => wanted(videoOf(name))));
   const left = new Set([...every].filter((video) => !own.has(video)));
-  const out = new Set([...(kept?.out ?? []), ...leave].filter((video) => left.has(video)));
+  const out = new Set([...(kept?.out ?? []), ...leave]);
   const { also, refused } = shared(dir, main, own, all, wait);
   for (const name of also) files.set(name, all.get(name) ?? "A");
   return { own, files, left, out, also, ...said, ...(refused && { refused }) };

@@ -242,15 +242,18 @@ export function Ask(props: {
   const keeps = asking?.kind === "keep";
   const staying = useStaying(keeps ? props.thread : undefined, "keep");
   const takes = keeps ? (props.takes ?? []) : [];
-  const [out, setOut] = useState<string[]>([]);
-  // Each time it opens, every video is picked again.
+  // Each is picked, but one left out before, unless there's nothing else; `flipped` are those
+  // the user turned the other way since it opened.
+  const [flipped, setFlipped] = useState<string[]>([]);
   useEffect(() => {
-    if (!asking) setOut([]);
+    if (!asking) setFlipped([]);
   }, [asking]);
-  const leave = takes.map((v) => v.name).filter((name) => out.includes(name));
+  const rest = takes.some((v) => !v.out);
+  const picked = (v: (typeof takes)[number]) => !(v.out && rest) !== flipped.includes(v.id);
+  const out = takes.filter((v) => !picked(v));
   // A change in a video left out isn't one keeping makes; with several videos each names its own.
   const changes = replaces?.changes.filter(
-    (c) => !leave.some((name) => c.text.startsWith(`In ${name}: `)),
+    (c) => !out.some((v) => v.names.some((name) => c.text.startsWith(`In ${name}: `))),
   );
   return (
     <Dialog open={!!asking} onOpenChange={(open) => !open && props.onClose()}>
@@ -272,20 +275,25 @@ export function Ask(props: {
             <legend className="mb-2 font-medium">Videos to keep</legend>
             <ul className="grid max-h-[30vh] gap-1.5 overflow-y-auto rounded-lg border bg-secondary px-3 py-2.5">
               {takes.map((v) => (
-                <li key={v.name}>
+                <li key={v.id}>
                   <label className="flex items-baseline gap-2">
                     <input
                       type="checkbox"
                       className="translate-y-0.5 accent-primary"
-                      checked={!out.includes(v.name)}
-                      onChange={(e) =>
-                        setOut(
-                          e.target.checked ? out.filter((n) => n !== v.name) : [...out, v.name],
+                      checked={picked(v)}
+                      onChange={() =>
+                        setFlipped(
+                          flipped.includes(v.id)
+                            ? flipped.filter((id) => id !== v.id)
+                            : [...flipped, v.id],
                         )
                       }
                     />
-                    <span className="min-w-0 flex-1 break-words">{v.name}</span>
+                    <span className="min-w-0 flex-1 break-words">{v.names.join(", ")}</span>
                     {v.fresh && <span className="shrink-0 text-muted-foreground">New</span>}
+                    {v.out && (
+                      <span className="shrink-0 text-muted-foreground">Left out before</span>
+                    )}
                   </label>
                 </li>
               ))}
@@ -316,9 +324,9 @@ export function Ask(props: {
           </DialogClose>
           <Button
             disabled={
-              keeps && (!staying.asked || (takes.length > 0 && leave.length === takes.length))
+              keeps && (!staying.asked || (takes.length > 0 && out.length === takes.length))
             }
-            onClick={() => props.onConfirm(leave)}
+            onClick={() => props.onConfirm(out.map((v) => v.id))}
           >
             {asking?.kind === "keep" ? "Keep it" : "Go back"}
           </Button>

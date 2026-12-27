@@ -9,9 +9,11 @@ import { gitFolder } from "./holds.ts";
  * that no version holds was (`clips.ts`). The next keep takes only the
  * videos changed after that, so it never puts back an older copy of one another thread has
  * changed since. A thread with no note, from before this, goes by all it changed since it started.
- * `out` are the videos the user left out of a keep (#1186), by folder: the project never got them.
+ * `out` are the videos the user left out of a keep (#1186), by folder: the project hasn't got them,
+ * and each later keep offers them again. `top` is the project's version that keep made, when it
+ * replaced no one else's: it's no other thread's edit to warn of.
  */
-export type Kept = { id: string; videos: string[]; clips: Clips; out?: string[] };
+export type Kept = { id: string; videos: string[]; clips: Clips; out?: string[]; top?: string };
 /** Clips by name: size and time, and `shared` when the project had the same one by that name. */
 export type Clips = Record<string, { size?: number; at?: number; shared?: boolean }>;
 
@@ -25,6 +27,7 @@ export function keptIn(top: string): Kept | undefined {
       videos,
       clips = {},
       out = [],
+      top: made,
     } = JSON.parse(readFileSync(file(top), "utf8")) as Kept;
     if (!/^[0-9a-f]{40}$/.test(id) || !Array.isArray(videos)) return;
     if (
@@ -35,7 +38,7 @@ export function keptIn(top: string): Kept | undefined {
     )
       return;
     return git(top, ["merge-base", "--is-ancestor", id, "HEAD"]).ok
-      ? { id, videos, clips, out }
+      ? { id, videos, clips, out, top: made }
       : undefined;
   } catch {
     return;

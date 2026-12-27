@@ -333,8 +333,8 @@ before that the project has another edit of now is in `left`, or in `gone` when 
 Review says so. A page or
 picture of another video that a kept one plays comes with it; if the project
 has a different one by that name, keeping is refused, unless only a page no video plays loads it. `against`, `replaces`, `current` and `inVideo` go by those
-videos too. With several to take, the dialog names each, and one left out (`leave`, #1186) stays
-in the thread, unreported, until changed. A video both sides changed is still replaced whole, and
+videos too. With several to take, the dialog names each, and one left out (`leave`, #1186) is
+offered again at each keep: the thread isn't current meanwhile. A video both sides changed is still replaced whole, and
 `replaces` warns of it. A source the thread hasn't got stays in the project,
 and `against`, `current` and whether there's anything to keep don't count it (#988). A look
 approved by its whole path is stored from the project file's folder, as footage

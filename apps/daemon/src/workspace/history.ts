@@ -9,6 +9,7 @@ import {
   type Known,
   keeping,
   linkedFolders,
+  type Takable,
   TooSlow,
   type Unsaved,
   unsaved,
@@ -34,8 +35,8 @@ export type History = {
   /** The thread holds changes no version has. */
   dirty: boolean;
   keeping: Keeping;
-  /** The videos keeping takes, by their folder (#1186). */
-  takes?: string[];
+  /** The videos keeping would take, when there's a choice (#1186). */
+  takes?: Takable[];
   /** The thread's version that the project's video is now, if one is. */
   inVideo?: string;
   /** The project's latest version, which the video is now: what `against` is from (#666). */

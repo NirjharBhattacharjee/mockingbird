@@ -22,7 +22,7 @@ export {
 } from "./git.ts";
 export { linkedFolders, lookName } from "./holds.ts";
 export { holdsMore, initProject, initSteps, shared } from "./init.ts";
-export { type Keeping, type Known, keep, keeping } from "./keep.ts";
+export { type Keeping, type Known, keep, keeping, leftOut, type Takable } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { namedIn, plays } from "./plays.ts";

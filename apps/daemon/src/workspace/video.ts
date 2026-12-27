@@ -9,6 +9,7 @@ import {
   keep,
   keepChanges,
   keeping,
+  type Takable,
   walk,
 } from "@mockingbird/versions";
 import {
@@ -60,6 +61,14 @@ function videosOf(t: WorkspaceThread): Video[] {
     return [];
   }
 }
+
+/** The videos of `all`, in the folder `dir`, that are in `folder`: each one's file from there, and name. */
+const namesIn = (dir: string, all: Video[], folder: string): [string, string][] =>
+  all.flatMap((v) => {
+    const file = relative(dir, v.file).split(sep).join("/");
+    const top = /^videos\/[^/]+(?=\/)/.exec(file)?.[0] ?? "";
+    return top === folder ? [[file, v.name]] : [];
+  });
 
 /** A video by its name; "" for files outside any. */
 const named = (folder: string) => folder.slice("videos/".length);
@@ -208,20 +217,25 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     };
   }
 
-  /** `ThreadVideo.takes`: the videos among `folders`, when there's a choice between them (#1186). */
-  function taken(t: WorkspaceThread, project: string | undefined, folders: string[] = []) {
-    let inProject: string[] = [];
+  /** `ThreadVideo.takes`: each of `rows` by the names of its videos, when there's a choice (#1186). */
+  function taken(t: WorkspaceThread, project: string | undefined, rows: Takable[] = []) {
+    let theirs: Video[] = [];
     try {
-      inProject = project ? videos(project).map((v) => v.name) : [];
+      theirs = project ? videos(project) : [];
     } catch {
       return {}; // its folder can't be read
     }
-    const known = new Set([...inProject, ...videosOf(t).map((v) => v.name)]);
-    const takes = folders
-      .map(named)
-      .filter((name) => known.has(name))
-      .map((name) => ({ name, ...(!inProject.includes(name) && { fresh: true as const }) }));
-    return takes.length > 1 ? { takes } : {};
+    const mine = videosOf(t);
+    const takes = rows.flatMap(({ folder, changed, out }) => {
+      const here = [...namesIn(t.dir, mine, folder), ...namesIn(project ?? "", theirs, folder)];
+      // What's outside `videos/` goes together, so only those of it that changed are named.
+      const all = new Map(here.filter(([file]) => folder || changed.includes(file)));
+      if (!all.size) return [];
+      const fresh = !namesIn(project ?? "", theirs, folder).some(([file]) => all.has(file));
+      const flags = { ...(fresh && { fresh: true as const }), ...(out && { out: true as const }) };
+      return [{ id: folder, names: [...all.values()], ...flags }];
+    });
+    return takes.length > 1 || takes.some((v) => v.out) ? { takes } : {};
   }
 
   const idle = (t: WorkspaceThread, what: string) => {
@@ -324,7 +338,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
         if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
         const leave = (body as Partial<Keep> | null)?.leave ?? [];
-        keep(t.dir, t.title, new Set(leave.map((name) => `videos/${name}`)));
+        keep(t.dir, t.title, new Set(leave));
       });
       ctx.changed();
       return {};
