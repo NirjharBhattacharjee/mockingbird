@@ -135,6 +135,7 @@ export const ENGINE_CODE = [
   "place.ts",
   "project.ts",
   "proxy.ts",
+  "run.ts",
   "segmented.ts",
   "segments.ts",
   "sound-graph.ts",
