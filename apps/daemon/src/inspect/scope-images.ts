@@ -3,10 +3,10 @@
  * images: waveform, RGB parade, vectorscope with the skin-tone line, and
  * histogram, each averaged over the frames measured. ffmpeg draws them.
  */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
+import { stillFolder } from "./still-folder.ts";
 import { seekable } from "./stream.ts";
 
 /** The pictures `scopeImages` writes, in order. */
@@ -38,15 +38,21 @@ export function scopeGraph(step: number, count: number, sdr?: string): string {
 
 /**
  * Writes the four pictures of `path` from `from` to `to` (a frame every
- * `step` seconds) into a new temp folder and returns their paths.
+ * `step` seconds) into a new folder (`stillFolder`) and returns their paths.
  */
 export async function scopeImages(
   path: string,
-  { from, to, step, sdr }: { from: number; to: number; step: number; sdr?: string },
+  {
+    from,
+    to,
+    step,
+    sdr,
+    thread,
+  }: { from: number; to: number; step: number; sdr?: string; thread?: string },
 ): Promise<string[]> {
   const file = await seekable(path);
   const span = Math.max(0.04, to - from);
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-scopes-"));
+  const dir = stillFolder(thread, "scopes");
   const files = SCOPE_IMAGES.map((name) => join(dir, `${name}.png`));
   const proc = spawn(
     [

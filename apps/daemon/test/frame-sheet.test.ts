@@ -12,7 +12,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { sheets } from "../src/colour/sheet.ts";
 import { frames } from "../src/inspect/frames.ts";
+import { inspectTools } from "../src/inspect/tools.ts";
 import { renders } from "../src/workspace/renders.ts";
 
 /** `frames`' stills on one picture, sent with the reply, and kept in the thread's folder (#969). */
@@ -172,6 +174,37 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a sheet of still
       expect(existsSync(old)).toBe(true);
     },
   );
+
+  test("the scopes' pictures and a grade's sheets are in the thread too, cleared away alike", async () => {
+    const thread = at("looked");
+    const top = join(thread, ".stills");
+    const when = new Date(Date.now() - 3 * 3_600_000);
+    for (const kind of ["frames", "scopes", "grade"])
+      for (let i = 0; i < 4; i++) {
+        mkdirSync(join(top, `${kind}-old${i}`), { recursive: true });
+        utimesSync(join(top, `${kind}-old${i}`), when, when);
+      }
+    const was = process.env.MOCKINGBIRD_THREAD;
+    process.env.MOCKINGBIRD_THREAD = thread;
+    try {
+      const [, , scopes] = inspectTools;
+      const said = await scopes.run({ path: at("wide.mp4"), images: true });
+      const pictures = [...said.matchAll(/^\w+: (.+\.png)$/gm)].map((m) => m[1] as string);
+      expect(pictures).toHaveLength(4);
+      const shot = { id: "c1", path: at("wide.mp4"), at: 1.5, size: "640x360" };
+      const drawn = await sheets([{ shot: shot as never, looks: [[], []] }]);
+      expect(drawn).toHaveLength(1);
+      for (const file of [...pictures, ...drawn]) {
+        expect(dirname(dirname(file))).toBe(top);
+        expect(existsSync(file)).toBe(true);
+      }
+      // The newest 10 of all three kinds, not of each.
+      expect(readdirSync(top)).toHaveLength(10);
+    } finally {
+      if (was === undefined) delete process.env.MOCKINGBIRD_THREAD;
+      else process.env.MOCKINGBIRD_THREAD = was;
+    }
+  }, 30_000);
 
   test("leaves nothing behind when the sheet can't be shown", async () => {
     const thread = at("failed");

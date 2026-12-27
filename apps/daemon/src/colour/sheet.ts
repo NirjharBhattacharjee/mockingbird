@@ -3,8 +3,7 @@
  * shot's best moment through one grade after another, numbered, as big as a
  * few sheets let them be. Drawn through the filters the render uses, finishing and all.
  */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { ffmpeg, GAP, layout } from "../contact-sheet.ts";
 import type { Effect } from "../effects/catalog.ts";
@@ -12,7 +11,9 @@ import { pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { even, probe, SQUARE } from "../inspect/probe.ts";
+import { stillFolder } from "../inspect/still-folder.ts";
 import { seekable } from "../inspect/stream.ts";
+import { threadOf } from "../project/thread.ts";
 import { inBatches } from "../render/batch.ts";
 import type { Seen } from "./see.ts";
 
@@ -52,9 +53,9 @@ function fitted(row: Row, aspect: number, w: number, h: number): [number, number
     : [Math.min(w, Math.max(2, even(h * own))), h];
 }
 
-/** Draws `rows` and returns the sheets' paths. */
+/** Draws `rows` in a new folder (`stillFolder`) and returns the sheets' paths. */
 export async function sheets(rows: Row[]): Promise<string[]> {
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-grade-"));
+  const dir = stillFolder(threadOf(), "grade");
   const out: string[] = [];
   const each = perSheet(rows.length, rows[0]?.looks.length ?? 1, aspectOf(rows));
   try {
