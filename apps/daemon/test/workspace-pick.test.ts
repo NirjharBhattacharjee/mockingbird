@@ -291,6 +291,12 @@ test("a video without captions has none to move", async () => {
   expect(engine.asked.length).toBe(0);
 });
 
+test("captions a page draws are said to have words, and no line to move (#1322)", async () => {
+  const { video } = await setup({ first: [...FIRST, { op: "set", captions: { draw: false } }] });
+  const [t] = (await video()).timelines;
+  expect([t?.captions, t?.captionsByPage, "captionsY" in (t ?? {})]).toEqual([false, true, false]);
+});
+
 test("a change in the picture waits for the agent", async () => {
   const long: Script = () =>
     Array.from({ length: 50 }, (_, i) => ({ type: "text" as const, id: "t", delta: `${i} ` }));

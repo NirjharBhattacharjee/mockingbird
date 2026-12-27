@@ -25,9 +25,13 @@ export type Grip = "move" | "size";
 /** The captions have no bar of their own, so this stands for their id. */
 export const CAPTIONS = "captions";
 
+/** Whether there are caption words to fix: the engine's line, or ones a page draws (#1322). */
+export const hasWords = (tl: Timeline) =>
+  (tl.captions && tl.captionsY !== undefined) || !!tl.captionsByPage;
+
 /**
  * Whether what was selected is still on the timeline (#416): its bar, or the
- * captions while they can be moved. A selection that isn't is let go of, so it
+ * captions while they have words to fix. A selection that isn't is let go of, so it
  * doesn't come back, fields and all, when the bar does.
  */
 export function stillThere(
@@ -35,7 +39,7 @@ export function stillThere(
   kind: "clip" | "text" | "overlay" | "sound" | typeof CAPTIONS,
   id: string,
 ): boolean {
-  if (kind === CAPTIONS) return tl.captions && tl.captionsY !== undefined;
+  if (kind === CAPTIONS) return hasWords(tl);
   const bars = { clip: tl.clips, text: tl.texts, overlay: tl.inserts, sound: tl.sound }[kind];
   return bars.some((b) => b.id === id);
 }

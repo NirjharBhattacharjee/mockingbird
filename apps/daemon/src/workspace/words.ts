@@ -71,6 +71,7 @@ export const captioned = (p: Project): Captioned => {
   const c = p.captions?.draw === false ? undefined : p.captions;
   return {
     captions: !!c,
+    ...(p.captions?.draw === false && { captionsByPage: true as const }),
     ...(c && { captionsY: c.y ?? CAPTIONS_Y }),
     ...(p.captions && { fixes: JSON.stringify(p.words) }),
   };

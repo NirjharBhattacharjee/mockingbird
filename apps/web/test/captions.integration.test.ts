@@ -162,6 +162,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.click("Go back", '[role="dialog"] button:not([aria-label])');
         await page.until(word("dictation"));
         expect(await page.eval<boolean>(`!!${field}`)).toBe(false);
+
+        // Captions a page draws (`draw: false`, #1322): the same words, and nothing about moving them.
+        edit(join(threads, file ?? ""), [{ op: "set", captions: { perCue: 3, draw: false } }]);
+        await page.eval("window.old = true; location.reload()");
+        const row = `${PANEL}?.querySelector('[data-row="Captions"] button')`;
+        await page.until(`!window.old && ${PANEL}?.querySelector('[data-row="Clips"] button')`);
+        await page.eval(`${row} || ${PANEL}.querySelector('[data-rows]').click()`);
+        await page.until(row);
+        await page.eval(`${row}.click()`);
+        await page.until(word("dictation"));
+        expect(await page.eval<string>(`${CAPTIONS}.innerText`)).not.toContain("drag them");
+        await page.eval(`${word("dictation")}.click()`);
+        await page.until(`document.activeElement?.dataset.hand === "Fixed word"`);
+        await page.eval(`document.activeElement.select()`);
+        await page.text("diction");
+        await page.key("Enter");
+        await page.until(word("diction"));
       } finally {
         await chrome.close();
       }
