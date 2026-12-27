@@ -1,6 +1,7 @@
 import { Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-react";
 import { useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
+import { dropGrades } from "@/lib/grade-draft";
 import { lastUsed } from "@/lib/last";
 import { useRefocus } from "@/lib/layout";
 import { nameHint } from "@/lib/names";
@@ -291,7 +292,10 @@ export function Sidebar({
           if (ask?.kind !== "delete") return;
           const { id } = ask.thread;
           const no = await failed(() => w.t.deleteThread(id));
-          if (!no) w.close(id);
+          if (!no) {
+            dropGrades(id);
+            w.close(id);
+          }
           return no;
         }}
       >
