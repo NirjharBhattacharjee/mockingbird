@@ -44,6 +44,9 @@ export const adoptProject = (ws: Workspace, typed: string) =>
   // With no queue to keep to, the steps always end with a project.
   reopen(ws, runSync(adoptSteps(ws, place(typed))) as WorkspaceProject);
 
+export const NOT_THAT_PROJECT =
+  "That isn't this project's folder. Pick the folder it was moved or renamed to.";
+
 /** The server's opens under way, by their folder's `repoKey` (#642). */
 const opening = new Map<string, Promise<unknown>>();
 
@@ -57,14 +60,18 @@ const nested = (a: string, b: string) =>
  * queue, so no other request's git runs there meanwhile. Which repository that is, git says
  * only once asked: a folder inside another project waits again in that project's queue.
  */
-export async function adoptProjectAsync(ws: Workspace, typed: string): Promise<WorkspaceProject> {
+export async function adoptProjectAsync(
+  ws: Workspace,
+  typed: string,
+  find?: string,
+): Promise<WorkspaceProject> {
   const folder = place(typed);
   const key = repoKey(folder);
   // An open under way of a folder this one is in, or that's in it, finishes first. Neither a
   // project yet, git can't say they're one, and both would become projects, the outer holding
   // the inner's `.git` (#642). Each waits only for opens that started before it.
   const first = [...opening].filter(([k]) => nested(k, key)).map(([, p]) => p);
-  const run = Promise.allSettled(first).then(() => inQueue(ws, folder));
+  const run = Promise.allSettled(first).then(() => inQueue(ws, folder, find));
   opening.set(key, run);
   try {
     return await run;
@@ -73,12 +80,12 @@ export async function adoptProjectAsync(ws: Workspace, typed: string): Promise<W
   }
 }
 
-async function inQueue(ws: Workspace, folder: string): Promise<WorkspaceProject> {
+async function inQueue(ws: Workspace, folder: string, find?: string): Promise<WorkspaceProject> {
   let queue = realpathSync.native(folder);
   // The folder's own queue, its project's, and its own again if that project's `.git` went
   // away meanwhile. Past that, other work keeps moving it.
   for (let pass = 0; pass < 3; pass++) {
-    const p = await runInRepo(queue, adoptSteps(ws, folder, queue));
+    const p = await runInRepo(queue, adoptSteps(ws, folder, queue, find));
     if (typeof p !== "string") return reopen(ws, p);
     queue = p;
   }
@@ -194,14 +201,19 @@ function* started(folder: string): Steps<string> {
 
 /**
  * The steps of Open a folder. Given the `queue` they're run in, they end with the folder's
- * project's top instead when it's another repository's, before writing anything.
+ * project's top instead when it's another repository's, before writing anything. With `find`,
+ * the id of a lost project, a folder that isn't that project's is refused, also before.
  */
 function* adoptSteps(
   ws: Workspace,
   folder: string,
   queue?: string,
+  find?: string,
 ): Steps<WorkspaceProject | string> {
   const real = realpathSync.native(folder);
+  if (find && (yield* projectIdSteps(real)) !== find) {
+    throw new Refuse(400, NOT_THAT_PROJECT);
+  }
   // A project in the list, however deep in the folder: `initProject` looks three folders down.
   const holds = ws.projects(true).some((p) => {
     const inner = relative(real, p.dir);

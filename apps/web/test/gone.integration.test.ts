@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -79,6 +79,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.until(
             `!window.old && document.body.innerText.includes("This project's folder can't be found")`,
           );
+          await page.click("Find its folder", "nav button");
+          await page.until(`document.querySelector('[role="dialog"] input')`);
+          // A folder that isn't the project is refused in the dialog, and left as it was.
+          const wrong = join(root, "clips");
+          mkdirSync(wrong);
+          await page.type('[role="dialog"] input', wrong);
+          await page.click("Open", '[role="dialog"] button');
+          await page.until(
+            `${allText("document.body")}.includes("That isn't this project's folder")`,
+          );
+          expect(readdirSync(wrong)).toEqual([]);
+          await page.click("Cancel", '[role="dialog"] button');
+          await page.until(`!document.querySelector('[role="dialog"]')`);
           await page.click("Find its folder", "nav button");
           await page.until(`document.querySelector('[role="dialog"] input')`);
           await page.type('[role="dialog"] input', moved);

@@ -123,7 +123,7 @@ export function api(
       const was = ws.projects(true);
       const p =
         "folder" in n && str(n.folder)
-          ? await adoptProjectAsync(ws, n.folder)
+          ? await adoptProjectAsync(ws, n.folder, str(n.project) ? n.project : undefined)
           : "name" in n && str(n.name)
             ? await createProjectAsync(ws, n.name)
             : undefined;

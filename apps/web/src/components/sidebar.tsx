@@ -53,16 +53,16 @@ export function Sidebar({
   const close = (o: boolean) => !o && setAsk(undefined);
 
   /** Opens a folder; one that's open already is gone to, and said so (#410). */
-  const openFolder = (folder: string) =>
+  const openFolder = (folder: string, find?: string) =>
     failed(async () => {
-      const { project, already } = await w.t.newProject({ folder });
+      const { project, already } = await w.t.newProject({ folder, project: find });
       const p = w.state.projects.find((x) => x.id === project);
       if (!already || !p) return;
       const last = lastUsed([p]);
       if (last) w.open(last);
       w.say(`${p.name} is already open. It's in the list.`);
     });
-  const addFolder = () => setAsk({ kind: desktop() ? "pick" : "folder" });
+  const addFolder = (find?: string) => setAsk({ kind: desktop() ? "pick" : "folder", find });
   const makeProject = (name: string) =>
     failed(async () => {
       const made = await w.t.newProject({ name });
@@ -76,7 +76,7 @@ export function Sidebar({
           onRail={onRail}
           off={w.link !== "up"}
           onProject={() => setAsk({ kind: "project" })}
-          onFolder={addFolder}
+          onFolder={() => addFolder()}
           onSettled={() => {
             setSettled(true);
             onRail?.();
@@ -122,14 +122,19 @@ export function Sidebar({
               variant="ghost"
               className="justify-start"
               disabled={w.link !== "up"}
-              onClick={addFolder}
+              onClick={() => addFolder()}
             >
               <FolderOpen /> Open a folder
             </Button>
           </div>
           <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
             {projects.map((p) => (
-              <ProjectSection key={p.id} project={p} onAsk={setAsk} onFind={addFolder} />
+              <ProjectSection
+                key={p.id}
+                project={p}
+                onAsk={setAsk}
+                onFind={() => addFolder(p.id)}
+              />
             ))}
             {put.length > 0 && (
               <section className="mt-3" aria-label="Archived projects">
@@ -206,7 +211,7 @@ export function Sidebar({
         label="Folder"
         placeholder="/Users/you/Movies/My edit"
         submit="Open"
-        onSubmit={openFolder}
+        onSubmit={(folder) => openFolder(folder, ask?.kind === "folder" ? ask.find : undefined)}
       />
       <NameDialog
         open={ask?.kind === "rename"}
@@ -245,7 +250,10 @@ export function Sidebar({
           const no = await failed(async () => {
             folder = await desktop()?.pickFolder();
           });
-          return no ?? (folder ? openFolder(folder) : undefined);
+          return (
+            no ??
+            (folder ? openFolder(folder, ask?.kind === "pick" ? ask.find : undefined) : undefined)
+          );
         }}
       >
         {FOLDER}
