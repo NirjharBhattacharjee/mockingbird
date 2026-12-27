@@ -64,12 +64,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", (
         await run({ path: src, clips: [{ from: 0.5, to: 1.7, effects: [blur] }] });
         expect(seconds(join(dir, "talk-short-1.mp4"))).toBeCloseTo(1.2, 1);
         expect(masks()).toHaveLength(1);
-        const made = statSync(join(dir, "home", "cache", "masks", masks()[0] as string)).mtimeMs;
+        // When it was made: a use sets its other times (#601).
+        const made = statSync(
+          join(dir, "home", "cache", "masks", masks()[0] as string),
+        ).birthtimeMs;
         await run({ path: src, clips: [{ from: 0.5, to: 1.7, effects: [blur] }] });
         expect(masks()).toHaveLength(1);
-        expect(statSync(join(dir, "home", "cache", "masks", masks()[0] as string)).mtimeMs).toBe(
-          made,
-        );
+        expect(
+          statSync(join(dir, "home", "cache", "masks", masks()[0] as string)).birthtimeMs,
+        ).toBe(made);
       } finally {
         if (home === undefined) delete process.env.MOCKINGBIRD_HOME;
         else process.env.MOCKINGBIRD_HOME = home;

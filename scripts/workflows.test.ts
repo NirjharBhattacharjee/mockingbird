@@ -21,7 +21,11 @@ type Job = {
   needs?: string | string[];
   permissions?: Record<string, string>;
   strategy?: {
-    matrix: { os?: string | string[]; include?: string | { os: string; part?: string }[] };
+    matrix: {
+      os?: string | string[];
+      part?: string[];
+      include?: string | { os: string; part?: string }[];
+    };
   };
   steps: { id?: string; uses?: string; if?: string; env?: Record<string, string>; run?: string }[];
 };
@@ -549,6 +553,11 @@ test("nightly-integration runs on schedule/dispatch on Linux only", () => {
   expect(runs).toContain("models pull modnet");
   expect(runs).toContain("MOCKINGBIRD_CHROME=");
   expect(runs).toContain(".mockingbird");
+  // Every part of the tests, each on its own machine: one job ran out of its hour (#1301).
+  const parts = nightly.jobs.integration?.strategy?.matrix.part ?? [];
+  expect(parts.length).toBeGreaterThan(1);
+  expect(parts).toEqual(parts.map((_, i) => `${i + 1}/${parts.length}`));
+  expect(runs).toMatch(/bun run test:integration --shard=\$\{\{ matrix\.part \}\}/);
 });
 
 test("a failed job fails its run (#928)", () => {

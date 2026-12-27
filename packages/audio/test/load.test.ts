@@ -44,8 +44,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("loadAudio with ffmpeg (in
     try {
       const m4a = join(dir, "hello.m4a");
       const convert = Bun.spawnSync([
-        "afconvert",
-        ...["-f", "m4af", "-d", "aac@44100", "-c", "2", hello, m4a],
+        ...["ffmpeg", "-nostdin", "-v", "error", "-i", hello],
+        ...["-c:a", "aac", "-ar", "44100", "-ac", "2", m4a],
       ]);
       expect(convert.exitCode).toBe(0);
 

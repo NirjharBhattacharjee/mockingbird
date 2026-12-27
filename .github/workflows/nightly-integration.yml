@@ -2,7 +2,9 @@ name: nightly-integration
 
 # Runs the full integration suite on Linux once a day (and on demand) so
 # engine, render, motion and caption integration tests are exercised regularly
-# without slowing down PRs or burning macOS runner minutes.
+# without slowing down PRs or burning macOS runner minutes. In four parts on four
+# machines: the tests take 53 minutes one after another, and half as long again
+# on a slow machine, so one job never finished in its hour (#1301).
 on:
   schedule:
     - cron: "0 17 * * *"
@@ -68,27 +70,27 @@ jobs:
           ln -sfn "$MOCKINGBIRD_HOME" "$HOME/.mockingbird"
       - run: bun run build:web
       - run: bun apps/daemon/src/cli.ts status || true
+      # Through a file: in the first run the log stopped at a long failure, and
+      # 50 minutes of tests after it were lost (#1301). It's kept as an artifact.
       - name: Integration tests
-        timeout-minutes: 50
         run: |
-          mkdir -p logs
-          (while sleep 60; do { date -u; uptime; ps -eo pid,ppid,etimes,time,stat,args --sort=pid | grep -vE '\]$|ps -eo' | tail -25 | cut -c1-260; } >> logs/ps.txt; done) &
-          bun run test:integration --shard=${{ matrix.part }} --timings=logs/timings.json --update-timings > logs/tests.txt 2>&1 &
-          pid=$!
-          tail --pid=$pid -n +1 -f logs/tests.txt
-          wait $pid
-      - if: always()
-        run: echo "name=$(echo '${{ matrix.part }}' | tr / -)" >> "$GITHUB_ENV"
+          mkdir -p logs && echo "PART=$(echo '${{ matrix.part }}' | tr / -)" >> "$GITHUB_ENV"
+          bun run test:integration --shard=${{ matrix.part }} > logs/tests.txt 2>&1 &
+          tests=$!
+          tail --pid=$tests -n +1 -f logs/tests.txt
+          wait $tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: logs-${{ env.name }}
-          path: logs
-      - if: always() && matrix.part == '1/4'
+          name: nightly-integration-log-${{ env.PART }}
+          path: logs/tests.txt
+          if-no-files-found: ignore
+      # A whole short, once, whether or not a test failed.
+      - if: ${{ !cancelled() && matrix.part == '1/4' }}
         run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: ${{ !cancelled() && matrix.part == '1/4' }}
         with:
-          name: nightly-integration-stills-${{ env.name }}
+          name: nightly-integration-stills
           path: edit-out/*.png
           if-no-files-found: ignore
