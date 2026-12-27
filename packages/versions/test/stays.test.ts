@@ -85,6 +85,9 @@ for (const clip of ["title-motion-1.mp4", "opening.mp4"]) {
     expect(existsSync(film(dir, "unnamed.png"))).toBe(false);
     // A word in it changed, it's drawn and kept again.
     write(film(next, "title.html"), '<link href="css/a.css"><img src="logo.png">New');
+    // The kept clip is read-only, so it isn't drawn over through the thread's link (#989).
+    expect(() => write(film(next, clip), "drawn again")).toThrow();
+    rmSync(film(next, clip));
     write(film(next, clip), "drawn again");
     expect(keep(next, "Two")).toBe("Kept: Two");
     expect(readFileSync(film(dir, "title.html"), "utf8")).toContain("New");
