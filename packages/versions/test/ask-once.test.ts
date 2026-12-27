@@ -26,11 +26,14 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const says = (dir: string, name: string, text: string) => {
+const writes = (dir: string, name: string, text: string) => {
   mkdirSync(join(dir, "videos", name), { recursive: true });
   edit(join(dir, "videos", name, "project.json"), [
     { op: "add", type: "text", text, from: 0, to: 1 },
   ]);
+};
+const says = (dir: string, name: string, text: string) => {
+  writes(dir, name, text);
   saveVersion(dir);
 };
 
@@ -57,20 +60,20 @@ function runs(work: () => unknown): number {
 }
 
 test("Review, the dialogs' check and a keep take no more git runs than this, however many files changed", () => {
-  const { dir, one, two } = project();
-  says(one, "One", "one");
-  keep(one, "One");
+  const { dir, two } = project();
+  says(dir, "One", "one");
   // The project has moved on, and this thread has kept before: each step has the most to ask.
   says(two, "Two", "two");
   keep(two, "Two");
-  for (let n = 0; n < 12; n++) says(two, `More ${n}`, "more");
+  // Many files in one version: a version each costs the fixture most of its time on Windows (#1310).
+  for (let n = 0; n < 12; n++) writes(two, `More ${n}`, "more");
+  saveVersion(two);
   writeFileSync(join(two, "videos", "Two", "title.mp4"), "made here");
   edit(join(two, "videos", "Two", "project.json"), [
     { op: "add", type: "insert", path: "title.mp4", from: 0, to: 1 },
   ]);
   saveVersion(two);
-  says(one, "One", "again");
-  keep(one, "One");
+  says(dir, "One", "again");
   const ids = [dir, two].map((d) => versions(d)[0]?.id ?? "") as [string, string];
   expect(runs(() => keeping(two))).toBeLessThanOrEqual(12);
   expect(runs(() => keepChanges(two, ...ids))).toBeLessThanOrEqual(7);
