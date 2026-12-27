@@ -41,7 +41,8 @@ const carriedOn = (last: Used | undefined, now: Used): last is Used =>
  * Totals that are all at least what they were mean the session carried on,
  * so only the difference is new. Claude does that across a restart: a resumed
  * session counts on from the totals its own record of the conversation
- * saved. Any total that went down means the count started again from zero,
+ * saved (measured on 2.1.337, where the second turn's totals were the first's
+ * plus its own). Any total that went down means the count started again from zero,
  * as it does when that record saved none, and then all of it is new.
  *
  * ponytail: a count that starts again and passes the old totals on every

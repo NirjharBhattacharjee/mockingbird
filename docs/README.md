@@ -266,9 +266,7 @@ graphics, storage); see [AGENTS.md](../AGENTS.md).
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
 - **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
-  (projects, threads, versions) and its rules.
-  [WORKSPACE_HAND.md](./WORKSPACE_HAND.md) is its part on changes by hand.
-  [WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md) is its part on agents.
+  (projects, threads, versions), its rules and its traps.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where
