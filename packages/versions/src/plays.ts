@@ -47,11 +47,21 @@ export function namedIn(project: Project): Named[] {
   return all;
 }
 
-/** `path`, as a file in `folder` of the thread or project at `top` names it, from `top`; undefined outside it. */
-export function insideOf(top: string, folder: string, path: string): string | undefined {
+/**
+ * `path`, as a file in `folder` of the thread or project at `top` names it, from `top`; undefined
+ * outside it. A file that's there is spelled as `find` says the disk has it: an edit can name it
+ * in other letter case, or with accents written the other way (#1076).
+ */
+export function insideOf(
+  top: string,
+  folder: string,
+  path: string,
+  find: ReturnType<typeof finder>,
+): string | undefined {
   if (!path || isAbsolute(path)) return;
   const inside = relative(top, resolve(top, folder, path));
-  return inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside) ? inside : undefined;
+  if (!inside || inside.split(sep)[0] === ".." || isAbsolute(inside)) return;
+  return find(inside)?.inside ?? inside;
 }
 
 /**
@@ -97,7 +107,7 @@ export function plays(top: string, names: string[], look: Look = {}): Play[] {
   for (const name of names) {
     const project = name.endsWith(".json") ? projectIn(join(top, name)) : undefined;
     for (const { path, what } of project ? namedIn(project) : []) {
-      const inside = insideOf(top, dirname(name), path);
+      const inside = insideOf(top, dirname(name), path, find);
       if (!inside) continue;
       if (!all.has(inside)) all.set(inside, { inside, what, by: name, ...rest });
       if (what !== "clip" || !/\.html?$/i.test(inside) || done.has(inside)) continue;

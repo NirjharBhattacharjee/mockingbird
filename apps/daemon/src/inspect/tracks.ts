@@ -4,6 +4,7 @@ import { spawn } from "@mockingbird/motion/children";
 import { fineClock } from "../clock.ts";
 import { clockOf } from "./clock.ts";
 import { gapsOf } from "./gaps.ts";
+import { partsOf } from "./parts.ts";
 import { isStream } from "./stream.ts";
 
 /** A track whose loudest sample is under this, in dBFS, holds nothing anyone would hear. */
@@ -41,7 +42,8 @@ async function silent(path: string): Promise<boolean> {
  */
 export async function streamNote(path: string): Promise<string> {
   if (!isStream(path)) return "";
-  const { unused } = await clockOf(path);
+  // Nothing is left out when each recording can be read and joined on (#1271).
+  const unused = (await partsOf(path)) ? undefined : (await clockOf(path)).unused;
   const gaps = await gapsOf(path);
   const some = gaps.some((g) => g.what);
   const at = gaps.map(
@@ -72,7 +74,8 @@ export async function streamNote(path: string): Promise<string> {
  */
 export async function trackNote(path: string): Promise<string> {
   const said = await streamNote(path);
-  const tracks = await tracksOf(path);
+  // Joined recordings have a track each, one after another: ffmpeg counts them all.
+  const tracks = (isStream(path) && (await partsOf(path))?.sounds) || (await tracksOf(path));
   // A recording joined on has its own sound track, which can't be picked the way below.
   if (tracks < 2 || said.includes("isn't used")) return said;
   const quiet = (await silent(path)) ? ", and it's silent" : "";

@@ -51,6 +51,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
       ],
       ...["-f", "mpegts", at(name)],
     );
+  /** Each picture of `file`, as its brightness, in the order it's shown. */
+  const frames = (file: string) => [
+    ...run(
+      ...(["ffmpeg", "-nostdin", "-i", file, "-map", "0:v:0", "-vf", "scale=1:1"] as const),
+      ...["-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+    ),
+  ];
   const join2 = (name: string, ...parts: (string | Uint8Array)[]) =>
     writeFileSync(
       at(name),
@@ -120,6 +127,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     join2("joined.ts", "eight.ts", "ten.ts");
     join2("tracks.ts", "eight.ts", "other.ts");
     join2("programs.ts", "eight.ts", "program.ts");
+    make("small.ts", 10, "-mpegts_start_pid", "0x200", "-vf", "scale=160:90");
+    join2("sizes.ts", "eight.ts", "small.ts");
+    join2("back-again.ts", "eight.ts", "other.ts", "eight.ts");
     writeFileSync(at("gap3.ts"), without("long.ts", 8, 11));
     writeFileSync(at("gap12.ts"), without("long.ts", 15, 27));
     join2("both.ts", "gap3.ts", "ten.ts");
@@ -338,21 +348,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     for (const note of notes) expect(note).toMatch(/no (picture|sound) for \d\.\d s at \[/);
   }, 120_000);
 
-  test.each(["tracks.ts", "programs.ts"])(
-    "a recording joined on with other track numbers is said, and how to use it: %s",
-    async (name) => {
-      for (const tool of ["frames", "scenes", "measure"]) {
-        const said = await call(tool, { path: at(name) });
-        expect(said).toMatch(/(9\.9|10\.0) s of picture after that isn't used/);
-        expect(said.match(/Note:/g)).toHaveLength(1);
+  test("a gap that's in a recording joined on with other track numbers isn't noted (#1291)", async () => {
+    make("fourteen.ts", 14);
+    stored("fourteen-late.ts", "fourteen.ts", 2);
+    make("other-long.ts", 20, "-mpegts_start_pid", "0x200");
+    writeFileSync(at("other-gap.ts"), without("other-long.ts", 8, 11));
+    const drop = readFileSync(dropped("fourteen-drop.ts", "fourteen-late.ts", 2));
+    join2("drop-other.ts", drop, "other-gap.ts");
+    const path = at("drop-other.ts");
+    expect((await clockOf(path)).passed).toBeDefined();
+    // The first recording plays for 16 s, and the second has its gap 8 s in.
+    expect(played(await seekable(path), "v").holes.some((t) => t > 20)).toBe(true);
+    expect((await gapsOf(path)).filter((g) => g.at > 20)).toEqual([]);
+  }, 60_000);
+
+  test.each([
+    ["tracks.ts", ["eight.ts", "other.ts"], 18],
+    ["programs.ts", ["eight.ts", "program.ts"], 18],
+    ["back-again.ts", ["eight.ts", "other.ts", "eight.ts"], 26],
+  ] as const)(
+    "a recording joined on with other track numbers plays with the rest (#1271): %s",
+    async (name, parts, seconds) => {
+      expect(await startsAgain(at(name))).toBe(true);
+      const file = await seekable(at(name));
+      for (const kind of ["v", "a"] as const) {
+        const got = played(file, kind);
+        expect([kind, got.holes]).toEqual([kind, []]);
+        expect(Math.abs(got.end - seconds)).toBeLessThan(0.4);
       }
-      const said = await call("scenes", { path: at(name) });
-      const args = said.match(/ffmpeg (-skip_initial_bytes \d+ -i) in\.ts (-c copy) rest\.ts/);
-      const [, from = "", copy = ""] = args ?? [];
-      run("ffmpeg", "-y", ...from.split(" "), at(name), ...copy.split(" "), at("rest.ts"));
-      for (const kind of ["v", "a"] as const)
-        expect(Math.abs(played(await seekable(at("rest.ts")), kind).end - 10)).toBeLessThan(0.2);
+      expect(frames(file)).toEqual(parts.flatMap((part) => frames(at(part))));
+      expect(apart(file)).toBeLessThan(0.1);
+      expect(Math.abs((await lengthOnOneClock(at(name))) - seconds)).toBeLessThan(0.4);
+      for (const tool of ["frames", "scenes", "measure"])
+        expect(await call(tool, { path: at(name) })).not.toContain("Note:");
     },
     60_000,
   );
+
+  test("one joined on that's another size is still said, and how to use it", async () => {
+    const said = await call("scenes", { path: at("sizes.ts") });
+    expect(said).toMatch(/(9\.9|10\.0) s of picture after that isn't used/);
+    const args = said.match(/ffmpeg (-skip_initial_bytes \d+ -i) in\.ts (-c copy) rest\.ts/);
+    const [, from = "", copy = ""] = args ?? [];
+    run("ffmpeg", "-y", ...from.split(" "), at("sizes.ts"), ...copy.split(" "), at("rest.ts"));
+    for (const kind of ["v", "a"] as const)
+      expect(Math.abs(played(await seekable(at("rest.ts")), kind).end - 10)).toBeLessThan(0.2);
+  }, 60_000);
 });
