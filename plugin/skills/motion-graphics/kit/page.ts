@@ -50,8 +50,7 @@ export function beneath(ctx: any, paint: (c: any) => void) {
 
 /**
  * Sets the page up for a kit draw function, as the canvas engine ran one: a
- * canvas the size of the video, the video's frames (`mockingbird.drawVideo`)
- * drawn first on each frame from a fresh canvas state, then `draw(ctx, t, m)`.
+ * canvas the size of the video, the video's frames, if it's given one, drawn first on each frame from a fresh canvas state, then `draw(ctx, t, m)`.
  * `audio(m)` gives the sounds, as `mockingbird.audio` takes them.
  *
  * `blur` turns on motion blur (#274): each frame is drawn `samples` times,
@@ -76,7 +75,8 @@ export function page(
   canvas.style.cssText = "position:absolute;left:0;top:0";
   document.body.append(canvas);
   const ctx: any = canvas.getContext("2d");
-  m.drawVideo = true;
+  // Only if there is one: a page over a project's clips stays see-through unless it says `true` (#978).
+  m.drawVideo ??= "given";
   if (audio) m.audio = audio(m);
   picture(GRAIN);
   picture(PAPER);

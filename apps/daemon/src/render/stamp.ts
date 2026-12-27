@@ -120,6 +120,7 @@ export const ENGINE_CODE = [
   "../inspect/track.ts",
   "../png.ts",
   "batch.ts",
+  "beneath.ts",
   "camera.ts",
   "caption-track.ts",
   "clip-sound.ts",

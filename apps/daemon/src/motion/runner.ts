@@ -6,6 +6,7 @@
  * (ARCHITECTURE.md §9) or take the server down with it. Arguments are one
  * JSON object: renderHtml's options plus `script` (the page) and `chrome`;
  * or, with `music`, renderMusic's options, `script` being the generator.
+ * With `askVideo`, a page that wants a video and has none isn't drawn: it prints `needsVideo` (#978).
  * With `reportFrames`, a `FRAME done count` line comes first for each frame captured.
  */
 import "@mockingbird/privacy";
@@ -22,6 +23,7 @@ const {
   music,
   folders: more = [],
   reportFrames,
+  askVideo,
   ...options
 } = JSON.parse(process.argv[2] ?? "{}");
 // The page reads files only from its own folder, its fonts' and the plugin's kit, styles and generators (#312).
@@ -47,6 +49,7 @@ function soundsOf(listed: unknown, where: string) {
   });
 }
 
+let needsVideo = false;
 try {
   if (music) {
     await renderMusic(script, { chrome, folders, ...options });
@@ -63,7 +66,11 @@ try {
     chrome,
     folders,
     // Checked once the page has loaded, before drawing, so a typo costs no render.
-    onLoad: ({ audio }) => {
+    onLoad: ({ audio, drawVideo }) => {
+      if (askVideo && drawVideo) {
+        needsVideo = true;
+        throw new Error("the page draws the video under it");
+      }
       sounds = soundsOf(audio, `${script}'s \`mockingbird.audio\``);
     },
     onWarning: (w) => warnings.push(w),
@@ -84,6 +91,10 @@ try {
   });
   console.log(JSON.stringify({ frames, sounds, fonts, warnings, read }));
 } catch (error) {
+  if (needsVideo) {
+    console.log(JSON.stringify({ needsVideo }));
+    process.exit(0);
+  }
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }

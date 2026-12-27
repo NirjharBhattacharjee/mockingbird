@@ -283,6 +283,23 @@ can drift on the next.
 - The video is drawn under each frame. To zoom or pan, `camera` redraws it;
   for anything custom, `ctx.drawImage(m.video, sx, sy, sw, sh, dx, dy, dw, dh)`.
 
+## Your own effect on the footage, in a project
+
+An `.html` insert is see-through, and the clips show under it. To change the
+picture itself (a shader, a warp, a lens, a smear), set
+`mockingbird.drawVideo = true` as the page loads. `m.video` is then the picture
+under the insert on that frame, at the project's size and frame rate: the
+clips with their framing, grades and transitions, and any insert laid before
+it. Captions, texts and adjustment layers go over the page. Where the page is
+clear, the footage shows as it was.
+
+Nothing is baked in: the clips can still be trimmed, moved and regraded, and
+the page is drawn again only when it or the picture under it changes. Don't
+render the cut, run `motion` over it and put the result back as a clip.
+
+A page made with the kit's `page()` has to say `mockingbird.drawVideo = true`
+too, for `camera` or frosted `glass`; without it, it stays see-through.
+
 ## 3D: three.js, WebGL and WebGPU
 
 For real depth (a camera flying through a scene, footage on a plane that

@@ -34,14 +34,18 @@ type RenderOptions = {
   start?: number;
   /** What the page's `Math.random` starts from (default 1), unless it sets `mockingbird.seed` (#971). */
   seed?: number;
+  /** With `alpha`, it's only for a page that draws it, and the first frame captured gets its `videoFrom`. */
   video?: string;
+  /** With `alpha`: seconds into `video` of the first frame the page is given (#978). */
+  videoFrom?: number;
   /** Whether `video` has sound to keep. */
   audio?: boolean;
   cues?: Cue[];
   /** Fonts the page can use by name, besides the system's. */
   fonts?: PageFont[];
   tabs?: number;
-  onLoad?: (page: { audio: unknown }) => void;
+  /** `drawVideo` is whether the page itself asked for the video, not the kit in case there is one. */
+  onLoad?: (page: { audio: unknown; drawVideo: boolean }) => void;
   /**
    * Each warning the page left, after the last frame: a font it asked for and didn't have (#276), an
    * error in its console or its shaders, text the frame cuts (#1124), or that it never moved (#985).
@@ -64,8 +68,9 @@ type RenderOptions = {
  * and encodes it to `out` as H.264. With `video`, its sound is kept and the
  * page is laid over each of its frames, or, if the page sets
  * `mockingbird.drawVideo = true`, the page gets each frame as `m.video` (an
- * ImageBitmap) and draws the whole picture itself. Without, a transparent
- * page comes out black. `onLoad` gets the page's `mockingbird.audio` once it has
+ * ImageBitmap) and draws the whole picture itself. With `alpha` too, such a
+ * page keeps its transparency, to go back over the same footage (#978).
+ * Without a video, a transparent page comes out black. `onLoad` gets the page's `mockingbird.audio` once it has
  * loaded, before any frame is drawn. `onFrame` hears how many of the `count`
  * frames are captured, each time one is, in order (#734). Returns how many
  * frames were captured.
@@ -95,6 +100,7 @@ async function render(
     start = 0,
     seed = 1,
     video,
+    videoFrom = 0,
     audio = false,
     cues = [],
     fonts = [],
@@ -110,8 +116,9 @@ async function render(
   }: RenderOptions,
   gpu: Launch["gpu"],
 ): Promise<number> {
-  if (alpha && video) throw new Error("alpha is for a page on its own, not over a video");
-  if (start && video) throw new Error("start is for a page on its own, not over a video");
+  // What the page is laid over; with alpha, that's done later.
+  const base = alpha ? undefined : video;
+  if (start && base) throw new Error("start is for a page on its own, not over a video");
   if (!(Number.isInteger(tabCount) && tabCount >= 1)) {
     throw new Error(`tabs must be a whole number, 1 or more; got ${tabCount}`);
   }
@@ -154,17 +161,19 @@ async function render(
     // Every tab sees every frame, so one looks for text the frame cuts (#1124), unless each draws only its own.
     if (tabs[0]?.everyFrame !== false)
       for (const tab of tabs.slice(1)) await onClock(browser, tab, "lookAway()", 0, fps);
-    onLoad({ audio: tabs[0]?.audio ?? undefined });
+    onLoad({ audio: tabs[0]?.audio ?? undefined, drawVideo: tabs[0]?.drawVideo === true });
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
     if (drawsVideo && video) {
+      const skip = Math.round(videoFrom * fps);
+      const cut = skip ? `trim=start_frame=${skip},setpts=PTS-STARTPTS,` : "";
       // Chrome reads a JPEG as full-range BT.601, whatever the video's matrix (#869). In the
       // video's own colour resolution, so a 4:4:4 screen recording keeps its fine detail.
       const jpeg = "out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p|yuvj422p|yuvj444p";
       decoder = Bun.spawn(
         [
           ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-an"],
-          ...["-vf", `${pre}fps=${fps},scale=${width}:${height}:${jpeg}`],
+          ...["-vf", `${pre}fps=${fps},${cut}scale=${width}:${height}:${jpeg}`],
           ...["-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-"],
         ],
         { stdout: "pipe", stderr: "pipe" },
@@ -173,11 +182,11 @@ async function render(
     }
     // One graph for all frames, RGB or RGBA: rebuilding it on a switch gave black frames (#492).
     const png = ["-reinit_filter", "0", "-f", "image2pipe", "-framerate", `${fps}`, "-c:v", "png"];
-    const inputs = [...(video ? ["-i", video] : []), ...png, "-i", "-"];
+    const inputs = [...(base ? ["-i", base] : []), ...png, "-i", "-"];
     // The page over the video, or over black, so a half-transparent pixel blends as it shows.
     // The video's last frame stays when its sound or the page outlasts it (#886).
     const under =
-      video && !drawsVideo
+      base && !drawsVideo
         ? `[0:v]${pre}fps=${fps},scale=${width}:${height},setsar=1,tpad=stop_mode=clone:stop=-1[under]`
         : `color=c=black:s=${width}x${height}:r=${fps}[under]`;
     // The page's RGB turned to YUV with BT.709's matrix, and the file tagged BT.709,
@@ -185,7 +194,7 @@ async function render(
     const bt709 = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
     const graph = alpha
       ? `[0:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva444p10le,${bt709}[v]`
-      : `${under};[${video ? 1 : 0}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[page];` +
+      : `${under};[${base ? 1 : 0}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[page];` +
         `[under][page]overlay=format=auto:shortest=1,${bt709}[v]`;
     const codec = alpha
       ? ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]
@@ -193,7 +202,7 @@ async function render(
     // Cut to the page's length, not to the shorter of picture and sound (#886).
     // `-aac_coder fast` at 192k avoids twoloop AAC peak overshoot on limited transients.
     const sound =
-      video && audio
+      base && audio
         ? [
             "-map",
             "0:a",
@@ -249,7 +258,8 @@ async function render(
         const second = Math.max(1, Math.round(fps));
         for (let a = (stepped[k] as number) + 1; a < first; a += second) {
           const to = Math.min(a + second - 1, first - 1);
-          await onClock(browser, tab, `step(${a}, ${to}, "", false)`, to, fps);
+          const unseen = pictures ? '"blank"' : '""';
+          await onClock(browser, tab, `step(${a}, ${to}, ${unseen}, false)`, to, fps);
           stepped[k] = to;
         }
         // Every frame since its last, so its page has seen each of them.

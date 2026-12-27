@@ -8,6 +8,7 @@ import { probe } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { trackNotes } from "../inspect/tracks.ts";
 import { type Ask, finalYes } from "../project/look.ts";
+import { beneath } from "./beneath.ts";
 import { render } from "./cut.ts";
 import { defaultsNote } from "./defaults.ts";
 import { DUCK } from "./duck.ts";
@@ -85,18 +86,21 @@ export async function renderProject(
   const set = projectFonts(file, cut);
   const fps = cut.fps ?? source.fps;
   // On the frames the render will show them for, before any page is drawn for that many (#837).
-  const on = onClips(place(clips, fps), fps);
+  const placed = place(clips, fps);
+  const on = onClips(placed, fps);
   const inserts = cut.inserts.map(on.layer);
+  // A split is always drawn tall, as `render` makes it (#896).
+  const size = cut.split ? "1080x1920" : (cut.size ?? source.size);
   const laid = soundOnly
     ? { inserts: [], sounds: [], warnings: [] }
     : await overlays(
         inserts,
-        // A split is always drawn tall, as `render` makes it (#896).
-        { size: cut.split ? "1080x1920" : (cut.size ?? source.size), fps },
+        { size, fps },
         log,
         part(progress, PREPARING / 2, PREPARING),
         undefined,
         parseSrt(on.captions(said)?.trim() ?? ""),
+        beneath(file, placed, { size: cut.size ?? source.size, fps, split: cut.split, draft }),
       );
   const ducking = project.ducking && { ...DUCK, ...project.ducking };
   const done = await render(clips[0]?.path ?? first, clips, {

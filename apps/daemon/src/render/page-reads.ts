@@ -5,10 +5,11 @@ import type { Cue } from "@mockingbird/captions";
 
 /**
  * What a drawn page read that isn't in its cache key from the start (#974): files in the
- * project's footage/ and assets/, and whether it read the cues. It's known only once the
+ * project's footage/ and assets/, whether it read the cues, and whether it draws the video under it
+ * (#978). It's known only once the
  * page is drawn, so it's kept beside the overlays and added to the key from then on.
  */
-export type Reads = { files: string[]; cues: boolean };
+export type Reads = { files: string[]; cues: boolean; video?: boolean };
 
 const ms = (t: number) => Math.round(t * 1000) / 1000;
 
@@ -39,18 +40,26 @@ export function readsWith(before: Reads, said: Partial<Reads> | undefined, folde
   return {
     files: [...new Set([...before.files, ...files])].sort(),
     cues: before.cues || !!said?.cues,
+    ...((before.video || said?.video) && { video: true }),
   };
 }
 
-/** The key of a drawing from `base`, what every page is keyed by, and what this one read. */
-export function readKey(base: string, reads: Reads, cues: Cue[]): string {
-  if (!reads.files.length && !reads.cues) return base;
+/** The key of a drawing from `base`, what every page is keyed by, and what this one read; `under` is the key of the video under it. */
+export function readKey(base: string, reads: Reads, cues: Cue[], under = ""): string {
+  if (!reads.files.length && !reads.cues && !reads.video) return base;
   const stamps = reads.files.map((f) => {
     const s = statSync(f, { throwIfNoEntry: false });
     return [f, s?.size, s?.mtimeMs];
   });
   return createHash("sha256")
-    .update(JSON.stringify([base, stamps, ...(reads.cues ? [cues] : [])]))
+    .update(
+      JSON.stringify([
+        base,
+        stamps,
+        ...(reads.cues ? [cues] : []),
+        ...(reads.video ? [under] : []),
+      ]),
+    )
     .digest("hex")
     .slice(0, 32);
 }

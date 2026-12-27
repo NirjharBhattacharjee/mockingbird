@@ -6,7 +6,8 @@ export type Tab = {
   session: string;
   targetId: string;
   audio: unknown;
-  drawVideo: boolean;
+  /** "given" from the kit, which draws the video if there is one but doesn't ask for it (#978). */
+  drawVideo: boolean | "given";
   /** What the page set (#975): true for one tab that draws every frame, false to draw only those captured. */
   everyFrame?: unknown;
 };

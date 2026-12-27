@@ -283,3 +283,48 @@ test("a render named in an escaped form, or by a script or style sheet, is drawn
       expect([name, file, drawn - before]).toEqual([name, file, 1]);
     }
   }));
+
+test("a page that draws the footage is asked once, then drawn again only when what's under it changes (#978)", () =>
+  withPage(async (_page, dir) => {
+    mkdirSync(join(dir, "pages"));
+    const page = join(dir, "pages", "shader.html");
+    writeFileSync(page, "<body></body>");
+    const asked: Record<string, unknown>[] = [];
+    // Stands in for the runner: with no video, the page says it needs one and isn't drawn.
+    const draw = async (options: object) => {
+      const o = options as { out: string; askVideo?: boolean; video?: string; videoFrom?: number };
+      asked.push({ askVideo: o.askVideo, video: !!o.video, videoFrom: o.videoFrom });
+      if (o.askVideo) return `${JSON.stringify({ needsVideo: true })}\n`;
+      writeFileSync(o.out, "");
+      return "{}\n";
+    };
+    const made: string[] = [];
+    const lay = async (key: string) => {
+      const make = async (out: string) => {
+        made.push(key);
+        writeFileSync(out, "");
+        return 0.5;
+      };
+      const laid = await overlays(
+        [{ path: page, from: 0, to: 1 }],
+        { size: "320x180", fps: 30 },
+        () => {},
+        undefined,
+        draw,
+        [],
+        async () => ({ key, make }),
+      );
+      return laid.inserts[0]?.path;
+    };
+    const first = await lay("a");
+    expect(asked).toMatchObject([{ askVideo: true }, { video: true, videoFrom: 0.5 }]);
+    expect(await lay("a")).toBe(first);
+    expect(made).toEqual(["a"]);
+    // Another picture under it: drawn over that at once, with no need to ask.
+    expect(await lay("b")).not.toBe(first);
+    expect(asked).toHaveLength(3);
+    expect(asked[2]).toMatchObject({ askVideo: undefined, video: true });
+    // Put back, it's the drawing made before.
+    expect(await lay("a")).toBe(first);
+    expect(made).toEqual(["a", "b"]);
+  }));

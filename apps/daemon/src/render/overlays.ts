@@ -10,6 +10,7 @@ import { fontFaces } from "../install/fonts.ts";
 import { withKit } from "../motion/kit.ts";
 import { needChrome, sandboxed, within } from "../motion/run.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
+import type { Under } from "./beneath.ts";
 import { onFrames } from "./camera.ts";
 import type { Sound } from "./mix.ts";
 import { cuesIn, type Reads, readKey, readsIn, readsWith } from "./page-reads.ts";
@@ -100,6 +101,7 @@ const drawnFrom = (html: string) => (files: string[]) => {
  * page's folder and the look, and laid over the cut like b-roll. A page's
  * `mockingbird.audio` joins the project's sound, timed from the overlay. `warnings`
  * are what went wrong in a page that was drawn all the same, kept with it (#985).
+ * A page that sets `mockingbird.drawVideo` gets the picture under its stretch as `m.video` (#978).
  */
 export async function overlays(
   inserts: Insert[],
@@ -111,6 +113,8 @@ export async function overlays(
   draw: typeof sandboxed = sandboxed,
   /** The finished video's captions; each page gets those on screen while it is (#974). */
   captions: Cue[] = [],
+  /** The picture under an insert, with those `laid` before it; undefined if there's none. */
+  beneath?: (insert: Insert, laid: Insert[]) => Promise<Under | undefined>,
 ): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[]; warnings: string[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
@@ -144,8 +148,9 @@ export async function overlays(
     const hash = createHash("sha256").update(
       JSON.stringify([
         // Up one when pages are drawn differently: 4 is what #985 waits for and warns about,
-        // 5 Linux's letters where the page put them (#1305), 6 the cues and library files of #974.
-        6,
+        // 5 Linux's letters where the page put them (#1305), 6 the cues and library files of #974,
+        // 7 the video under a page (#978).
+        7,
         basename(page),
         look,
         duration,
@@ -176,7 +181,8 @@ export async function overlays(
     const readList = join(cache, `${base}.reads.json`);
     hit(readList);
     let reads: Reads = readsIn(readList);
-    let key = readKey(base, reads, cues);
+    const under = await beneath?.(insert, laid);
+    let key = readKey(base, reads, cues, under?.key);
     const at = (end: string) => join(cache, `${key}${end}`);
     if (hit(at(".mov")) && existsSync(at(".json"))) {
       log(`${basename(page)}: reusing the overlay rendered before`);
@@ -187,7 +193,7 @@ export async function overlays(
       const part = join(cache, `${base}.${process.pid}-${randomUUID()}.part`);
       // A page copied from the templates imports "KIT", which motion fills in; so does this.
       const filled = withKit(page);
-      try {
+      const drawn = async (over: object) => {
         const said = await draw(
           {
             script: filled,
@@ -202,15 +208,27 @@ export async function overlays(
             fonts,
             cues,
             folders,
+            ...over,
           },
           "the overlay page",
           // A page's own share of the inserts, from its frames.
           progress && ((done, count) => progress((i + done / count) / inserts.length)),
         );
-        const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
+        return JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
+      };
+      const overVideo = async (u: Under) => {
+        log(`${basename(page)}: rendering the footage under it`);
+        const videoFrom = await u.make(`${part}.mp4`);
+        return { ...(await drawn({ video: `${part}.mp4`, videoFrom })), video: true };
+      };
+      try {
+        // Only the page can say it draws the video, so the first time it's asked.
+        let result =
+          under && reads.video ? await overVideo(under) : await drawn({ askVideo: !!under });
+        if (under && result.needsVideo) result = await overVideo(under);
         writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
-        reads = readsWith(reads, result.read, folders);
-        key = readKey(base, reads, cues);
+        reads = readsWith(reads, { ...result.read, video: result.video }, folders);
+        key = readKey(base, reads, cues, under?.key);
         if (key !== base) {
           writeFileSync(`${part}.reads.json`, JSON.stringify(reads));
           renameSync(`${part}.reads.json`, readList);
@@ -224,6 +242,7 @@ export async function overlays(
         renameSync(`${part}.json`, at(".json"));
         renameSync(`${part}.mov`, at(".mov"));
       } finally {
+        rmSync(`${part}.mp4`, { force: true });
         rmSync(`${part}.mov`, { force: true });
         rmSync(`${part}.json`, { force: true });
         rmSync(`${part}.warnings.json`, { force: true });

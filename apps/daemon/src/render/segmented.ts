@@ -44,7 +44,7 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  */
 export async function segmented(
   path: string,
-  whole: (Shaped & Placed)[],
+  given: (Shaped & Placed)[],
   options: {
     progress?: Fraction;
     /** Where a clip's source has its frames, to cut it in pieces. */
@@ -68,6 +68,8 @@ export async function segmented(
     kind: string;
     /** Each segment encoded as a draft is, at half the size. */
     draft?: boolean;
+    /** Only the segments with these frames of the video, `began` told where the first starts (#978). */
+    only?: { from: number; to: number; began: (frame: number) => void };
     /** What finds a file of the wrong length (a test passes its own), and if damaged ones are being redrawn. */
     check?: typeof misfit;
     again?: boolean;
@@ -90,26 +92,35 @@ export async function segmented(
     kind,
     draft = false,
     language: spoken,
-    progress: given,
+    progress: told,
     grid,
+    only,
     check = misfit,
     again = false,
   } = options;
   let reached = 0;
   const progress =
-    given &&
+    told &&
     ((f: number) => {
       reached = Math.max(reached, f);
-      given(reached);
+      told(reached);
     });
   // A segment never cuts through an insert or an adjustment layer.
-  const runs = pieceRuns(
-    whole,
+  const all = pieceRuns(
+    given,
     fps,
     grid ?? (() => undefined),
     (cs) => segments(cs, [...inserts, ...adjust], fps),
     CLIPS_PER_PASS,
   );
+  const runs = only
+    ? all.filter(({ clips: [a, ...rest] }) => {
+        const [start, end] = [a as Placed, (rest.at(-1) ?? a) as Placed];
+        return start.at < only.to && end.at + end.frames > only.from;
+      })
+    : all;
+  if (!runs.length) return undefined;
+  const whole = only ? runs.flatMap((r) => r.clips) : given;
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
   let made = false;
@@ -304,7 +315,7 @@ export async function segmented(
         );
         // Progress carries on from where it got to, not from 0.
         const on = progress && ((f: number) => progress(Math.max(reached, f)));
-        return await segmented(path, whole, { ...options, progress: on, again: true });
+        return await segmented(path, given, { ...options, progress: on, again: true });
       }
       console.error(`${named}'s segments joined to the wrong length: rendering in one pass`);
       return undefined;
@@ -341,6 +352,7 @@ export async function segmented(
       );
     }
     made = true;
+    only?.began((whole[0] as Placed).at);
     const kept = `${reused} of ${runs.length} segments reused`;
     return `${target} (${fineClock(length * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
