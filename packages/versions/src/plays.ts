@@ -84,7 +84,7 @@ export type Look = {
   /** Where the files are, when it isn't `top`: the project, for a thread that hasn't got its files yet. */
   at?: string;
   /** Called when a page names a file that isn't there (`namesIn`). */
-  away?: () => void;
+  away?: (paths: string[]) => void;
   /** Every page of a video counts, not only those `counts` picks. */
   every?: boolean;
   /** Hears of each file of the edit's own types that a page loads, which isn't in the list; `drawn` as `Play` has it. */
@@ -191,7 +191,7 @@ function shown(
   page: string,
   at: string,
   find: ReturnType<typeof finder>,
-  away?: () => void,
+  away?: (paths: string[]) => void,
   loads?: (inside: string) => void,
 ): Play[] {
   const found: Play[] = [];

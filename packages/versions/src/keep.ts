@@ -14,7 +14,7 @@ import {
   walk,
 } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
-import { on, starts, videoOf } from "./holds.ts";
+import { starts, videoOf } from "./holds.ts";
 import { noteKept } from "./kept.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
@@ -105,9 +105,9 @@ export type Known = {
  * got it (#585, #619). `top` is the project's latest
  * version, the video now (#666): unsaved work in the project folder isn't in it, so
  * isn't in `against`. A picture no version has taken in yet, which git doesn't call unsaved, is
- * unsaved work too when it's the thread's own. `loose` says the edit shows a file no version holds, or names one that isn't there yet,
- * so git can't say when this answer is out of date (#867). Nor does it say when one of `clips`, the
- * files the videos play by name, is made again: the caller looks at those itself.
+ * unsaved work too when it's the thread's own. git can't say
+ * when this answer is out of date for a file no version holds (#867): `watch` is every file the
+ * videos play or their pages load or name, there or not, for the caller to look at itself (#1203).
  */
 export const keeping = (dir: string, dirty?: boolean, known: Known = {}): Judged =>
   askOnce(() => {
@@ -120,16 +120,17 @@ type Judged = {
   inVideo?: string;
   top?: string;
   topTime?: number;
-  loose?: true;
-  clips: string[];
+  watch: string[];
 };
 
 function judged(dir: string, dirty: boolean, known: Known): Judged {
   const main = known.main ?? threadDir(dir, "");
-  let away = false;
+  const away = new Set<string>();
+  const loaded: string[] = [];
   const all = plays(dir, starts(dir), {
-    away: () => {
-      away = true;
+    loads: (inside) => loaded.push(inside),
+    away: (paths) => {
+      for (const path of paths) away.add(path);
     },
   });
   const held = pictures(dir, all);
@@ -162,16 +163,10 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
     v.tree === top || (holds(v) && hasAny(dir, project[0]?.id ?? "", changed()));
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   const mine = dirty ? "" : latest();
-  const clips = all.filter((p) => !p.page).map((p) => p.inside);
+  const clips = all.filter((p) => !p.page);
+  const watch = [...new Set([...all.map((p) => p.inside), ...away, ...loaded])];
   const unchanged = !dirty && (!mine || project.some((v) => v.id === mine));
   const none = unchanged && !(clips.length && take().made);
-  const taken = new Set(held);
-  const loose =
-    away ||
-    wait.length > 0 ||
-    all.some(({ inside, what, page }) =>
-      page ? !taken.has(nameIn(dir, inside)) : what === "file" && !on(join(dir, inside)),
-    );
   const refused =
     (none ? undefined : (inTheWay(dir, main, take().files) ?? take().refused)) ??
     strayClip(dir, main, none ? new Set() : changed(), all);
@@ -195,10 +190,9 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
       ...(k.canKeep && again.length && { again }),
       ...(k.canKeep && over.length && { over }),
     },
-    clips,
+    watch,
     ...(here && { inVideo: here }),
     ...(project[0] && { top: project[0].id, topTime: project[0].time }),
-    ...(loose && { loose }),
   });
   if (refused) return answer({ canKeep: false, current: false, refused });
   if (none || (!dirty && !changed().size)) return answer({ canKeep: false, current: false });

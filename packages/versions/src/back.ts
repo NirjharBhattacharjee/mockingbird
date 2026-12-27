@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, rmdirSync, rmSync } from "node:fs";
+import { readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { oneFile } from "./bytes.ts";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
@@ -232,7 +232,7 @@ function asNow(top: string, id: string, time: number): string {
  * changed since. A file's bytes can be older than its coming here, as a copy keeps the time it
  * had, so when it came counts too. That time moves with a new permission as well: a file that
  * still holds what the first version to have it did hasn't changed since that one, and nor has
- * the copy a thread was given. One git run however many there are.
+ * the copy a thread was given. Two git runs however many there are.
  */
 function changedSince(top: string, id: string, time: number, names: string[]): string[] {
   // A second over: a version's time is in whole ones.
@@ -243,31 +243,47 @@ function changedSince(top: string, id: string, time: number, names: string[]): s
   });
   if (!newer.length) return [];
   const [had, first] = [hadIn(top), firstHeld(top, id)];
+  const objects = resolve(top, must(top, ["rev-parse", "--git-path", "objects"]).trim());
   return newer.flatMap(({ name, s }) => {
     const was = first.get(name);
     const same = !!was && was.id === idAt(join(top, name));
-    const counts = (at: number) => after(at, time) && !(same && after(at, was.time));
+    const saved = same ? savedAt(objects, was) : 0;
+    const counts = (at: number) => after(at, time) && !(same && at > saved);
     const changed = counts(s.mtimeMs) || (counts(s.ctimeMs) && !isCopy(top, had, name));
     return changed ? [name] : [];
   });
 }
 
-/** Each file a version after `id` was the first to hold: when that was, and git's id of what it held. */
-function firstHeld(top: string, id: string): Map<string, { time: number; id: string }> {
+type First = { time: number; commit: string; id: string };
+
+/**
+ * When a version was saved, in milliseconds by the disk's clock: a permission changed just after
+ * it is in the same second as its time. git wrote its file in `objects` then. One that has since
+ * been packed, or copied, says nothing: the end of the second after its time, then.
+ */
+function savedAt(objects: string, { time, commit }: First): number {
+  const file = join(objects, commit.slice(0, 2), commit.slice(2));
+  const at = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return at >= time * 1000 && at < (time + 1) * 1000 ? at : (time + 1) * 1000;
+}
+
+/** Each file a version after `id` was the first to hold: that version, its time, and git's id of what it held. */
+function firstHeld(top: string, id: string): Map<string, First> {
   const how = ["--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=A"];
-  const out = must(top, ["log", "--reverse", "--format=%ct", ...how, `${id}..HEAD`]);
-  const first = new Map<string, { time: number; id: string }>();
+  const out = must(top, ["log", "--reverse", "--format=%ct %H", ...how, `${id}..HEAD`]);
+  const first = new Map<string, First>();
   // A version's time, then ":<modes> <no id> <its id> A" and a name for each file it added.
   const tokens = out.split("\0").map((t) => t.replace(/^\n/, ""));
-  let time = 0;
+  let [time, commit] = [0, ""];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] ?? "";
     if (!t.startsWith(":")) {
-      if (t) time = Number(t);
+      const [at = "", hash = ""] = t.split(" ");
+      if (t) [time, commit] = [Number(at), hash];
       continue;
     }
     const name = tokens[++i] ?? "";
-    if (!first.has(name)) first.set(name, { time, id: t.split(" ")[3] ?? "" });
+    if (!first.has(name)) first.set(name, { time, commit, id: t.split(" ")[3] ?? "" });
   }
   return first;
 }

@@ -160,8 +160,9 @@ test("a project from before this opens, goes back and keeps as it did, and its n
 test("a picture changed in a thread of a project from before this is kept, with no other edit", () => {
   const { dir, start } = older();
   const t = start("one");
-  // Git calls the picture neither saved nor unsaved, so an answer isn't to be held on to.
-  expect(keeping(t)).toMatchObject({ keeping: { canKeep: false }, loose: true });
+  // Git calls the picture neither saved nor unsaved, so it's one to watch.
+  expect(keeping(t).keeping.canKeep).toBe(false);
+  expect(keeping(t).watch).toContain(join("videos", "Film", "logo.png"));
   write(film(t, "logo.png"), "2 is longer");
   expect(keeping(t).keeping).toEqual({ canKeep: true, current: false });
   expect(keep(t, "One")).toBe("Kept: One");
@@ -316,6 +317,17 @@ test("going back names no picture that only got new times: new permissions, or a
     expect(goBack(top, old)).toStartWith("Went back to: ");
     expect(versions(top)[0]?.title).not.toContain("as it is now");
   }
+});
+
+test("going back right after a change of only a picture's permissions doesn't name it", () => {
+  const { dir } = older();
+  const old = latest(dir);
+  Bun.sleepSync(2100); // a version's time is in whole seconds
+  more(dir);
+  saveVersion(dir); // the first to hold the picture
+  chmodSync(film(dir, "logo.png"), 0o600);
+  expect(goBack(dir, old)).toStartWith("Went back to: ");
+  expect(versions(dir)[0]?.title).not.toContain("as it is now");
 });
 
 test("going back runs git as often with thirty new pictures as with three", () => {

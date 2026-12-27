@@ -86,7 +86,8 @@ const STARTS = 40;
  * The files `text` names, each path in it taken from one of `folders` (from the finder's top at
  * `at`) and only in `home` or below. ponytail: at most 40 starts are tried for a name that isn't
  * a whole string, so one with more spaces and commas than that is missed. `away` is told of a name
- * that could be a file's there but isn't one yet, and that git won't tell of when it is.
+ * that could be a file's there but isn't one yet, and that git won't tell of when it is: the paths
+ * from `at` it could be at.
  */
 export function namesIn(
   text: string,
@@ -94,7 +95,7 @@ export function namesIn(
   home: string,
   folders: string[],
   find: ReturnType<typeof finder>,
-  away?: () => void,
+  away?: (paths: string[]) => void,
 ): Found[] {
   const all = new Map<string, Found>();
   const tried = new Map<string, Hit[]>(); // a script says one name many times
@@ -144,7 +145,8 @@ export function namesIn(
     else if (known && away) {
       // As a name is written: a whole string, `url(late.png)` or `src=late.png`.
       const start = text.slice(from, end).search(/[^"'`(=]*$/) + from;
-      if (start > from && couldBe(text.slice(start, end), at, home, folders)) away();
+      const paths = start > from ? couldBe(text.slice(start, end), at, home, folders) : [];
+      if (paths.length) away(paths);
     }
   }
   return [...all.values()];
@@ -175,15 +177,19 @@ function there(
   return [];
 }
 
-/** Whether `name`, which is no file now, could be one a version would hold in `home` or below, and not one of the edit's own types. */
-function couldBe(name: string, at: string, home: string, folders: string[]): boolean {
+/** Where `name`, which is no file now, could be one a version would hold in `home` or below, and not one of the edit's own types. */
+function couldBe(name: string, at: string, home: string, folders: string[]): string[] {
   // On the web, data in the page, or the page's own text after a tag.
-  if (/^\s*([a-z][\w+.-]+:|\/\/)|[<>{};]/i.test(name)) return false;
-  return folders.some((folder) => {
-    const below = relative(resolve(at, home), resolve(at, folder, plain(name)));
-    const said = below.split(sep).join("/");
-    return !!below && !isAbsolute(below) && !hidden(said) && !isEdit(said);
-  });
+  if (/^\s*([a-z][\w+.-]+:|\/\/)|[<>{};]/i.test(name)) return [];
+  return folders.flatMap((folder) =>
+    [...new Set([name, plain(name)])].flatMap((path) => {
+      const full = resolve(at, folder, path);
+      const below = relative(resolve(at, home), full);
+      const said = below.split(sep).join("/");
+      const could = !!below && !isAbsolute(below) && !hidden(said) && !isEdit(said);
+      return could && below.split(sep)[0] !== ".." ? [relative(at, full)] : [];
+    }),
+  );
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
