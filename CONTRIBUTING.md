@@ -25,7 +25,7 @@ front saves everyone a declined PR.
 6. [Coding standards](#6-coding-standards)
 7. [Commit messages](#7-commit-messages)
 8. [Tests & CI gate](#8-tests--ci-gate)
-9. [Docs move in the same PR as the change](#9-docs-move-in-the-same-pr-as-the-change)
+9. [Docs](#9-docs)
 10. [Pull request process](#10-pull-request-process)
 11. [Contributor licensing — DCO, not a CLA](#11-contributor-licensing--dco-not-a-cla)
 12. [Reporting security issues](#12-reporting-security-issues)
