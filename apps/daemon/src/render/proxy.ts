@@ -41,7 +41,7 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       return;
     }
     // Render can't tell from the proxy.
-    if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds);
+    if (tooFar(c, p.seconds)) throw pastEnd(c, own, p.seconds, i + 1);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
     const held = await heldAt(path, c.from, p);
     const { from: open, to: end } = opened({ ...c, held });
