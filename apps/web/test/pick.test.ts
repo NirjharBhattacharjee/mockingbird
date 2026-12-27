@@ -240,6 +240,12 @@ test("a selection is still there while its bar is, and not once the bar is gone 
   expect(stillThere({ ...tl, captionsY: undefined }, CAPTIONS, CAPTIONS)).toBe(false);
 });
 
+test("captions a page draws can be selected for their words, and have nothing to drag (#1322)", () => {
+  const paged = { ...tl, captions: false, captionsY: undefined, captionsByPage: true as const };
+  expect(stillThere(paged, CAPTIONS, CAPTIONS)).toBe(true);
+  expect(showing(paged, 22)).toEqual([]);
+});
+
 test("a placed, enlarged text is picked on its letters, not in the empty middle (#455)", () => {
   const placed = (more: object, shape = 16 / 9) => {
     const text = { ...bar("t", 0, 9), text: "Hi!", y: 0.5, ...more };

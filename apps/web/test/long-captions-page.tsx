@@ -40,6 +40,7 @@ function Page() {
       thread={{ id: "t1" } as never}
       video="v"
       clips={[]}
+      movable
       disabled={false}
       locked={locked}
       // New each time, as the timeline's are.

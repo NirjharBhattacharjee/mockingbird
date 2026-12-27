@@ -18,8 +18,10 @@ export type CaptionWords = { words: CaptionWord[] };
 
 /** A timeline's captions. */
 export type Captioned = {
-  /** Whether captions are on. */
+  /** Whether the engine's caption line is on. */
   captions: boolean;
+  /** Captions a page draws (`draw: false`, #1322): their words can be fixed, with no line of the engine's to move. */
+  captionsByPage?: true;
   /** Where the captions sit in the picture, as a text's `y`, when they're on (#387). */
   captionsY?: number;
   /** The words fixed by hand: they're read again when this changes, version or not (#454). */

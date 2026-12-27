@@ -21,6 +21,8 @@ export function CaptionWords(props: {
   version?: string;
   /** The words fixed so far: a fix can be in the video with no version saved of it (#454). */
   fixes?: string;
+  /** Whether they're the engine's line, which can be moved; a page's can't (#1322). */
+  movable: boolean;
   disabled: boolean;
   locked: boolean;
   onSeek: (seconds: number) => void;
@@ -84,8 +86,8 @@ export function CaptionWords(props: {
         </span>
       </h3>
       <p className="text-xs text-muted-foreground">
-        The words on screen as they're spoken. Select a word that was heard wrong to fix it. To move
-        the captions, drag them up or down in the picture.
+        The words on screen as they're spoken. Select a word that was heard wrong to fix it.
+        {props.movable && " To move the captions, drag them up or down in the picture."}
       </p>
       {error ? (
         <p role="alert" className="flex items-start gap-2 text-sm">

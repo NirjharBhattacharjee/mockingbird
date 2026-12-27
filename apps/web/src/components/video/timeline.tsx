@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useWorkspace } from "@/lib/context";
 import { spanOf } from "@/lib/hand";
 import { useTimelineKeys } from "@/lib/keys";
-import { CAPTIONS } from "@/lib/pick";
+import { CAPTIONS, hasWords } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { damagedSaid } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -145,8 +145,8 @@ export function TimelineView(props: {
     },
     WORKING,
   );
-  // The captions have no bar to select, so their row stands for them once they can be moved.
-  const captions = !!tl?.captions && tl.captionsY !== undefined;
+  // The captions have no bar to select, so their row stands for them once they have words to fix.
+  const captions = !!tl && hasWords(tl);
 
   // A control that's disabled while its change is made loses the keyboard's focus. Once the
   // change is in, focus goes back to it, or to what's selected, or to the rows' button.
@@ -279,7 +279,7 @@ export function TimelineView(props: {
                   name="Captions"
                   tl={tl}
                   bars={
-                    tl.captions
+                    tl.captions || tl.captionsByPage
                       ? [{ id: CAPTIONS, start: 0, length: tl.length, label: "Captions on" }]
                       : []
                   }
@@ -329,6 +329,7 @@ export function TimelineView(props: {
               clips={tl.clips}
               version={video.versions[0]?.id}
               fixes={tl.fixes}
+              movable={!tl.captionsByPage}
               disabled={off}
               locked={working}
               onSeek={props.onSeek}
