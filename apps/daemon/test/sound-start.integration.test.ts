@@ -142,8 +142,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("where sound starts (integ
       "-",
     ]);
     expect(read.exitCode).toBe(0);
-    // It was 4.3 GB.
-    expect(read.resourceUsage.maxRSS).toBeLessThan(300e6);
+    // It was 4.3 GB. Linux counts this process's own in with it, so against an ffmpeg that does nothing.
+    const idle = Bun.spawnSync(["ffmpeg", "-version"]).resourceUsage.maxRSS;
+    expect(read.resourceUsage.maxRSS - idle).toBeLessThan(250e6);
     const end = read.stdout.toString().match(/silence_end=([\d.]+)/)?.[1];
     expect(Number(end)).toBeCloseTo(3605, 1);
   }, 60_000);
