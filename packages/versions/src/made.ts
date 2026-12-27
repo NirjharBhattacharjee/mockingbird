@@ -13,6 +13,7 @@ import { hashOf, same } from "./bytes.ts";
 import { must } from "./git.ts";
 import { hadIn, isCopy } from "./had.ts";
 import { hidden, isLibrary, on, projectIn, starts, videoOf } from "./holds.ts";
+import { finder } from "./names.ts";
 import { copyTo, copyWhole, isOpen, linkTo, openOwn } from "./own.ts";
 import {
   insideOf,
@@ -157,6 +158,7 @@ export function rename(
     return named.get(inside);
   };
   const had = hadIn(dir);
+  const find = finder(dir);
   const isOwn = (inside: string) => {
     const name = nameIn(dir, inside);
     return ignored.has(name) && !held.has(name) && !isCopy(dir, had, name);
@@ -167,13 +169,14 @@ export function rename(
     const file = join(dir, name);
     const project = projectIn(file);
     for (const item of project ? namedIn(project) : []) {
-      const inside = insideOf(dir, dirname(name), item.path);
+      const inside = insideOf(dir, dirname(name), item.path, find);
       const to = inside && isOwn(inside) ? nameFor(inside) : undefined;
       if (!inside || !to) continue;
-      const path = item.path.slice(0, -basename(inside).length) + basename(to);
+      const path = item.path.slice(0, -basename(item.path).length) + basename(to);
       item.set(path);
       for (const fix of project?.words ?? []) {
-        if (resolve(dirname(file), fix.path) === join(dir, inside)) fix.path = path;
+        if (find(relative(dir, resolve(dirname(file), fix.path)))?.inside === inside)
+          fix.path = path;
       }
       changed.set(file, project as Project);
     }
