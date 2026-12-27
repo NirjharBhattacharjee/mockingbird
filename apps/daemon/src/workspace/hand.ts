@@ -5,7 +5,7 @@ import { apply, load, saveYes } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, RenderDraft } from "@mockingbird/wire";
-import { oneClock } from "../inspect/stream.ts";
+import { NoRoom, oneClock } from "../inspect/stream.ts";
 import type { Drafts } from "./draft.ts";
 import { away } from "./footage.ts";
 import {
@@ -90,12 +90,13 @@ export function hand(
       dir ? library(dir).find((i) => i.kind === "footage" && i.name === name) : undefined;
     const item = listed();
     if (!dir || !item) throw new Refuse(400, NOT_IN_LIBRARY);
+    const footage = join(dir, item.path);
     let length = Number.NaN;
     try {
-      const timing = (await probe(await oneClock(join(dir, item.path)), Date.now() + PROBE_MS))
-        .formatTiming;
+      const timing = (await probe(await oneClock(footage), Date.now() + PROBE_MS)).formatTiming;
       length = Number(timing.duration);
-    } catch {
+    } catch (error) {
+      if (error instanceof NoRoom) throw new Refuse(400, error.message.replace(footage, name));
       // The probe's error doesn't say when it's the program that's missing.
       if (!Bun.which("ffprobe", { PATH: process.env.PATH })) throw new Refuse(400, NO_FFMPEG);
       // Anything else is said below.

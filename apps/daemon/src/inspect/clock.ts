@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 import { open } from "node:fs/promises";
+import { callSignal } from "@mockingbird/motion/children";
 
 /** What the times in an MPEG-TS's packets say about its clock, read from the file itself (#1170, #1231). */
 export type Clock = {
@@ -48,20 +49,54 @@ type Track = {
   apart: number;
 };
 
-/** The clock of each file read so far, as it was then. */
-const read = new Map<string, Promise<Clock>>();
+/** The clock of each file read so far, or being read, as it was then: `waiting` calls want it, and `stop` ends the reading. */
+const read = new Map<string, { clock: Promise<Clock>; waiting: number; stop: AbortController }>();
 
-/** The clock of the MPEG-TS at `path`. The whole file is read for it, once, and here, so it starts no process. */
-export function clockOf(path: string): Promise<Clock> {
+/**
+ * The clock of the MPEG-TS at `path`. The whole file is read for it, once, and here, so it starts
+ * no process. Calls that want it at the same time share the reading: a cancelled one stops waiting,
+ * and the reading ends with the last of them. One that fails is tried again by the next call
+ * (#1233). A file that isn't there has an ordinary clock, and whoever opens it says it's gone.
+ */
+export async function clockOf(path: string): Promise<Clock> {
+  const signal = callSignal();
+  signal?.throwIfAborted();
   const file = statSync(path, { throwIfNoEntry: false });
-  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
-  const found =
-    read.get(key) ??
-    tracksIn(path)
-      .then(clockFrom)
-      .catch(() => ({ again: false, limit: LIMIT, gaps: [] }));
-  read.set(key, found);
-  return found;
+  if (!file?.isFile()) return { again: false, limit: LIMIT, gaps: [] };
+  const key = JSON.stringify([path, file.size, file.mtimeMs]);
+  let reading = read.get(key);
+  if (!reading) {
+    const stop = new AbortController();
+    reading = { clock: tracksIn(path, stop.signal).then(clockFrom), waiting: 0, stop };
+    read.set(key, reading);
+  }
+  const mine = reading;
+  const forget = () => {
+    if (read.get(key) === mine) read.delete(key);
+  };
+  mine.waiting++;
+  const cancelled = Promise.withResolvers<never>();
+  const cancel = () => {
+    if (--mine.waiting === 0) {
+      forget();
+      mine.stop.abort();
+    }
+    cancelled.reject(signal?.reason);
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    return await Promise.race([mine.clock, cancelled.promise]);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    forget();
+    // The `code` stays: the library reads a file again after an error that has one.
+    const { code, message } = error as NodeJS.ErrnoException;
+    const said = `${path} couldn't be read to its end (${message}). Check the drive it's on and try again.`;
+    throw Object.assign(new Error(said, { cause: error }), { code });
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    if (!signal?.aborted) mine.waiting--;
+  }
 }
 
 /**
@@ -99,7 +134,7 @@ export function clockFrom(tracks: Track[]): Clock {
 }
 
 /** The tracks of the MPEG-TS at `path`, in the order they start in. */
-async function tracksIn(path: string): Promise<Track[]> {
+async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
   await using file = await open(path);
   const bytes = Buffer.allocUnsafe(4 << 20);
   const byte = (at: number) => bytes[at] as number;
@@ -111,6 +146,7 @@ async function tracksIn(path: string): Promise<Track[]> {
   let start = 0;
   let list = 0;
   for (let kept = 0; ; ) {
+    signal.throwIfAborted();
     const { bytesRead } = await file.read(bytes, kept, bytes.length - kept);
     if (!bytesRead) return [...tracks.values()];
     const end = kept + bytesRead;

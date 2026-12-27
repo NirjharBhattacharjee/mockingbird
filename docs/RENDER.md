@@ -218,14 +218,15 @@ that. It took 5 to 10 s for 4 GB on an M3 Mac. Every picture is the same and at 
 time, to a microsecond, and a recording whose clock starts again has one clock
 there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Copies are
 made one at a time, by all the engines together, and a render marks its own as in
-use until it's done. A still at 0 s and opening a thread need none. A recording
+use until it's done, as does hearing a video's words (#1233). A still at 0 s and opening a thread need none. A recording
 that starts between keyframes keeps its zero, so words heard in the file itself
 stay with the picture. When its clock starts again (two recordings joined, or a
 stream that dropped), `transcribe`, `captions`, `pauses`, `audio_stats`, `sync`
 and the workspace's trim limits read the copy too (#1170): in the file, a
 stretch after the join was heard seconds off. `inspect/clock.ts` finds that out
 from the times in the file's packets, once for each file: 0.7 s for 1.5 GB,
-or 0.2 s when the system has it in memory. It also chooses, for each file, how long a step
+or 0.2 s when the system has it in memory. If the file can't be read to its end,
+the call fails and says so, and the next one reads it again (#1233). It also chooses, for each file, how long a step
 forward ffmpeg takes for time that passed (#1231). A gap in the recording stays,
 up to a minute, sound stored a few seconds from its picture stays in step, and a join gets no gap: with ffmpeg's own 10 s, a clock that went
 back 8 s left 8 s of nothing. Where no limit suits the whole file, the tools say

@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -15,6 +17,7 @@ import { probeVideoMetadata } from "@mockingbird/video";
 import { probe } from "../src/inspect/probe.ts";
 import { seekable, startsAgain } from "../src/inspect/stream.ts";
 import { sync } from "../src/inspect/sync.ts";
+import { GRACE, trim } from "../src/install/cache.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { renderProject } from "../src/render/project.ts";
 import { sourceWords } from "../src/transcript/words.ts";
@@ -138,6 +141,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound on a clock that sta
     });
     expect(srt).toMatch(/00:00:0[01],\d+ --> .*\n.*hello/i);
   }, 180_000);
+
+  test("its copy stays while its words are heard, however long that takes (#1233)", async () => {
+    const path = at("held.ts");
+    writeFileSync(path, readFileSync(at("joined.ts")));
+    const streams = join(at("home"), "cache", "streams");
+    const timers = spyOn(globalThis, "setInterval");
+    let trims = 0;
+    // Two hours after the first stretch another engine clears old copies; the second is still to hear.
+    const later = (done: number) => {
+      if (!done || trims++) return;
+      const old = new Date(Date.now() - 2 * GRACE);
+      for (const f of readdirSync(streams)) utimesSync(join(streams, f), old, old);
+      for (const [mark, every] of timers.mock.calls) {
+        if (every === GRACE / 6) (mark as () => void)();
+      }
+      trim(streams, 0, Date.now(), GRACE);
+    };
+    const spans = [
+      { from: 2, to: 5 },
+      { from: 12, to: 16 },
+    ];
+    try {
+      const heard = await sourceWords(new Map([[path, spans]]), () => {}, {}, later);
+      expect(trims).toBeGreaterThan(0);
+      near(heard.get(path)?.words.find((w) => w.start > 10)?.start ?? 0, 13);
+    } finally {
+      timers.mockRestore();
+    }
+  }, 120_000);
 
   test("one that dropped is lined up by the sound a render of it has", async () => {
     // Cut off partway through the sentence, and on again with 2 s of sound before its picture.
