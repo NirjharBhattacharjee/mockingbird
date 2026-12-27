@@ -138,8 +138,9 @@ export async function overlays(
     const fonts = fontFaces();
     const hash = createHash("sha256").update(
       JSON.stringify([
-        // Up one when pages are drawn differently: 4 is what #985 waits for and warns about.
-        4,
+        // Up one when pages are drawn differently: 4 is what #985 waits for and warns about, and
+        // 5 is Linux's letters where the page put them (#1305).
+        process.platform === "linux" ? 5 : 4,
         basename(page),
         look,
         duration,

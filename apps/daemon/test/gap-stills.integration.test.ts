@@ -20,10 +20,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
     if (got.exitCode) throw new Error(got.stderr.toString());
     return got.stdout;
   };
-  /** The grey of a picture's middle: each frame of the footage is one of its own. */
+  /** The grey of a picture's middle: each frame of the footage is one of its own. Read exactly, or it's 3 off on a PC (#1305). */
   const grey = (file: string) =>
     run(
-      ...["-i", file, "-frames:v", "1", "-vf", "scale=8:8:flags=area:out_range=tv,format=gray"],
+      ...[
+        "-i",
+        file,
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=8:8:flags=area+accurate_rnd:out_range=tv,format=gray",
+      ],
       ...["-f", "rawvideo", "-"],
     )[36] as number;
 

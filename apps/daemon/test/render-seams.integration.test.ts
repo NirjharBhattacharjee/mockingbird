@@ -138,7 +138,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
       const [a, b] = [sound(out("whole")), sound(out("joined"))];
       // A segment's sound is whole samples, and at 29.97 its frames aren't: up to a sample a seam.
       expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(6);
-      expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(0.1);
+      // Up to where the picture ends: ffmpeg 8 plays what the encoder adds after it (#1305).
+      const heard = a.subarray(0, Math.floor((whole.length / fps) * 48000) - 48);
+      expect(heard.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(
+        0.1,
+      );
 
       // The first clip taken out: every other segment is used again (#890).
       const rest = clips.slice(1);

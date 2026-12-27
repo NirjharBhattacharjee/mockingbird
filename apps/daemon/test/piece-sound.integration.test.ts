@@ -19,10 +19,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pieces' sound (integratio
   /** 26 s of a pure note under a picture at `rate`, through `picture` and written with `more`: an .mp4, or as `name` ends. */
   const source = (name: string, rate: string, picture = "null", ...more: string[]) => {
     const file = join(dir, name.includes(".") ? name : `${name}.mp4`);
+    // Named, as an .mkv's default is Vorbis on Linux, whose frames differ in length: see framesFrom.
     ffmpeg(
       ...["-f", "lavfi", "-i", `testsrc2=s=160x120:r=${rate}:d=26`],
       ...["-f", "lavfi", "-i", `aevalsrc='0.3*sin(2*PI*${NOTE}*t)':d=26:s=48000`],
-      ...["-vf", picture, "-pix_fmt", "yuv420p", "-preset", "ultrafast", ...more, file],
+      ...[
+        "-vf",
+        picture,
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "ultrafast",
+        "-c:a",
+        "aac",
+        ...more,
+        file,
+      ],
     );
     return file;
   };

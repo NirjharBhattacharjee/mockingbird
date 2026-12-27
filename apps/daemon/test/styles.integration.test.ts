@@ -72,7 +72,8 @@ const median = (values: number[]) => {
  * The WCAG contrast between a text's letters and what's under them: of the
  * pixels the letters changed inside the box the text drew in, leaving out the
  * style's own words (where `base` and `bare`, base without letters, differ),
- * the half they changed most (the strokes, not their soft edges), with the
+ * the sixth they changed most (the strokes, not their soft edges, which are
+ * more of a letter on Linux, where it's drawn thinner: #1305), with the
  * median luminance of each frame there. `null` when the text drew no
  * letters, and 0 when it changed nothing at all.
  */
@@ -92,7 +93,7 @@ export function contrast(base: Frame, bare: Frame, text: Frame, noLetters: Frame
       if (d >= CHANGED && moved(base, bare, i) < CHANGED) letters.push([d, i]);
     }
   if (letters.length < 20) return null;
-  const strokes = letters.sort((a, b) => b[0] - a[0]).slice(0, Math.ceil(letters.length / 2));
+  const strokes = letters.sort((a, b) => b[0] - a[0]).slice(0, Math.ceil(letters.length / 6));
   const ink = median(strokes.map(([, i]) => lum(text, i)));
   const under = median(strokes.map(([, i]) => lum(noLetters, i)));
   return (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05);

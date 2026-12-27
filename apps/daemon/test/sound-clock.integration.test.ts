@@ -21,18 +21,19 @@ import {
   near,
   onsets,
   seconds,
+  without,
   X264,
 } from "./beeps.ts";
 
 /** What happens to the beeps and the flashes in each file, and which beeps are gone. */
 const FILES = {
   late: { graph: "[0:a]atrim=start=1.43[a];[1:v]null[v]", lost: [0, 1] },
-  gap: { graph: "[0:a]aselect='not(between(t,4.3,6.7))'[a];[1:v]null[v]", lost: [5, 6] },
+  gap: { graph: `[0:a]${without("between(T,4.3,6.7)")}[a];[1:v]null[v]`, lost: [5, 6] },
   early: { graph: "[0:a]anull[a];[1:v]trim=start=0.7[v]", lost: [] },
   // A phone's: its frames up to 5 ms off their places, its sound 80 ms late with a short gap.
   phone: {
     graph:
-      "[0:a]aresample=44100,atrim=start=0.08,aselect='not(between(t,5.3,5.36))'[a];" +
+      `[0:a]aresample=44100,atrim=start=0.08,${without("between(T,5.3,5.36)")}[a];` +
       "[1:v]setpts='PTS+(mod(N*7,11)-5)*0.001/TB'[v]",
     lost: [0],
   },
@@ -178,7 +179,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       async (_, times) => {
         const [file, out] = [at("hole.mp4"), at("pieces.mp4")];
         rmSync(out, { force: true });
-        const graph = `[0:a]aselect='not(between(t,8.3,12.7))'[a];[1:v]${times}[v]`;
+        const graph = `[0:a]${without("between(T,8.3,12.7)")}[a];[1:v]${times}[v]`;
         const maps = ["-map", "[v]", "-map", "[a]", "-fps_mode", "passthrough", ...X264];
         ffmpeg(...signal, "-filter_complex", graph, ...maps, "-c:a", "aac", file);
         await render(file, [{ from: 0.35, to: 15.5, ...fx }], { cache: true, fps: 30, out });
@@ -248,7 +249,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const parts = {
         whole: "anull",
         late: "atrim=start=3,asetpts=PTS-STARTPTS,atrim=start=5",
-        hole: "atrim=start=3,asetpts=PTS-STARTPTS,aselect='not(between(t,8,17))'",
+        hole: `atrim=start=3,asetpts=PTS-STARTPTS,${without("between(T,8,17)")}`,
       };
       for (const [name, filter] of Object.entries(parts)) {
         // With a picture from 0, or the file would start where its sound does.

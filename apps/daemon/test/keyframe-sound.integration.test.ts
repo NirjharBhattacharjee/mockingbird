@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { onClock } from "@mockingbird/audio";
 import { render } from "../src/render/cut.ts";
 
 const RATE = 48_000;
@@ -27,8 +28,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip that starts on a k
     if (p.exitCode !== 0) throw new Error(p.stderr.toString());
     return p.stdout;
   };
-  const sound = (file: string) => {
-    const raw = ffmpeg("-i", file, "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-");
+  const sound = (file: string, filter = "anull") => {
+    const raw = ffmpeg(
+      "-i",
+      file,
+      "-af",
+      filter,
+      "-ac",
+      "1",
+      "-ar",
+      String(RATE),
+      "-f",
+      "f32le",
+      "-",
+    );
     return new Float32Array(new Uint8Array(raw).buffer);
   };
   const loud = (s: Float32Array, at: number, n: number) => {
@@ -73,7 +86,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a clip that starts on a k
           ...["-keyint_min", String(every), "-sc_threshold", "0"],
           ...["-c:a", codec, "-b:a", "128k", file],
         );
-        const source = sound(file);
+        // By the file's own clock, which starts before Opus's sound does in ffmpeg 8.0 (#1305).
+        const source = sound(file, onClock());
         const starts = [1, 2, 3].map((n) => (n * (every === 250 ? 250 : every * 5)) / 30);
         for (const [way, [clip, how]] of Object.entries(WAYS)) {
           const out = join(dir, `out-${ext}-${codec}-${every}-${way}.mov`);
