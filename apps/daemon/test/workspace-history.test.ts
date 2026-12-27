@@ -229,3 +229,53 @@ test("a page that names only what's there, or on the web, has its answer kept", 
   const was = history("one", thread, project);
   expect(history("one", thread, project)).toBe(was);
 });
+
+test("a page naming a missing picture among many is read once, until the picture is there (#1203)", () => {
+  const project = join(temp(), "Film");
+  const videos = join(project, "videos", "Film");
+  const file = join(videos, "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "title.html", from: 0, to: 2 }]);
+  const names = [...Array(1500).keys()].map((n) => `${n}.png`);
+  for (const name of names) writeFileSync(join(videos, name), name);
+  const imgs = [...names, "late.png"].map((n) => `<img src="${n}">`).join("");
+  writeFileSync(join(videos, "title.html"), imgs);
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  const history = histories(31);
+  const ask = () => history("one", thread, project);
+
+  const first = ask();
+  expect(first.keeping.canKeep).toBe(false);
+  expect(ask()).toBe(first); // not read again
+  writeFileSync(join(thread, "videos", "Film", "late.png"), "here");
+  const next = ask();
+  expect(next).not.toBe(first);
+  expect(next.keeping.canKeep).toBe(true);
+}, 60_000);
+
+test("a page naming what can't be a file is answered, and the answer kept", () => {
+  const project = join(temp(), "Film");
+  const videos = join(project, "videos", "Film");
+  const names = ["logo.png/x.png", `${"a".repeat(300)}.png`, `${"d/".repeat(700)}x.png`, "%00.png"];
+  edit(join(videos, "project.json"), [
+    { op: "add", type: "clip", path: "title.html", from: 0, to: 2 },
+  ]);
+  writeFileSync(join(videos, "logo.png"), "1");
+  writeFileSync(join(videos, "title.html"), names.map((n) => `<img src="${n}">`).join(""));
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  const history = histories(31);
+  const ask = () => history("one", thread, project);
+  Bun.sleepSync(100); // files changed during an ask aren't kept
+
+  const first = ask();
+  expect(ask()).toBe(first);
+  // What was under a file is there once a folder takes its place.
+  const logo = join(thread, "videos", "Film", "logo.png");
+  rmSync(logo, { force: true });
+  mkdirSync(logo);
+  writeFileSync(join(logo, "x.png"), "here");
+  expect(ask()).not.toBe(first);
+});

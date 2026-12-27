@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import {
   askAgain,
@@ -40,10 +40,8 @@ export type History = {
   top?: string;
   /** When `top` was saved, in seconds: footage changed since makes its pictures stale (#635). */
   topTime?: number;
-  /** The edit shows a file no version holds, or names one that isn't there yet, so git can't say when this is out of date (#867). */
-  loose?: true;
-  /** The files the edit plays by name: one made again is news git doesn't have. */
-  clips?: string[];
+  /** The files the edit plays or names: one made, changed or taken away can be news git doesn't have. */
+  watch?: string[];
   /** How many versions there are, when `list` doesn't hold them all (#568). */
   count?: number;
 };
@@ -88,21 +86,32 @@ export function reading<T>(dir: string, read: () => T): T {
   }
 }
 
-/** What `clips` are on disk in each folder: a render made again under its name shows only here. */
-const onDisk = (clips: string[] = [], dirs: (string | undefined)[]) =>
-  JSON.stringify(
-    dirs.flatMap((dir) =>
-      clips.map((clip) => {
-        const s = dir ? lstatSync(join(dir, clip), { throwIfNoEntry: false }) : undefined;
-        return s && [s.size, s.mtimeMs];
-      }),
-    ),
+/**
+ * What `watch` are on disk in each folder, since git doesn't say: a render made again under its
+ * name, or a picture a page names that's there now (#1203). `newest` is when the last of them changed.
+ */
+function onDisk(watch: string[] = [], dirs: (string | undefined)[]) {
+  let newest = 0;
+  const said = dirs.flatMap((dir) =>
+    watch.map((name) => {
+      let s: Stats | undefined;
+      try {
+        if (dir) s = lstatSync(join(dir, name), { throwIfNoEntry: false });
+      } catch {
+        // A page can name what can't be a file, under a file or too long: not there.
+      }
+      if (!s) return null;
+      newest = Math.max(newest, s.ctimeMs);
+      return [s.size, s.mtimeMs, s.ctimeMs];
+    }),
   );
+  return { said: JSON.stringify(said), newest };
+}
 
 /** `limit` is how many versions are listed, unless a call asks for more (#568). */
 export function histories(limit: number, said = state) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
-  const kept = new Map<string, { key: string; clips: string; value: History }>();
+  const kept = new Map<string, { key: string; disk: string; value: History }>();
   return (id: string, dir: string, project?: string, listed = limit): History => {
     // Everything the answer is made from: both folders' latest version and unsaved work, and
     // their linked folders, which git on Windows doesn't tell from plain ones.
@@ -121,11 +130,13 @@ export function histories(limit: number, said = state) {
     };
     const key = now();
     const was = kept.get(id);
-    const disk = (value: History) => onDisk(value.clips, [dir, project]);
-    if (key && was?.key === key && was.clips === disk(was.value)) return was.value;
+    const disk = (value: History) => onDisk(value.watch, [dir, project]);
+    if (key && was?.key === key && was.disk === disk(was.value).said) return was.value;
+    // What changes from here on may not be in the answer.
+    const started = Date.now();
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: Pick<History, "keeping" | "clips"> = { keeping: { canKeep: false, current: false } };
+      let k: Pick<History, "keeping" | "watch"> = { keeping: { canKeep: false, current: false } };
       try {
         k = keeping(dir, dirty, { ...known, walked });
       } catch {
@@ -154,10 +165,11 @@ export function histories(limit: number, said = state) {
       const value = read(files.length > 0, { ...main, files });
       // Kept only if git says the same again: then the agent's own engine changed nothing
       // while the answer was read, and it's of the state it's kept under. Not a refusal: what
-      // clears one, a link taken away, git doesn't say, nor when a file no version holds changes.
+      // clears one, a link taken away, git doesn't say. Nor when a watched file changed
+      // while the answer was read, which what's on disk now wouldn't tell.
       if (now() === key) {
-        const stands = !value.keeping.refused && !value.loose;
-        if (stands) kept.set(id, { key, clips: disk(value), value });
+        const { said: on, newest } = disk(value);
+        if (!value.keeping.refused && newest <= started) kept.set(id, { key, disk: on, value });
         return value;
       }
     }
