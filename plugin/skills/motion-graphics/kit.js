@@ -1813,10 +1813,12 @@ function scene({ ctx, t, W, H, u, layer }) {
 }
 
 // plugin/skills/motion-graphics/kit/themes.ts
+var SCRIPTS = ["Arabic", "Hebrew", "Bengali", "Devanagari", "Tamil", "Thai", "SC", "JP", "KR"];
+var REST2 = ["Color Emoji", ...SCRIPTS.map((s) => `Sans ${s}`)].map((s) => `"Noto ${s}"`).join(", ");
 var FACES = {
-  display: 'Inter, "Noto Color Emoji", "Noto Sans Arabic", sans-serif',
-  serif: '"Charis SIL", "Noto Color Emoji", "Noto Sans Arabic", serif',
-  mono: '"JetBrains Mono", "Noto Color Emoji", "Noto Sans Arabic", monospace'
+  display: `Inter, ${REST2}, sans-serif`,
+  serif: `"Charis SIL", ${REST2}, serif`,
+  mono: `"JetBrains Mono", ${REST2}, monospace`
 };
 var THEMES = {
   night: {

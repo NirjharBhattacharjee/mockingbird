@@ -27,12 +27,17 @@ export type Theme = {
 };
 
 // Pinned fonts (#276): `models pull chrome` downloads them, so every machine draws the same.
-// Then colour emoji, for an emoji in a title or a label (#276), and Arabic's letters, which none of
-// them has: a computer's own font can lack some of Urdu's (#1305).
+// Then colour emoji, for an emoji in a title or a label (#276), and Noto for the scripts none of
+// them has (#1305, #1319): a computer's own font differs between machines and can lack letters.
+// Han takes SC's forms, as captions do when they don't know the language.
+const SCRIPTS = ["Arabic", "Hebrew", "Bengali", "Devanagari", "Tamil", "Thai", "SC", "JP", "KR"];
+const REST = ["Color Emoji", ...SCRIPTS.map((s) => `Sans ${s}`)]
+  .map((s) => `"Noto ${s}"`)
+  .join(", ");
 const FACES = {
-  display: 'Inter, "Noto Color Emoji", "Noto Sans Arabic", sans-serif',
-  serif: '"Charis SIL", "Noto Color Emoji", "Noto Sans Arabic", serif',
-  mono: '"JetBrains Mono", "Noto Color Emoji", "Noto Sans Arabic", monospace',
+  display: `Inter, ${REST}, sans-serif`,
+  serif: `"Charis SIL", ${REST}, serif`,
+  mono: `"JetBrains Mono", ${REST}, monospace`,
 };
 
 export const THEMES: Record<string, Theme> = {
