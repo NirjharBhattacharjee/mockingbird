@@ -251,10 +251,7 @@ have caught the bug is treated as incomplete.
 
 ## 9. Docs
 
-Update the relevant doc (`docs/ARCHITECTURE.md`, `docs/SECURITY_PRIVACY.md`,
-`docs/MODELS.md`, `docs/DATABASE.md`, `docs/MCP.md`, or `docs/WORKSPACE.md`)
-when a PR changes user-facing behavior, tool contracts, models, security/privacy,
-or database schema. Internal refactors do not need doc churn.
+When to update the docs is the "Docs" rule in [AGENTS.md](./AGENTS.md#workflow).
 
 ## 10. Pull request process
 
