@@ -230,8 +230,12 @@ the call fails and says so, and the next one reads it again (#1233). It also cho
 forward ffmpeg takes for time that passed (#1231). A gap in the recording stays,
 up to a minute, sound stored a few seconds from its picture stays in step, and a join gets no gap: with ffmpeg's own 10 s, a clock that went
 back 8 s left 8 s of nothing. Where no limit suits the whole file, the tools say
-where the gap is. They also say how much isn't used when a recording joined on
-has other track numbers, and how to split it off. Any other MPEG-TS is heard without a copy. The workspace's library asks ffmpeg how long a
+where the gap is. A recording joined on with other track numbers is read too
+(#1271): `inspect/parts.ts` copies each recording on its own, from its bytes of
+the file, and the copies are joined, so for a moment they take twice the file's
+size. If the recordings differ in picture size, codec or sound format they can't
+be joined, and the tools say how much isn't used, and how to split it off. Any
+other MPEG-TS is heard without a copy. The workspace's library asks ffmpeg how long a
 restarted one plays, and makes no copy for that (#1232). Without room
 on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
 call fails and says so. Inserts and sounds are read from their start, so they
