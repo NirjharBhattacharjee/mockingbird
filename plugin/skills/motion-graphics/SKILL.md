@@ -180,6 +180,15 @@ result ends with a warning naming it. Fix the page when you see one.
 `k.fit(text, width, size)` gives the largest size up to `size` at which a
 line fits.
 
+**Other scripts**: a theme's three faces also draw Arabic, Hebrew, Bangla,
+Hindi and other Devanagari, Tamil, Thai, Chinese, Japanese and Korean in
+the shipped Noto fonts. Han characters take Chinese (SC) forms; for
+Japanese, put JP first: `page((ctx, t, m) => { const k = kit(ctx, t, m,
+{ ...THEMES.night, display: `Inter, "Noto Sans JP", ${THEMES.night.display}` });
+... })`. Other scripts (Georgian, Armenian, Gujarati, Telugu and so on), and
+any of these in a style's own faces from `STYLES` or in a font you name
+alone, depend on the computer's fonts and can differ between machines.
+
 **A style's typography**: `import { ROLES } from "STYLES"`; `ROLES[id]` is
 the style's `title` and `body` fonts (`{ family, weight }`) and its `ink`,
 `accent` and `background`, read from what it draws. Use them for anything

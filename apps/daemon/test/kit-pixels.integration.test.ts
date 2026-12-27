@@ -152,6 +152,40 @@ mockingbird.draw = async (t) => {
     }
   }, 60_000);
 
+  // A theme's faces name a shipped font for these, so no machine draws them in its own (#1319).
+  test("a theme draws other scripts in the shipped fonts", async () => {
+    const texts = [
+      ["Arabic", "جميل"],
+      ["Hebrew", "שלום"],
+      ["Bengali", "বাংলা"],
+      ["Devanagari", "हिन्दी"],
+      ["Tamil", "தமிழ்"],
+      ["Thai", "ภาษาไทย"],
+      ["SC", "你好世界"],
+      ["JP", "ひらがなカタカナ"],
+      ["KR", "안녕하세요"],
+    ];
+    // One word on the alphabetic baseline: a line's middle and its spaces are the first face's.
+    const draw = (font: string, text: string) =>
+      `ctx.font = ${font}; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("${text}", k.W / 2, k.H / 2);`;
+    const all = await frames(
+      "scripts",
+      texts.flatMap(([script, text]) =>
+        ["display", "serif", "mono"].flatMap((face) => [
+          draw(`"500 90px 'Noto Sans ${script}'"`, text as string),
+          draw(`k.font(90 / k.u, 500, k.theme.${face})`, text as string),
+        ]),
+      ),
+    );
+    const differ = all.flatMap((own, i) =>
+      i % 2 === 0 && own.some((v, p) => Math.abs(v - (all[i + 1]?.[p] as number)) > 128)
+        ? [`${texts[Math.floor(i / 6)]?.[0]} ${["display", "serif", "mono"][(i % 6) / 2]}`]
+        : [],
+    );
+    expect(differ).toEqual([]);
+    expect(all.every((f) => f.filter((v) => v > 128).length > 500)).toBe(true);
+  }, 90_000);
+
   // Drawn letter by letter, Arabic's don't join, and the words come out back to front (#1061).
   test.each([
     ["Arabic", "قمر جميل فوق النهر"],
