@@ -1,7 +1,7 @@
 # mockingbird — security & privacy
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-15 (serving a render the last walk found, #582)
+> **Last updated:** 2026-12-28 (hand edits, the workspace section, #1011)
 >
 > Where something is a guarantee enforced in code, this says so. Where it's
 > an open risk, it says that instead. This file is not marketing copy.
@@ -66,18 +66,18 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Your source videos and audio | High | wherever you keep them; read, never moved or changed | yours |
 | Decoded audio | High | memory, and HTTP over loopback to whisper-server | no |
 | Transcripts and word times | High | returned to the agent | no, unless the agent saves them |
-| Draft proxies: small copies of the stretches of large sources a project uses | High | `~/.mockingbird/cache/proxies/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| Whole copies of your MPEG-TS footage (`.ts`, `.mts`, `.m2ts`), made to cut it at the right frames (#900), and to hear one whose clock starts again (#1170) | High | `~/.mockingbird/cache/streams/` | yes, held to 4 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source doesn't remove its copy |
-| A PNG of each HEIC, AVIF and one-frame GIF photo you use (#898) | High | `~/.mockingbird/cache/photos/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a photo doesn't remove its PNG |
+| Draft proxies: small copies of the stretches of large sources a project uses | High | `~/.mockingbird/cache/proxies/` | yes, held to 1 GB |
+| Whole copies of your MPEG-TS footage (`.ts`, `.mts`, `.m2ts`), made to cut it at the right frames (#900), and to hear one whose clock starts again (#1170) | High | `~/.mockingbird/cache/streams/` | yes, held to 4 GB; deleting a source doesn't remove its copy |
+| A PNG of each HEIC, AVIF and one-frame GIF photo you use (#898) | High | `~/.mockingbird/cache/photos/` | yes, held to 1 GB; deleting a photo doesn't remove its PNG |
 | A project's words and pauses (the word cache) | High | `~/.mockingbird/cache/words/`, one file per source, model and language | yes, until `~/.mockingbird` is deleted or the cache folder is |
-| Rendered segments of a project: its footage and sound, cut and encoded | High | `~/.mockingbird/cache/segments/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source or a render doesn't remove them |
-| A draft's rendered segments: the same, at half the size | High | `~/.mockingbird/cache/segments-draft/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source or a render doesn't remove them |
-| Drawn caption and text lines: each line's words as a picture | High | `~/.mockingbird/cache/captions/` | yes, held to 256 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| Whether a video's frames are on its stated rate, or the rate they run at (#622, #899): a few bytes, named by a hash of its path, size and time | Low | `~/.mockingbird/cache/grids/` | yes, held to about 1,000 of them (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
-| Baked grades: a settled grade's colour as a `.cube` LUT, no picture (one a control is moving through isn't kept) | Low | `~/.mockingbird/cache/grades/` | yes, held to 256 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
+| Rendered segments of a project: its footage and sound, cut and encoded | High | `~/.mockingbird/cache/segments/` | yes, held to 2 GB; deleting a source or a render doesn't remove them |
+| A draft's rendered segments: the same, at half the size | High | `~/.mockingbird/cache/segments-draft/` | yes, held to 1 GB; deleting a source or a render doesn't remove them |
+| Drawn caption and text lines: each line's words as a picture | High | `~/.mockingbird/cache/captions/` | yes, held to 256 MB |
+| Whether a video's frames are on its stated rate, or the rate they run at (#622, #899): a few bytes, named by a hash of its path, size and time | Low | `~/.mockingbird/cache/grids/` | yes, held to about 1,000 of them |
+| A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, held to 2 GB |
+| A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, held to 512 MB |
+| Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB |
+| Baked grades: a settled grade's colour as a `.cube` LUT, no picture (one a control is moving through isn't kept) | Low | `~/.mockingbird/cache/grades/` | yes, held to 256 MB |
 | Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
 | A versioned project's history: every saved state of its project files, pages, styles, the small files beside a project file (a look, a graphic's source) and the pictures and other files its pages show, up to 5 MB each, never footage or a hidden file | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
@@ -94,6 +94,11 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
 | Install logs | Low | `~/.mockingbird/logs/` | yes |
+
+A cache the table says is "held to" a size drops its least recently used
+entry first, never one used in the last hour, except `stills/` and `frames/`,
+which drop the oldest made. Deleting `~/.mockingbird` or the cache folder
+clears any of them.
 
 An upgraded Mac may still have dictation's `~/.mockingbird/recordings/` and
 `calibration/` folders. Nothing reads them now; `mockingbird uninstall` lists
@@ -209,11 +214,10 @@ flowchart LR
     then Chrome's blocking stands alone.
   - **Windows:** Chrome's blocking alone; Windows has no sandbox a process
     can put itself in without a service or admin rights.
-  - A canvas script is imported by the runner itself, outside Chrome, so it
-    runs only where there is an OS sandbox (macOS, Linux with a namespace);
-    elsewhere `motion` refuses it and asks for a page. Chrome's own
-  sandbox can't start inside another, so it runs with `--no-sandbox`. A
-  motion page or music generator can read files through `file://` only in
+
+  Chrome's own sandbox can't start inside another, so it runs with
+  `--no-sandbox`. A motion page or music generator can read files through
+  `file://` only in
   its own folder, the fonts' folders and the plugin's (the kit, styles and
   generators), and for a page inside a versioned project, that project's
   `footage/` and `assets/` (#370): the same `Fetch` gate fails any other file, after following
@@ -241,8 +245,8 @@ flowchart LR
 
 The workspace's server, page and desktop window are built
 ([WORKSPACE.md](./WORKSPACE.md)); remote access isn't. The server's rules
-below are what the code does, each checked by
-`apps/daemon/test/workspace-server.test.ts`. Remote access is still a rule
+below are what the code does, checked by
+`apps/daemon/test/workspace-*.test.ts`. Remote access is still a rule
 for code to land under.
 
 ```mermaid
@@ -254,121 +258,60 @@ flowchart LR
 
 - **Every request needs the token**, on loopback too: another user of the
   computer, or a web page in a browser on it, can reach `127.0.0.1`. The
-  server makes a new token (32 random bytes) each time it starts and hands
-  it to the desktop window in the link. Opening the link trades the token
-  for an `HttpOnly`, `SameSite=Strict` cookie and takes it out of the
-  address. Tokens are compared in constant time, and a request without one
-  gets a 403. The token is never kept, so a page opened before a restart
-  can't get back in by itself: it says mockingbird started again, and the
-  403 says to open the link `mockingbird workspace` printed.
-- **A page on another site can't drive it.** The server refuses a request
-  whose `Host` isn't `127.0.0.1` or `localhost` on its own port (DNS
-  rebinding), refuses one whose `Origin` isn't its own page, WebSockets
-  included, and takes changes only as JSON. Every answer carries a
-  Content-Security-Policy that lets the page load from the server alone,
-  and `Cache-Control: no-store`.
+  token is new at each start and never kept, and the link that carries it
+  trades it for an `HttpOnly`, `SameSite=Strict` cookie. A request without it
+  gets a 403, and tokens are compared in constant time. So a page opened
+  before a restart can't get back in by itself: it says to open the link
+  `mockingbird workspace` printed.
+- **A page on another site can't drive it.** The server refuses a foreign
+  `Host` (DNS rebinding) or `Origin`, WebSockets included, and takes changes
+  only as JSON. A Content-Security-Policy lets the page load from the server
+  alone, and nothing is cached by the browser (`no-store`).
 - **A file attached from a browser** is saved under
-  `~/.mockingbird/uploads/`, by the last part of its name only, so a name
-  can't lead out of that folder. There's no limit on its size: the token is
-  the gate. A file sent to be added to the library is removed from there
-  when the library takes or refuses it. One whose request to add it never
-  arrived stays, as a file attached to a message does, until a start finds
-  it over a day old and named by nothing mockingbird keeps: no
-  conversation, no project's or thread's files, no version
+  `~/.mockingbird/uploads/`, by the last part of its name only, so it can't
+  land elsewhere. There's no size limit: the token is the gate. One nothing
+  names goes at a start once over a day old, or when taken off its message;
+  one sent for the library goes once the library takes or refuses it
   ([WORKSPACE.md §4](./WORKSPACE.md#4-where-things-live)). A copy of a
   project, or a file an agent wrote outside every project and thread, isn't
-  read, so a file named only there can go. One taken off its message is
-  removed then, at any age, if nothing names it.
-- **The library's routes read the project's library and nothing else.** A
-  file is served only if the library's own listing holds it: a file
-  directly in the project's `footage/`, `assets/pictures/`, `assets/music/`
-  or `assets/fonts/`, matched by the whole of the path asked for, so a
-  path with `..`, an absolute one or one elsewhere in the project gets a
-  404. The folder a file sits in must really be inside the project's
-  `footage/` or `assets/`, so a link put where one of those folders should
-  be serves nothing. A file that is itself a link is read wherever it
-  leads: that's how footage left on another disk is in the library, and
-  only someone who can already write the project folder can make one. A
-  finished video is served only if it's one of the project's own full
-  renders, found by walking the folder without following links. A render
-  the last walk found is served without walking again only while it's
-  still that file: no link anywhere on its path, the same size and time,
-  and not a file a project file plays. Anything else walks. One made
-  in a thread is listed with that thread's own addresses, and served by
-  its routes under their checks. A file
-  keeps its type only when that's a video, a sound, a picture or a font.
-  Anything else goes out as plain bytes with `nosniff`, so nothing in a
-  library can be loaded by the page as a script or opened as a page. The
-  page shows a picture in an `<img>`, where an SVG's scripts don't run.
-  Thumbnails are made by the same ffmpeg call as a thread's stills, with
-  the same protocol and format limits.
-- **Adding to the library copies a file the page names by its path.** The
-  path has to be absolute and a real file, and its name has to end as
-  video, sound, a picture or a font does, so `POST
-  /api/projects/:id/library` can't bring in a key, a document or a
-  database. It can bring in any media file or font this user can read,
-  which the library's routes then serve: with the token that's no more
-  than the agent can already read, and it's part of what a device given
-  remote access gets. Nothing is overwritten, and imported files are
-  read-only. A refusal names the file by its name alone, never its folder.
-- **Removing and renaming a library file** (`.../library/remove`,
-  `.../library/rename`) find it by the same checks as serving it, so
-  nothing outside the library's own folders can be named. A link is
-  removed or renamed itself, never the file it leads to. A new name is one
-  plain file name: no separator, no first dot, no character Windows
-  refuses, keeping the file's ending. Neither is done while a video's
-  project file names the file.
-- **Deleting a thread** (`POST /api/threads/:id/delete`) removes only
-  what git lists as that project's thread of that name, never the project
-  folder. A link in it is removed itself, never the library file it leads
-  to. It's refused while the thread's agent works.
-- **Stills and renders are read from the thread's folder, and a still
-  from a file one of its project files names.** A still's
-  `file` and a render's `name` are paths in the thread's folder: one that
-  is absolute or has a `..` in it is refused, and a render must be one the
-  thread made. `footage/` and `assets/` are links to the project's library,
-  so a still may read through them, and a link that leads anywhere but the
-  thread's folder or its project's is refused. A project file may name
-  footage that is somewhere else on the computer, such as a file attached
-  to a message and cut from where it is, and `render` reads it there. So
-  that Review and the timeline can show it (#559), the server gives such a
-  file's still an address with the whole path and `k`, an HMAC of the
-  thread and the path under a key made new at each start. The still route
-  reads outside the thread's folder only with a `k` that matches, so a
-  page can see a frame of a file the server listed from a project file
-  and can't ask for any other. A project file that names a file on a
-  network share (`\\server\share` on Windows) gets no such address, and the
-  server doesn't look at the share to see if the file is there. The
-  `source` route, for the colour tab's live view, serves the whole file, not
-  a frame of it. It finds the file by exactly the still's rules and refuses
-  one whose ending isn't a video's. The `tags` route finds and refuses a
-  file the same way and answers only its range and matrix tags, read by
-  ffprobe with the still's readers and the `file` protocol. `/api/lut` reads only the grade it's
-  given. ffmpeg reads a still with
-  only the `file` protocol and a fixed list of video and picture formats
-  allowed. The protocol alone isn't enough: on Windows a `\\server\share`
-  path is a file, so a playlist could still send ffmpeg to another
-  computer. The format list leaves out every playlist and list-of-files
-  format, so a still reads the one file it was asked for. A still of a
-  format outside the list (a rare camera format, say) shows no picture.
-  Both routes need the token like every other, so another
-  site's `<img>` or `<video>` gets a 403. Stills are cached in
-  `~/.mockingbird/cache/stills/`.
-- **A change by hand can do only what the timeline shows.**
-  `POST /api/threads/:id/edit` lets six operations through, on one of the
-  thread's own videos: trim, split, move, remove, a `set` that carries
-  only a text's words, times and height in the picture, an overlay's times
-  and box or a sound's start, and one that moves the captions up or down.
-  A height or a box has to be numbers inside the picture, and a box has
-  its four sides and nothing else. Any
-  other operation, field or value is refused before anything is changed, as
-  is a request with more than 50 operations. So the page can't add a file by
-  its path, change an effect, or set the project's size or look, or anything
-  of its captions but where they sit.
-  It can't set the look or its approval. Asking for the full video is itself
-  the user's yes to that video's titles and graphics, and is saved as theirs
-  (#964); a draft needs none. Both this route and the one that asks for a draft need the token
-  and are refused while the agent is working.
+  read, so a file named only there can go.
+- **The library's routes read the project's library and nothing else**, so
+  a path can't climb out of it. A file that is itself a link is read
+  wherever it leads: that's how footage on another disk is in the library,
+  and only someone who can already write the project folder can make one.
+  Finished videos are only the project's and its threads' full renders. Anything but a video,
+  sound, picture or font goes out as plain bytes with `nosniff`, so a
+  library file can't load as a script or a page.
+- **Adding to the library copies a file the page names by its path**, only
+  if it ends as video, sound, a picture or a font does, so not a key or a
+  database. It can bring in any media file or font this user can read: with
+  the token that's no more than the agent can already read, and it's part of
+  what a device given remote access gets. Nothing is overwritten, imported
+  files are read-only, and a refusal never names a folder.
+- **Removing, renaming and deleting stay inside their own folders.** A link
+  is removed or renamed itself, never the file it leads to, and a file a
+  video uses is left alone. Deleting a thread never removes the project
+  folder or a linked library file, and is refused while its agent works.
+- **Stills and renders are read from the thread's folder, and a still from a
+  file one of its project files names.** Paths and links that lead out of
+  the thread or its project are refused. A project file may name footage
+  elsewhere on the computer, so the server signs that file's path with a key
+  made new at each start, and a page can't ask for any other. A file on a
+  network share gets no such address, and the server doesn't look at it.
+  The colour tab's live view is served the whole video file, not a frame,
+  under the same rules. ffmpeg reads a
+  still with only the `file` protocol and a fixed list of formats with no
+  playlists, since on Windows a `\\server\share` path is a file and a
+  playlist could send ffmpeg to another computer.
+- **A change by hand can do only the operations
+  [`hand-check.ts`](../apps/daemon/src/workspace/hand-check.ts) lists**:
+  cutting and arranging clips, a clip's grade, and the words, place and look
+  of texts, overlays, sounds and captions. Anything else, or more than 50 at
+  once (or one a clip, in a video with more), is refused before anything
+  changes. Library footage is added by its listed name, never by a path. A
+  change never takes the look's approval. Asking for the full video is
+  itself the user's yes to its titles and graphics (#964); a draft needs
+  none. Both need the token and are refused while the agent is working.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
   the token, so anyone who has the link has the workspace, agents included.
@@ -394,20 +337,14 @@ flowchart LR
   installed agent's own program with `--version`, once per program file
   and stopped after 5 seconds, to show its version. Nothing in mockingbird
   reads these numbers to limit anything.
-- **An agent driven over the Agent Client Protocol** (Gemini CLI,
-  OpenCode) is handed the thread's folder, the command that starts
-  `mockingbird mcp`, and the user's messages, over its stdin. The driver
-  tells it mockingbird reads and writes no files for it and has no
-  terminal, and refuses every request but the one that asks the user for
-  permission, so the agent can do through mockingbird only what the user
-  answers yes to. Lines from the agent that aren't valid messages are
-  dropped. Its own file and shell tools run as the user, as they do from a
-  terminal.
-- **The engine asks the user through the agent's client, never the
-  model.** A `mockingbird mcp` started for a thread asks its question
-  (approving a look) over stdin and stdout, as it does in any MCP client.
-  The driver puts it in the conversation and only an answer given there
-  counts. A turn that ends first answers it no.
+- **An agent driven over the Agent Client Protocol** (Gemini CLI, OpenCode)
+  gets the thread's folder, the command that starts `mockingbird mcp` and
+  your messages, but no files or terminal from the driver, which refuses
+  every request but the one asking your permission. Its own file and shell tools
+  run as the user, as they do from a terminal.
+- **The engine asks the user through the agent's client, never the model.**
+  Only an answer given in the conversation counts, and a turn that ends
+  first answers its question no.
 - **The desktop app is a window.** It loads the server's page and nothing
   else, with `contextIsolation` and the sandbox on and `nodeIntegration`
   off. It won't navigate anywhere but the server's address, opens no other
@@ -490,8 +427,6 @@ flowchart LR
    fails on any non-loopback connection.
 3. Delete stills when the MCP session ends.
 4. whisper-server on a Unix socket instead of a loopback port.
-5. GitHub private vulnerability reporting, so [SECURITY.md](../SECURITY.md)
-   is backed by Advisories.
 
 ## 10. Reporting a vulnerability
 
