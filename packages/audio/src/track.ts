@@ -20,8 +20,9 @@ export const TRACK = "a:0";
  *
  * It holds the silence it adds in memory, 4.3 GB for an hour. So a silent
  * sample is put into a gap every second, and it fills a second at a time:
- * the sound's own first sample, silenced and repeated, dropped by aselect
- * wherever there's sound.
+ * the sound's own first sample, silenced and repeated, dropped wherever
+ * there's sound. That's by giving it a time long before any sound's, which
+ * atrim leaves out: in ffmpeg 8.0 aselect keeps everything (#1305).
  */
 export const onClock = (label: number | string = "") => {
   const [s, m] = [`[sound${label}]`, `[mark${label}]`];
@@ -29,8 +30,9 @@ export const onClock = (label: number | string = "") => {
     `${STEADY},asplit${s}${m}`,
     `${m}atrim=end_sample=1,volume=0,aloop=loop=-1:size=1,asetpts=N/TB[every${label}]`,
     // ainterleave gives microseconds, whatever time base it says it has.
-    `${s}[every${label}]ainterleave=duration=first,asetpts=round(PTS/1000000/TB),` +
-      "aselect='if(gt(samples_n,1),1+0*st(0,pts+samples_n),gt(pts,ld(0)+0.02/TB))'," +
+    `${s}[every${label}]ainterleave=duration=first,` +
+      "asetpts='st(1,round(PTS/1000000/TB));if(gt(S,1),st(0,ld(1)+S)-S,if(gt(ld(1),ld(0)+0.02/TB),ld(1),-1e15))'," +
+      "atrim=start_pts=-1e14," +
       "aresample=async=1:min_hard_comp=0.003:max_soft_comp=0.005:first_pts=0",
   ].join(";");
 };

@@ -77,13 +77,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         [...raw.subarray(i * 16, i * 16 + 16)].reduce((n, v, b) => n | (v > 128 ? 1 << b : 0), 0),
       );
     };
-    /** Each frame's time in `file`. */
+    /** Each frame's time in `file`, from its start: with AAC in an .mkv, ffmpeg 8.0 has that before 0. */
     const frameTimes = (file: string) => {
       const out = Bun.spawnSync([
-        ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time"],
-        ...["-of", "csv=p=0", file],
+        ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+        ...["-show_entries", "frame=pts_time:format=start_time", "-of", "json", file],
       ]);
-      return out.stdout.toString().trim().split("\n").map(Number.parseFloat);
+      const { frames, format } = JSON.parse(out.stdout.toString());
+      return (frames as { pts_time: string }[]).map((f) => Number(f.pts_time) - format.start_time);
     };
 
     /** How many of `out`'s frames aren't the source's on screen at their time, of how many. */

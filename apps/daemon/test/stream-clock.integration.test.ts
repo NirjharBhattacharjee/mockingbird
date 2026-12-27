@@ -23,6 +23,7 @@ import { renderProject } from "../src/render/project.ts";
 import { sourceWords } from "../src/transcript/words.ts";
 import { inFootage } from "../src/workspace/hand-check.ts";
 import { read } from "../src/workspace/probe.ts";
+import { PADS } from "./beeps.ts";
 
 /**
  * An MPEG-TS whose clock starts again is heard where its picture is (#1170): 8 s with a sentence at
@@ -96,7 +97,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound on a clock that sta
     expect(seconds).toBeGreaterThan(18);
     const copies = join(at("home"), "cache", "streams");
     expect(existsSync(copies)).toBe(false);
-    expect((await probe(await seekable(at("joined.ts")))).seconds).toBeCloseTo(seconds, 2);
+    // ffmpeg 8.0 counts a few frames of sound less where it writes no file (#1305).
+    const { seconds: copied } = await probe(await seekable(at("joined.ts")));
+    expect(Math.abs(copied - seconds)).toBeLessThan(PADS ? 0.1 : 0.005);
   });
 
   test("its pauses, loudness and length are the ones after the join", async () => {

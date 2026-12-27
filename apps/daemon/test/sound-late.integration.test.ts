@@ -8,7 +8,7 @@ import { audioStats } from "../src/inspect/audio-stats.ts";
 import { findPauses } from "../src/inspect/pauses.ts";
 import { render } from "../src/render/cut.ts";
 import { onTime } from "../src/render/mix.ts";
-import { BEEPS, beeps, FLASHES, ffmpeg, near, X264 } from "./beeps.ts";
+import { BEEPS, beeps, FLASHES, ffmpeg, near, PADS, without, X264 } from "./beeps.ts";
 
 /** Music whose sound starts after its picture (#1117), and ranges with no sound in them (#1122). */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (integration)", () => {
@@ -26,8 +26,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     ffmpeg(...signal.slice(0, 6), "-af", "volume=0:enable='lt(t,1.9)',atrim=end=7", at("late.wav"));
     for (const type of ["ts", "mkv"]) make("atrim=start=1.9:end=7", `late.${type}`);
     for (const type of ["ts", "mkv", "mp4"]) {
-      make("aselect='not(between(t,3.3,5.7))'", `gap.${type}`);
-      make("aselect='not(between(t,3.3,5.7))',atrim=end=7.2", `short.${type}`);
+      make(without("between(T,3.3,5.7)"), `gap.${type}`);
+      make(`${without("between(T,3.3,5.7)")},atrim=end=7.2`, `short.${type}`);
     }
     ffmpeg("-i", at("late.mkv"), "-an", "-c", "copy", at("mute.mp4"));
     ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x64:r=30:d=20", ...X264, at("gray.mp4"));
@@ -97,8 +97,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
           `${way}, ${skip}`,
           beeps(out).filter((t) => t > 0.1),
           want,
-          // A .ts keeps whole AAC frames, 21 ms each, so its rounds come out a little longer.
-          type === "ts" ? 0.04 : 0.012,
+          // A .ts keeps whole AAC frames, 21 ms each, so its rounds come out a little longer, and
+          // so do any on ffmpeg 8.0.
+          type === "ts" || PADS ? 0.04 : 0.012,
         );
       }
     },
@@ -167,10 +168,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
   test("sound after a gap or a late start is at its own time, whatever the gap's length", () => {
     const tone = ["-f", "lavfi", "-i", "sine=f=1000:r=48000:d=6"];
     for (const [name, silent, back] of [
-      ["starts at 2.027 s", "lt(t,2.027)", 2.027],
-      ["a 25 ms hole", "between(t,3,3.025)", 3.025],
+      ["starts at 2.027 s", "lt(T,2.027)", 2.027],
+      ["a 25 ms hole", "between(T,3,3.025)", 3.025],
     ] as const) {
-      const cut = `asetnsamples=n=48,aselect='not(${silent})'`;
+      const cut = `asetnsamples=n=48,${without(silent)}`;
       ffmpeg(...tone, "-af", cut, "-c:a", "pcm_s16le", at("cut.nut"));
       const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
       const raw = ffmpeg("-copyts", "-i", at("cut.nut"), ...as);
@@ -203,7 +204,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
   test("the filled copy of a loop is made once, and a cancel leaves none half made", async () => {
     const music = { path: at("long.mkv"), at: 0, volume: 1, loop: true, duck: false };
     const long = ["-f", "lavfi", "-i", "sine=r=48000:d=1200", "-ac", "2", "-c:a", "pcm_s16le"];
-    ffmpeg(...long, "-af", "aselect='not(between(t,3,5))'", music.path);
+    ffmpeg(...long, "-af", without("between(T,3,5)"), music.path);
     const folder = at("home/cache/music");
     rmSync(folder, { recursive: true, force: true });
     const spawned = spyOn(Bun, "spawn");
@@ -247,7 +248,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
       const read = (hole: number) => {
         const file = at(`off${ppm}.nut`);
         const [from, to] = [length - 20, length - 20 + hole];
-        const cut = `asetnsamples=n=32,aselect='not(gte(t,${from})*lt(t,${to}))',asetpts='PTS*${off}'`;
+        const cut = `asetnsamples=n=32,${without(`gte(T,${from})*lt(T,${to})`)},asetpts='PTS*${off}'`;
         const tone = `sine=f=1000:r=8000:d=${length}`;
         ffmpeg("-f", "lavfi", "-i", tone, "-af", cut, "-c:a", "pcm_s16le", file);
         const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];

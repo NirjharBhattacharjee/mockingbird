@@ -13,6 +13,15 @@ export const ffmpeg = (...args: string[]) => {
   if (made.exitCode !== 0) throw new Error(made.stderr.toString());
   return made.stdout;
 };
+/**
+ * Whether this ffmpeg is 8.0, which plays the silence an AAC encoder adds: 21 ms before the sound
+ * in an .mkv, where the picture moves with it, and up to 21 ms after it in any file (#1305).
+ */
+export const PADS = /^ffmpeg version n?8\.0/.test(
+  Bun.which("ffmpeg") ? Bun.spawnSync(["ffmpeg", "-version"]).stdout.toString() : "",
+);
+/** A filter that drops the sound's frames where `when` holds. In ffmpeg 8.0 `aselect` keeps them all (#1305). */
+export const without = (when: string) => `asetpts='if(${when},-1e15,PTS)',atrim=start_pts=-1e14`;
 /** When each beep starts in `samples`, in seconds. */
 export const onsets = (samples: ArrayLike<number>, rate: number, from = 0) => {
   const top = Array.prototype.reduce.call(samples, (m, v) => Math.max(m as number, Math.abs(v)), 0);
