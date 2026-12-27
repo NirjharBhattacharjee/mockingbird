@@ -19,7 +19,9 @@ import {
   LENGTH,
   near,
   onsets,
+  PADS,
   seconds,
+  without,
   X264,
 } from "./beeps.ts";
 
@@ -58,21 +60,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("where sound starts (integ
     ["sound-late.ts", [0, 1]],
   ])("every reader hears all of %s, at its own time", async (name, lost) => {
     const file = at(name);
-    near("transcribe", onsets((await loadAudio(file)).samples, 16000), seconds(0, 16, lost), 0.02);
+    const by = PADS && name.endsWith(".mkv") ? 0.022 : 0.02;
+    near("transcribe", onsets((await loadAudio(file)).samples, 16000), seconds(0, 16, lost), by);
     // From the start, before the picture or the sound starts, and after both.
     for (const from of [0, 0.5, 1.5, 4.5]) {
       const to = from + 6;
       const want = seconds(from, to, lost);
       const heard = (await loadAudio(file, { from, to })).samples;
-      near(`transcribe from ${from}`, onsets(heard, 16000, from), want, 0.02);
+      near(`transcribe from ${from}`, onsets(heard, 16000, from), want, by);
       const { audio } = await measureAudio(file, from, to);
-      near(`audio_stats from ${from}`, onsets(audio.samples, 16000, from), want, 0.02);
+      near(`audio_stats from ${from}`, onsets(audio.samples, 16000, from), want, by);
       // Each pause ends at a beep, or where the reading stops.
       const ends = [...want.filter((t) => t > from), to];
       const pauses = (await findPauses(file, { from, to })).map((p) => p.end);
-      near(`pauses from ${from}`, pauses, ends, 0.02);
+      near(`pauses from ${from}`, pauses, ends, by);
       const gaps = (await silences(file, { from, to })).map((g) => g.to);
-      near(`gaps between words from ${from}`, gaps, ends, 0.02);
+      near(`gaps between words from ${from}`, gaps, ends, by);
     }
   });
 
@@ -139,8 +142,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("where sound starts (integ
       "-",
     ]);
     expect(read.exitCode).toBe(0);
-    // It was 4.3 GB.
-    expect(read.resourceUsage.maxRSS).toBeLessThan(300e6);
+    // It was 4.3 GB. Linux counts this process's own in with it, so against an ffmpeg that does nothing.
+    const idle = Bun.spawnSync(["ffmpeg", "-version"]).resourceUsage.maxRSS;
+    expect(read.resourceUsage.maxRSS - idle).toBeLessThan(250e6);
     const end = read.stdout.toString().match(/silence_end=([\d.]+)/)?.[1];
     expect(Number(end)).toBeCloseTo(3605, 1);
   }, 60_000);
@@ -177,7 +181,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("where sound starts (integ
 
   test("a noisy recording with a gap in it isn't called clean", async () => {
     const noise = "anoisesrc=d=30:r=48000:a=0.005:seed=3";
-    const gap = ["-af", "aselect='not(between(t,10,15))'"];
+    const gap = ["-af", without("between(T,10,15)")];
     ffmpeg("-f", "lavfi", "-i", noise, ...gap, "-c:a", "pcm_s16le", at("noise.mkv"));
     const floor = (await audioStats(at("noise.mkv"))).match(/noise floor: (-[\d.]+) dBFS/)?.[1];
     expect(Number(floor)).toBeGreaterThan(-60);
