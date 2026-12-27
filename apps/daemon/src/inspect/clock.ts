@@ -12,13 +12,19 @@ export type Clock = {
    * Set when no limit suits the whole file, so its copy can have nothing for a while though the
    * recording goes on (`gapsOf`): the steps forward of each kind that are time that passed.
    */
-  passed?: { picture: number[]; sound: number[] };
+  passed?: { picture: Passed[]; sound: Passed[] };
   /**
    * Recordings joined on with other track numbers, which ffmpeg leaves out: how long, from which
    * byte, and the byte each one that follows another starts at (#1271).
    */
   unused?: { what: "picture" | "sound"; seconds: number; byte: number; joins: number[] };
 };
+
+/**
+ * A step forward that's time that passed. It's from the start of one piece of sound to the start of
+ * the next, and a piece can hold many frames, so up to `piece` seconds of it were played.
+ */
+export type Passed = { seconds: number; piece: number };
 
 /** ffmpeg's own limit. */
 const LIMIT = 10;
@@ -27,6 +33,8 @@ const LIMIT = 10;
  * time that passed. A guess: nothing in the file says which it is.
  */
 const PASSED = 60;
+/** No piece of sound is longer than this: ffmpeg's are 0.7 s at most. */
+const PIECE = 1;
 /** A step back smaller than this is only times out of order, as ffmpeg has it. */
 const BACK = 0.1;
 /** Shorter than this, a gap or a recording left out isn't worth a word. */
@@ -49,7 +57,9 @@ type Track = {
   on: number;
   /** Its steps back, and its steps forward over `SAID` that aren't over `PASSED`: the first `STEPS` of each. */
   back: number[];
-  passed: number[];
+  passed: Passed[];
+  /** How long its last piece of sound was. A picture has a time of its own, so 0. */
+  piece: number;
   /** The byte its recording starts at, and those it took over from another of its kind at. */
   byte: number;
   turns: number[];
@@ -202,6 +212,7 @@ async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
                 on: 0,
                 back: [],
                 passed: [],
+                piece: 0,
                 times: 0,
                 since: 0,
                 until: 0,
@@ -254,7 +265,11 @@ function step(track: Track, time: number): void {
   if (by < -BACK && track.back.length < STEPS) track.back.push(-by);
   track.longest = Math.max(track.longest, by);
   if (by > PASSED) return;
-  if (by > SAID && track.passed.length < STEPS) track.passed.push(by);
+  const { piece } = track;
+  // Sound at a low bitrate has pieces over `SAID` with nothing missing.
+  if (by > Math.max(SAID, piece + SAID / 2) && track.passed.length < STEPS)
+    track.passed.push({ seconds: by, piece });
+  if (!track.picture && by > 0 && by <= PIECE) track.piece = by;
   track.on = Math.max(track.on, by);
   track.played += Math.max(0, by);
 }

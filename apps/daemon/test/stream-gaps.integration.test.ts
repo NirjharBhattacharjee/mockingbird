@@ -362,6 +362,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     expect((await gapsOf(path)).filter((g) => g.at > 20)).toEqual([]);
   }, 60_000);
 
+  test("a gap in AAC, stored many frames to a piece, isn't noted in either recording (#1291)", async () => {
+    // At 32 kb/s a piece is 0.7 s long, and at 192 kb/s 0.3 s.
+    for (const rate of ["32k", "64k", "192k"]) {
+      const aac = ["-c:v", "libx264", "-g", "25", "-tune", "zerolatency", "-c:a", "aac"];
+      make(`short-${rate}.ts`, 8, ...aac, "-b:a", rate);
+      make(`long-${rate}.ts`, 40, ...aac, "-b:a", rate);
+      const gap = without(`long-${rate}.ts`, 15, 27);
+      join2(`gap-second-${rate}.ts`, `short-${rate}.ts`, gap);
+      join2(`gap-first-${rate}.ts`, gap, `short-${rate}.ts`);
+      // Only the gap, not each long piece. The other file has a limit that suits all of it.
+      const { passed } = await clockOf(at(`gap-second-${rate}.ts`));
+      expect([rate, passed?.picture.length, passed?.sound.length]).toEqual([rate, 1, 1]);
+      for (const [name, at12] of [
+        [`gap-second-${rate}.ts`, 23],
+        [`gap-first-${rate}.ts`, 15],
+      ] as const) {
+        expect(played(await seekable(at(name)), "v").holes).toEqual([at12]);
+        expect([name, await gapsOf(at(name))]).toEqual([name, []]);
+        expect(await call("scenes", { path: at(name) })).not.toContain("Note:");
+      }
+    }
+  }, 60_000);
+
   test.each([
     ["tracks.ts", ["eight.ts", "other.ts"], 18],
     ["programs.ts", ["eight.ts", "program.ts"], 18],

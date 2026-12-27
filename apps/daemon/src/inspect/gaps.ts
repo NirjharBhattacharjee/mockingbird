@@ -46,7 +46,9 @@ export async function gapsOf(path: string): Promise<Gap[]> {
       if (kind !== type || Number.isNaN(at)) continue;
       const seconds = at - (last ?? at);
       if (seconds > SAID) {
-        const same = real.findIndex((s) => Math.abs(s - seconds) < SAID / 2);
+        const same = real.findIndex(
+          (p) => seconds < p.seconds + SAID / 2 && seconds > p.seconds - p.piece - SAID / 2,
+        );
         if (same < 0) found[what].push({ at: last ?? 0, seconds });
         else real.splice(same, 1);
       }
