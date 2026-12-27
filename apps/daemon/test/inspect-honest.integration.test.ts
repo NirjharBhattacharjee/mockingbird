@@ -6,6 +6,7 @@ import { probeVideoSource } from "@mockingbird/video";
 import { probe } from "../src/inspect/probe.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 import { transcriptTools } from "../src/transcript/tools.ts";
+import { PADS } from "./beeps.ts";
 
 /** The inspection tools answer a reasonable call (#936, #938). ffmpeg only: no model. */
 const tool = (name: string) => {
@@ -53,7 +54,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integra
     ]);
     const path = join(dir, "browser.webm");
     writeFileSync(path, made.stdout);
-    expect((await tool("frames")({ path, every: 1 })).split("\n")).toHaveLength(4);
+    // ffmpeg 8.0 has its 7 ms of Opus padding before the picture, so 4.0 s is in it too.
+    expect((await tool("frames")({ path, every: 1 })).split("\n")).toHaveLength(PADS ? 5 : 4);
     expect(await tool("pauses")({ path })).toContain('{"from":0,"to":4');
     expect(await tool("scopes")({ path })).toContain("0.00-4.0");
     const box = { x: 0.4, y: 0.4, w: 0.1, h: 0.1 };
