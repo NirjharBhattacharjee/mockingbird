@@ -131,7 +131,7 @@ async function renderCut(
   using _ = hold([...copies.values()].filter(isCached));
   const of = (c: Clip) => probes.get(c.path ?? path) as Awaited<ReturnType<typeof probe>>;
   const source = probes.get(path) as Awaited<ReturnType<typeof probe>>;
-  for (const c of clips) {
+  for (const [i, c] of clips.entries()) {
     const from = of(c);
     if (!from.video) throw new Error(`${c.path ?? path} has no video, only audio.`);
     // A J or L cut's sound has to be there too.
@@ -144,7 +144,7 @@ async function renderCut(
     // A clip past the end would come out short, and captions timed to it would drift. A hair
     // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
     // A draft's proxy was checked when it was made: `held` is there, if only as undefined.
-    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
+    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds, i + 1);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
@@ -182,7 +182,7 @@ async function renderCut(
     else if (grid) c.shown = stretch(grid, c, rate);
   });
   for (const [i, c] of shaped.entries())
-    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate);
+    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate, i + 1);
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
