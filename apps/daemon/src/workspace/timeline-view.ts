@@ -7,6 +7,7 @@ import { CAPTIONS_Y, compile, lengthOf, type Project, starts } from "@mockingbir
 import { mainGrade } from "@mockingbird/timeline/changes";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
+import { keptMask, type Mask } from "../render/mask-still.ts";
 import { onClips, place } from "../render/place.ts";
 import { isThere, share } from "../runtime.ts";
 import { lutMarks, lutsGoneFrom } from "./gone.ts";
@@ -89,6 +90,38 @@ function seenIn(tl: Timeline, file: string, p: Project, fps: number) {
 }
 
 /**
+ * `clips` with each masked grade's mask in its still's address, shaped for the
+ * frame the render shows the clip in (#917). None for a subject mask, which
+ * only the render can find, or for footage whose size can't be read.
+ */
+async function withMasks(clips: Timeline["clips"], file: string, p: Project) {
+  const ratio = (size?: string) => {
+    const [w = 0, h = 0] = (size ?? "").split("x").map(Number);
+    return w && h ? w / h : undefined;
+  };
+  const sizeOf = async (path?: string) =>
+    path ? (await seen(resolve(dirname(file), path)))?.size : undefined;
+  return Promise.all(
+    clips.map(async (bar, i) => {
+      const c = p.clips[i];
+      const mask = c && (mainGrade(c)?.mask as Mask | undefined);
+      if (!c || !mask || mask.shape === "subject" || !bar.still) return bar;
+      // A split frames no clip by itself: each is brought to the first's shape.
+      const first = await sizeOf(p.clips[0]?.path);
+      const [source, out] = [
+        ratio(await sizeOf(c.path)),
+        ratio(p.split ? first : (p.size ?? first)),
+      ];
+      if (!source || !out) return bar;
+      const { from, to, speed } = c;
+      const framing = p.split ? {} : { focus: c.focus, zoom: c.zoom, moves: c.moves };
+      const id = keptMask({ mask, clip: { from, to, speed, ...framing }, source, out });
+      return { ...bar, still: `${bar.still}&mask=${id}`, masked: "paused" as const };
+    }),
+  );
+}
+
+/**
  * `tl` with its frame rate (#569), as the render takes it: the project's, or
  * its first clip's footage's. None when that can't be read (no ffprobe, a
  * file that's gone), and the page steps 1/30 s. Each sound's bar is as long
@@ -112,9 +145,11 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
       return { ...bar, length: Math.max(0, Math.min(bar.length, seconds - (s.skip ?? 0))) };
     }),
   );
+  const timed = fps ? { ...tl, ...seenIn(tl, file, p, fps) } : tl;
   return {
-    ...tl,
-    ...(fps && { fps, ...seenIn(tl, file, p, fps) }),
+    ...timed,
+    ...(timed.clips && { clips: await withMasks(timed.clips, file, p) }),
+    ...(fps && { fps }),
     ...(split && { split }),
     ...(tl.sound && { sound }),
   };
@@ -175,7 +210,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
         ...(grade && { grade }),
-        ...(mainGrade(c)?.mask ? { masked: true as const } : {}),
+        ...(mainGrade(c)?.mask ? { masked: "never" as const } : {}),
         // A split stacks areas of the source instead, sent once below.
         ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
       };

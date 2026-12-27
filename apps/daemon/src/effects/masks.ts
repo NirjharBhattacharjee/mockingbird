@@ -104,6 +104,11 @@ const moves = (m: Mask) =>
  * With `once`, only its first frame.
  */
 export function maskSource(m: Mask, ctx: Ctx, once = false): string {
+  return `${black(ctx)}${once ? ",trim=end_frame=1" : ""},${drawn(m, ctx)}`;
+}
+
+/** The filters that draw `m` on a grey picture, whatever its size; `feather` is by `ctx.width`. */
+export function drawn(m: Mask, ctx: Ctx): string {
   const { width: W, length } = ctx;
   const u = "(X/W)";
   const v = "(Y/H)";
@@ -138,7 +143,7 @@ export function maskSource(m: Mask, ctx: Ctx, once = false): string {
   }
   const value = m.invert ? `(1-${inside})` : inside;
   const soft = m.feather ? `,gblur=sigma=${f(m.feather * W)}` : "";
-  return `${black(ctx)}${once ? ",trim=end_frame=1" : ""},geq=lum='255*${value}'${soft}`;
+  return `geq=lum='255*${value}'${soft}`;
 }
 
 /** `v` checked as a path: [{at, x, y}], at rising, x and y 0-1. */
