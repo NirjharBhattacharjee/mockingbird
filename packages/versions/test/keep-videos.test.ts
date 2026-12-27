@@ -17,6 +17,7 @@ import {
   keep,
   keepChanges,
   keeping,
+  leftOut,
   newThread,
   saveVersion,
   versions,
@@ -182,4 +183,61 @@ test("a render no edit plays isn't carried, and the clip beside it isn't renamed
   expect(existsSync(join(film(dir), "title-2.mp4"))).toBe(false);
   expect(load(fileOf(dir, "Film")).project.inserts[0]?.path).toBe("title.mp4");
   expect(keeping(b).keeping.canKeep).toBe(false);
+});
+
+const choice = (thread: string) => keeping(thread).takes?.map((v) => [v.folder, v.out]);
+const [FILM, LOUD] = ["videos/Film", "videos/Loud"];
+
+test("a new video left out of a keep stays on offer, and the thread isn't the project's (#1186)", () => {
+  const { dir, a } = project();
+  says(a, "Film", "calm");
+  says(a, "Loud", "loud");
+  expect(choice(a)).toEqual([
+    [FILM, false],
+    [LOUD, false],
+  ]);
+  keep(a, "A", new Set([LOUD]));
+  expect(said(dir, "Film")).toEqual(["start", "calm"]);
+  expect(said(dir, "Loud")).toBeUndefined();
+  expect(said(a, "Loud")).toEqual(["loud"]);
+  // Not the current one, not called gone, and this thread's own keep isn't another's to warn of.
+  expect(keeping(a).keeping).toEqual({ canKeep: true, current: false });
+  expect(choice(a)).toEqual([[LOUD, true]]);
+  expect(leftOut(a)).toEqual([LOUD]);
+  says(a, "Film", "again");
+  expect(choice(a)).toEqual([
+    [FILM, false],
+    [LOUD, true],
+  ]);
+  keep(a, "A", new Set([LOUD]));
+  expect(said(dir, "Loud")).toBeUndefined();
+  keep(a, "A");
+  expect(said(dir, "Loud")).toEqual(["loud"]);
+  expect(keeping(a).keeping).toEqual({ canKeep: false, current: true });
+  expect(leftOut(a)).toEqual([]);
+});
+
+test("a changed video left out doesn't read as kept, and the project going back offers all (#1186)", () => {
+  const { dir, a } = project();
+  const start = versions(dir)[0]?.id ?? "";
+  says(a, "Film", "calm");
+  says(a, "Loud", "loud");
+  keep(a, "A", new Set([FILM]));
+  expect(said(dir, "Film")).toEqual(["start"]);
+  const after = keeping(a);
+  expect(after.keeping).toEqual({ canKeep: true, current: false });
+  expect(after.inVideo).toBeUndefined();
+  expect(choice(a)).toEqual([[FILM, true]]);
+  goBack(dir, start);
+  expect(choice(a)).toEqual([
+    [FILM, true],
+    [LOUD, false],
+  ]);
+});
+
+test("leaving out every video keeps nothing", () => {
+  const { dir, a } = project();
+  says(a, "Loud", "loud");
+  expect(() => keep(a, "A", new Set([LOUD]))).toThrow("no edit of its own");
+  expect(said(dir, "Loud")).toBeUndefined();
 });

@@ -30,7 +30,8 @@ export type Ask =
   | { kind: "pick" }
   | { kind: "rename"; thread: Thread }
   | { kind: "delete"; thread: Thread }
-  | { kind: "settle"; thread: Thread }
+  /** `left` are the videos an earlier keep left out (#1186), by name. */
+  | { kind: "settle"; thread: Thread; left?: string[] }
   | { kind: "renameProject"; project: Project }
   | { kind: "archive"; project: Project };
 
@@ -190,7 +191,10 @@ function ThreadRow({ thread, onAsk }: { thread: Thread; onAsk: (a: Ask) => void 
             onSelect={async () => {
               // An edit never kept stays with the thread, out of sight: asked first (#441).
               const video = await w.t.video(thread.id).catch(() => undefined);
-              if (video?.canKeep || video?.refused) return onAsk({ kind: "settle", thread });
+              if (video?.canKeep || video?.refused) {
+                const left = video.takes?.filter((v) => v.out).flatMap((v) => v.names);
+                return onAsk({ kind: "settle", thread, left });
+              }
               const settled = await w.run(async () => {
                 await w.t.changeThread(thread.id, { archived: true });
                 return true;

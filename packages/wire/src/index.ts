@@ -27,7 +27,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *                                            a graded still: a control is moving, the small LUT will do
  *   GET  /api/threads/:id/output?name=  a render, with Range; &v: when it was made; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
- *   POST /api/threads/:id/keep          {}              → {}
+ *   POST /api/threads/:id/keep          Keep            → {}
  *   GET  /api/threads/:id/stays?for=keep or delete   files the project wouldn't get → Stays
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}

@@ -26,6 +26,12 @@ export type ThreadVideo = {
   fonts: string[];
   /** True when the thread has an edit of its own that differs from the project's, so keeping it would change something. */
   canKeep: boolean;
+  /**
+   * What keeping would take, when there's a choice to make, so each can be named and left out
+   * (#1186). `id` is what `Keep.leave` names, `names` the videos that go or stay together, `fresh`
+   * when the project has none of them, and `out` when an earlier keep left it out.
+   */
+  takes?: { id: string; names: string[]; fresh?: true; out?: true }[];
   /** Why this thread's edit can't be kept though it has one (#865), with what to do about it. `canKeep` is false then. */
   refused?: string;
   /**
@@ -80,11 +86,22 @@ export type Output = {
 };
 
 /**
+ * `POST /api/threads/:id/keep`: `leave` has the `id`s of `ThreadVideo.takes` the project
+ * shouldn't get (#1186). They stay in the thread.
+ */
+export type Keep = { leave?: string[] };
+
+/**
  * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted
  * (#1070, #1095): the biggest few files by their path in the thread, and how many `more` there
  * are. `page` is the graphic that needs the file to be drawn again.
  */
-export type Stays = { files: { name: string; bytes: number; page?: string }[]; more?: number };
+export type Stays = {
+  files: { name: string; bytes: number; page?: string }[];
+  more?: number;
+  /** For a delete: videos a keep left out, by name, which go with the thread (#1186). */
+  left?: string[];
+};
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
 export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };

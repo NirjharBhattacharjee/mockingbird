@@ -279,6 +279,9 @@ export function Sidebar({
       >
         This thread's edit isn't the video's current one. Settled, it stays with the thread: bring
         the thread back from Settled threads to keep it.
+        {ask?.kind === "settle" &&
+          !!ask.left?.length &&
+          ` Left out so far: ${new Intl.ListFormat("en").format(ask.left)}.`}
       </Confirm>
       <Confirm
         open={ask?.kind === "delete"}

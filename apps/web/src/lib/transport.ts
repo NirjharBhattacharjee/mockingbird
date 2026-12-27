@@ -53,7 +53,7 @@ export type Transport = {
   /** A video's caption words, as the engine hears them, with any fixes in (#408). */
   captions(thread: string, video: string): Promise<CaptionWords>;
   back(thread: string, g: GoBack): Promise<void>;
-  keep(thread: string): Promise<void>;
+  keep(thread: string, leave?: string[]): Promise<void>;
   /** The files that keeping the thread, or deleting it, wouldn't bring to the project (#1070). */
   stays(thread: string, what: "keep" | "delete"): Promise<Stays>;
   /** A change made by hand on the timeline, saved as one version. */
@@ -214,7 +214,7 @@ export function http(): Transport {
     video: (t, n) => call<ThreadVideo>(`/api/threads/${id(t)}/video${n ? `?shown=${n}` : ""}`),
     captions: (t, v) => call<CaptionWords>(`/api/threads/${id(t)}/captions?video=${id(v)}`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
-    keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
+    keep: async (t, leave) => void (await post(`/api/threads/${id(t)}/keep`, { leave })),
     stays: (t, what) => call<Stays>(`/api/threads/${id(t)}/stays?for=${what}`),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),

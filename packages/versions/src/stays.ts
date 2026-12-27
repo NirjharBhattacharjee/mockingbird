@@ -52,7 +52,8 @@ function staying(dir: string, main: string, keeping: boolean): Stay[] {
   );
   if (take) {
     // What this keep takes, or an earlier one took: the project's versions have it.
-    const inVersions = (video: string) => take.own.has(video) || take.left.has(video);
+    const inVersions = (video: string) =>
+      (keeping || !take.out.has(video)) && (take.own.has(video) || take.left.has(video));
     const held = new Set([...must(dir, ["ls-files", "-z"]).split("\0"), ...pictures(dir)]);
     const tree = treeOf(dir, "HEAD");
     // A version of the project's holds it, whatever the project has by that name now.

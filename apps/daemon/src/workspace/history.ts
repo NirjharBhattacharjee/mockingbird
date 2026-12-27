@@ -9,6 +9,7 @@ import {
   type Known,
   keeping,
   linkedFolders,
+  type Takable,
   TooSlow,
   type Unsaved,
   unsaved,
@@ -34,6 +35,8 @@ export type History = {
   /** The thread holds changes no version has. */
   dirty: boolean;
   keeping: Keeping;
+  /** The videos keeping would take, when there's a choice (#1186). */
+  takes?: Takable[];
   /** The thread's version that the project's video is now, if one is. */
   inVideo?: string;
   /** The project's latest version, which the video is now: what `against` is from (#666). */
@@ -136,7 +139,9 @@ export function histories(limit: number, said = state) {
     const started = Date.now();
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: Pick<History, "keeping" | "watch"> = { keeping: { canKeep: false, current: false } };
+      let k: Pick<History, "keeping" | "takes" | "watch"> = {
+        keeping: { canKeep: false, current: false },
+      };
       try {
         k = keeping(dir, dirty, { ...known, walked });
       } catch {

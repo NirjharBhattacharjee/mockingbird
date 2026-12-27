@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -115,17 +116,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       return page;
     };
 
-    /** Opens a thread's menu in the list and picks Settle. */
-    const settle = async (page: Page, title: string) => {
+    /** Opens a thread's menu in the list and picks `what`. */
+    const more = async (page: Page, title: string, what: string) => {
       const at = await page.eval<{ x: number; y: number }>(
         `(() => { const r = document.querySelector('button[aria-label="More for ${title}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
       );
       await page.mouse("down", at.x, at.y);
       await page.mouse("up", at.x, at.y);
-      const item = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes("Settle"))`;
+      const item = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes("${what}"))`;
       await page.until(item);
       await page.eval(`${item}.click()`);
     };
+    const settle = (page: Page, title: string) => more(page, title, "Settle");
 
     test("an edit that can't be kept says why in Review, with no way to keep it", async () => {
       const { s, ids, dirs, home } = await setup(1);
@@ -216,6 +218,96 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
       );
     }, 60_000);
+
+    test("with several videos, keeping names each one and takes the ones picked (#1186)", async () => {
+      const { s, ids, dirs, home } = await setup(1);
+      const dir = dirs[0] ?? "";
+      await edited(dir, "Hello");
+      const { edit } = await import("../../../packages/timeline/src/index.ts");
+      for (const name of ["Film calm", "Film loud"]) {
+        const clip = { op: "add", type: "clip", path: "../../footage/a.mp4" } as const;
+        edit(join(dir, "videos", name, "project.json"), [{ ...clip, from: 0, to: 2 }]);
+        await edited(dir, name, name);
+      }
+      const page = await opened(s, ids[0] ?? "");
+      await page.click("Keep this version", "#review-panel button");
+      const dialog = `document.querySelector('[role="dialog"]')`;
+      await page.until(`${dialog}?.querySelector('input[type="checkbox"]')`);
+      const names = await page.eval<string[]>(
+        `[...${dialog}.querySelectorAll("label")].map((l) => l.innerText.replace(/\\s+/g, " ").trim())`,
+      );
+      expect(names).toEqual(["Film", "Film calm New", "Film loud New"]);
+      expect(await page.eval<string>(`${dialog}.innerText`)).not.toMatch(GIT_WORDS);
+      await page.eval(`${dialog}.querySelectorAll('input[type="checkbox"]')[2].click()`);
+      if (process.env.SHOT) await page.shot(process.env.SHOT);
+      await page.until(
+        `[...${dialog}.querySelectorAll("button")].some((b) => b.innerText === "Keep it" && !b.disabled)`,
+      );
+      await page.click("Keep it", '[role="dialog"] button');
+      // Something is left out, so the thread isn't the video's current one, and can still be kept.
+      await page.until(`${allText(PANEL)}.includes("isn't the video's current one yet")`);
+      const has = (top: string, name: string) =>
+        existsSync(join(top, "videos", name, "project.json"));
+      expect(has(join(home, "Film"), "Film calm")).toBe(true);
+      expect(has(join(home, "Film"), "Film loud")).toBe(false);
+      expect(has(dir, "Film loud")).toBe(true);
+      // Settling and deleting name what was left out.
+      const said = `${dialog}.innerText`;
+      await settle(page, "Thread 1");
+      await page.until(`${dialog}`);
+      expect(await page.eval<string>(said)).toContain("Left out so far: Film loud.");
+      await page.click("Cancel", '[role="dialog"] button');
+      await page.until(`!${dialog}`);
+      await more(page, "Thread 1", "Delete");
+      await page.until(`${dialog}?.innerText.includes("deleted with this thread: Film loud.")`);
+      await page.click("Cancel", '[role="dialog"] button');
+      await page.until(`!${dialog}`);
+      // And it can still be kept: unticked at first only while there's something else to keep.
+      await page.click("Keep this version", "#review-panel button");
+      await page.until(`${dialog}?.querySelector('input[type="checkbox"]')`);
+      expect(await page.eval<string>(said)).toContain("Left out before");
+      await page.until(
+        `[...${dialog}.querySelectorAll("button")].some((b) => b.innerText === "Keep it" && !b.disabled)`,
+      );
+      await page.click("Keep it", '[role="dialog"] button');
+      await page.until(
+        `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
+      );
+      expect(has(join(home, "Film"), "Film loud")).toBe(true);
+    }, 90_000);
+
+    test("a video at the project's top is named and can be left out too (#1186)", async () => {
+      const { s, ids, dirs, home } = await setup(1);
+      const dir = dirs[0] ?? "";
+      await edited(dir, "Hello");
+      const { edit } = await import("../../../packages/timeline/src/index.ts");
+      const { saveVersion } = await import("../../../packages/versions/src/index.ts");
+      // A second video beside Film's project file, and one at the top, as in a folder added as it was.
+      for (const [file, path] of [
+        [join(dir, "short.json"), "footage/a.mp4"],
+        [join(dir, "videos", "Film", "cut.json"), "../../footage/a.mp4"],
+      ] as const) {
+        edit(file, [{ op: "add", type: "clip", path, from: 0, to: 2 }]);
+      }
+      saveVersion(dir);
+      const page = await opened(s, ids[0] ?? "");
+      await page.click("Keep this version", "#review-panel button");
+      const dialog = `document.querySelector('[role="dialog"]')`;
+      await page.until(`${dialog}?.querySelector('input[type="checkbox"]')`);
+      const names = await page.eval<string[]>(
+        `[...${dialog}.querySelectorAll("label")].map((l) => l.innerText.replace(/\\s+/g, " ").trim())`,
+      );
+      expect(names).toEqual(["short New", "Film (cut), Film"]);
+      await page.eval(`${dialog}.querySelectorAll('input[type="checkbox"]')[0].click()`);
+      await page.until(
+        `[...${dialog}.querySelectorAll("button")].some((b) => b.innerText === "Keep it" && !b.disabled)`,
+      );
+      await page.click("Keep it", '[role="dialog"] button');
+      await page.until(`!${dialog}`);
+      await page.until(`${allText(PANEL)}.includes("isn't the video's current one yet")`);
+      expect(existsSync(join(home, "Film", "short.json"))).toBe(false);
+      expect(existsSync(join(home, "Film", "videos", "Film", "cut.json"))).toBe(true);
+    }, 90_000);
 
     test("going back shows the new version as soon as the server has it, not a second later", async () => {
       const { s, call, ids, dirs } = await setup(1);
