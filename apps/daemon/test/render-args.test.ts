@@ -66,13 +66,15 @@ test("a clip with no `from` or `to` says which", () => {
   );
 });
 
-test("an `out` named like a preview is refused unless it is one (#426)", async () => {
+const run = (name: string, a: Record<string, unknown>) => {
   const tools = mcpTools(
     async () => ({}),
     () => {},
   ) as unknown as { name: string; run: (a: Record<string, unknown>) => Promise<string> }[];
-  const run = (name: string, a: Record<string, unknown>) =>
-    (async () => tools.find((t) => t.name === name)?.run(a))();
+  return (async () => tools.find((t) => t.name === name)?.run(a))();
+};
+
+test("an `out` named like a preview is refused unless it is one (#426)", async () => {
   const why = "is named like a preview (-draft-N)";
   await expect(run("render", { project: "/p.json", out: "/v/launch-draft-2.mp4" })).rejects.toThrow(
     why,
@@ -92,4 +94,29 @@ test("an `out` named like a preview is refused unless it is one (#426)", async (
   await expect(
     run("motion", { script: page, duration: 1, out: "/v/x-draft-1.mp4" }),
   ).rejects.toThrow(why);
+});
+
+test("a video named like a matte is refused, a draft too: a thread wouldn't show it (#976)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-out-"));
+  const page = join(dir, "page.html");
+  writeFileSync(page, "<html></html>");
+  const why = "is named like a matte (-matte.mp4)";
+  const out = "/v/yoga-matte/yoga-matte.mp4";
+  try {
+    for (const [name, args] of [
+      ["render", { project: "/p.json" }],
+      ["render", { project: "/p.json", draft: true }],
+      ["render", { path: "/a.mp4", clips: [] }],
+      ["screen_normalize", { path: "/a.mov" }],
+      ["motion", { script: page, duration: 1 }],
+    ] as const) {
+      await expect(run(name, { ...args, out })).rejects.toThrow(why);
+    }
+    // Only the file's own name counts, not its folder's.
+    await expect(
+      run("render", { project: "/nowhere/p.json", out: "/v/yoga-matte/yoga.mp4" }),
+    ).rejects.toThrow("No project at");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,10 +1,11 @@
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { checkGrade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { LOOKS, userLuts } from "../guide.ts";
 import { items, seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { threadOf } from "../project/thread.ts";
+import { matteFile } from "../render/matte-file.ts";
 import { requireFile } from "../runtime.ts";
 import { audioStats } from "./audio-stats.ts";
 import { frames } from "./frames.ts";
@@ -162,16 +163,23 @@ export const inspectTools: [
   {
     name: "track",
     description:
-      "Follow a box through a video: give where the subject is at `from` (x, y, w, h, 0-1 of the picture) and get its top left over time, five points a second, `at` seconds from `from`. Give the points as a mask's `path` (with the box's w and h) to keep a blur or a grade on a moving face, plate or logo. They're in the source picture, so they line up with the clip when it isn't reframed. `worst` is the weakest match on the way: under about 0.5 the subject was probably lost there; track shorter stretches. Up to two minutes a call.",
+      "Follow a box through a video: give where the subject is at `from` (x, y, w, h, 0-1 of the picture) and get its top left over time, five points a second, `at` seconds from `from`. Give the points as a mask's `path` (with the box's w and h) to keep a blur or a grade on a moving face, plate or logo. They're in the source picture, so they line up with the clip when it isn't reframed. `worst` is the weakest match on the way: under about 0.5 the subject was probably lost there; track shorter stretches. Up to two minutes a call. Or give `matte`, a file to write, in place of `box`: the person in every frame from `from` to `to`, white on black, in an MP4 as big as the picture that a page can seek, to draw type behind them, light only the background or fill their silhouette. Put it beside the page, and make it from the video the page is drawn over. About 0.3 s a frame; it needs MODNet, and says how to get it.",
     inputSchema: INPUT.track,
-    run: async (a) => {
+    run: async (a, call) => {
       const path = requireFile(resolve(String(a.path)), "File");
       const source = await probe(await seekable(path));
       const from = within(a.from, 0, source.seconds, "from", 0);
       // Two minutes at most: every frame is held at 320 wide, about 330 MB for a 9:16 window.
       const end = Math.min(source.seconds, from + 120);
       const to = within(a.to, from, end, "to", end);
-      const b = (a.box ?? {}) as Record<string, unknown>;
+      if (a.matte !== undefined && a.matte !== null) {
+        if (a.box) throw new Error("Give `box` or `matte`, not both.");
+        if (typeof a.matte !== "string" || !isAbsolute(a.matte))
+          throw new Error("`matte` must be the absolute path of the file to write");
+        return matteFile(path, { from, to, out: resolve(a.matte) }, (f) => call?.progress(f, 1));
+      }
+      if (!a.box) throw new Error("Give `box`, where the subject is at `from`, or `matte`.");
+      const b = a.box as Record<string, unknown>;
       const box = {
         x: within(b.x, 0, 1, "box.x", 0),
         y: within(b.y, 0, 1, "box.y", 0),

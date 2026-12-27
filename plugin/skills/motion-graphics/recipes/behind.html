@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- Type behind a person. `track` with `matte` wrote the grey video beside this page, from the video this is drawn over. -->
+<html lang="en">
+  <body style="margin: 0">
+    <video src="./talk-matte.mp4" muted preload="auto" style="display: none"></video>
+    <!-- White to solid, black to clear. -->
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute"><filter id="solid" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 0 0 0 0" /></filter></svg>
+    <script>
+      const m = mockingbird;
+      const video = document.querySelector("video");
+      const c = document.body.appendChild(document.createElement("canvas"));
+      [c.width, c.height] = [m.width, m.height];
+      const ctx = c.getContext("2d");
+      m.everyFrame = false; // one seek a frame, not one in every tab
+      const seek = (t) =>
+        new Promise((done, failed) => {
+          video.onseeked = done;
+          video.onerror = () => failed(new Error(video.error.message));
+          // The middle of the frame, so a rounded time isn't the one before.
+          video.currentTime = Math.min(t + 0.5 / m.fps, video.duration - 0.001);
+        });
+      m.ready = (async () => {
+        await document.fonts.load('700 10px "Space Grotesk"');
+        if (video.readyState < 1) await new Promise((done) => (video.onloadedmetadata = done));
+        m.draw = async (t) => {
+          await seek(t);
+          ctx.clearRect(0, 0, m.width, m.height);
+          ctx.fillStyle = "#ff5a36";
+          ctx.font = `700 ${m.width * 0.2}px "Space Grotesk", sans-serif`;
+          [ctx.textAlign, ctx.textBaseline] = ["center", "middle"];
+          ctx.fillText("ORBIT", m.width / 2, m.height * 0.45);
+          // The person is cut out of the type, so the video under it shows there.
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.filter = "url(#solid)";
+          ctx.drawImage(video, 0, 0, m.width, m.height);
+          ctx.filter = "none";
+          ctx.globalCompositeOperation = "source-over";
+        };
+      })();
+    </script>
+  </body>
+</html>

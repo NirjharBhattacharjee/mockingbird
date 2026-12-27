@@ -14,7 +14,7 @@ import { link } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import type { Workspace } from "@mockingbird/store";
 import type { ServerMessage } from "@mockingbird/wire";
-import { DRAFT } from "../runtime.ts";
+import { DRAFT, MATTE } from "../runtime.ts";
 import { type Copied, copiedIn } from "./copied.ts";
 import { copyNew, NO_HARD_LINKS } from "./library.ts";
 import { readProject, videos } from "./projects.ts";
@@ -91,7 +91,12 @@ export function renders(dir: string): Found[] {
       // A link is the library's (a source beside a project file), never something rendered here.
       if (e.isDirectory() && !SKIP.has(e.name)) walk(name);
       // On Windows such a source can be a hard link, which looks like any file: go by what the project plays.
-      else if (e.isFile() && type && !plain.some((p) => p.has(join(dir, name)))) {
+      else if (
+        e.isFile() &&
+        type &&
+        !MATTE.test(e.name) &&
+        !plain.some((p) => p.has(join(dir, name)))
+      ) {
         const s = statSync(join(dir, name));
         if (type === "video/webm" ? s.size > 0 : finished(join(dir, name), s.size)) {
           out.push({ name, at: s.mtimeMs, bytes: s.size, path: join(dir, name) });

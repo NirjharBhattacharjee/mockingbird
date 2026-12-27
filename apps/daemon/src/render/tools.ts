@@ -8,7 +8,7 @@ import { area, items, projectOnly, srtText, stretch, within } from "../mcp/args.
 import type { Tool } from "../mcp/types.ts";
 import { MOTION_MAX_SECONDS } from "../motion/run.ts";
 import { renderInThread, threadOf } from "../project/thread.ts";
-import { notDraft } from "../runtime.ts";
+import { notDraft, notMatte } from "../runtime.ts";
 import { render } from "./cut.ts";
 import { defaultsNote } from "./defaults.ts";
 import { music } from "./music.ts";
@@ -48,7 +48,7 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
       // Absolute paths, since ffmpeg runs in a temp folder.
       run: async (a, call) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));
-        if (out && !a.draft) notDraft(out);
+        if (out) (a.draft ? notMatte : notDraft)(out);
         const given = srtText(a.captions);
         const progress = call && ((f: number) => call.progress(Math.round(f * 1000) / 1000, 1));
         renderInThread(a.project === undefined ? undefined : resolve(String(a.project)), out);
