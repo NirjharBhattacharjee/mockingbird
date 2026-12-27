@@ -111,9 +111,11 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   starts. onnxruntime 1.29 and later sends Microsoft an id for the computer,
   its model and system, and each model's file name, run count and timings,
   on macOS and Linux (#1027; every release up to v1.0.0 did this). Bun sends
-  its makers a report when it crashes (#1028). On Windows two gaps are left:
-  Bun's report still goes, and onnxruntime writes events to Windows' own
-  tracing, which the diagnostic data setting there governs.
+  its makers a report when it crashes (#1028). On macOS and Linux a crash is
+  still reported if it happens during the installer's `bun install`, or before
+  the engine's first import has run. On Windows two gaps are left: Bun's
+  report still goes, and onnxruntime writes events to Windows' own tracing,
+  which the diagnostic data setting there governs.
 - **No account, login or license server.**
 - **The only download is one you run:** `mockingbird models pull`, which
   prints each URL and checks each file against a pinned sha256: the speech
