@@ -1,5 +1,13 @@
 import { rmSync } from "node:fs";
 
+// The path goes in the environment, not the script: quotes of every kind can end a PowerShell string.
+const POWERSHELL = [
+  "powershell",
+  "-NoProfile",
+  "-Command",
+  `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:MB_DIR) } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`,
+];
+
 /**
  * Deletes a folder and everything in it. On Windows a folder something still
  * holds (an engine call, Chrome, git, a process working in it) fails with EBUSY
@@ -35,16 +43,27 @@ export async function removeDir(
   }
 }
 
-/** The processes whose command line names `dir`, on Windows: who may still hold it. */
-function holders(dir: string): string {
-  if (process.platform !== "win32") return "Something still has it open.";
-  // The path goes in the environment, not the script: quotes of every kind can end a PowerShell string.
-  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:MB_DIR) } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`;
-  const out = Bun.spawnSync(["powershell", "-NoProfile", "-Command", ps], {
+/** How long looking up who holds a folder may take. PowerShell can hang on a busy PC. */
+const LOOKUP_MS = 5000;
+
+/**
+ * The processes whose command line names `dir`, on Windows: who may still hold it.
+ * A lookup that fails or takes over `limit` ms is given up, so the error still comes.
+ */
+export function holders(
+  dir: string,
+  lookup: string[] | undefined = process.platform === "win32" ? POWERSHELL : undefined,
+  limit = LOOKUP_MS,
+): string {
+  const unknown = "Something still has it open.";
+  if (!lookup) return unknown;
+  const found = Bun.spawnSync(lookup, {
     stdin: "ignore",
     env: { ...process.env, MB_DIR: dir },
-  })
-    .stdout.toString()
-    .trim();
+    timeout: limit,
+    killSignal: "SIGKILL",
+  });
+  if (!found.success) return unknown;
+  const out = found.stdout.toString().trim();
   return `Still running there: ${out || "nothing with it on its command line"}`;
 }

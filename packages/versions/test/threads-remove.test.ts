@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject, newThread, removeThread, saveVersion, threads } from "../src/index.ts";
-import { removeDir } from "../src/remove.ts";
+import { holders, removeDir } from "../src/remove.ts";
 
 /** Deleting a thread while something still holds its folder (#700). */
 
@@ -57,4 +57,17 @@ test("a folder still held after every try says so, and any other error isn't ret
   };
   await expect(removeDir("C:/gone", missing)).rejects.toThrow("ENOENT");
   expect(calls).toBe(1);
+});
+
+test("looking up who holds a folder is given up when it hangs or fails (#1324)", () => {
+  const run = (script: string) => [process.execPath, "-e", script];
+  const started = performance.now();
+  expect(holders("C:/held", run("await Bun.sleep(15_000)"), 300)).toBe(
+    "Something still has it open.",
+  );
+  expect(performance.now() - started).toBeLessThan(5000);
+  expect(holders("C:/held", run("process.exit(1)"))).toBe("Something still has it open.");
+  expect(holders("C:/held", run("console.log('42', process.env.MB_DIR)"))).toBe(
+    "Still running there: 42 C:/held",
+  );
 });
