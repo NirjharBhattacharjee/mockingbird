@@ -253,3 +253,29 @@ test("a page naming a missing picture among many is read once, until the picture
   expect(next).not.toBe(first);
   expect(next.keeping.canKeep).toBe(true);
 }, 60_000);
+
+test("a page naming what can't be a file is answered, and the answer kept", () => {
+  const project = join(temp(), "Film");
+  const videos = join(project, "videos", "Film");
+  const names = ["logo.png/x.png", `${"a".repeat(300)}.png`, `${"d/".repeat(700)}x.png`, "%00.png"];
+  edit(join(videos, "project.json"), [
+    { op: "add", type: "clip", path: "title.html", from: 0, to: 2 },
+  ]);
+  writeFileSync(join(videos, "logo.png"), "1");
+  writeFileSync(join(videos, "title.html"), names.map((n) => `<img src="${n}">`).join(""));
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  const history = histories(31);
+  const ask = () => history("one", thread, project);
+  Bun.sleepSync(100); // files changed during an ask aren't kept
+
+  const first = ask();
+  expect(ask()).toBe(first);
+  // What was under a file is there once a folder takes its place.
+  const logo = join(thread, "videos", "Film", "logo.png");
+  rmSync(logo, { force: true });
+  mkdirSync(logo);
+  writeFileSync(join(logo, "x.png"), "here");
+  expect(ask()).not.toBe(first);
+});

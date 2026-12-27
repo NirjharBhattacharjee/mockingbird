@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import {
   askAgain,
@@ -94,7 +94,12 @@ function onDisk(watch: string[] = [], dirs: (string | undefined)[]) {
   let newest = 0;
   const said = dirs.flatMap((dir) =>
     watch.map((name) => {
-      const s = dir ? lstatSync(join(dir, name), { throwIfNoEntry: false }) : undefined;
+      let s: Stats | undefined;
+      try {
+        if (dir) s = lstatSync(join(dir, name), { throwIfNoEntry: false });
+      } catch {
+        // A page can name what can't be a file, under a file or too long: not there.
+      }
       if (!s) return null;
       newest = Math.max(newest, s.ctimeMs);
       return [s.size, s.mtimeMs, s.ctimeMs];
