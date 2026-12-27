@@ -92,6 +92,19 @@ export function point(v: unknown, what: string): Point {
   return { x: num(p.x, `${what}.x`, 0, 1), y: num(p.y, `${what}.y`, 0, 1) };
 }
 
+/** A clip's `fit` and the `background` round its picture (#977), for the project and `render` alike. */
+export function fitted(o: { fit?: unknown; background?: unknown }, what: string) {
+  if (o.fit !== undefined && o.fit !== "contain") {
+    fail(`${what}.fit must be "contain"; got ${JSON.stringify(o.fit)}`);
+  }
+  const { background: b } = o;
+  if (b !== undefined && !(typeof b === "string" && /^#[0-9a-f]{6}$/i.test(b))) {
+    fail(`${what}.background must be a colour like "#101010"; got ${JSON.stringify(b)}`);
+  }
+  if (b !== undefined && o.fit === undefined) fail(`${what}.background needs fit: "contain"`);
+  return clean({ fit: o.fit as "contain" | undefined, background: b as string | undefined });
+}
+
 export function moves(l: unknown, what: string): Move[] {
   if (!Array.isArray(l)) fail(`${what}.moves must be a list`);
   return (l as unknown[]).map((m, i) => {

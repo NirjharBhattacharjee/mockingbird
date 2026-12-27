@@ -37,13 +37,15 @@ export function cropOf(tl: Timeline, at: number, shape: number, src: number) {
   const c = clipAt(tl.clips, at);
   if (!c) return;
   const { focus, zoom } = framing(c, at - shownFrom(c));
-  const w = Math.min(1, shape / src) / zoom;
-  const h = Math.min(1, src / shape) / zoom;
+  // A `contain` clip's window has its source's own shape.
+  const of = c.fit ? src : shape;
+  const w = Math.min(1, of / src) / zoom;
+  const h = Math.min(1, src / of) / zoom;
   return { x: clamp(focus.x - w / 2, 1 - w), y: clamp(focus.y - h / 2, 1 - h), w, h };
 }
 
 /** Where in the render (`box`) a part of the source (`crop`) shows, each from 0 to 1 of its width and height. */
-export type View = { box: Area; crop: Area };
+export type View = { box: Area; crop: Area; around?: string };
 
 /**
  * `area` of a source of width over height `src`, cut to a box of width over
@@ -79,9 +81,14 @@ export function viewsOf(tl: Timeline, at: number, shape: number, src: number): V
     ];
   }
   const crop = cropOf(tl, at, shape, src);
-  return crop && [{ box: { x: 0, y: 0, w: 1, h: 1 }, crop }];
+  if (!crop) return;
+  const c = clipAt(tl.clips, at);
+  if (!c?.fit) return [{ box: { x: 0, y: 0, w: 1, h: 1 }, crop }];
+  const [w, h] = [Math.min(1, src / shape), Math.min(1, shape / src)];
+  const box = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+  return [{ box, crop, around: c.background ?? "#000000" }];
 }
 
 /** Views that show the whole source in the whole render, as most renders do. */
 export const whole = (v: View[]) =>
-  v.length === 1 && !!v[0] && v[0].crop.w >= 0.999 && v[0].crop.h >= 0.999;
+  v.length === 1 && !!v[0] && [v[0].box, v[0].crop].every((a) => a.w >= 0.999 && a.h >= 0.999);

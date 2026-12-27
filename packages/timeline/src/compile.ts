@@ -25,6 +25,8 @@ export type Compiled = {
     to: number;
     focus?: Point;
     zoom?: number;
+    fit?: "contain";
+    background?: string;
     speed?: number;
     moves?: Move[];
     transition?: Transition;

@@ -5,7 +5,7 @@ import { effectFilters, masked, overLog, pictureSteps } from "../effects/filters
 import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
-import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
+import { fill, frame, moving, num, onFrames, opened, padded } from "./camera.ts";
 import { alike } from "./clip-sound.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
@@ -81,10 +81,14 @@ export function renderGraph(
       : `fps=${fps}`;
     // Exactly its frames, its last one held if its source has too few (#837).
     const kept = `tpad=stop_mode=clone:stop=${clip.frames},trim=end_frame=${clip.frames}`;
+    // A `contain` clip is framed, and has its effects, at its picture's own size; the pad comes last,
+    // so no grade or vignette touches the colour round it (#977).
+    const shape = clip.inner ?? size;
     const look =
       split || !clip.moves?.length
-        ? `${frame(split ? { from: 0, to: 0 } : clip, size)},${rate},${kept}`
-        : `,${rate},${kept},${moving(clip, size, fps)}`;
+        ? `${frame(split ? { from: 0, to: 0 } : clip, shape)},${rate},${kept}`
+        : `,${rate},${kept},${moving(clip, shape, fps)}`;
+    const pad = padded(clip, size);
     const tb = chained ? `,settb=1/${fps}` : "";
     // The input opens the picture's and the sound's stretches together; each takes its own.
     // A frame that starts at `to`, or less than half a frame of the video before it (#1152), is the
@@ -102,7 +106,7 @@ export function renderGraph(
       clip.held === undefined
         ? `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}${select}setpts=PTS-STARTPTS${speed},`
         : `${num(first) !== "0" ? `trim=start=${num(first)},` : ""}${select}tpad=stop_mode=clone:stop_duration=${num(late)},settb=AVTB,setpts=PTS-STARTPTS-(${num(clip.from - clip.held + ON_TIME)})/TB${speed},fps=${fps}:start_time=0:round=up,`;
-    const [width, height] = size.split("x").map(Number) as [number, number];
+    const [width, height] = shape.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
     // A subject mask's video goes through the clip's own speed and framing, so
@@ -123,9 +127,9 @@ export function renderGraph(
       ? [
           `${head}[b${i}]`,
           ...pictureSteps(effects, `[b${i}]`, `[e${i}]`, ctx, `c${i}`),
-          `[e${i}]${tb ? tb.slice(1) : "null"}[v${i}]`,
+          `[e${i}]${`${pad}${tb}`.slice(1) || "null"}[v${i}]`,
         ].join(";")
-      : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
+      : `${head}${fx.video ? `,${fx.video}` : ""}${pad}${tb}[v${i}]`;
     return audio ? `${v};${clipSound(clip, i, fps, same)}` : v;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");

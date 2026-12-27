@@ -109,6 +109,7 @@ export function outline(p: Project, file: string): string {
       c.speed && c.speed !== 1 ? `  speed ${short(c.speed)}x` : "",
       c.focus ? `  focus ${short(c.focus.x)},${short(c.focus.y)}` : "",
       c.zoom && c.zoom !== 1 ? `  zoom ${short(c.zoom)}` : "",
+      c.fit ? `  fit ${c.fit}${c.background ? ` on ${c.background}` : ""}` : "",
       c.moves?.length
         ? `  moves ${c.moves.map((m) => `${short(m.at)}s${m.zoom === undefined ? "" : ` zoom ${short(m.zoom)}`}${m.focus ? ` focus ${short(m.focus.x)},${short(m.focus.y)}` : ""}`).join("; ")}`
         : "",

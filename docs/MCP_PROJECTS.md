@@ -37,6 +37,12 @@ call and changing the cut doesn't break the timing of what's laid over it
   scaled to `size` and set to `fps` (defaults: the first clip's source), so
   a 16:9 talk and a portrait phone clip join in one 1080x1920 video. A
   source with no sound plays silence.
+- **`fit`**, `"contain"` on a clip, shows its whole picture inside the frame
+  in place of that crop (#977): a wide shot in a vertical video. The rest of
+  the frame is `background`, a colour like `"#101010"`, black without it.
+  `zoom` and `moves` still punch into the picture, which keeps its place and
+  shape, and the clip's effects change the picture and not the background. A
+  `split` ignores it, as it does `focus` and `zoom`.
 - **`texts`, `inserts` and `audio`** take the options `render`'s do. With
   `clip`, their times are seconds from that clip's start in the finished
   video, so they move with it when clips before it change; without, from
@@ -82,7 +88,7 @@ call and changing the cut doesn't break the timing of what's laid over it
 
 | Op | What it does |
 |---|---|
-| `{op: "add", type: "clip", path, from, to, focus?, zoom?, speed?, moves?, transition?, lead?, effects?, index?}` | A clip on the main track, at `index` or the end. See [Speed, moves and transitions](#speed-moves-and-transitions). |
+| `{op: "add", type: "clip", path, from, to, focus?, zoom?, fit?, background?, speed?, moves?, transition?, lead?, effects?, index?}` | A clip on the main track, at `index` or the end. See [Speed, moves and transitions](#speed-moves-and-transitions). |
 | `{op: "add", type: "text" \| "insert" \| "audio", …}` | A text, a picture or video, or a sound, with the fields above. For a sound made by a `generator`, see [Music in a project](#music-in-a-project). |
 | `{op: "add", type: "adjust", from, to, clip?, effects}` | Effects on everything under the text for its stretch. |
 | `{op: "add", type: "overlay", page, from, to, clip?}` | An HTML page over its stretch. See [Overlays](#overlays). |

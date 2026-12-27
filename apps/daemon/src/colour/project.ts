@@ -128,7 +128,11 @@ async function footageIn(
   };
   // A split shows two parts of the whole picture.
   for (const c of project.clips)
-    add(c, [c.from, c.to], project.split ? undefined : shown(W, H, framing(c, lengthOf(c) / 2)));
+    add(
+      c,
+      [c.from, c.to],
+      project.split || c.fit ? undefined : shown(W, H, framing(c, lengthOf(c) / 2)),
+    );
   for (const i of project.inserts) {
     if (i.blend && i.blend !== "normal" && !named) {
       out.left[i.id] = "it's blended over the cut";

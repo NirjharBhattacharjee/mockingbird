@@ -14,6 +14,9 @@ export type Clip = {
   to: number;
   focus?: { x: number; y: number };
   zoom?: number;
+  /** Shows the whole picture, on `background` (`#rrggbb`, default black), in place of a crop (#977). */
+  fit?: "contain";
+  background?: string;
   path?: string;
   /** A project's: played faster or slower, framed differently as it plays, and how it comes in. */
   speed?: number;
@@ -40,6 +43,8 @@ export type Area = { x: number; y: number; w: number; h: number };
 /** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece`: see inPieces (#567). */
 export type Shaped = Clip & {
   silent?: boolean;
+  /** A `contain` clip's: the size its picture is framed to, inside the video's, which `background` pads it out to. */
+  inner?: string;
   /** Its source's sound channels, as probe gives them. */
   sides?: { layout: string; channels: number };
   sdr?: string;

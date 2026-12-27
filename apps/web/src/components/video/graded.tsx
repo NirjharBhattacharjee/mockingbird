@@ -136,7 +136,11 @@ export function Graded(props: {
           <div
             data-graded-frame
             className="absolute inset-0 m-auto"
-            style={{ width: `min(100cqw, ${r * 100}cqh)`, height: `min(100cqh, ${100 / r}cqw)` }}
+            style={{
+              width: `min(100cqw, ${r * 100}cqh)`,
+              height: `min(100cqh, ${100 / r}cqw)`,
+              background: views[0]?.around,
+            }}
           >
             {views.map((v, i) => (
               <div

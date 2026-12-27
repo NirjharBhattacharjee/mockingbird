@@ -102,7 +102,12 @@ export function onFrames<T extends { start: number; end: number }>(layer: T, fps
  * `skip`, the seconds of it a trim hid (#645). `in` counts from 1, so frame
  * n (from 0) is at `(in-1)/fps` (#789).
  */
-export function moving(clip: Clip, shape: string, fps: number, skip = 0): string {
+export function moving(
+  clip: Clip & { inner?: string },
+  shape: string,
+  fps: number,
+  skip = 0,
+): string {
   const [sw = 1, sh = 1] = shape.split("x").map(Number);
   const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
   const t = skip ? `((in-1)/${fps}+${skip})` : `((in-1)/${fps})`;
@@ -132,8 +137,9 @@ export function moving(clip: Clip, shape: string, fps: number, skip = 0): string
     return tree(0, parts.length);
   };
   const z = over((s) => s.zoom);
-  const w = `(min(W,H*${a}/${b})/${z})`;
-  const h = `(min(H,W*${b}/${a})/${z})`;
+  // A `contain` clip's window has its source's own shape, which `shape` is, to a pixel.
+  const w = clip.inner ? `(W/${z})` : `(min(W,H*${a}/${b})/${z})`;
+  const h = clip.inner ? `(H/${z})` : `(min(H,W*${b}/${a})/${z})`;
   const x = `clip(${over((s) => s.focus.x)}*W-${w}/2,0,W-${w})`;
   const y = `clip(${over((s) => s.focus.y)}*H-${h}/2,0,H-${h})`;
   const corners = [
@@ -151,6 +157,22 @@ export const fill = ({ x, y, w, h }: Area, size: string) =>
   `crop=w='floor(${w}*iw/2)*2':h='floor(${h}*ih/2)*2':x='${x}*iw':y='${y}*ih',` +
   `scale=${size.replace("x", ":")}:force_original_aspect_ratio=increase,crop=${size.replace("x", ":")}`;
 
+/** The largest even size of a `source`'s shape inside `size`, both `WxH`. */
+export function inside(source: string, size: string): string {
+  const [sw = 1, sh = 1] = source.split("x").map(Number);
+  const [w = 1, h = 1] = size.split("x").map(Number);
+  const k = Math.min(w / sw, h / sh);
+  const even = (n: number, max: number) => Math.max(2, Math.min(max, Math.round((n * k) / 2) * 2));
+  return `${even(sw, w)}x${even(sh, h)}`;
+}
+
+/** The filter that pads a `contain` clip's picture out to `size`, on its background; "" for any other. */
+export function padded({ inner, background }: Clip & { inner?: string }, size: string) {
+  if (!inner || inner === size) return "";
+  const color = background ? `0x${background.slice(1)}` : "black";
+  return `,pad=${size.replace("x", ":")}:(ow-iw)/2:(oh-ih)/2:color=${color},setsar=1`;
+}
+
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
@@ -158,12 +180,17 @@ function gcd(a: number, b: number): number {
 /**
  * The filters that frame one clip: the widest window of `size`'s width to
  * height around its focus, made smaller by its zoom, scaled to `size`.
+ * A `contain` clip's `size` is its `inner` one, and the window the whole picture, divided by its zoom.
  */
-export function frame({ focus = { x: 0.5, y: 0.5 }, zoom = 1 }: Clip, size: string) {
+export function frame(
+  { focus = { x: 0.5, y: 0.5 }, zoom = 1, inner }: Clip & { inner?: string },
+  size: string,
+) {
   const [sw = 1, sh = 1] = size.split("x").map(Number);
   const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
+  const [w, h] = inner ? ["iw", "ih"] : [`min(iw,ih*${a}/${b})`, `min(ih,iw*${b}/${a})`];
   const crop =
-    `crop=w='floor(min(iw,ih*${a}/${b})/${zoom}/2)*2':h='floor(min(ih,iw*${b}/${a})/${zoom}/2)*2'` +
+    `crop=w='floor(${w}/${zoom}/2)*2':h='floor(${h}/${zoom}/2)*2'` +
     `:x='clip(${focus.x}*iw-ow/2,0,iw-ow)':y='clip(${focus.y}*ih-oh/2,0,ih-oh)'`;
   return `,${crop},scale=${size.replace("x", ":")},setsar=1`;
 }
