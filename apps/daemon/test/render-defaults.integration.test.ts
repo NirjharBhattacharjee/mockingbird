@@ -95,7 +95,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render's defaults (#977
       { from: 1, to: 2, focus: { x: 0.2, y: 0.5 } },
     ];
     expect(await last({ path: at("wide.mp4"), clips, vertical: true })).toBe(
-      "Defaults used: clips[0] cropped to the middle to fill 1080x1920, losing 68% of the picture (`focus`).",
+      "Defaults used: clips[0] cropped to the middle to fill 1080x1920, losing 68% of the picture (`focus`, or `fit`).",
     );
     expect(await last({ path: at("wide.mp4"), clips })).not.toContain("Defaults used");
   });

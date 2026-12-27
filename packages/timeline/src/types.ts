@@ -73,6 +73,10 @@ export type Clip = {
   to: number;
   focus?: Point;
   zoom?: number;
+  /** Shows the whole picture inside the frame, on `background`, where a clip is otherwise cropped to fill it (#977). */
+  fit?: "contain";
+  /** `#rrggbb` round a `contain` clip's picture; black if not set. */
+  background?: string;
   speed?: number;
   moves?: Move[];
   transition?: Transition;

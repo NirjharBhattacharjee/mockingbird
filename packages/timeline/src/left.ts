@@ -9,8 +9,10 @@ export function left(cut: Compiled, fcpxml: boolean, more: string[] = []): strin
   const fx = [...cut.clips, ...cut.inserts].filter((c) => c.effects?.length).length;
   if (fx) notes.push(`${fx} clips' and inserts' effects (grade, key, masks)`);
   if (cut.adjust.length) notes.push(`${cut.adjust.length} adjustment layers`);
-  const framed = cut.clips.filter((c) => (c.zoom ?? 1) !== 1 || c.focus || c.moves?.length).length;
-  if (framed) notes.push(`the framing of ${framed} clips (focus, zoom, moves)`);
+  const framed = cut.clips.filter(
+    (c) => (c.zoom ?? 1) !== 1 || c.focus || c.fit || c.moves?.length,
+  ).length;
+  if (framed) notes.push(`the framing of ${framed} clips (focus, zoom, moves, fit)`);
   if (cut.split) notes.push("the split screen");
   if (cut.inserts.some((i) => i.box || i.blend || i.moves?.length)) {
     notes.push("inserts' boxes, blend modes and moves (they come in full frame)");

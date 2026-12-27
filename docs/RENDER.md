@@ -9,7 +9,9 @@ rest of the architecture stays there.
 `render` builds one ffmpeg filter graph from its parameters: each clip is
 its own input, the source opened at the clip's start (`-ss`) and read for
 its length (`-t`), so only what's kept is decoded. Then a crop and scale per
-clip for framing and zoom (or two crops stacked for a split), `concat`,
+clip for framing and zoom (or two crops stacked for a split; a `fit: "contain"` clip is
+scaled inside the frame instead, and padded to it after its effects, so no grade tints
+the colour round it), `concat`,
 overlays for b-roll, then the captions and text as PNG overlays drawn by
 `packages/captions` in the pinned Chrome, and an audio graph that mixes music and
 effects under the speech with sidechain ducking. The captions are one input

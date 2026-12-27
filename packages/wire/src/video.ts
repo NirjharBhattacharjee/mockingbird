@@ -202,6 +202,9 @@ export type Bar = {
   /** A clip's framing as the project has it (`focus`, `zoom`, `moves`), so the page frames its still as the render does. */
   focus?: { x: number; y: number };
   zoom?: number;
+  /** The whole picture inside the render's frame, on `background` (`#rrggbb`, black if none). */
+  fit?: "contain";
+  background?: string;
   moves?: {
     at: number;
     focus?: { x: number; y: number };

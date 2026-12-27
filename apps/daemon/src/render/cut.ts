@@ -13,7 +13,7 @@ import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
-import { opened, stretch, timeline } from "./camera.ts";
+import { inside, opened, stretch, timeline } from "./camera.ts";
 import { checkCut } from "./check-cut.ts";
 import { colours } from "./colours.ts";
 import { DUCK, duckNote } from "./duck.ts";
@@ -149,12 +149,16 @@ async function renderCut(
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
   const { sdr, made } = colours(clips, inserts, adjust, of, !!captions?.trim() || !!texts.length);
+  // A split takes its areas from one picture, so its clips are brought to the first's size.
+  const frameSize = split ? source.size : (size ?? source.size);
   const shaped = clips.map((c, i) => ({
     ...c,
     path: copies.get(c.path ?? path),
     silent: audio && !of(c).audio,
     sides: of(c).sides,
     sdr: sdr[i],
+    // A split takes its areas from the whole picture, as `focus` and `zoom` don't apply to it either.
+    ...(c.fit && !split && { inner: inside(of(c).size, frameSize) }),
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
   // Said before any mask is made, which can take minutes.
@@ -214,8 +218,6 @@ async function renderCut(
   }
   const [laid, layers, lines] = [inserts.map(on.layer), adjust.map(on.layer), texts.map(on.layer)];
   const placed = await Promise.all(laid.map((i) => read(i, made)));
-  // A split takes its areas from one picture, so its clips are brought to the first's size.
-  const frameSize = split ? source.size : (size ?? source.size);
   const bare =
     !soundOnly &&
     !said?.trim() &&

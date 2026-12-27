@@ -55,3 +55,12 @@ describe("check", () => {
     expect(check({ version: 1, size: "1920x1080" }).size).toBe("1920x1080");
   });
 });
+
+test('a clip\'s `fit` is "contain" and its `background` a #rrggbb that needs it (#977)', () => {
+  const of = (clip: object) => () =>
+    check({ version: 1, clips: [{ id: "c1", path: "a.mp4", from: 0, to: 1, ...clip }] });
+  expect(of({ fit: "contain", background: "#10AbfF" })().clips[0]?.fit).toBe("contain");
+  expect(of({ fit: "cover" })).toThrow('clips[0].fit must be "contain"');
+  expect(of({ fit: "contain", background: "#fff" })).toThrow("clips[0].background must be");
+  expect(of({ background: "#101010" })).toThrow('clips[0].background needs fit: "contain"');
+});

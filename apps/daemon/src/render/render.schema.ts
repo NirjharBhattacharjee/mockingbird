@@ -86,6 +86,16 @@ export const RENDER_INPUT = {
             description:
               "Punch in on the focus, 1-4 (default 1). 1.1-1.2 on alternate jump cuts hides them.",
           },
+          fit: {
+            type: "string",
+            enum: ["contain"],
+            description:
+              "Show the whole picture, on `background`, in place of cropping it to fill the frame: a wide shot in a vertical video. zoom still punches in.",
+          },
+          background: {
+            type: "string",
+            description: 'The colour round a `contain` picture, like "#101010" (default black)',
+          },
           effects: {
             type: "array",
             items: { type: "object" },

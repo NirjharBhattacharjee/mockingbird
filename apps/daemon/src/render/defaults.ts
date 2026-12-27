@@ -29,7 +29,7 @@ type Edit = {
   /** The finished picture, `WxH`; none for a split or the source's own, which crop to no clip's focus. */
   size?: string;
   /** Each with the name the caller knows it by, and its own source. */
-  clips: (Pick<Clip, "focus" | "moves"> & { name: string; path: string })[];
+  clips: (Pick<Clip, "focus" | "moves" | "fit"> & { name: string; path: string })[];
   inserts: { path: string }[];
   /** The captions drawn, as SRT, how, and what was asked of their style and height. */
   captions?: string;
@@ -114,7 +114,7 @@ async function picturesSaid({ size, clips, inserts }: Edit): Promise<string[]> {
     return w / h;
   };
   const lost = clips.map((c) => {
-    if (!size || c.focus || c.moves?.some((m) => m.focus)) return 0;
+    if (!size || c.fit || c.focus || c.moves?.some((m) => m.focus)) return 0;
     const [a, b] = [shape(read.get(c.path)?.size), shape(size)];
     return 1 - Math.min(a, b) / Math.max(a, b);
   });
@@ -123,7 +123,7 @@ async function picturesSaid({ size, clips, inserts }: Edit): Promise<string[]> {
   const hdr = files.filter((f) => read.get(f)?.transfer).map((f) => basename(f));
   return [
     cropped.length
-      ? `${list(cropped, clips.length)} cropped to the middle to fill ${size}, losing ${cropped.length > 1 ? "up to " : ""}${most}% of the picture (\`focus\`)`
+      ? `${list(cropped, clips.length)} cropped to the middle to fill ${size}, losing ${cropped.length > 1 ? "up to " : ""}${most}% of the picture (\`focus\`, or \`fit\`)`
       : "",
     hdr.length ? `HDR made SDR in ${list(hdr, 0)}` : "",
   ].filter(Boolean);

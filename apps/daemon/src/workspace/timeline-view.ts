@@ -115,7 +115,9 @@ async function withMasks(clips: Timeline["clips"], file: string, p: Project) {
       if (!source || !out) return bar;
       const { from, to, speed } = c;
       const framing = p.split ? {} : { focus: c.focus, zoom: c.zoom, moves: c.moves };
-      const id = keptMask({ mask, clip: { from, to, speed, ...framing }, source, out });
+      // A `contain` clip shows its whole picture, less its zoom, as if the render had its shape.
+      const shape = !p.split && c.fit ? source : out;
+      const id = keptMask({ mask, clip: { from, to, speed, ...framing }, source, out: shape });
       return { ...bar, still: `${bar.still}&mask=${id}`, masked: "paused" as const };
     }),
   );
@@ -213,6 +215,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         ...(mainGrade(c)?.mask ? { masked: "never" as const } : {}),
         // A split stacks areas of the source instead, sent once below.
         ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
+        ...(!p.split && c.fit && { fit: c.fit, background: c.background }),
       };
     }),
     texts: p.texts.map((x) => ({

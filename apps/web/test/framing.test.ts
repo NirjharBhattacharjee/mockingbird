@@ -17,3 +17,16 @@ test("a split clip of another shape is cut to the first clip's shape before its 
   expect(viewsOf(split(16 / 9), 0, 9 / 16, 16 / 9)).toEqual(viewsOf(split(), 0, 9 / 16, 16 / 9));
   expect(viewsOf(split(), 0, 9 / 16, 16 / 9)?.[0]?.crop.x).toBe(0);
 });
+
+test("a `contain` clip's still is its whole picture, boxed in the render's shape (#977)", () => {
+  const tl = (clip: object) =>
+    ({ clips: [{ id: "c1", start: 0, length: 2, from: 0, ...clip }] }) as unknown as Timeline;
+  const [view] = viewsOf(tl({ fit: "contain" }), 0, 9 / 16, 16 / 9) ?? [];
+  expect(view?.crop).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+  expect(view?.box.h).toBeCloseTo((9 / 16) ** 2, 5);
+  expect(view?.box.y).toBeCloseTo((1 - (9 / 16) ** 2) / 2, 5);
+  expect(view?.around).toBe("#000000");
+  const zoomed = viewsOf(tl({ fit: "contain", zoom: 2, background: "#101010" }), 0, 1, 2)?.[0];
+  expect(zoomed?.crop).toEqual({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+  expect(zoomed?.around).toBe("#101010");
+});

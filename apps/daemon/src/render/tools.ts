@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import type { MusicParams } from "@mockingbird/motion";
+import { fitted } from "@mockingbird/timeline";
 import { CAPTIONS_Y, lookCaptions } from "../captions/style.ts";
 import { checkEffects } from "../effects/filters.ts";
 import { trackNotes } from "../inspect/tracks.ts";
@@ -71,6 +72,7 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
               },
             }),
             zoom: within(c.zoom, 1, 4, `clips[${i}].zoom`, 1),
+            ...fitted(c, `clips[${i}]`),
             ...(c.effects === undefined
               ? {}
               : { effects: checkEffects(c.effects, `clips[${i}].effects`) }),

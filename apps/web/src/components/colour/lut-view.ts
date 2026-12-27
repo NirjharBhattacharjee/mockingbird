@@ -19,12 +19,16 @@ uniform float size;
 uniform mat4 fix;
 uniform vec4 box[2];
 uniform vec4 crop[2];
+uniform vec3 around;
 in vec2 uv;
 out vec4 colour;
 void main() {
   // Which view of the source this point of the render is in, and where in the source that is.
   int i = uv.y >= box[1].y ? 1 : 0;
-  vec2 at = crop[i].xy + (uv - box[i].xy) / box[i].zw * crop[i].zw;
+  vec2 in_box = (uv - box[i].xy) / box[i].zw;
+  // Round a picture that doesn't fill the render, its own colour, not the grade's.
+  if (in_box != clamp(in_box, 0.0, 1.0)) { colour = vec4(around, 1.0); return; }
+  vec2 at = crop[i].xy + in_box * crop[i].zw;
   vec3 c = clamp((fix * vec4(texture(frame, at).rgb, 1.0)).rgb, 0.0, 1.0);
   colour = vec4(texture(lut, c * ((size - 1.0) / size) + 0.5 / size).rgb, 1.0);
 }`;
@@ -124,6 +128,8 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
       const v4 = (r: Area) => [r.x, r.y, r.w, r.h];
       gl.uniform4fv(box, [...v4(a.box), ...v4(b.box)]);
       gl.uniform4fv(crop, [...v4(a.crop), ...v4(b.crop)]);
+      const hex = Number.parseInt((a.around ?? "#000000").slice(1), 16);
+      gl.uniform3f(where("around"), (hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
       gl.viewport(0, 0, w, h);
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
