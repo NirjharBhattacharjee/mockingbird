@@ -1814,9 +1814,9 @@ function scene({ ctx, t, W, H, u, layer }) {
 
 // plugin/skills/motion-graphics/kit/themes.ts
 var FACES = {
-  display: 'Inter, "Noto Color Emoji", sans-serif',
-  serif: '"Charis SIL", "Noto Color Emoji", serif',
-  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
+  display: 'Inter, "Noto Color Emoji", "Noto Sans Arabic", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", "Noto Sans Arabic", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", "Noto Sans Arabic", monospace'
 };
 var THEMES = {
   night: {

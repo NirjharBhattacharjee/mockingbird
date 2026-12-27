@@ -101,19 +101,26 @@ export const offFrameWatch = `
       notes.delete(c.canvas);
       return false;
     };
+    /** The empty room a text's font leaves at its left and right, in ems: a thin letter's is wide in some fonts. */
+    const roomOf = (c, w) => {
+      const em = parseFloat(/([\\d.]+)px/.exec(c.font)?.[1]) || 10;
+      const rtl = c.direction === "rtl";
+      const before = { left: 0, right: 1, center: 0.5, start: rtl ? 1 : 0, end: rtl ? 0 : 1 }[c.textAlign] * w.width;
+      return [(before - w.actualBoundingBoxLeft) / em, (w.width - before - w.actualBoundingBoxRight) / em];
+    };
     const note = (c, text, x, y, max, paint) => {
       if (!wanted(c) || !text.trim() || (typeof paint === "string" && / 0\\)$/.test(paint))) return;
       const key = [c.font, c.textAlign, c.textBaseline, c.letterSpacing, c.wordSpacing, c.direction, c.fontStretch, c.fontVariantCaps, text].join("|");
       let s = sizes.get(key);
       if (!s) {
         const w = c.measureText(text);
-        s = { l: w.actualBoundingBoxLeft, r: w.actualBoundingBoxRight, t: w.actualBoundingBoxAscent, b: w.actualBoundingBoxDescent, width: w.width, em: parseFloat(/([\\d.]+)px/.exec(c.font)?.[1]) || 10 };
+        s = { l: w.actualBoundingBoxLeft, r: w.actualBoundingBoxRight, room: roomOf(c, w), t: w.actualBoundingBoxAscent, b: w.actualBoundingBoxDescent, width: w.width, em: parseFloat(/([\\d.]+)px/.exec(c.font)?.[1]) || 10 };
         if (sizes.size > 5000) sizes.clear();
         sizes.set(key, s);
       }
       const k = max < s.width ? max / s.width : 1;
       const m = c.getTransform();
-      add(c.canvas, [{ text, em: s.em * Math.hypot(m.c, m.d), box: boxOf(m, x - s.l * k, y - s.t, x + s.r * k, y + s.b) }], true);
+      add(c.canvas, [{ text, room: s.room, em: s.em * Math.hypot(m.c, m.d), box: boxOf(m, x - s.l * k, y - s.t, x + s.r * k, y + s.b) }], true);
     };
     for (const P of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
       const { fillText, strokeText, drawImage, clearRect, reset } = P;
@@ -135,8 +142,9 @@ export const offFrameWatch = `
         const down = Math.hypot(m.c, m.d) * Math.abs(ky);
         const edge = boxOf(m, dx, dy, dx + dw, dy + dh);
         const { width, height } = this.canvas;
-        const texts = from.texts.map(({ text, em, box: [l, t, r, b] }) => ({
+        const texts = from.texts.map(({ text, room, em, box: [l, t, r, b] }) => ({
           text,
+          room,
           em: em * down,
           box: within(boxOf(m, dx + (l - sx) * kx, dy + (t - sy) * ky, dx + (r - sx) * kx, dy + (b - sy) * ky), edge, width, height),
         }));
@@ -173,10 +181,10 @@ export const offFrameWatch = `
         if (!texts.length || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
         const at = el.getBoundingClientRect();
         const [kx, ky] = [at.width / el.width, at.height / el.height];
-        return texts.map(({ text, em, box: [l, t, r, b] }) => {
+        return texts.map(({ text, room, em, box: [l, t, r, b] }) => {
           const box = [at.left + l * kx, at.top + t * ky, at.left + r * kx, at.top + b * ky];
           within(box, [at.left, at.top, at.right, at.bottom], innerWidth, innerHeight);
-          return { text, em: em * ky, box };
+          return { text, room, em: em * ky, box };
         });
       });
     const inPage = () => {
@@ -220,11 +228,15 @@ export const offFrameWatch = `
         const p = all.at(-1);
         const gap = p && Math.max(l - p.last[2], p.last[0] - r);
         if (p && Math.abs(p.em - x.em) < 0.1 * x.em && gap < 0.6 * x.em && gap > -0.5 * x.em && Math.min(b, p.box[3]) - Math.max(t, p.box[1]) > 0.3 * Math.min(b - t, p.box[3] - p.box[1])) {
-          p.text += (gap > 0.15 * x.em || /\\s$/.test(p.end) || /^\\s/.test(x.text) ? " " : "") + x.text.trim();
+          // Between two letters there's only the room their font leaves; a space is more.
+          const [a, z] = [p.room ?? [0, 0], x.room ?? [0, 0]];
+          const room = l - p.last[2] > p.last[0] - r ? a[1] + z[0] : a[0] + z[1];
+          p.text += (gap > (0.12 + Math.max(0.03, room)) * x.em || /\\s$/.test(p.end) || /^\\s/.test(x.text) ? " " : "") + x.text.trim();
           p.end = x.text;
           p.last = x.box;
+          p.room = x.room;
           p.box = [Math.min(p.box[0], l), Math.min(p.box[1], t), Math.max(p.box[2], r), Math.max(p.box[3], b)];
-        } else all.push({ text: x.text.trim(), end: x.text, em: x.em, last: x.box, box: x.box });
+        } else all.push({ text: x.text.trim(), end: x.text, em: x.em, last: x.box, room: x.room, box: x.box });
       }
       return all;
     };

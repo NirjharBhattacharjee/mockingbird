@@ -105,6 +105,9 @@ export async function launchChrome(
       "--mute-audio",
       // Colours as the page wrote them, not as this Mac's display would show them.
       "--force-color-profile=srgb",
+      // On Linux it fitted each letter to whole pixels, so a line drawn in parts was wider or narrower
+      // than the line drawn whole, and moved from where the page measured it (#1305). A Mac never does.
+      "--font-render-hinting=none",
       // WebGL on the Mac's GPU through Metal (#270): headless Chrome otherwise
       // draws it in software (SwiftShader), far slower. If the GPU can't start,
       // Chrome gives a page no WebGL at all unless SwiftShader is allowed, so it
