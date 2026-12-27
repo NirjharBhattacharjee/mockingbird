@@ -12,6 +12,19 @@ ffmpeg encodes the frames. The tool's own text says what a page can do and how
 its time works, and `guide("motion-graphics")` covers the kit, its templates and
 how to write a page. This is what neither says.
 
+### Seeds and moments
+
+- **Seed.** `Math.random` on a page starts from `seed` (default 1), so the same
+  call draws the same frames. A page fixes its own with `mockingbird.seed = 7`,
+  set before it draws a number.
+- **Six seeds at once.** Copy
+  `plugin/skills/motion-graphics/templates/sheet.html` beside the page, put the
+  page's file name in its six frames and render it. A `<iframe data-seed="N">`
+  runs on the same clock as the page around it, at the video's size, with that
+  seed even if it sets another. It gets no video, captions or sound.
+- **`start`** saves a page with no video from that second on, to check a moment
+  without capturing what's before it. The page's sounds are left out.
+
 ### HTML pages
 
 A page can import the kit `from "KIT"`, the explainer styles `from "STYLES"`

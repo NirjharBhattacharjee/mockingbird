@@ -61,6 +61,8 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
           fps: Math.round(within(a.fps, 1, 120, "fps", 30)),
           captions: text(a.captions),
           out: to,
+          seed: Math.round(within(a.seed, 0, 2 ** 32 - 1, "seed", 1)),
+          start: seconds(a.start),
           // A project's page may read its footage and assets, from a thread too (#370).
           folders: libraryFolders(dirname(script)),
         });

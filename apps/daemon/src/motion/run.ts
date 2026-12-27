@@ -13,7 +13,7 @@ import { findChrome } from "../install/chrome.ts";
 import { fontFaces } from "../install/fonts.ts";
 import { notDraft, requireFile } from "../runtime.ts";
 import { frameLines } from "./frames.ts";
-import { withKit } from "./kit.ts";
+import { withFrames } from "./kit.ts";
 
 const MOTION_RUNNER = join(import.meta.dir, "runner.ts");
 /** A number from `min` to `max`, or `fallback` when absent; the message is mcp/args.ts's `within`, which a domain can't import. */
@@ -116,6 +116,10 @@ export type MotionOptions = {
   fps?: number;
   captions?: string;
   out?: string;
+  /** What the page's `Math.random` starts from (default 1). */
+  seed?: number;
+  /** Seconds into a page with no video at which the saved clip begins; it has no sound then. */
+  start?: number;
   /** Folders the page may read besides its own, its fonts' and the plugin's (#312). */
   folders?: string[];
 };
@@ -128,7 +132,17 @@ export type MotionOptions = {
 export function makeMotion(host: Host): Motion {
   return async function motion(
     script: string,
-    { path, size = "1080x1920", duration, fps = 30, captions, out, folders }: MotionOptions,
+    {
+      path,
+      size = "1080x1920",
+      duration,
+      fps = 30,
+      captions,
+      out,
+      folders,
+      seed,
+      start,
+    }: MotionOptions,
   ): Promise<string> {
     requireFile(script, "Script");
     if (path) requireFile(path, "File");
@@ -168,9 +182,10 @@ export function makeMotion(host: Host): Motion {
     if (!(seconds <= MOTION_MAX_SECONDS)) {
       throw new Error(`duration must be at most ${MOTION_MAX_SECONDS} s; got ${seconds}`);
     }
+    if (start && path) throw new Error("`start` is for a page with no video `path`.");
     const target = host.outputFor(path ?? script, out, false, "motion");
     const started = performance.now();
-    const page = withKit(script);
+    const { page, made } = withFrames(script);
     const options = {
       script: page,
       chrome,
@@ -185,6 +200,8 @@ export function makeMotion(host: Host): Motion {
       fonts: fontFaces(),
       folders,
       videoFilters,
+      seed,
+      start,
     };
     let said: string;
     try {
@@ -193,7 +210,7 @@ export function makeMotion(host: Host): Motion {
       rmSync(target, { force: true });
       throw error;
     } finally {
-      if (page !== script) rmSync(page, { force: true });
+      for (const copy of made) rmSync(copy, { force: true });
     }
     let frames = 0;
     let warnings: string[] = [];
@@ -222,7 +239,9 @@ export function makeMotion(host: Host): Motion {
           duck: !!t.duck,
         };
       });
-      if (sounds.length) await host.mix(target, { audio, sounds, seconds: frames / fps });
+      // A sound's `at` counts from the page's start, which isn't in this clip.
+      if (sounds.length && start) warnings.push("With `start`, the page's sounds are left out.");
+      else if (sounds.length) await host.mix(target, { audio, sounds, seconds: frames / fps });
     } catch (error) {
       rmSync(target, { force: true });
       throw error;
@@ -231,6 +250,7 @@ export function makeMotion(host: Host): Motion {
     // Which fonts drew its text, so a substitution can't hide, and any it lacked (#276).
     const families = Array.isArray(fonts) && fonts.length ? `; fonts: ${fonts.join(", ")}` : "";
     const warned = warnings.length ? `. Warning: ${warnings.join(" ")}` : "";
-    return `${target} (${clock((frames / fps) * 1000)}, ${width}x${height}, ${fps} fps), drawn in ${took} s${families}${warned}`;
+    const from = start ? ` from ${start} s` : "";
+    return `${target} (${clock((frames / fps) * 1000)}${from}, ${width}x${height}, ${fps} fps), drawn in ${took} s${families}${warned}`;
   };
 }

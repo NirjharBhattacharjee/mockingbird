@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PLUGIN } from "../guide.ts";
 
@@ -24,6 +24,10 @@ const NAMED = {
   THREE: THREE_URL,
   THREE_ADDONS: THREE_ADDONS_URL,
 };
+
+/** Where a filled-in copy of `script` goes: hidden, beside it. */
+const copyOf = (script: string) =>
+  join(dirname(script), `.${basename(script)}.${process.pid}-${Date.now()}.html`);
 
 /** An import map in a page. */
 const MAP = /<script\b[^>]*\btype\s*=\s*["']?importmap\b[^>]*>[^<]*<\/script>/gi;
@@ -51,7 +55,37 @@ export function withKit(script: string): string {
     html,
   );
   if (page === html) return script;
-  const copy = join(dirname(script), `.${basename(script)}.${process.pid}-${Date.now()}.html`);
+  const copy = copyOf(script);
   writeFileSync(copy, page);
   return copy;
+}
+
+/** A frame with its own seed, as templates/sheet.html has (#971): the part up to its `src`, and that. */
+const FRAME = /(<iframe\b(?=[^>]*\bdata-seed\b)[^>]*?\ssrc\s*=\s*")([^"]+)(?=")/gi;
+
+/**
+ * `withKit` for `script` and for each page it shows in a frame with `data-seed`, which imports the
+ * kit by name too. Returns the page to load and the copies made, for the caller to remove.
+ */
+export function withFrames(script: string): { page: string; made: string[] } {
+  const top = withKit(script);
+  const made = top === script ? [] : [top];
+  const html = readFileSync(top, "utf8");
+  const filled = new Map<string, string>();
+  const framed = html.replace(FRAME, (all, before: string, src: string) => {
+    const child = resolve(dirname(script), src);
+    if (!/\.html?$/i.test(src) || !existsSync(child)) return all;
+    let to = filled.get(child);
+    if (!to) {
+      to = withKit(child);
+      filled.set(child, to);
+      if (to !== child) made.push(to);
+    }
+    return to === child ? all : before + pathToFileURL(to).href;
+  });
+  if (framed === html) return { page: top, made };
+  const page = top === script ? copyOf(script) : top;
+  if (page !== top) made.push(page);
+  writeFileSync(page, framed);
+  return { page, made };
 }
