@@ -180,6 +180,8 @@ export type Extras = {
   detail?: boolean;
   reference?: { path: string; from?: number; to?: number };
   images?: boolean;
+  /** The thread's folder, which the pictures go in. */
+  thread?: string;
 };
 
 /** What `detail`, `reference` and `images` add to the report, a block each. */
@@ -199,7 +201,13 @@ export async function extras(path: string, o: Extras): Promise<string[]> {
     }
   }
   if (o.images) {
-    const files = await scopeImages(path, { from: o.from, to: o.to, step, sdr: o.sdr });
+    const files = await scopeImages(path, {
+      from: o.from,
+      to: o.to,
+      step,
+      sdr: o.sdr,
+      thread: o.thread,
+    });
     out.push(
       `scope pictures, averaged over the frames measured:\n${files.map((f, i) => `${SCOPE_IMAGES[i]}: ${f}`).join("\n")}`,
     );

@@ -91,7 +91,7 @@ export const inspectTools: [
       const [detail, images] = [!!a.detail, !!a.images];
       const asLog = g?.ok && g.grade.input !== "rec709";
       const more = await extras(file, {
-        ...{ from, to, every, grade, asLog, sdr, reference, detail, images },
+        ...{ from, to, every, grade, asLog, sdr, reference, detail, images, thread: threadOf() },
       });
       return [report, ...more].join("\n\n");
     },
