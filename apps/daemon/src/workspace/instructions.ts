@@ -1,7 +1,7 @@
 import { relative, sep } from "node:path";
 import type { Effort, StartOptions, ToolServer } from "@mockingbird/agents";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { videos } from "./projects.ts";
+import { readProject, videos } from "./projects.ts";
 
 /**
  * What every agent is told about where it is. The people it talks to edit
@@ -37,25 +37,44 @@ export const inThread = (servers: Record<string, ToolServer>, dir: string) =>
 export const startOptions = (
   row: WorkspaceThread,
   servers: Record<string, ToolServer>,
+  /** The folders of the project's other threads. */
+  others: string[] = [],
 ): StartOptions => ({
   dir: row.dir,
   resume: row.session,
   model: row.model,
   effort: row.effort as Effort | undefined,
   servers: inThread(servers, row.dir),
-  instructions: `${INSTRUCTIONS}\n${already(row.dir)}${row.side ? `\n${SIDE}` : ""}`,
+  instructions: `${INSTRUCTIONS}\n${already(row.dir, others)}${row.side ? `\n${SIDE}` : ""}`,
 });
 
 /**
  * The videos already in the conversation, so the agent edits the project's
  * own (empty at first) and doesn't make a second, which the user then
- * finds beside an empty first one (#401).
+ * finds beside an empty first one (#401). With them, the ideas only the
+ * project's other threads tried: a new thread starts from the project, so
+ * what nobody kept would otherwise be forgotten (#970).
  */
-function already(dir: string): string {
+function already(dir: string, others: string[]): string {
   const list = videos(dir).map(
     (v) => `"${v.name}" (${relative(dir, v.file).split(sep).join("/")})`,
   );
-  return list.length
+  const mine = new Set(tried(dir));
+  const elsewhere = [...new Set(others.flatMap(tried))].filter((idea) => !mine.has(idea));
+  const before = elsewhere.length
+    ? `\n- Ideas tried for this project's videos in other conversations, for your information: ${elsewhere.map((idea) => JSON.stringify(idea)).join(", ")}.`
+    : "";
+  const here = list.length
     ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, before you make another. While you're exploring you may make several tries, each its own video. When the user keeps this conversation's work, every video you made or changed here goes into their project, tries included, so tell them which there are before they keep.`
     : "- This project has no video yet: make one, videos/<name>/project.json, named after the project.";
+  return `${here}${before}`;
+}
+
+/** What the videos in `dir` say was tried. A folder or file that can't be read says nothing. */
+function tried(dir: string): string[] {
+  try {
+    return videos(dir).flatMap((v) => readProject(v.file)?.tried ?? []);
+  } catch {
+    return [];
+  }
 }

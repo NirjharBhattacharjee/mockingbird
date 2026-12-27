@@ -43,8 +43,8 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
     {
       name: "render",
       description: thread
-        ? "Render an `edit` project to MP4, with captions made from its clips' words. Returns the new file's path and length, and never overwrites a file."
-        : "Render an `edit` project to MP4 (`project`), or cut clips out of one video and join them (`path` and `clips`), for a Short, Reel or long-form video. You choose the clips (cut on word ends from `transcribe` with `words: true`) and write the captions; this runs ffmpeg on the Mac. A project's captions are made from its clips' words when it renders. Returns the new file's path and length. It never overwrites a file.",
+        ? "Render an `edit` project to MP4, with captions made from its clips' words. Returns the new file's path and length, and never overwrites a file. Another version's draft is cheap: it redraws only what differs (`edit` with `from`)."
+        : "Render an `edit` project to MP4 (`project`), or cut clips out of one video and join them (`path` and `clips`), for a Short, Reel or long-form video. You choose the clips (cut on word ends from `transcribe` with `words: true`) and write the captions; this runs ffmpeg on the Mac. A project's captions are made from its clips' words when it renders. Returns the new file's path and length. It never overwrites a file. Another version's draft is cheap: a project copied with `edit`'s `from` redraws only what differs.",
       inputSchema: thread ? THREAD_RENDER_INPUT : RENDER_INPUT,
       // Absolute paths, since ffmpeg runs in a temp folder.
       run: async (a, call) => {

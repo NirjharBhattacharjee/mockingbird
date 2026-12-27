@@ -246,6 +246,19 @@ export const KINDS = [
   ["adjust", adjust],
 ] as const;
 
+/** Each line is one idea: short and few, since every conversation on the video is told them all. */
+function tried(v: unknown): string[] {
+  if (!Array.isArray(v)) fail("tried must be a list of lines, one for each idea");
+  const lines = v as unknown[];
+  if (lines.length > 50) fail("tried holds 50 ideas at most: drop the oldest");
+  return lines.map((line, i) => {
+    const s = str(line, `tried[${i}]`);
+    if (s.length > 200 || /[\r\n]/.test(s))
+      fail(`tried[${i}] must be one line, 200 letters at most`);
+    return s;
+  });
+}
+
 /** `v` as a project, or an error naming what's wrong in it; `notes` reads an old file (`leads`). */
 export function check(v: unknown, notes?: string[]): Project {
   const o = obj(v, "the project", [
@@ -258,6 +271,7 @@ export function check(v: unknown, notes?: string[]): Project {
     "loudness",
     "ducking",
     "look",
+    "tried",
     "transcription",
     "words",
     "clips",
@@ -285,6 +299,7 @@ export function check(v: unknown, notes?: string[]): Project {
     loudness: maybe(o.loudness, loudness),
     ducking: maybe(o.ducking, ducking),
     look: maybe(o.look, (l) => look(l, "look")),
+    tried: maybe(o.tried, tried),
     transcription: maybe(o.transcription, transcription),
     words: maybe(o.words, fixList),
     clips: list("clips").map((c, i) => clip(c, `clips[${i}]`)),

@@ -1,5 +1,6 @@
 export { check } from "./check.ts";
 export { type Compiled, compile } from "./compile.ts";
+export { copy } from "./copy.ts";
 export {
   type Gaps,
   places,
