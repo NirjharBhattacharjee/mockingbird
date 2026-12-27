@@ -56,8 +56,9 @@ template nor the kit: plain HTML, CSS, SVG, canvas or WebGL all work, and
    cut. Pick the hook, the keywords, the callouts or the scenes, and change
    whatever in the template doesn't suit.
 5. **Check stills before the whole thing.** `motion` with `duration` set to
-   a few seconds renders the start; for a moment in the middle, render
-   that stretch. A 25 s 1080x1920 short at 60 fps takes about a minute on an M3.
+   a few seconds renders the start. For a moment in the middle of a page
+   with no video, give `start` (`duration` stays the page's length, so
+   `start: 40, duration: 40.04` is one frame); over a video, render that stretch. A 25 s 1080x1920 short at 60 fps takes about a minute on an M3.
 6. **Draw it**: `motion` with `script` (the page), `path` (the cut), `captions`, and
    `fps` matching the cut (`ffprobe -v error -select_streams v:0
    -show_entries stream=r_frame_rate -of csv=p=0 <cut>`). The `audio`
@@ -265,7 +266,9 @@ can drift on the next.
   it. Frames can build on the ones before them: step once per `m.frame`, since
   `blur` calls `draw` four times a frame, and set `everyFrame = true` to keep the
   video's frames ([below](#3d-threejs-webgl-and-webgpu)). `Math.random()` is
-  seeded, so renders match. `setTimeout`, `Date` and `crypto.getRandomValues()`
+  seeded, so renders match. `motion`'s `seed`, or `mockingbird.seed = 7` in
+  the page before it draws, picks other numbers; to compare six, copy
+  [templates/sheet.html](./templates/sheet.html) beside the page. `setTimeout`, `Date` and `crypto.getRandomValues()`
   differ from run to run. Work things out once from `m.cues` and keep them at
   module level.
 - Wrap each element in `k.layer(() => …)` so transforms and shadows don't

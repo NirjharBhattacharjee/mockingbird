@@ -93,6 +93,7 @@ export function pageClock(
   epoch: number,
   fonts: PageFont[] = [],
   webgpu = true,
+  seed = 1,
 ): string {
   return `(() => {
   ${pageFonts(fonts)}
@@ -110,10 +111,21 @@ export function pageClock(
   Date.now = () => ${epoch} + now;
   window.requestAnimationFrame = (cb) => (callbacks.set(++ids, cb), ids);
   window.cancelAnimationFrame = (id) => callbacks.delete(id);
+  // A frame given data-seed draws with that seed, whatever its own page sets (#971).
+  const given = window.frameElement?.getAttribute("data-seed");
   let seed = 1;
+  let state = 1;
+  const useSeed = (v) => {
+    const n = Number(v);
+    if (!(Number.isInteger(n) && n >= 0 && n <= 4294967295))
+      throw new Error("a seed has to be a whole number from 0 to 4294967295; got " + JSON.stringify(v));
+    seed = n;
+    state = n | 0;
+  };
+  useSeed(given ?? ${JSON.stringify(seed)});
   Math.random = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), 1 | state);
     x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
   };
@@ -188,6 +200,15 @@ export function pageClock(
   let each = true;
   const m = ${JSON.stringify(scene)};
   window.mockingbird = m;
+  // Not enumerable, so a page that lists or copies m sees what it always did.
+  Object.defineProperty(m, "seed", {
+    get: () => seed,
+    set: (v) => {
+      if (given === null || given === undefined) useSeed(v);
+    },
+  });
+  /** The clocks of the frames with their own seed, which this page's clock drives (#971). */
+  let frames = [];
   // Whether the page read its cues is noted, on the top page from a frame too, so a cached
   // drawing is made again for other words only when it read them (#974).
   let cues = m.cues;
@@ -216,6 +237,13 @@ export function pageClock(
       gpuCheck();
       read = asked();
       each = m.everyFrame !== false;
+      frames = [...document.querySelectorAll("iframe[data-seed]")].map((f) => f.contentWindow?.__mockingbird).filter(Boolean);
+      for (const frame of frames) {
+        const { errors: failed } = await frame.ready();
+        if (failed.length) throw new Error(failed[0]);
+        // Shown smaller than the video, so it isn't looked at for text the video's edge cuts.
+        frame.lookAway();
+      }
       if (m.everyFrame !== undefined && typeof m.everyFrame !== "boolean")
         warnings.add("mockingbird.everyFrame has to be true or false, so " + JSON.stringify(m.everyFrame) + " was ignored.");
       return { ...read, errors, audio: JSON.parse(read.audio) };
@@ -250,6 +278,7 @@ export function pageClock(
             throw e;
           });
         }
+        for (const frame of frames) await frame.step(f, f, "", shown && f === to);
         seek();
         // A font draw used for the first time loads now; the frame waits for it.
         await document.fonts.ready;
@@ -274,6 +303,11 @@ export function pageClock(
       checkFonts(true);
       this.check();
       late();
+      for (const frame of frames) {
+        const said = await frame.done();
+        for (const f of said.fonts) fontsSeen.add(f);
+        for (const w of said.warnings) warnings.add(w);
+      }
       const last = asked();
       for (const k of Object.keys(last))
         if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");

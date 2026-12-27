@@ -32,6 +32,8 @@ type RenderOptions = {
    * them, so a frame looks as it does from 0; only capturing is skipped.
    */
   start?: number;
+  /** What the page's `Math.random` starts from (default 1), unless it sets `mockingbird.seed` (#971). */
+  seed?: number;
   video?: string;
   /** Whether `video` has sound to keep. */
   audio?: boolean;
@@ -91,6 +93,7 @@ async function render(
     fps,
     duration,
     start = 0,
+    seed = 1,
     video,
     audio = false,
     cues = [],
@@ -131,6 +134,7 @@ async function render(
     Date.now(),
     fonts,
     gpu === "webgpu" || process.platform !== "darwin",
+    seed,
   );
   let chrome: Chrome | undefined;
   let encoder: Subprocess<"pipe", "ignore", "pipe"> | undefined;
