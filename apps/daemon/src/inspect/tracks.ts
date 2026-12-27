@@ -3,6 +3,7 @@ import { TRACK, tracksOf } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { fineClock } from "../clock.ts";
 import { clockOf } from "./clock.ts";
+import { gapsOf } from "./gaps.ts";
 import { isStream } from "./stream.ts";
 
 /** A track whose loudest sample is under this, in dBFS, holds nothing anyone would hear. */
@@ -40,8 +41,13 @@ async function silent(path: string): Promise<boolean> {
  */
 export async function streamNote(path: string): Promise<string> {
   if (!isStream(path)) return "";
-  const { gaps, unused } = await clockOf(path);
-  const at = gaps.map((g) => `${g.seconds.toFixed(1)} s at [${fineClock(g.at * 1000)}]`);
+  const { unused } = await clockOf(path);
+  const gaps = await gapsOf(path);
+  const some = gaps.some((g) => g.what);
+  const at = gaps.map(
+    (g) =>
+      `${some ? `no ${g.what ?? "picture or sound"}` : "nothing in it"} for ${g.seconds.toFixed(1)} s at [${fineClock(g.at * 1000)}]`,
+  );
   return [
     ...(unused
       ? [
@@ -50,7 +56,7 @@ export async function streamNote(path: string): Promise<string> {
       : []),
     ...(at.length
       ? [
-          `Note: the clock of ${path} starts again partway, and mockingbird reads it with nothing in it for ${at.join(", ")}. The recording has no such gap: cut around it.`,
+          `Note: the clock of ${path} starts again partway, and mockingbird reads it with ${at.join(", ")}. The recording has no such gap: ${some ? "where only one of picture and sound is missing, the other plays on, and cutting around it loses that" : "cut around it"}.`,
         ]
       : []),
   ]
