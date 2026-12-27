@@ -170,6 +170,15 @@ export const CUE_BREAKS = {
   pauseSeconds: { min: 0.05, max: 5, fallback: 0.5 },
 };
 
+/** How a ducked sound is turned down under the speech, and the range of each: ffmpeg's sidechaincompress settings. */
+export type Ducking = { threshold?: number; ratio?: number; attack?: number; release?: number };
+export const DUCKING = {
+  threshold: [0.000976563, 1],
+  ratio: [1, 20],
+  attack: [0.01, 2000],
+  release: [0.01, 9000],
+} as const;
+
 /** Word-by-word captions, made for the cut as it is when it's rendered. */
 export type Captions = {
   perCue?: number;
@@ -212,6 +221,10 @@ export type Project = {
    * sound and brings it to `target` LUFS with a `gain` on its clips.
    */
   level?: { target: number };
+  /** The finished sound's loudness in LUFS, or "off" to leave it as it's mixed (#977); render's own if not set. */
+  loudness?: number | "off";
+  /** How `duck` sounds are turned down, over render's defaults (#977). */
+  ducking?: Ducking;
   look?: ProjectLook;
   /**
    * The Whisper model (a file in models/) and language its words are heard

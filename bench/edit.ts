@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { mcpTools } from "../apps/daemon/src/mcp/tools.ts";
+import { evaluate, report } from "../evals/output.ts";
 
 const out = resolve(process.argv[2] ?? "edit-out");
 mkdirSync(out, { recursive: true });
@@ -60,3 +61,7 @@ for (const at of [0.5, 3]) {
   ffmpeg(["-ss", String(at), "-i", final, "-frames:v", "1", join(out, `still-${at}s.png`)]);
 }
 console.log(`stills in ${out}`);
+
+const checks = await evaluate(final);
+console.log(report(checks));
+if (checks.some((c) => c.verdict === "fail")) process.exit(1);

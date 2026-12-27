@@ -7,7 +7,7 @@ export {
   sections,
   windowLevels,
 } from "./stats.ts";
-export { tempo } from "./tempo.ts";
+export { early, tempo } from "./tempo.ts";
 export { holed, onClock, sawTracks, soundInput, startsOf, TRACK, tracksOf } from "./track.ts";
 export {
   decodeWav,

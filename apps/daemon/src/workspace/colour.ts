@@ -94,7 +94,7 @@ function slow(work: Promise<unknown>): Response {
   const body = new ReadableStream<Uint8Array>({
     start(c) {
       beat = setInterval(() => send(c, " "), BEAT_MS);
-      work
+      void work
         .then(
           (answer) => answer,
           (error) => ({ error: sentence(error) }),

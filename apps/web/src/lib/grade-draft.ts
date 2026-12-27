@@ -12,7 +12,10 @@ import { whenAnswered } from "./use-change";
  * keeps a message, so moving between clips or tabs, or a reload, keeps
  * them. Only what's away from the defaults is stored. A draft holds `g`,
  * the grade the controls show; `base`, the saved grade it was moved from;
- * and `sent`, the grade a save is carrying, with `by`, which save that was.
+ * and `sent`, the grade a save is carrying, with `by`, which save that was,
+ * and `landed` once the server said yes to it. It's kept under its clip's id
+ * and file name (`clipKey`), so a new clip given a deleted one's id doesn't
+ * take it, and `away` while the video has no such clip (`follow`).
  * What the server saved then says what became of it (`settle`).
  */
 export type Draft = {
@@ -20,15 +23,16 @@ export type Draft = {
   base: Partial<Grade>;
   sent?: Partial<Grade>;
   by?: number;
+  landed?: true;
+  away?: true;
 };
 type Drafts = Record<string, Draft>;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const KEY = "mockingbird:grade:";
-const VIEW = "mockingbird:colour-view";
 const EMPTY: Drafts = {};
 
-const session = (): Storage | undefined => {
+export const session = (): Storage | undefined => {
   try {
     return globalThis.sessionStorage;
   } catch {
@@ -37,8 +41,8 @@ const session = (): Storage | undefined => {
 };
 
 export const full = (p: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...p });
-/** A clip of a video: two videos can each have a clip c1. */
-export const clipKey = (video: string, clip: string) => `${video}\n${clip}`;
+/** A clip of a video, from the file named `file`: two videos can each have a clip c1. */
+export const clipKey = (video: string, clip: string, file: string) => `${video}\n${clip}\n${file}`;
 
 const cache = new Map<string, Drafts>();
 const heard = new Set<() => void>();
@@ -78,6 +82,17 @@ export function setDraft(
     else store?.removeItem(KEY + thread);
   } catch {
     // Full or switched off: the drafts live as long as the page does.
+  }
+  tell();
+}
+
+/** Drops a deleted thread's drafts: there's nothing left to save them to. */
+export function dropGrades(thread: string, store: Store | undefined = session()) {
+  cache.set(thread, EMPTY);
+  try {
+    store?.removeItem(KEY + thread);
+  } catch {
+    // As above.
   }
   tell();
 }
@@ -122,11 +137,38 @@ export function unsend(thread: string, by: number, store: Store | undefined = se
     if (d.sent && d.by === by) setDraft(thread, k, { g: d.g, base: d.base }, store);
 }
 
-/** The keys of `video`'s drafts whose clip isn't in it any more, deleted by the person or the agent. */
-export const gone = (drafts: Drafts, video: string, clips: string[]) =>
-  Object.keys(drafts).filter(
-    (k) => k.startsWith(clipKey(video, "")) && !clips.includes(k.slice(video.length + 1)),
-  );
+/**
+ * Save `by` landed: closing the page stops asking about what it carried, though the drafts
+ * stay until the video is fetched again, so the open tab doesn't flash the old grade.
+ */
+export function land(thread: string, by: number, store: Store | undefined = session()) {
+  for (const [k, d] of Object.entries(draftsOf(thread, store)))
+    if (d.sent && d.by === by) setDraft(thread, k, { ...d, landed: true }, store);
+}
+
+/**
+ * Marks which of `video`'s drafts have no clip to show on: deleted, or its id now on another
+ * file. They're hidden and not asked about, but kept, so an undo brings them back. A draft
+ * from before file names were kept takes its clip's.
+ */
+export function follow(
+  thread: string,
+  video: string,
+  clips: { id: string; label: string }[],
+  store: Store | undefined = session(),
+) {
+  for (const [key, d] of Object.entries(draftsOf(thread, store))) {
+    const [of, id, file] = key.split("\n");
+    if (of !== video) continue;
+    const clip = clips.find((c) => c.id === id);
+    const here = !!clip && (file === undefined || clip.label === file);
+    const to = here ? clipKey(video, clip.id, clip.label) : key;
+    if (to === key && here === !d.away) continue;
+    const { away: _, ...rest } = d;
+    if (to !== key) setDraft(thread, key, undefined, store);
+    setDraft(thread, to, here ? rest : { ...rest, away: true }, store);
+  }
+}
 
 /** When the thread's last save landed, while the page is open. */
 export const lastSaved = (thread: string) => savedAt.get(thread);
@@ -147,30 +189,28 @@ export function useDrafts(thread: string) {
   return { drafts, saved };
 }
 
-/** The Colour page used last, so the tab opens on it again. */
-export function storedView(store: Store | undefined = session()): string | undefined {
-  try {
-    return store?.getItem(VIEW) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-export function storeView(view: string, store: Store | undefined = session()) {
-  try {
-    store?.setItem(VIEW, view);
-  } catch {
-    // As above.
-  }
-}
+/** A draft to ask about before closing: not a hidden one, or one saved and unmoved since. */
+const waiting = (d: Draft) => !(d.away || (d.landed && d.sent && same(full(d.g), full(d.sent))));
 
 /**
  * Whether any grade in this page is unsaved, so closing it asks first:
  * also one kept from before a reload in a thread not opened since.
  */
-export function anyDraft(store: Pick<Storage, "length" | "key"> | undefined = session()) {
-  if ([...cache.values()].some((d) => d !== EMPTY)) return true;
+export function anyDraft(
+  store: (Pick<Storage, "length" | "key"> & Partial<Store>) | undefined = session(),
+) {
+  if ([...cache.values()].some((d) => Object.values(d).some(waiting))) return true;
   try {
-    for (let i = 0; i < (store?.length ?? 0); i++) if (store?.key(i)?.startsWith(KEY)) return true;
+    for (let i = 0; i < (store?.length ?? 0); i++) {
+      const k = store?.key(i);
+      if (!k?.startsWith(KEY) || cache.has(k.slice(KEY.length))) continue;
+      try {
+        const kept = JSON.parse(store?.getItem?.(k) as string) as Drafts;
+        if (Object.values(kept).some(waiting)) return true;
+      } catch {
+        return true; // Can't be read, so it's asked about.
+      }
+    }
   } catch {
     // As above.
   }
@@ -192,12 +232,13 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   const { hand, thread } = e;
   const { drafts, saved: savedTime } = useDrafts(thread.id);
   const saved = clip.grade ?? GRADE_DEFAULTS;
-  const key = clipKey(tl.name, clip.id);
+  const keyOf = (c: Bar) => clipKey(tl.name, c.id, c.label);
+  const key = keyOf(clip);
   const mine = drafts[key];
   // The same object until the draft or the saved grade changes: the player's view follows it.
   const g = useMemo(() => (mine ? full(mine.g) : saved), [mine, saved]);
   const off = thread.running || thread.waiting;
-  const of = (c: Bar) => drafts[clipKey(tl.name, c.id)];
+  const of = (c: Bar) => drafts[keyOf(c)];
   const unsaved = tl.clips.filter((c) => of(c));
   const conflicts = hand.busy
     ? []
@@ -207,15 +248,8 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   // on from what was saved when it moved since. Not while a save is out.
   useEffect(() => {
     if (hand.busy) return;
-    // A deleted clip's draft can't be seen or discarded, and would keep closing the page asking.
-    for (const k of gone(
-      draftsOf(thread.id),
-      tl.name,
-      tl.clips.map((c) => c.id),
-    ))
-      setDraft(thread.id, k, undefined);
     for (const c of tl.clips) {
-      const k = clipKey(tl.name, c.id);
+      const k = clipKey(tl.name, c.id, c.label);
       const d = draftsOf(thread.id)[k];
       const s = d && settle(d, c.grade ?? GRADE_DEFAULTS);
       if (s === "clear") setDraft(thread.id, k, undefined);
@@ -225,7 +259,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
 
   /** Sets clip `c`'s grade to `next`, read fresh so moves faster than a render all count. */
   const put = (c: Bar, next: (now: Grade) => Grade) => {
-    const k = clipKey(tl.name, c.id);
+    const k = keyOf(c);
     const d = draftsOf(thread.id)[k];
     const was = c.grade ?? GRADE_DEFAULTS;
     setDraft(thread.id, k, moved(d, was, next(d ? full(d.g) : was)));
@@ -239,12 +273,17 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
     const by = newSave();
     for (const c of unsaved) {
       const d = of(c) as Draft;
-      setDraft(thread.id, clipKey(tl.name, c.id), { ...d, sent: d.g, by });
+      const { landed: _, ...rest } = d;
+      setDraft(thread.id, keyOf(c), { ...rest, sent: d.g, by });
     }
     // This save's own answer, kept even if Colour is closed before it comes (#675).
     const id = thread.id;
     whenAnswered(
-      (ok) => (ok ? markSaved(id) : unsend(id, by)),
+      (ok) => {
+        if (!ok) return unsend(id, by);
+        land(id, by);
+        markSaved(id);
+      },
       () =>
         hand.edit(
           tl.name,
@@ -284,7 +323,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
     conflicts: conflicts.map((c) => tl.clips.indexOf(c) + 1),
     /** Back to what's saved, on every clip. */
     discard: () => {
-      for (const c of unsaved) setDraft(thread.id, clipKey(tl.name, c.id), undefined);
+      for (const c of unsaved) setDraft(thread.id, keyOf(c), undefined);
     },
     everyClip: () => {
       if (!off) for (const c of tl.clips) put(c, () => g);
@@ -292,7 +331,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
     /** A clip with a draft changed under it (the agent, or going back to a version): keep the draft over it, or take the agent's. */
     resolve: (keepMine: boolean) => {
       for (const c of conflicts) {
-        const k = clipKey(tl.name, c.id);
+        const k = keyOf(c);
         const d = of(c) as Draft;
         setDraft(
           thread.id,

@@ -19,8 +19,17 @@ import {
 } from "./read.ts";
 import { fontName, TEXT_SIZE, type Text } from "./text.ts";
 import { transcription } from "./transcription.ts";
-import type { Adjust, Captions, Clip, Generated, Insert, Project, Sound } from "./types.ts";
-import { attached, CUE_BREAKS, lengthOf, TRANSITIONS } from "./types.ts";
+import type {
+  Adjust,
+  Captions,
+  Clip,
+  Ducking,
+  Generated,
+  Insert,
+  Project,
+  Sound,
+} from "./types.ts";
+import { attached, CUE_BREAKS, DUCKING, lengthOf, TRANSITIONS } from "./types.ts";
 
 const CLIP = [
   "id",
@@ -191,6 +200,27 @@ function level(v: unknown): { target: number } | undefined {
   return { target: o.target === undefined ? -16 : num(o.target, "level.target", -30, -6) };
 }
 
+/** A target in LUFS, in `level`'s range, or "off" (or false): the project's `loudness`. */
+function loudness(v: unknown): number | "off" {
+  if (v === "off" || v === false) return "off";
+  if (typeof v !== "number" || !(v >= -30 && v <= -6)) {
+    fail(`loudness must be from -30 to -6 LUFS, or "off"; got ${JSON.stringify(v)}`);
+  }
+  return v as number;
+}
+
+/** Each setting it gives in its range, refused as render's own `ducking` is. */
+function ducking(v: unknown): Ducking {
+  const o = obj(v, "ducking", Object.keys(DUCKING));
+  for (const [k, [min, max]] of Object.entries(DUCKING)) {
+    const n = o[k];
+    if (n !== undefined && !(typeof n === "number" && n >= min && n <= max)) {
+      fail(`ducking.${k} must be from ${min} to ${max}; got ${JSON.stringify(n)}`);
+    }
+  }
+  return clean(o);
+}
+
 function size(v: unknown): string {
   const m = /^(\d+)x(\d+)$/.exec(String(v));
   const [w, h] = [Number(m?.[1]), Number(m?.[2])];
@@ -220,6 +250,8 @@ export function check(v: unknown, notes?: string[]): Project {
     "split",
     "captions",
     "level",
+    "loudness",
+    "ducking",
     "look",
     "transcription",
     "words",
@@ -245,6 +277,8 @@ export function check(v: unknown, notes?: string[]): Project {
     }),
     captions: maybe(o.captions, (c) => captions(c, "captions")),
     level: maybe(o.level, (v) => level(v)),
+    loudness: maybe(o.loudness, loudness),
+    ducking: maybe(o.ducking, ducking),
     look: maybe(o.look, (l) => look(l, "look")),
     transcription: maybe(o.transcription, transcription),
     words: maybe(o.words, fixList),

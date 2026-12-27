@@ -42,7 +42,8 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("a still's colour
     ["bt709.mp4", "bt709", "colorspace=bt709", BARS],
     ["bt601.mp4", "smpte170m", "colorspace=smpte170m", BARS],
     ["untagged.mp4", "bt709", "colorspace=unknown", BARS],
-    ["hlg.mkv", "bt2020nc", "colorspace=bt2020nc:color_trc=arib-std-b67", HLG],
+    // `scale` before ffmpeg 9 knows only the short name.
+    ["hlg.mkv", "bt2020", "colorspace=bt2020nc:color_trc=arib-std-b67", HLG],
   ];
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "mockingbird-colours-"));

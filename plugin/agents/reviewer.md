@@ -33,9 +33,11 @@ does not make a landscape demo a vertical social short.
    were given and compare. With no source path, say the size wasn't checked.
 2. **Sound.** mockingbird's `audio_stats` on the video.
    A sample peak at full scale is clipped, which fails, and so does a video
-   that's silent all through. The aim is −14 LUFS ±1 with a true peak at or
-   below −1 dBTP. A render below −15 LUFS usually means the source was under
-   −44 LUFS, where the gain stops at +30 dB, and `render`'s result says so
+   that's silent all through. The aim is the project file's `loudness` ±1, or
+   −14 LUFS ±1 when it sets none or there's no project file, with a true peak
+   at or below −1 dBTP. With `loudness` at `"off"` the level has no aim, only
+   the peak. A render under its aim usually means the source was more than
+   30 dB below it, where the gain stops, and `render`'s result says so
    (`gain clamped at +30 dB`). With music under speech, the aim between
    phrases is 18 to 24 dB under the voice. Music
    closer than that may rise in the pauses on purpose; if it covers words,

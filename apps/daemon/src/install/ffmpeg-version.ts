@@ -4,15 +4,16 @@ import { keptProbe } from "./probes.ts";
 
 /**
  * Below 6.0 loudness can't be measured (`ebur128=framelog=quiet`), below 6.1
- * no off-grid draft proxy (`-enc_time_base demux`), and on 6.1 a render with
- * every effect deadlocks.
+ * no off-grid draft proxy (`-enc_time_base demux`), on 6.1 a render with every
+ * effect deadlocks, and on 7.x J/L cuts at batch seams drift 0.2 s and HEIC
+ * handling fails (#1073).
  */
-export const FFMPEG_MIN = "7.0";
+export const FFMPEG_MIN = "8.0";
 
 const HOW: Partial<Record<NodeJS.Platform, string>> = {
   win32: "`winget upgrade Gyan.FFmpeg`",
   linux:
-    "a newer release of your distribution (Ubuntu 26.04 LTS has 8.0 and Debian 13 has 7.1), or a build from https://ffmpeg.org/download.html",
+    "a newer release of your distribution (Ubuntu 26.04 LTS has 8.0), or a build from https://ffmpeg.org/download.html",
 };
 
 /** Where Homebrew links its ffmpeg, on Apple Silicon and on Intel. */

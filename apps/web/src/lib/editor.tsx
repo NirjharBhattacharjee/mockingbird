@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Hand, Picked } from "@/components/video/picture";
 import { useWorkspace } from "./context";
+import { follow } from "./grade-draft";
 import { onTimeline } from "./library";
 import { stillThere } from "./pick";
 import { useChange } from "./use-change";
@@ -126,6 +127,10 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   useEffect(() => {
     if (picked && tl && !stillThere(tl, picked.kind, picked.id)) setPicked(undefined);
   }, [tl, picked]);
+  // Unsaved grades follow their clips, with Colour shut too (#952).
+  useEffect(() => {
+    if (!state.stale) for (const t of video.timelines) follow(thread.id, t.name, t.clips);
+  }, [video, state.stale, thread.id]);
   // A no said while the rows are shut, such as one left from before the person moved away, opens them.
   useEffect(() => {
     if (change.error) setOpen(true);

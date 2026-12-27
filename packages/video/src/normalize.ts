@@ -1,6 +1,6 @@
 import { existsSync, linkSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { onClock, tempo } from "@mockingbird/audio";
+import { early, onClock, tempo } from "@mockingbird/audio";
 import { runBoundedProcess } from "./process.ts";
 
 /** ffmpeg counts both streams from the file's first timestamp, so `from` and `to` need no shift. */
@@ -107,7 +107,7 @@ export async function normalizeScreen(source: NormalizationSource, options: Norm
         "-map",
         "0:a:0?",
         "-af",
-        `${onClock()},atrim=start=${from}:end=${to},asetpts=PTS-STARTPTS,${tempo(speed)}`,
+        `${onClock()},atrim=start=${from}:end=${to},asetpts=PTS-STARTPTS,adelay=${early(speed) * 1000}:all=1,${tempo(speed)}`,
         "-c:a",
         "aac",
       );

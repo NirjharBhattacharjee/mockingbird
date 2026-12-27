@@ -40,7 +40,7 @@ test("speed and transitions set where each clip starts and how long the cut is",
   // atempo takes 0.5-2 a step.
   expect(tempo(2)).toBe("atempo=2");
   expect(tempo(4)).toBe("atempo=2,atempo=2");
-  expect(tempo(0.25)).toBe("atempo=0.5,atempo=0.5");
+  expect(tempo(0.25)).toBe("aresample=48000,atempo=0.5,atempo=0.5");
   expect(tempo(1.5)).toBe("atempo=1.5");
 });
 

@@ -111,7 +111,7 @@ function make(
 ) {
   if (existsSync(file)) return Promise.resolve(file);
   const known = making.get(key);
-  if (known) return known;
+  if (known !== undefined) return known;
   const made = turn(async () => {
     if (!Bun.which("ffmpeg")) return;
     mkdirSync(folder, { recursive: true });

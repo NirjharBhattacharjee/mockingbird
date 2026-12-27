@@ -16,15 +16,28 @@ export function clipSound(clip: Shaped & Placed, i: number, fps: number, same: s
   return `${soundOf(clip, i, ctx)}${fitted(i, has, heard, clip.hush)}${same}[a${i}]`;
 }
 
+/**
+ * A sound of `seconds` as it was, but it only ends once what reads it asks for more than it has.
+ * Before ffmpeg 8, acrossfade stopped when its second sound had ended, faded or not, and a short
+ * clip that arrived whole while the first still played was lost, with everything after it early
+ * (#1073). apad gives its first 4096 samples of silence unasked and the rest when asked; none of
+ * them are kept, as each frame of them starts where the sound ends.
+ */
+const endsLast = (seconds: number) =>
+  `apad=pad_len=8192,aselect='lt(t,${num(seconds)}-0.5/sample_rate)'`;
+
 /** The clips' sounds [a0], [a1], … joined one after another into [speech]: see `chain`. */
 export function chainSounds(clips: (Clip & Placed)[], fps: number): string[] {
   let a = "[a0]";
   return clips.slice(1).map((c, k) => {
+    const i = k + 1;
     const heard = (clips[k] as Placed).heard.to - c.heard.from;
-    const next = k + 2 === clips.length ? "[speech]" : `[ja${k + 1}]`;
+    const next = i + 1 === clips.length ? "[speech]" : `[ja${i}]`;
     // How many frames of each overlap: none if the transition is shorter than half a frame.
-    const how = c.transition && heard > 0 ? `acrossfade=d=${heard / fps}` : "concat=n=2:v=0:a=1";
-    const step = `${a}[a${k + 1}]${how}${next}`;
+    const step =
+      c.transition && heard > 0
+        ? `[a${i}]${endsLast((c.heard.to - c.heard.from) / fps)}[ax${i}];${a}[ax${i}]acrossfade=d=${heard / fps}${next}`
+        : `${a}[a${i}]concat=n=2:v=0:a=1${next}`;
     a = next;
     return step;
   });

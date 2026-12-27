@@ -67,6 +67,8 @@ export function outline(p: Project, file: string): string {
     stamp(length),
     p.captions ? `captions on${cueBreaks(p.captions)}` : undefined,
     p.level ? `sources levelled to ${p.level.target} LUFS` : undefined,
+    p.loudness && (p.loudness === "off" ? "loudness off" : `loudness ${p.loudness} LUFS`),
+    p.ducking && `ducking ${Object.entries(p.ducking).flat().join(" ")}`,
     p.words && `word fixes saved: ${p.words.length}`,
     p.look
       ? p.look.skipped

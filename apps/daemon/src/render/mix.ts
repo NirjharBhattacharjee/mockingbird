@@ -9,6 +9,7 @@ import { serially } from "../transcript/words.ts";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
+import type { Target } from "./loudness.ts";
 import { ffmpeg } from "./run.ts";
 import { stamp } from "./stamp.ts";
 
@@ -23,7 +24,19 @@ export type Sound = {
   loop: boolean;
   duck: boolean;
   ducking?: Duck;
+  /** How much louder, in dB, its duck hears the speech than the mix has it: see `atLevel`. */
+  heard?: number;
 };
+
+/**
+ * `sounds` and the gain the speech is mixed at, `gain` being what brings it to LUFS. With the
+ * loudness "off" the speech and the sounds are mixed as they are (#977), and only the ducks hear
+ * the speech raised, or one's threshold would never be reached on a quiet recording (#212).
+ */
+export const atLevel = <S extends Sound>(sounds: S[], gain: number, target?: Target) =>
+  target === "off"
+    ? { sounds: sounds.map((s) => ({ ...s, heard: gain })), gain: 0 }
+    : { sounds, gain };
 
 /**
  * `sounds`, each with how `late` its file's own sound starts when the mix has to
@@ -102,7 +115,7 @@ export function mixGraph(
   const source = lift.length ? "[lifted]" : "[speech]";
   const speech = ducked ? "[voice]" : source;
   const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ volume, loop, duck, ducking, late = 0, ...s }, i) => {
+  const mixed = sounds.flatMap(({ volume, loop, duck, ducking, heard, late = 0, ...s }, i) => {
     // A loop waits for its sound to start once, before the first time round.
     const wait = loop ? late : 0;
     const at = s.at + Math.max(0, wait - (s.skip ?? 0));
@@ -122,7 +135,7 @@ export function mixGraph(
     const timed = seek ? ",asetpts=N/SR/TB" : "";
     const placed = `${read}${seek}${trim}adelay=${Math.round(at * 1000)}:all=1${timed},volume=${volume}`;
     return audio && duck
-      ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
+      ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking, heard)}[m${i}]`]
       : [`${placed}[m${i}]`];
   });
   const tracks = [audio && speech, ...sounds.map((_, i) => `[m${i}]`)].filter(Boolean);

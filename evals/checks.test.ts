@@ -86,6 +86,10 @@ describe("verdicts", () => {
     expect(loudness(a).verdict).toBe("pass");
     expect(loudness({ ...a, integrated: -15.1 }).verdict).toBe("report");
     expect(loudness({ ...a, integrated: -13 }).verdict).toBe("pass");
+    expect(loudness({ ...a, integrated: -23.4 }, -23).verdict).toBe("pass");
+    expect(loudness(a, -23).measured).toContain("aim -23 ±1");
+    expect(loudness({ ...a, integrated: -31 }, "off").verdict).toBe("pass");
+    expect(loudness({ ...a, truePeak: -0.9 }, "off").verdict).toBe("report");
     expect(loudness({ ...a, truePeak: -0.9 }).verdict).toBe("report");
     expect(loudness({ ...a, samplePeak: 0 }).verdict).toBe("fail");
     expect(loudness({}).verdict).toBe("fail");

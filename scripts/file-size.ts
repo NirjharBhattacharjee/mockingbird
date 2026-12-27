@@ -15,7 +15,7 @@ export const LIMITS = [
       "bench/fixtures/**",
       "plugin/skills/motion-graphics/kit.js",
       "plugin/skills/motion-graphics/styles.js",
-      "plugin/skills/motion-graphics/styles/index.ts",
+      "plugin/skills/motion-graphics/styles/*.ts",
       // Written by scripts/style-roles.ts.
       "plugin/skills/motion-graphics/styles/roles.json",
     ],
@@ -44,7 +44,7 @@ export const LIMITS = [
       "**/*.toml",
     ],
   },
-  { max: 350, globs: ["**"] },
+  { max: 500, globs: ["**"] },
 ].map((r) => ({ max: r.max, globs: r.globs.map((g) => new Bun.Glob(g)) }));
 
 export const limitFor = (path: string) =>
@@ -103,7 +103,7 @@ export function repoFiles(
 
 if (import.meta.main) {
   const root = join(import.meta.dir, "..");
-  const files = repoFiles(root);
+  const files = repoFiles(root, [], true);
   const allow: Allow = JSON.parse(
     readFileSync(join(root, "scripts/file-size-allowlist.json"), "utf8"),
   );

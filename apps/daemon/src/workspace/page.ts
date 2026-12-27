@@ -73,7 +73,7 @@ export async function page(dir: string, pathname: string): Promise<Response> {
     // gets the old page's files and the new one's mixed.
     if (!checked) {
       checked = true;
-      if (stale(index)) build();
+      if (stale(index)) void build();
     }
     await building;
   }

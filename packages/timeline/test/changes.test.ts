@@ -422,3 +422,14 @@ test("where the clips start is worked out once, not for each text (#943)", () =>
   };
   expect(reads(200)).toBe(reads(1));
 });
+
+test("a project's loudness and ducking are said when they change (#977)", () => {
+  const was = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
+  const said = (a: object, b: object) =>
+    describe(read(JSON.stringify({ ...was, ...a })), read(JSON.stringify({ ...was, ...b }))).map(
+      (c) => c.text,
+    );
+  expect(said({}, { loudness: -23 })).toEqual(["Loudness none → -23"]);
+  expect(said({ loudness: -23 }, { loudness: "off" })).toEqual(["Loudness -23 → off"]);
+  expect(said({}, { ducking: { ratio: 4 } })).toEqual(["Ducking: ratio none → 4"]);
+});
