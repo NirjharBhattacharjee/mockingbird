@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { probe } from "../src/inspect/probe.ts";
 import { moving } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
+import { graphFile } from "../src/render/run.ts";
 import type { Clip } from "../src/render/types.ts";
 
 // These render with ffmpeg, which on a busy Mac can take over Bun's 5 s (#1119).
@@ -72,7 +73,9 @@ describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
     const clip: Clip = { from: 0, to: 2, moves };
     const frames = ffmpeg([
       ...picture("320x180", "30", 2),
-      ...["-vf", moving(clip, "320x180", 30), "-f", "framemd5", "-"],
+      // From a file, as a render does: Linux takes no argument over 128 KB.
+      ...graphFile(moving(clip, "320x180", 30), dir),
+      ...["-f", "framemd5", "-"],
     ]);
     expect(frames.split("\n").filter((l) => l && !l.startsWith("#"))).toHaveLength(60);
   });

@@ -92,8 +92,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
     });
 
     /** Programs still running with this test's folder in their command line. */
+    // Linux's pgrep lists the whole command line with -a, and only the name with -l.
+    const list = process.platform === "linux" ? "-fa" : "-fl";
     const left = () =>
-      Bun.spawnSync(["pgrep", "-fl", dir]).stdout.toString().trim().split("\n").filter(Boolean);
+      Bun.spawnSync(["pgrep", list, dir]).stdout.toString().trim().split("\n").filter(Boolean);
 
     /** Calls `name`, cancels it once `ready` says so, and times how long its programs took to go. */
     const cancel = async (

@@ -2,7 +2,9 @@ name: nightly-integration
 
 # Runs the full integration suite on Linux once a day (and on demand) so
 # engine, render, motion and caption integration tests are exercised regularly
-# without slowing down PRs or burning macOS runner minutes.
+# without slowing down PRs or burning macOS runner minutes. In four parts on four
+# machines: the tests take 53 minutes one after another, and half as long again
+# on a slow machine, so one job never finished in its hour (#1301).
 on:
   schedule:
     - cron: "0 17 * * *"
@@ -17,6 +19,10 @@ permissions:
 
 jobs:
   integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -64,10 +70,26 @@ jobs:
           ln -sfn "$MOCKINGBIRD_HOME" "$HOME/.mockingbird"
       - run: bun run build:web
       - run: bun apps/daemon/src/cli.ts status || true
-      - run: bun run test:integration
-      - run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
+      # Through a file: in the first run the log stopped at a long failure, and
+      # 50 minutes of tests after it were lost (#1301). It's kept as an artifact.
+      - name: Integration tests
+        run: |
+          mkdir -p logs && echo "PART=$(echo '${{ matrix.part }}' | tr / -)" >> "$GITHUB_ENV"
+          bun run test:integration --shard=${{ matrix.part }} > logs/tests.txt 2>&1 &
+          tests=$!
+          tail --pid=$tests -n +1 -f logs/tests.txt
+          wait $tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
+        with:
+          name: nightly-integration-log-${{ env.PART }}
+          path: logs/tests.txt
+          if-no-files-found: ignore
+      # A whole short, once, whether or not a test failed.
+      - if: ${{ !cancelled() && matrix.part == '1/4' }}
+        run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && matrix.part == '1/4' }}
         with:
           name: nightly-integration-stills
           path: edit-out/*.png

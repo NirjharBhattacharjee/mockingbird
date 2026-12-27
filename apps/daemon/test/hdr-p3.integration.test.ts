@@ -93,12 +93,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("HDR in Display P3 (#1244)
     matrix: string,
   ) => {
     const two = new Uint16Array(WROTE[t].flat().map((v) => Math.round(v * 65535)));
+    // `scale` before ffmpeg 9 knows only the short name.
+    const scaled = matrix.replace("bt2020nc", "bt2020");
     const tags = `setparams=color_primaries=${primaries}:color_trc=${trc}:colorspace=${matrix}:range=tv`;
     run(
       [
         ...["-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", "2x2", "-r", "10", "-i", "-"],
         "-vf",
-        `scale=1200:1200:flags=neighbor:out_color_matrix=${matrix}:out_range=tv,format=yuv420p10le,${tags},loop=9:1`,
+        `scale=1200:1200:flags=neighbor:out_color_matrix=${scaled}:out_range=tv,format=yuv420p10le,${tags},loop=9:1`,
         ...["-c:v", "ffv1", at(name)],
       ],
       new Uint8Array(two.buffer),

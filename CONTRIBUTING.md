@@ -238,7 +238,9 @@ ffmpeg renders, the transcribe CLI) skip in the `bun run test` jobs, since they
 need local models. `transcribe-other` runs the whisper-server and transcribe
 CLI ones on Linux and Windows, with base.en, and `edit-windows` runs the
 render, motion and music ones on Windows. `web` and `bundle` run a few more.
-The rest run only on your computer.
+`nightly-integration` runs all of them on Linux once a day, in four parts on
+four machines, with the ffmpeg Ubuntu ships. Before a merge the rest run only
+on your computer.
 
 The repo keeps LF line endings on every OS (`.gitattributes`): Biome and
 gofmt check for them, and `install.sh` and the plugin's `launch` won't run
