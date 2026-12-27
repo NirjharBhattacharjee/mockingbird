@@ -25,7 +25,7 @@ front saves everyone a declined PR.
 6. [Coding standards](#6-coding-standards)
 7. [Commit messages](#7-commit-messages)
 8. [Tests & CI gate](#8-tests--ci-gate)
-9. [Docs move in the same PR as the change](#9-docs-move-in-the-same-pr-as-the-change)
+9. [Docs](#9-docs)
 10. [Pull request process](#10-pull-request-process)
 11. [Contributor licensing — DCO, not a CLA](#11-contributor-licensing--dco-not-a-cla)
 12. [Reporting security issues](#12-reporting-security-issues)
@@ -253,10 +253,7 @@ have caught the bug is treated as incomplete.
 
 ## 9. Docs
 
-Update the relevant doc (`docs/ARCHITECTURE.md`, `docs/SECURITY_PRIVACY.md`,
-`docs/MODELS.md`, `docs/DATABASE.md`, `docs/MCP.md`, or `docs/WORKSPACE.md`)
-when a PR changes user-facing behavior, tool contracts, models, security/privacy,
-or database schema. Internal refactors do not need doc churn.
+When to update the docs is the "Docs" rule in [AGENTS.md](./AGENTS.md#workflow).
 
 ## 10. Pull request process
 

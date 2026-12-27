@@ -16,6 +16,7 @@ this template is the short version of what's expected there.
       (see `docs/PHILOSOPHY.md §3`)
 - [ ] I added/updated tests, and ran the checks in `CONTRIBUTING.md §8`
       locally
+- [ ] No doc says something this change made untrue
 - [ ] My commits are signed off (`git commit -s`) per the DCO
       (`CONTRIBUTING.md §11`)
 

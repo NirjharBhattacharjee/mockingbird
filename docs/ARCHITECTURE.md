@@ -8,8 +8,7 @@
 > **Last updated:** 2026-12-25
 
 This document is the single source of truth for what mockingbird is, what it's
-built from, and why. When architecture changes, this file changes in the same
-PR.
+built from, and why.
 
 The dictation-era version of this document (the Fn hotkey state machine, text
 injection, the cleanup model, the launchd agent) is in git:
@@ -346,9 +345,6 @@ is built except the self-hosted cloud.
 
 ## 17. Versioning & how this doc evolves
 
-- Update this doc (or [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md),
-  [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md),
-  [WORKSPACE.md](./WORKSPACE.md)) when changing user-facing contracts, models,
-  privacy boundaries, or database schema; internal refactors need not churn docs.
+- When to update the docs is the "Docs" rule in [AGENTS.md](../AGENTS.md#workflow).
 - Releases follow semver on the git tag. The `0.x` series can still change
   any tool's parameters.
