@@ -21,8 +21,10 @@ export type Take = {
   files: Map<string, string>;
   /** Files of other videos that those play, the thread changed and the project hasn't got: they come too. */
   also: Set<string>;
-  /** Videos the thread kept before and hasn't changed since: the project's stay. */
+  /** Videos the thread kept before and hasn't changed since, or left out of this keep: the project's stay. */
   left: Set<string>;
+  /** Those of `left` the user left out of a keep (#1186): the project's versions haven't got them. */
+  out: Set<string>;
   /** Clips made again since, by name, that the project has the one before of: no version says so. */
   again: string[];
   /** Those of `again` that take the place of one the project got since this thread started. */
@@ -40,13 +42,18 @@ export type Take = {
  * then, so a thread can still be kept again after the project went back or another thread
  * replaced them. A clip no version holds, made again, is a change to each video that plays it.
  * `dirty` and `now` are as `changedIn` has them, and `wait` names pictures the
- * next save takes in.
+ * next save takes in. `leave` names videos the user doesn't want in the project (#1186).
  */
 export function taking(
   dir: string,
   main: string,
   project: string,
-  { dirty = false, now, wait = [] }: { dirty?: boolean; now?: Unsaved[]; wait?: string[] } = {},
+  {
+    dirty = false,
+    now,
+    wait = [],
+    leave = new Set<string>(),
+  }: { dirty?: boolean; now?: Unsaved[]; wait?: string[]; leave?: Set<string> } = {},
 ): Take {
   if (dirty) now ??= unsavedFiles(dir);
   const all = changedIn(dir, project, dirty, now);
@@ -58,19 +65,26 @@ export function taking(
   for (const video of newer) every.add(video);
   const names = again(main, made);
   const said = { again: names, over: anothers(dir, names, kept), made: made.length > 0 };
-  if (!kept) return { own: every, files: all, also: new Set(), left: new Set(), ...said };
+  if (!kept && !leave.size) {
+    return { own: every, files: all, also: new Set(), left: new Set(), out: new Set(), ...said };
+  }
   // A source the thread took away is no change to the project (#988).
   const matters = ([name, status]: [string, string]) =>
     !hidden(name) && (isEdit(name) || !status.includes("D"));
-  const since = [...changedIn(dir, kept.id, dirty, now)].filter(matters).map(([name]) => name);
-  const only = new Set([...[...since, ...wait].map(videoOf), ...newer]);
-  const takes = only.size ? only : new Set(kept.videos);
-  const own = new Set([...every].filter((video) => takes.has(video)));
-  const files = new Map([...all].filter(([name]) => takes.has(videoOf(name))));
+  let takes: Set<string> | undefined;
+  if (kept) {
+    const since = [...changedIn(dir, kept.id, dirty, now)].filter(matters).map(([name]) => name);
+    const only = new Set([...[...since, ...wait].map(videoOf), ...newer]);
+    takes = only.size ? only : new Set(kept.videos);
+  }
+  const wanted = (video: string) => !leave.has(video) && (takes?.has(video) ?? true);
+  const own = new Set([...every].filter(wanted));
+  const files = new Map([...all].filter(([name]) => wanted(videoOf(name))));
   const left = new Set([...every].filter((video) => !own.has(video)));
+  const out = new Set([...(kept?.out ?? []), ...leave].filter((video) => left.has(video)));
   const { also, refused } = shared(dir, main, own, all, wait);
   for (const name of also) files.set(name, all.get(name) ?? "A");
-  return { own, files, left, also, ...said, ...(refused && { refused }) };
+  return { own, files, left, out, also, ...said, ...(refused && { refused }) };
 }
 
 /**

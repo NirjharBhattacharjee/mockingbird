@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -215,6 +216,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(
         `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
       );
+    }, 60_000);
+
+    test("with several videos, keeping names each one and takes the ones picked (#1186)", async () => {
+      const { s, ids, dirs, home } = await setup(1);
+      const dir = dirs[0] ?? "";
+      await edited(dir, "Hello");
+      const { edit } = await import("../../../packages/timeline/src/index.ts");
+      for (const name of ["Film calm", "Film loud"]) {
+        const clip = { op: "add", type: "clip", path: "../../footage/a.mp4" } as const;
+        edit(join(dir, "videos", name, "project.json"), [{ ...clip, from: 0, to: 2 }]);
+        await edited(dir, name, name);
+      }
+      const page = await opened(s, ids[0] ?? "");
+      await page.click("Keep this version", "#review-panel button");
+      const dialog = `document.querySelector('[role="dialog"]')`;
+      await page.until(`${dialog}?.querySelector('input[type="checkbox"]')`);
+      const names = await page.eval<string[]>(
+        `[...${dialog}.querySelectorAll("label")].map((l) => l.innerText.replace(/\\s+/g, " ").trim())`,
+      );
+      expect(names).toEqual(["Film", "Film calm New", "Film loud New"]);
+      expect(await page.eval<string>(`${dialog}.innerText`)).not.toMatch(GIT_WORDS);
+      await page.eval(`${dialog}.querySelectorAll('input[type="checkbox"]')[2].click()`);
+      if (process.env.SHOT) await page.shot(process.env.SHOT);
+      await page.until(
+        `[...${dialog}.querySelectorAll("button")].some((b) => b.innerText === "Keep it" && !b.disabled)`,
+      );
+      await page.click("Keep it", '[role="dialog"] button');
+      await page.until(
+        `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
+      );
+      const has = (top: string, name: string) =>
+        existsSync(join(top, "videos", name, "project.json"));
+      expect(has(join(home, "Film"), "Film calm")).toBe(true);
+      expect(has(join(home, "Film"), "Film loud")).toBe(false);
+      expect(has(dir, "Film loud")).toBe(true);
+      expect(await page.eval<string>(allText(PANEL))).not.toContain("no longer has");
     }, 60_000);
 
     test("going back shows the new version as soon as the server has it, not a second later", async () => {

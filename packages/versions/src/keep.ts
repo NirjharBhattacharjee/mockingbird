@@ -15,7 +15,7 @@ import {
 } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { starts, videoOf } from "./holds.ts";
-import { noteKept } from "./kept.ts";
+import { keptIn, noteKept } from "./kept.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
 import { askAgain, askOnce } from "./steps.ts";
@@ -121,6 +121,8 @@ type Judged = {
   top?: string;
   topTime?: number;
   watch: string[];
+  /** The videos keeping takes, by their folder, when there's more than one to leave out (#1186). */
+  takes?: string[];
 };
 
 function judged(dir: string, dirty: boolean, known: Known): Judged {
@@ -175,13 +177,16 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
   const here = top && !projectDirty() ? log().find(is)?.id : undefined;
   // Those left whose edit the project has as it is here are nobody's loss.
   const other = () =>
-    none || !take().left.size || !project[0] ? [] : [...take().left].filter((v) => differ().has(v));
+    none || !take().left.size || !project[0]
+      ? []
+      : [...take().left].filter((v) => !take().out.has(v) && differ().has(v));
   const differ = () => apart(dir, main, project[0]?.id ?? "", [latest()])[0] ?? new Set();
   const [left, gone] = [[] as string[], [] as string[]];
   for (const video of other()) {
     (hasAny(dir, project[0]?.id ?? "", new Set([video])) ? left : gone).push(video);
   }
   const { again, over } = none ? { again: [], over: [] } : take();
+  const choice = () => [...take().own].filter(Boolean).sort();
   const answer = (k: Keeping) => ({
     keeping: {
       ...k,
@@ -191,6 +196,7 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
       ...(k.canKeep && over.length && { over }),
     },
     watch,
+    ...(k.canKeep && choice().length > 1 && { takes: choice() }),
     ...(here && { inVideo: here }),
     ...(project[0] && { top: project[0].id, topTime: project[0].time }),
   });
@@ -219,15 +225,17 @@ function judged(dir: string, dirty: boolean, known: Known): Judged {
  * left its own as it was (#867): the new version's title names that one. A thread with nothing
  * of its own is refused, and so is one with a change or a clip that can't be carried
  * (`inTheWay`, `strayClip`). Both folders' unsaved work is saved first; if that fails, nothing
- * is changed.
+ * is changed. `leave` names videos of the thread's, by folder, that the user doesn't want (#1186):
+ * the project's stay as they are, or without them.
  */
-export const keep = (dir: string, title: string): string => askOnce(() => keepNow(dir, title));
+export const keep = (dir: string, title: string, leave = new Set<string>()): string =>
+  askOnce(() => keepNow(dir, title, leave));
 
-function keepNow(dir: string, title: string): string {
+function keepNow(dir: string, title: string, leave: Set<string>): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
   const take = (dirty = false, wait: string[] = [], now?: Unsaved[]) => {
-    const t = taking(dir, main, headOf(main), { dirty, wait, now });
+    const t = taking(dir, main, headOf(main), { dirty, wait, now, leave });
     const why = inTheWay(dir, main, t.files) ?? t.refused ?? strayClip(dir, main, t.own);
     if (why) throw new Told(why);
     return t;
@@ -235,7 +243,7 @@ function keepNow(dir: string, title: string): string {
   const wait = waiting(dir);
   const now = unsavedFiles(dir);
   const dirty = !!now?.length || wait.length > 0;
-  if (!take(dirty, wait, now).own.size && !dirty) {
+  if (!take(dirty, wait, now).own.size && (!dirty || leave.size)) {
     throw new Told("This thread has no edit of its own to keep.");
   }
   const before = new Map<string, string>();
@@ -286,7 +294,7 @@ function keepNow(dir: string, title: string): string {
     const kept = saveNow(main, `Kept: ${title}${but}`);
     // Last, so nothing that's undone is read-only.
     readOnly(clips);
-    note(dir, main);
+    note(dir, main, leave);
     return kept ?? "Already the project's edit.";
   } catch (error) {
     // The full reason can name a path or be git's own words: it goes to the log, not the user.
@@ -335,7 +343,7 @@ function readOnly(clips: string[]): void {
  * Notes what the thread at `dir` and the project at `main` have alike now: a picture that's newer
  * in one later is told by it, and so is what the next keep takes.
  */
-function note(dir: string, main: string): void {
+function note(dir: string, main: string, leave: Set<string>): void {
   try {
     noteAlike(dir, main);
     const alike = beyond(dir).filter((name) => {
@@ -348,6 +356,7 @@ function note(dir: string, main: string): void {
     const all = touched(main, changedIn(dir, now));
     noteKept(dir, {
       id,
+      out: [...(keptIn(dir)?.out ?? []), ...leave].filter((video) => others?.has(video)),
       videos: [...all].filter((video) => !others?.has(video)),
       clips: noteOf(dir, main),
     });

@@ -41,9 +41,9 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
           : s.savedTime
             ? `Saved ${ago(s.savedTime, now)}`
             : undefined;
-  const keep = async () => {
+  const keep = async (leave: string[]) => {
     setKeeping(false);
-    await w.run(() => w.t.keep(thread.id));
+    await w.run(() => w.t.keep(thread.id, leave));
     e.state.reload();
   };
 
@@ -96,6 +96,7 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
         thread={thread.id}
         asking={keeping ? { kind: "keep" } : undefined}
         replaces={video.replaces}
+        takes={video.takes}
         onClose={() => setKeeping(false)}
         onConfirm={keep}
       />

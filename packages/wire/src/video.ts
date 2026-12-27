@@ -26,6 +26,11 @@ export type ThreadVideo = {
   fonts: string[];
   /** True when the thread has an edit of its own that differs from the project's, so keeping it would change something. */
   canKeep: boolean;
+  /**
+   * The videos keeping would take, when there's more than one, so each can be named and left out
+   * (#1186); `fresh` are those the project hasn't got yet.
+   */
+  takes?: { name: string; fresh?: true }[];
   /** Why this thread's edit can't be kept though it has one (#865), with what to do about it. `canKeep` is false then. */
   refused?: string;
   /**
@@ -78,6 +83,12 @@ export type Output = {
   board?: true;
   final?: true;
 };
+
+/**
+ * `POST /api/threads/:id/keep`: `leave` names videos of `ThreadVideo.takes` the project shouldn't
+ * get (#1186). They stay in the thread.
+ */
+export type Keep = { leave?: string[] };
 
 /**
  * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted

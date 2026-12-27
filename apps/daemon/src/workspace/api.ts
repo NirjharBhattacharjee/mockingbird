@@ -203,7 +203,7 @@ export function api(
         return {};
       }
       if (m[2] === "back") return side.back(t, b);
-      if (m[2] === "keep") return side.keep(t);
+      if (m[2] === "keep") return side.keep(t, b);
       if (m[2] === "edit") return byHand.edit(t, b);
       if (m[2] === "render") return byHand.render(t, b);
       if (m[2] === "stop-render") {

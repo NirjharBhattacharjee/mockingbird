@@ -69,12 +69,14 @@ export const Versions = memo(function Versions(props: {
     if (view === "history" && more && rows.length < ROWS && loaded < MOST) older?.();
   }, [view, more, rows.length, loaded, older]);
 
-  const confirm = async () => {
+  const confirm = async (leave: string[]) => {
     const a = asking;
     setAsking(undefined);
     if (!a) return;
     await w.run(() =>
-      a.kind === "back" ? w.t.back(thread.id, { version: a.version.id }) : w.t.keep(thread.id),
+      a.kind === "back"
+        ? w.t.back(thread.id, { version: a.version.id })
+        : w.t.keep(thread.id, leave),
     );
     props.reload();
   };
@@ -215,6 +217,7 @@ export const Versions = memo(function Versions(props: {
         thread={thread.id}
         asking={asking}
         replaces={replaces}
+        takes={video.takes}
         onClose={() => setAsking(undefined)}
         onConfirm={confirm}
       />
@@ -229,13 +232,26 @@ export function Ask(props: {
   thread: string;
   asking?: Asking;
   replaces: ThreadVideo["replaces"];
+  takes?: ThreadVideo["takes"];
   onClose: () => void;
-  onConfirm: () => void;
+  /** `leave` names the videos of `takes` the user doesn't want in the project. */
+  onConfirm: (leave: string[]) => void;
 }) {
   const { asking, replaces } = props;
   const now = useNow();
   const keeps = asking?.kind === "keep";
   const staying = useStaying(keeps ? props.thread : undefined, "keep");
+  const takes = keeps ? (props.takes ?? []) : [];
+  const [out, setOut] = useState<string[]>([]);
+  // Each time it opens, every video is picked again.
+  useEffect(() => {
+    if (!asking) setOut([]);
+  }, [asking]);
+  const leave = takes.map((v) => v.name).filter((name) => out.includes(name));
+  // A change in a video left out isn't one keeping makes; with several videos each names its own.
+  const changes = replaces?.changes.filter(
+    (c) => !leave.some((name) => c.text.startsWith(`In ${name}: `)),
+  );
   return (
     <Dialog open={!!asking} onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent>
@@ -251,11 +267,39 @@ export function Ask(props: {
                 : `This thread's edit becomes the video's current one. The one it replaces stays in its versions. ${OTHERS}`}
           </DialogDescription>
         </div>
-        {asking?.kind === "keep" && replaces && replaces.changes.length > 0 && (
+        {takes.length > 0 && (
+          <fieldset className="grid gap-2 text-sm">
+            <legend className="mb-2 font-medium">Videos to keep</legend>
+            <ul className="grid max-h-[30vh] gap-1.5 overflow-y-auto rounded-lg border bg-secondary px-3 py-2.5">
+              {takes.map((v) => (
+                <li key={v.name}>
+                  <label className="flex items-baseline gap-2">
+                    <input
+                      type="checkbox"
+                      className="translate-y-0.5 accent-primary"
+                      checked={!out.includes(v.name)}
+                      onChange={(e) =>
+                        setOut(
+                          e.target.checked ? out.filter((n) => n !== v.name) : [...out, v.name],
+                        )
+                      }
+                    />
+                    <span className="min-w-0 flex-1 break-words">{v.name}</span>
+                    {v.fresh && <span className="shrink-0 text-muted-foreground">New</span>}
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">
+              A video you leave out stays in this conversation.
+            </p>
+          </fieldset>
+        )}
+        {asking?.kind === "keep" && changes && changes.length > 0 && (
           <section aria-label="What keeping changes" className="grid gap-2">
             <h3 className="text-sm font-medium">What changes in the video</h3>
             <ul className="grid max-h-[50vh] gap-3 overflow-y-auto">
-              {replaces.changes.map((c, n) => (
+              {changes.map((c, n) => (
                 // As in a version: no ids, and the order never changes.
                 // biome-ignore lint/suspicious/noArrayIndexKey: as above.
                 <li key={n}>
@@ -270,7 +314,12 @@ export function Ask(props: {
           <DialogClose asChild>
             <Button variant="ghost">Cancel</Button>
           </DialogClose>
-          <Button disabled={keeps && !staying.asked} onClick={props.onConfirm}>
+          <Button
+            disabled={
+              keeps && (!staying.asked || (takes.length > 0 && leave.length === takes.length))
+            }
+            onClick={() => props.onConfirm(leave)}
+          >
             {asking?.kind === "keep" ? "Keep it" : "Go back"}
           </Button>
         </div>

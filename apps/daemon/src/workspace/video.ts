@@ -14,6 +14,7 @@ import {
 import {
   type GoBack,
   GRADE_LOOKS,
+  type Keep,
   kindOf as libraryKind,
   type Output,
   type ThreadVideo,
@@ -188,6 +189,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       fonts: fontsOf(t),
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
+      ...taken(t, project, past.takes),
       ...(k.refused && { refused: k.refused }),
       ...(k.left && { left: k.left.map(named) }),
       ...(k.gone && { gone: k.gone.map(named) }),
@@ -204,6 +206,22 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       ...(!existsSync(t.dir) && { missing: true as const }),
       ...(away(ctx.ws, t) && { away: true as const }),
     };
+  }
+
+  /** `ThreadVideo.takes`: the videos among `folders`, when there's a choice between them (#1186). */
+  function taken(t: WorkspaceThread, project: string | undefined, folders: string[] = []) {
+    let inProject: string[] = [];
+    try {
+      inProject = project ? videos(project).map((v) => v.name) : [];
+    } catch {
+      return {}; // its folder can't be read
+    }
+    const known = new Set([...inProject, ...videosOf(t).map((v) => v.name)]);
+    const takes = folders
+      .map(named)
+      .filter((name) => known.has(name))
+      .map((name) => ({ name, ...(!inProject.includes(name) && { fresh: true as const }) }));
+    return takes.length > 1 ? { takes } : {};
   }
 
   const idle = (t: WorkspaceThread, what: string) => {
@@ -296,7 +314,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       return {};
     },
 
-    keep(t: WorkspaceThread): object {
+    keep(t: WorkspaceThread, body: unknown): object {
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
@@ -305,7 +323,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         if (k.refused) throw new Refuse(409, k.refused);
         if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
         if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
-        keep(t.dir, t.title);
+        const leave = (body as Partial<Keep> | null)?.leave ?? [];
+        keep(t.dir, t.title, new Set(leave.map((name) => `videos/${name}`)));
       });
       ctx.changed();
       return {};

@@ -183,3 +183,33 @@ test("a render no edit plays isn't carried, and the clip beside it isn't renamed
   expect(load(fileOf(dir, "Film")).project.inserts[0]?.path).toBe("title.mp4");
   expect(keeping(b).keeping.canKeep).toBe(false);
 });
+
+test("a video left out of a keep stays in the thread, and is taken once it changes again (#1186)", () => {
+  const { dir, a } = project();
+  says(a, "Film", "calm");
+  says(a, "Loud", "loud");
+  expect(keeping(a).takes).toEqual(["videos/Film", "videos/Loud"]);
+  keep(a, "A", new Set(["videos/Loud"]));
+  expect(said(dir, "Film")).toEqual(["start", "calm"]);
+  expect(said(dir, "Loud")).toBeUndefined();
+  expect(said(a, "Loud")).toEqual(["loud"]);
+  // Nothing more to keep, and it isn't called gone from a project it never was in.
+  expect(keeping(a).keeping).toEqual({ canKeep: false, current: true });
+  // Another video's change doesn't bring it, this time or the next.
+  says(a, "Film", "again");
+  expect(keeping(a).takes).toBeUndefined();
+  keep(a, "A");
+  expect(said(dir, "Loud")).toBeUndefined();
+  expect(keeping(a).keeping).toEqual({ canKeep: false, current: true });
+  says(a, "Loud", "louder");
+  expect(keeping(a).keeping.canKeep).toBe(true);
+  keep(a, "A");
+  expect(said(dir, "Loud")).toEqual(["loud", "louder"]);
+});
+
+test("leaving out every video keeps nothing", () => {
+  const { dir, a } = project();
+  says(a, "Loud", "loud");
+  expect(() => keep(a, "A", new Set(["videos/Loud"]))).toThrow("no edit of its own");
+  expect(said(dir, "Loud")).toBeUndefined();
+});
