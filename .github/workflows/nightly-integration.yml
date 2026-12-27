@@ -17,6 +17,10 @@ permissions:
 
 jobs:
   integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -64,11 +68,27 @@ jobs:
           ln -sfn "$MOCKINGBIRD_HOME" "$HOME/.mockingbird"
       - run: bun run build:web
       - run: bun apps/daemon/src/cli.ts status || true
-      - run: bun run test:integration
-      - run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
+      - name: Integration tests
+        timeout-minutes: 50
+        run: |
+          mkdir -p logs
+          (while sleep 60; do { date -u; uptime; ps -eo pid,ppid,etimes,time,stat,args --sort=pid | grep -vE '\]$|ps -eo' | tail -25 | cut -c1-260; } >> logs/ps.txt; done) &
+          bun run test:integration --shard=${{ matrix.part }} --timings=logs/timings.json --update-timings > logs/tests.txt 2>&1 &
+          pid=$!
+          tail --pid=$pid -n +1 -f logs/tests.txt
+          wait $pid
+      - if: always()
+        run: echo "name=$(echo '${{ matrix.part }}' | tr / -)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: nightly-integration-stills
+          name: logs-${{ env.name }}
+          path: logs
+      - if: always() && matrix.part == '1/4'
+        run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nightly-integration-stills-${{ env.name }}
           path: edit-out/*.png
           if-no-files-found: ignore
