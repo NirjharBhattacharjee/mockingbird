@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { dockShows, type launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * A grade not saved yet when the agent changes the same clip (#661, #728): the
@@ -18,27 +17,14 @@ const saveOff = `[...document.querySelectorAll("#dock button")].find((b) => b.te
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("keep mine or use the agent's", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   /** Thread t2 on Colour, with Warm film unsaved on clip 1 and the agent having darkened that clip since. */

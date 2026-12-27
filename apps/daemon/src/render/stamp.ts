@@ -111,10 +111,12 @@ export const ENGINE_CODE = [
   "../effects/masks.ts",
   "../captions/burn.ts",
   "../captions/style.ts",
+  "../inspect/clock.ts",
   "../inspect/held.ts",
   "../inspect/matrix.ts",
   "../inspect/probe.ts",
   "../inspect/sound-frames.ts",
+  "../inspect/stream.ts",
   "../inspect/track.ts",
   "../png.ts",
   "batch.ts",
@@ -135,6 +137,7 @@ export const ENGINE_CODE = [
   "proxy.ts",
   "segmented.ts",
   "segments.ts",
+  "sound-graph.ts",
   "types.ts",
 ]
   .map((f) => join(import.meta.dir, f))

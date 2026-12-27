@@ -293,6 +293,8 @@ export function describe(a: Project | undefined, b: Project | undefined, base?: 
     "split",
     "captions",
     "level",
+    "loudness",
+    "ducking",
     "look",
     "transcription",
   ] as const) {

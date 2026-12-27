@@ -17,7 +17,7 @@ import { extras, scopeFilters, scopes } from "./scopes.ts";
 import { oneClock, seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
-import { trackNote, trackNotes } from "./tracks.ts";
+import { streamNote, trackNote, trackNotes } from "./tracks.ts";
 
 /** The tools that read a file's picture, sound or motion and change nothing. */
 export const inspectTools: [
@@ -35,26 +35,30 @@ export const inspectTools: [
     description:
       "Save stills from a video file, one every `every` seconds (default 60; down to one frame of the video; at most 200 a call), and return their paths with [mm:ss] times, finer between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. `sheet: true` returns one picture of them in a grid, the time under each, at most 40: motion in one look, such as a one-second transition with `every: 0.08`. In a workspace thread the stills are in its hidden `.stills` folder, where older calls' are cleared away. `from`/`to` (seconds) take stills from one stretch only.",
     inputSchema: INPUT.frames,
-    run: (a, call) =>
-      frames(String(a.path), within(a.every, 0.001, 86400, "every", 60), {
+    run: async (a, call) => {
+      const made = await frames(String(a.path), within(a.every, 0.001, 86400, "every", 60), {
         from: seconds(a.from),
         to: seconds(a.to),
         sheet: a.sheet === true,
         thread: threadOf(),
         show: call?.show,
-      }),
+      });
+      return made + (await streamNote(String(a.path)));
+    },
   },
   {
     name: "scenes",
     description:
       "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. `from`/`to` (seconds) look at one stretch. `threshold` (0.5-100, default 10) is how different two frames must be: lower also finds a cut that changes the framing within one shot, but a plain jump cut scores below ordinary movement, so count those from your own clips. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     inputSchema: INPUT.scenes,
-    run: (a) =>
-      scenes(String(a.path), {
+    run: async (a) => {
+      const cuts = await scenes(String(a.path), {
         from: seconds(a.from),
         to: seconds(a.to),
         threshold: within(a.threshold, MIN_THRESHOLD, 100, "threshold", 10),
-      }),
+      });
+      return cuts + (await streamNote(String(a.path)));
+    },
   },
   {
     name: "scopes",

@@ -3,9 +3,7 @@
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
 > conversation with an agent, each project's library and the agents view
 > are built, in a desktop window or a browser ([§6](#6-running-it)),
-> with versions in pictures, the preview and the timeline. Each phase in
-> [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
-> updates this page in the PR that builds that part.
+> with versions in pictures, the preview and the timeline.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
 
 The workspace is mockingbird with a window. It's for people who edit video
@@ -191,7 +189,9 @@ Threads live outside `.git` because an agent refuses to edit files under it
 thread's folder holds links to the project's `footage/` and `assets/`
 (junctions on Windows), so a clip's path such as `../../footage/take1.mov`
 finds the same file from any thread, and a file imported later is in every
-thread at once. Imported files are read-only.
+thread at once. Imported files are read-only, and so is a clip a keep copied
+into the project, so writing over it from a thread's link (or, where Windows
+allows none, its read-only copy) fails. A clip made again gets a new name.
 
 The Colour tab (#566) edits the open clip's grade by hand, one control for
 every grade setting, with a wipe against the clip as shot or a reference.

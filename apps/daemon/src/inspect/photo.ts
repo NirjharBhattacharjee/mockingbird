@@ -90,11 +90,10 @@ function boxes(b: Buffer): [type: string, body: Buffer][] {
 }
 
 /**
- * The width and height the file gives its picture (#1264): the primary item's `ispe`, or its `clap`
- * if it's cropped, found through `pitm` and `ipma`. A tile can be taller or wider than the whole.
- * Undefined if `said`, the file's `meta`, doesn't say: a broken or cut-off one, say.
+ * What the file says of one of its pictures: of `item`, or of the primary one, found through `pitm`
+ * and `ipma`. Undefined if `said`, the file's `meta`, doesn't say: a broken or cut-off one, say.
  */
-function primary(said: string): [number, number] | undefined {
+function propertiesOf(said: string, item?: number): [string, Buffer][] | undefined {
   const meta = Buffer.from(said, "latin1");
   // Its own header, 8 bytes or 16, then 4 of version and flags.
   if (meta.length < 16) return;
@@ -104,30 +103,81 @@ function primary(said: string): [number, number] | undefined {
   const iprp = boxes(of(inside, "iprp") ?? Buffer.alloc(0));
   const [ipco, ipma] = [of(iprp, "ipco"), of(iprp, "ipma")];
   if (!pitm || !ipco || !ipma || pitm.length < 6 || ipma.length < 8) return;
-  const id = pitm[0] && pitm.length >= 8 ? pitm.readUInt32BE(4) : pitm.readUInt16BE(4);
+  const id = item ?? (pitm[0] && pitm.length >= 8 ? pitm.readUInt32BE(4) : pitm.readUInt16BE(4));
   const [idBytes, each] = [ipma[0] ? 4 : 2, (ipma[3] ?? 0) & 1 ? 2 : 1];
   const properties = boxes(ipco);
   for (let at = 8, left = ipma.readUInt32BE(4); left > 0; left--) {
     if (at + idBytes + 1 > ipma.length) return;
-    const item = ipma.readUIntBE(at, idBytes);
+    const owner = ipma.readUIntBE(at, idBytes);
     const count = ipma[at + idBytes] as number;
     at += idBytes + 1;
     if (at + count * each > ipma.length) return;
-    if (item === id) {
+    if (owner === id) {
       // Counted from 1, after a bit that says whether a reader must know it.
-      const mine = Array.from({ length: count }, (_, i) => {
+      return Array.from({ length: count }, (_, i) => {
         const n = ipma.readUIntBE(at + i * each, each) & (each === 2 ? 0x7fff : 0x7f);
         return properties[n - 1];
-      });
-      const [clap, ispe] = ["clap", "ispe"].map((type) => mine.find((p) => p?.[0] === type)?.[1]);
-      if (clap && clap.length >= 16) {
-        const part = (i: number) => Math.floor(clap.readUInt32BE(i) / clap.readUInt32BE(i + 4));
-        return [part(0), part(8)];
-      }
-      return ispe && ispe.length >= 12 ? [ispe.readUInt32BE(4), ispe.readUInt32BE(8)] : undefined;
+      }).filter((p) => p !== undefined);
     }
     at += count * each;
   }
+}
+
+const property = (of: [string, Buffer][] | undefined, type: string) =>
+  of?.find(([t]) => t === type)?.[1];
+
+/**
+ * The width and height the file gives its picture (#1264): its `ispe`, or its `clap` if it's
+ * cropped. A tile can be taller or wider than the whole.
+ */
+function primary(said: string): [number, number] | undefined {
+  const mine = propertiesOf(said);
+  const [clap, ispe] = [property(mine, "clap"), property(mine, "ispe")];
+  if (clap && clap.length >= 16) {
+    const part = (i: number) => Math.floor(clap.readUInt32BE(i) / clap.readUInt32BE(i + 4));
+    return [part(0), part(8)];
+  }
+  return ispe && ispe.length >= 12 ? [ispe.readUInt32BE(4), ispe.readUInt32BE(8)] : undefined;
+}
+
+/** A photo's pictures made of tiles, as ffprobe lists them: where each tile goes, and the part that's shown. */
+type Grid = {
+  id?: string;
+  components?: ({
+    subcomponents?: Record<
+      "stream_index" | "tile_horizontal_offset" | "tile_vertical_offset",
+      number
+    >[];
+  } & Record<"width" | "height" | "horizontal_offset" | "vertical_offset", number>)[];
+  streams?: { index: number; pix_fmt?: string }[];
+};
+async function gridsIn(path: string): Promise<Grid[]> {
+  const out = await ask(["-show_stream_groups", "-of", "json", path]);
+  return out ? (JSON.parse(out).stream_groups ?? []) : [];
+}
+
+/**
+ * The filters that put `grid` together from input `from`, turned as the file says, for an ffmpeg
+ * that leaves its tiles apart: 8.0 lists where they go, and only 8.1 joins them itself (#1305).
+ * Undefined if it doesn't say where.
+ */
+function joined(grid: Grid | undefined, said: string, from: number): string | undefined {
+  const all = grid?.components?.[0];
+  const tiles = all?.subcomponents;
+  if (!all || !tiles?.length) return;
+  const put = tiles.map((t) => `${t.tile_horizontal_offset}_${t.tile_vertical_offset}`);
+  const stack = tiles.length > 1 ? `xstack=inputs=${tiles.length}:layout=${put.join("|")},` : "";
+  const mine = propertiesOf(said, Number(grid.id));
+  // Quarter turns to the left, then a mirror: top to bottom, or left to right.
+  const turn = ["", ",transpose=cclock", ",hflip,vflip", ",transpose=clock"];
+  const mirror = property(mine, "imir");
+  return [
+    // A tile's number is its place among the group's own streams.
+    tiles.map((t) => `[${from}:${grid.streams?.[t.stream_index]?.index}]`).join(""),
+    `${stack}crop=${all.width}:${all.height}:${all.horizontal_offset}:${all.vertical_offset}`,
+    turn[(property(mine, "irot")?.[0] ?? 0) & 3],
+    mirror ? ((mirror[0] ?? 0) & 1 ? ",hflip" : ",vflip") : "",
+  ].join("");
 }
 
 /**
@@ -159,8 +209,15 @@ const FROM_P3 = (() => {
   ].join(",");
 })();
 
-/** What a photo still needs once ffmpeg has put it together: its colours made a video's, and the stream its clear parts are in. */
-async function needs(path: string, said: string): Promise<{ colour?: string; clear?: string }> {
+/**
+ * What a photo still needs once it's put together: its colours made a video's, and the start of
+ * the filters that read its clear parts from input 1. `apart`: this ffmpeg doesn't join tiles.
+ */
+async function needs(
+  path: string,
+  said: string,
+  apart: boolean,
+): Promise<{ colour?: string; clear?: string }> {
   if (!said) return {};
   type Of = Record<"pix_fmt" | "color_transfer" | "color_primaries", string | undefined> &
     Record<"index" | "width" | "height", number>;
@@ -181,9 +238,9 @@ async function needs(path: string, said: string): Promise<{ colour?: string; cle
     s?.width === first?.width && s?.height === first?.height;
   const clear =
     streams.length === 2 && clearSaid && other?.pix_fmt?.startsWith("gray") && sameSize(other)
-      ? `${other?.index}`
+      ? `[1:${other?.index}]`
       : clearSaid
-        ? await clearTiles(path)
+        ? await clearTiles(path, said, apart)
         : undefined;
   if (clearSaid && clear === undefined) {
     throw new Unread(
@@ -197,21 +254,18 @@ async function needs(path: string, said: string): Promise<{ colour?: string; cle
 }
 
 /**
- * The stream group that holds a tiled photo's clear parts (#1241): macOS writes a second grid of
- * gray tiles the picture's size. Undefined if there's none, or ffprobe is too old to list groups.
+ * Reads a tiled photo's clear parts (#1241), a stream group of their own: macOS writes a second grid
+ * of gray tiles the picture's size. Undefined if there's none, or ffprobe is too old to list groups.
  */
-async function clearTiles(path: string): Promise<string | undefined> {
-  type Group = {
-    components?: { width: number; height: number }[];
-    streams?: { pix_fmt?: string }[];
-  };
-  const out = await ask(["-show_stream_groups", "-of", "json", path]);
-  const [colour, ...others]: Group[] = out ? (JSON.parse(out).stream_groups ?? []) : [];
-  const size = (g?: Group) => `${g?.components?.[0]?.width}x${g?.components?.[0]?.height}`;
+async function clearTiles(path: string, said: string, apart: boolean): Promise<string | undefined> {
+  const [colour, ...others] = await gridsIn(path);
+  const size = (g?: Grid) => `${g?.components?.[0]?.width}x${g?.components?.[0]?.height}`;
   const at = others.findIndex(
     (g) => size(g) === size(colour) && g.streams?.[0]?.pix_fmt?.startsWith("gray"),
   );
-  return at < 0 ? undefined : `g:${at + 1}`;
+  if (at < 0) return;
+  const own = apart ? joined(others[at], said, 1) : undefined;
+  return own ? `${own},` : `[1:g:${at + 1}]`;
 }
 
 /**
@@ -235,12 +289,18 @@ export async function toPng(path: string, file: string, same: () => void): Promi
   try {
     await run(path, [...READ, "-i", path, ...png, plain]);
     const said = meta(path);
-    const [w, h] = [16, 20].map((at) => head(plain, 24).readUInt32BE(at)) as [number, number];
+    const size = () => [16, 20].map((at) => head(plain, 24).readUInt32BE(at)) as [number, number];
     // An ffmpeg that can't join a photo's tiles gives one of them.
+    const whole = partOnly(said, ...size()) ? joined((await gridsIn(path))[0], said, 0) : undefined;
+    if (whole) {
+      const graph = ["-filter_complex", `${whole}[v]`, "-map", "[v]"];
+      await run(path, [...READ, "-i", path, ...graph, ...png, plain]);
+    }
+    const [w, h] = size();
     if (partOnly(said, w, h)) {
       throw unread(path, `it read ${w}x${h} of a bigger picture`);
     }
-    const { colour, clear } = await needs(path, said);
+    const { colour, clear } = await needs(path, said, whole !== undefined);
     if (!colour && clear === undefined) {
       same();
       return renameSync(plain, file);
@@ -253,7 +313,7 @@ export async function toPng(path: string, file: string, same: () => void): Promi
         : [
             ...[...READ, "-i", path, "-filter_complex"],
             // An AVIF can keep its colours darkened by how clear they are (#1241).
-            `${seen}[c];[1:${clear}]format=gray[a];[c][a]alphamerge${/prem\0/.test(said) ? UNDARKEN : ""},format=rgba`,
+            `${seen}[c];${clear}format=gray[a];[c][a]alphamerge${/prem\0/.test(said) ? UNDARKEN : ""},format=rgba`,
           ]),
       ...[...png, done],
     ]);

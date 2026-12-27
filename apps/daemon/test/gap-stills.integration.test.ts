@@ -42,6 +42,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
     made("gaps.mkv", "select='not(between(t,1.48,1.72))*not(between(t,4,5.5))'");
     // One whose clock starts well past 0.
     run("-i", at("steady.mp4"), "-c", "copy", "-output_ts_offset", "7.3", at("late.mkv"));
+    // Its sound starts 3 s before its picture.
+    run(
+      ...["-itsoffset", "3", "-i", at("steady.mp4"), "-f", "lavfi", "-i", "sine=d=12"],
+      ...["-map", "0:v", "-map", "1:a", "-c:v", "copy", at("sound-first.mp4")],
+    );
     // A time lapse: a second or two a frame, some stored ahead of the ones shown before them.
     for (const [rate, fps] of Object.entries({ one: "1", half: "1/2" }))
       for (const ahead of ["0", "3"])
@@ -94,6 +99,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still in a gap", () => 
       expect([file, off]).toEqual([file, []]);
     }
   }, 240_000);
+
+  test("a stretch from before the picture gives its first frame until it starts (#1281)", async () => {
+    const file = at("sound-first.mp4");
+    const read = async (from: number, to: number, every = 0.05) =>
+      [...(await frames(file, every, { from, to })).matchAll(/\] (.+)/g)].map((m) =>
+        grey(m[1] as string),
+      );
+    const first = (await read(3, 3.05))[0] as number;
+    // All of it before: close together, and far apart.
+    expect(await read(1, 1.2)).toEqual([first, first, first, first]);
+    expect(await read(1, 1.2, 60)).toEqual([first]);
+    // Up to its first frame, and past it.
+    expect(await read(2.9, 3)).toEqual([first, first]);
+    const over = await read(2.8, 3.2, 0.1);
+    expect(over.slice(0, 3)).toEqual([first, first, first]);
+    expect((over[3] as number) - first).toBeGreaterThan(15);
+  });
 
   test("a video of a frame a second or two is steady (#1229)", async () => {
     const grids = await Promise.all(SLOW.map(async (f) => (await probe(at(f))).grid?.rate));

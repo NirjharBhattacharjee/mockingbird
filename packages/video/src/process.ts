@@ -50,7 +50,7 @@ export async function runBoundedProcess(
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    stop();
+    void stop();
   }, left);
   const read = async (stream: ReadableStream<Uint8Array>, limit: number) => {
     const reader = stream.getReader();
@@ -62,7 +62,7 @@ export async function runBoundedProcess(
       if (done) break;
       size += value.length;
       if (size > limit) {
-        stop();
+        await stop();
         throw new Error(
           `${argv[0]} printed more than ${maxBytes / 1024 / 1024} MB, the inspection limit.`,
         );

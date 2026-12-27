@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Effect } from "../src/effects/catalog.ts";
 import { render } from "../src/render/cut.ts";
+import { read } from "../src/render/insert.ts";
 import { BLENDS } from "../src/render/types.ts";
 
 const [W, H] = [320, 180];
@@ -276,19 +277,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
   test("a blended insert changes neither the video's colour tag nor its length (#907)", async () => {
     const tag = ["-vf", "setparams=colorspace=bt709", "-colorspace", "bt709"];
     made(`color=blue:s=${W}x${H}:r=30:d=0.4`, ...tag, ...x264, at("tagged.mp4"));
-    // clip.mov has no tag, and outlasts the part of the video it's laid on.
-    const out = at("tagged-out.mp4");
-    await render(at("tagged.mp4"), [{ from: 0, to: 0.4, effects: [{ name: "vignette" }] }], {
-      inserts: [{ path: at("clip.mov"), from: 0.2, to: 0.4, blend: "multiply" }],
-      out,
-    });
-    const show = "stream=color_space,nb_read_frames";
-    const said = Bun.spawnSync([
-      ...["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames"],
-      ...["-show_entries", show, "-of", "csv=p=0", out],
-    ]);
-    expect(said.stdout.toString().trim()).toBe("bt709,12");
+    made(`color=gray:s=${W}x${H}:r=30:d=0.4`, ...x264, at("solid.mp4"));
+    // Neither has a tag, and both outlast the part of the video they're laid on.
+    // clip.mov is see-through and solid.mp4 isn't, so each takes its own path (#1230).
+    for (const insert of ["clip.mov", "solid.mp4"]) {
+      const out = at(`tagged-${insert}.mp4`);
+      await render(at("tagged.mp4"), [{ from: 0, to: 0.4, effects: [{ name: "vignette" }] }], {
+        inserts: [{ path: at(insert), from: 0.2, to: 0.4, blend: "multiply" }],
+        out,
+      });
+      const show = "stream=color_space,nb_read_frames";
+      const said = Bun.spawnSync([
+        ...["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames"],
+        ...["-show_entries", show, "-of", "csv=p=0", out],
+      ]);
+      expect([insert, said.stdout.toString().trim()]).toEqual([insert, "bt709,12"]);
+    }
   }, 60_000);
+
+  test("only a blended insert that can be see-through is read as one (#1230)", async () => {
+    const clear = async (insert: string, how: object = { blend: "multiply" }) =>
+      !!(await read({ path: at(insert), from: 0, to: 1, ...how }, true)).clear;
+    expect([await clear("logo.png"), await clear("clip.mov")]).toEqual([true, true]);
+    expect([await clear("solid.png"), await clear("blue-320x180.mp4")]).toEqual([false, false]);
+    expect(await clear("logo.png", {})).toBe(false);
+    // Nothing else is said of a still for its blend alone.
+    const still = { path: at("solid.png"), from: 0, to: 1, blend: "screen" as const };
+    expect(await read(still, true)).toEqual(still);
+  });
 
   test("a masked effect on a short clip plays it once, as without the mask (#1071)", async () => {
     // A white bar, 20 pixels further on each frame: where it is says which frame is shown.

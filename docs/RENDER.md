@@ -21,11 +21,15 @@ A text is still an input of its own. When there's anything to mix,
 the speech is measured first and raised to −14 LUFS before the mix (#212), so
 a sound's `volume` and the duck's threshold mean the same on a quiet
 recording as on a loud one. The sound is written
-uncompressed, then `level` brings it to −14 LUFS: it measures the file,
+uncompressed, then `level` brings it to the project's `loudness`, −14 LUFS
+unless set (#977): it measures the file,
 measures again through a 4x-oversampled limiter at −2 dB (peaks stay under
 −1.5 dBTP after AAC), corrects the gain once, and copies the picture into
-the final MP4 without encoding it again. `motion`'s sound mix goes through
-the same step.
+the final MP4 without encoding it again. The mix is made the same way at any
+target, so the balance between speech and sounds doesn't change with it. With
+`loudness: "off"` nothing is raised, a duck alone hears the speech raised (ffmpeg's
+`level_sc`), and the limiter still holds the peaks. `motion`'s sound mix goes
+through the same step, at −14 LUFS.
 It never overwrites a file.
 
 Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
@@ -35,6 +39,9 @@ demuxer, and then given the overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
 Where one ends at a J or L cut, the sound is joined apart from the picture,
 so it keeps its lead (#740).
+The sound alone (`soundOnly`) has a graph of its own, the sound half of the
+whole one (`render/sound-graph.ts`): no picture is decoded, drawn or encoded,
+its batches hold only sound, and clips with no sound aren't opened (#906).
 Measured on an M3 with a 96-clip edit of a 908 s 1080p60 recording
 (#137): 152.9 s with one trimmed input, 63.4 s seeking, 103.1 s in two
 batches.
@@ -126,6 +133,15 @@ change one of these:
   the clip it's on (`onClips`). Where a clip's place is longer than its sound,
   the end of that sound fills it, backwards (`fitted` in
   `render/clip-sound.ts`, #1154).
+- **A clip's file is opened 0.1 s early** (`opened` in `render/camera.ts`,
+  #1215), and what's before the clip is cut off again. A seek to a keyframe reads
+  none of the sound ahead of it, which AAC, Opus and MP3 need to start with.
+- **A slowed clip gets 11 ms of its start in front** (`early` in `packages/audio`,
+  #1251), backwards and 9 dB quieter, since `atempo` plays a slowed sound early.
+  Above normal speed nothing is added.
+- **A sound that a transition fades in is held open** until `acrossfade` asks for
+  more of it (`render/sound-graph.ts`, #1073): before ffmpeg 8, one that ended
+  sooner was dropped.
 - **A clip shows its own frames** (`stretch` in `render/camera.ts`, #1152). On a
   source at a steady rate it opens on the frame nearest its `from` and shows none
   that starts less than half an output frame before its `to`, whether it's
@@ -136,6 +152,10 @@ change one of these:
   (`inspect/rate.ts`, #899) says what rate an edit of one runs at. MPEG-TS
   footage is read through a copy, since the container has no index (`seekable` in
   `inspect/stream.ts`, #900). Inserts and sounds use the file itself.
+  `inspect/clock.ts` reads from the packets' times whether the file's clock starts
+  again, and picks for each file how long a step forward counts as time that
+  passed (#1231). If it can't read the file to its end, the call fails and the
+  next one reads it again (#1233).
 - **A project is drawn in cached segments** (`segmented` in
   `render/segmented.ts`, #165), and `segments` (`render/segments.ts`) says what
   ends one. A clip is marked as an end by what it is, never by its place, so
@@ -148,7 +168,8 @@ change one of these:
 - **A photo ffmpeg can't use as it is becomes a PNG** (`asPng` in
   `inspect/stream.ts`, #898): a HEIC, an AVIF and a GIF of one frame. It's turned
   as the photo says, keeps its clear parts, and is made sRGB from Display P3 and
-  SDR from HDR. A moving GIF or AVIF stays a video.
+  SDR from HDR. ffmpeg 8.0 gives one tile of a phone's HEIC, so there the tiles
+  are joined here (`inspect/photo.ts`, #1305). A moving GIF or AVIF stays a video.
 
 What was measured, and what happens when something goes wrong:
 
@@ -177,9 +198,19 @@ What was measured, and what happens when something goes wrong:
   lengths, and there a join can still be up to a millisecond off.
 - Making a 12-megapixel photo's PNG takes 1 to 3 s on an M3, once. Display P3 comes
   out within 2 of 255 of what macOS makes. If this ffmpeg can't read a photo, or
-  gives one tile of it, the call fails and asks for a PNG. An SVG isn't drawn.
+  gives one tile of it and doesn't say where the tiles go, the call fails and asks
+  for a JPEG or a PNG. An SVG isn't drawn.
 - With changed speeds and J and L cuts, 5 to 9 of 23 cuts had a hole in the room
   tone, up to 58 ms long. Since #1154 none has.
+- A clip that began on a keyframe had up to 41 ms of silence first (#1215).
+- `atempo` alone played five voices 14 ms early on average at half speed, and 9
+  at 0.8. With 11 ms in front they're 6 and 4 ms late. Above normal speed they're
+  within 4 ms as they are. `atempo` moves whole 43 ms windows, so at half speed
+  one sound can still be 10 ms from the mean.
+- Before ffmpeg 8, a clip of half a second or less that a transition faded in
+  lost its sound, and everything after it came early (#1073).
+- With ffmpeg's own limit on a forward step (10 s), a clock that went back 8 s
+  left 8 s of nothing (#1231).
 - On an 88 s cut, a draft after a trim went from 7.6 s to 3.1 s with segments.
   On a 75 s clip with 120 lines of text, one after a text change went from 11.3
   s to 2.2 s with pieces and each drawn line kept in `cache/captions/`.

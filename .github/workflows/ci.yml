@@ -7,10 +7,9 @@ on:
     branches: [main, staging]
   pull_request:
 
-# A newer push to a PR or to staging cancels the run it replaces, queued macOS
-# jobs included (#1052). Each push to main has its own group and finishes. A
-# re-run counts as new, so re-run only staging's newest: an older one would
-# cancel it.
+# A newer push to a PR cancels the run it replaces, queued macOS jobs included
+# (#1052). Pushes to staging share one queue without cancelling the running one
+# so staging finishes its macOS jobs; pushes to main each get their own group.
 #
 # About one macOS job in twenty never gets a machine, and the run is red for
 # it (#870). So a PR run has one macOS job (`check`), and a push to staging or
@@ -18,7 +17,7 @@ on:
 # and Go tests.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.ref == 'refs/heads/staging' && github.ref) || format('{0}-{1}', github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/staging' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -448,6 +447,9 @@ jobs:
 
   # Every commit in a pull request carries a Signed-off-by line for its author
   # (`git commit -s`): the Developer Certificate of Origin, CONTRIBUTING.md §11.
+  # Same-repo promote/* -> main PRs skip commits already on origin/staging so
+  # historical squash commits do not block promotion; new commits still require
+  # sign-off.
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -457,12 +459,20 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check sign-offs
+        id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          PROMOTE: ${{ github.event.pull_request.base.ref == 'main' && startsWith(github.event.pull_request.head.ref, 'promote/') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
+          if [ "$PROMOTE" = true ]; then
+            git fetch --no-tags origin refs/heads/staging:refs/remotes/origin/staging
+          fi
           missing=0
           for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            if [ "$PROMOTE" = true ] && git merge-base --is-ancestor "$c" origin/staging 2>/dev/null; then
+              continue
+            fi
             author="$(git log -1 --format='%an <%ae>' "$c")"
             if ! git log -1 --format=%B "$c" | grep -qixF "Signed-off-by: $author"; then
               echo "::error::$(git log -1 --format='%h %s' "$c") has no \"Signed-off-by: $author\" line."

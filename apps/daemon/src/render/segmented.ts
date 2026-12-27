@@ -16,9 +16,9 @@ import { frameAt, seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
-import { level, levelledNote, speechGain } from "./loudness.ts";
+import { level, levelledNote, speechGain, type Target } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
-import { mixGraph, onTime, type Sound, soundFiles } from "./mix.ts";
+import { atLevel, mixGraph, onTime, type Sound, soundFiles } from "./mix.ts";
 import { outputFor } from "./output.ts";
 import { pieceRuns, readHeld } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
@@ -62,6 +62,7 @@ export async function segmented(
     inserts: Read[];
     adjust: { from: number; to: number; effects: Effect[] }[];
     sounds: (Sound & { path: string })[];
+    loudness?: Target;
     out?: string;
     named: string;
     kind: string;
@@ -133,11 +134,10 @@ export async function segmented(
         })
       : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
-    const images = drawn.files;
     const layers = [
       ...cues.map(({ start, end }) => ({ start, end, y: captionsY, held: false })),
       ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
-    ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
+    ].map((l, i) => ({ ...l, image: drawn.files[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
     const length = framesOf(whole) / fps;
@@ -316,8 +316,8 @@ export async function segmented(
     let loud = "";
     if (audio || sounds.length) {
       const unlevelled = join(dir, "unlevelled.mkv");
-      const timed = await onTime(sounds);
-      const gain = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
+      const raise = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
+      const { sounds: timed, gain } = atLevel(await onTime(sounds), raise, options.loudness);
       const graph = [
         ...(audio ? ["[0:a]anull[speech]"] : []),
         ...mixGraph(timed, { speech: audio, length, first: 1, gain }),
@@ -333,7 +333,7 @@ export async function segmented(
         `mix ${target}'s sound`,
         (s) => finish?.(0.2 + (0.3 * s) / length),
       );
-      loud = levelledNote(await level(unlevelled, target, part(finish, 0.5, 1)));
+      loud = levelledNote(await level(unlevelled, target, part(finish, 0.5, 1), options.loudness));
     } else {
       await ffmpeg(
         ["-i", joined, "-map", "0", "-c", "copy", "-movflags", "+faststart", target],

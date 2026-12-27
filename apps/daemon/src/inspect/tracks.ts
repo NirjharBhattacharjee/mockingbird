@@ -1,6 +1,9 @@
 import { statSync } from "node:fs";
 import { TRACK, tracksOf } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
+import { fineClock } from "../clock.ts";
+import { clockOf } from "./clock.ts";
+import { isStream } from "./stream.ts";
 
 /** A track whose loudest sample is under this, in dBFS, holds nothing anyone would hear. */
 const SILENT = -60;
@@ -31,16 +34,43 @@ async function silent(path: string): Promise<boolean> {
 }
 
 /**
+ * What a tool adds to its answer about an MPEG-TS it can't use as it was recorded (#1231): one with
+ * a recording joined on whose tracks have other numbers, which ffmpeg leaves out, or with a gap its
+ * copy has and the recording doesn't.
+ */
+export async function streamNote(path: string): Promise<string> {
+  if (!isStream(path)) return "";
+  const { gaps, unused } = await clockOf(path);
+  const at = gaps.map((g) => `${g.seconds.toFixed(1)} s at [${fineClock(g.at * 1000)}]`);
+  return [
+    ...(unused
+      ? [
+          `Note: partway through ${path} the track numbers change, as where two recordings were joined. ${unused.seconds.toFixed(1)} s of ${unused.what} after that isn't used. To use it, split it off and work from both files: ffmpeg -skip_initial_bytes ${unused.byte} -i in.ts -c copy rest.ts`,
+        ]
+      : []),
+    ...(at.length
+      ? [
+          `Note: the clock of ${path} starts again partway, and mockingbird reads it with nothing in it for ${at.join(", ")}. The recording has no such gap: cut around it.`,
+        ]
+      : []),
+  ]
+    .map((note) => `\n\n${note}`)
+    .join("");
+}
+
+/**
  * What a tool adds to its answer about a file with more than one sound track
  * (#1100): how many, which is used, whether that one is silent and how to use
  * another. Nothing for any other file, which costs no run of ffmpeg or, once a
  * tool has read it, of ffprobe.
  */
 export async function trackNote(path: string): Promise<string> {
+  const said = await streamNote(path);
   const tracks = await tracksOf(path);
-  if (tracks < 2) return "";
+  // A recording joined on has its own sound track, which can't be picked the way below.
+  if (tracks < 2 || said.includes("isn't used")) return said;
   const quiet = (await silent(path)) ? ", and it's silent" : "";
-  return `\n\nNote: ${path} has ${tracks} sound tracks. Only the first is used${quiet}. To use another, make a copy with just that one and work from the copy (the second: ffmpeg -i in -map "0:v?" -map 0:a:1 -c copy out.mkv).`;
+  return `${said}\n\nNote: ${path} has ${tracks} sound tracks. Only the first is used${quiet}. To use another, make a copy with just that one and work from the copy (the second: ffmpeg -i in -map "0:v?" -map 0:a:1 -c copy out.mkv).`;
 }
 
 /** `trackNote` for each file among `paths`, once. */

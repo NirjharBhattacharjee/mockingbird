@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
-  "include": ["plugin/skills/motion-graphics/kit.ts"],
+  "include": ["plugin/skills/motion-graphics/kit.ts", "scripts"],
   "exclude": []
 }

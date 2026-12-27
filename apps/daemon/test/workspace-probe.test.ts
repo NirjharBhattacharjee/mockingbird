@@ -131,7 +131,7 @@ test("a length read once is kept for the next start, and only for the file it's 
   process.env.PATH = `${bin}${delimiter}${PATH}`;
   const db = workspaceDb(home);
   const key = `library-lengths:${project.id}`;
-  const as = (lengths: Record<string, number>) => JSON.stringify({ by: 2, lengths });
+  const as = (lengths: Record<string, number>) => JSON.stringify({ by: 3, lengths });
   const kept = () => JSON.parse(db.setting(key) ?? as({})).lengths as Record<string, number>;
   const seconds = async (name: string) =>
     (await list()).items.find((i) => i.name === name)?.seconds;

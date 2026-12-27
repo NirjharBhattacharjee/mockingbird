@@ -7,8 +7,8 @@ import { keyOf, lasts, read, recall } from "./probe.ts";
  * couldn't be is tried again at the next start.
  */
 const key = (project: string) => `library-lengths:${project}`;
-/** What `lengths` were read by. Those from before #1232 had one recording's for a stream whose clock starts again. */
-const BY = 2;
+/** What `lengths` were read by. For a stream whose clock starts again, 1 had one recording's (#1232), and 2 gaps it doesn't have (#1231). */
+const BY = 3;
 
 export function lengthsIn(ws: Workspace, project: string) {
   const as = (lengths: Record<string, number>) => JSON.stringify({ by: BY, lengths });

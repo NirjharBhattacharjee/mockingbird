@@ -117,20 +117,26 @@ export function spec(kind: Kind, p: { size: string; seconds: number }): Check[] 
   ];
 }
 
-/** Clipped or silent sound fails; off -14 LUFS ±1, or a true peak over -1 dBTP, is a report. */
-export function loudness(a: ReturnType<typeof parseAudioStats>): Check {
+/**
+ * Clipped or silent sound fails; off `target` LUFS ±1, or a true peak over -1 dBTP, is a report.
+ * `target` is the project's `loudness`: with "off" its level has no aim.
+ */
+export function loudness(
+  a: ReturnType<typeof parseAudioStats>,
+  target: number | "off" = -14,
+): Check {
   const { integrated: i, truePeak: tp, samplePeak: sp } = a;
   if (i === undefined || tp === undefined || sp === undefined) {
     return { name: "loudness", topic: "3.3", verdict: "fail", measured: "silent or unmeasured" };
   }
   // audioStats calls a sample peak at -0.01 dBFS or over "at full scale".
   const clipped = sp >= -0.01;
-  const aimed = Math.abs(i + 14) <= 1 && tp <= -1;
+  const aimed = (target === "off" || Math.abs(i - target) <= 1) && tp <= -1;
   return {
     name: "loudness",
     topic: "3.3",
     verdict: clipped ? "fail" : aimed ? "pass" : "report",
-    measured: `${i.toFixed(1)} LUFS (aim -14 ±1), true peak ${tp.toFixed(1)} dBTP (aim ≤ -1), sample peak ${sp.toFixed(2)} dBFS (${clipped ? "clipped" : "not clipped"})`,
+    measured: `${i.toFixed(1)} LUFS (${target === "off" ? "no aim: the project's loudness is off" : `aim ${target} ±1`}), true peak ${tp.toFixed(1)} dBTP (aim ≤ -1), sample peak ${sp.toFixed(2)} dBFS (${clipped ? "clipped" : "not clipped"})`,
   };
 }
 

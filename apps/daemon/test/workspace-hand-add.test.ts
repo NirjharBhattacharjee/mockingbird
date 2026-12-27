@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
 import type { Probe } from "../src/workspace/hand.ts";
+import { restarted } from "./ts-packets.ts";
 import { CLIP, cleanup, setup, until } from "./workspace-setup.ts";
 
 /** Footage added to the timeline by hand from the project's library (#407). */
@@ -126,6 +127,28 @@ test("footage that can't be read isn't added (#407)", async () => {
   } finally {
     process.env.PATH = path;
     rmSync(bin, { recursive: true });
+  }
+  expect(load(file).project.clips).toHaveLength(2);
+});
+
+test("a recording there's no room to copy isn't added, and the reason is the disk (#1233)", async () => {
+  const footage = (f: string) => {
+    writeFileSync(f, "not really a video");
+    writeFileSync(join(dirname(f), "tv.ts"), restarted());
+  };
+  const { hand, file } = await setup({ probe: six, footage });
+  const full = spyOn(fs, "statfsSync").mockReturnValue({
+    bavail: 1,
+    bsize: 4096,
+  } as unknown as ReturnType<typeof fs.statfsSync>);
+  try {
+    const res = await hand([{ op: "add", name: "tv.ts" }]);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toMatch(
+      /^There isn't room on the disk to read tv\.ts: .* Free some space, or convert it to an MP4\.$/,
+    );
+  } finally {
+    full.mockRestore();
   }
   expect(load(file).project.clips).toHaveLength(2);
 });

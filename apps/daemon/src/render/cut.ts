@@ -5,8 +5,7 @@ import { type CaptionStyle, captionStyle, parseSrt } from "@mockingbird/captions
 import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
-import { EFFECTS, type Effect } from "../effects/catalog.ts";
-import { checkEffects } from "../effects/filters.ts";
+import type { Effect } from "../effects/catalog.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { heldAt } from "../inspect/held.ts";
@@ -15,9 +14,11 @@ import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, stretch, timeline } from "./camera.ts";
+import { checkCut } from "./check-cut.ts";
 import { colours } from "./colours.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import { read, solidNote } from "./insert.ts";
+import type { Target } from "./loudness.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
@@ -26,7 +27,9 @@ import type { Fraction } from "./progress.ts";
 import { segmented } from "./segmented.ts";
 import { readSources, sourcesOf } from "./sources.ts";
 import { subjectMasks } from "./subjects.ts";
-import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
+import type { Area, Clip, Insert, Shaped, Text } from "./types.ts";
+
+type Pass = Parameters<typeof onePass>[2];
 
 /** What `render` lays over the cut, and how it writes the file. */
 type Cut = {
@@ -45,6 +48,8 @@ type Cut = {
   /** Adjustment layers (#198): effects on everything under the text, each for its stretch. */
   adjust?: { from: number; to: number; effects: Effect[] }[];
   sounds?: (Sound & { path: string })[];
+  /** What the finished sound is brought to; LUFS if not given. */
+  loudness?: Target;
   out?: string;
   /** The file the default output is named after and put beside: the source, unless this is render's last pass over joined batches. */
   named?: string;
@@ -52,60 +57,13 @@ type Cut = {
   kind?: string;
   /** Half the size, encoded as fast as x264 goes: a preview to check the edit with. */
   draft?: boolean;
-  /** The sound alone, as an .m4a: the picture is built but not encoded (#170). */
+  /** The sound alone, as an .m4a: no picture is read, drawn or encoded (#170, #906). */
   soundOnly?: boolean;
   /** A project's: rendered from cached segments, so an edit renders only what it changed (#165). */
   cache?: boolean;
   /** Everything over the cut and its sounds are where `onClips` puts them already (#1089). */
   onFrames?: boolean;
 };
-
-/**
- * `effects` checked, and each LUT they read there. On an insert or an
- * adjustment layer (`picture`), only effects that work on a picture laid
- * over the cut: a sound effect or interpolate there would do nothing (#257).
- */
-function checkFx(effects: unknown, what: string, picture = false) {
-  for (const [n, e] of checkEffects(effects, what).entries()) {
-    if (picture && (EFFECTS[e.name]?.kind !== "video" || e.name === "interpolate")) {
-      throw new Error(`${what}[${n}]: ${e.name} works on a clip, not on what's laid over the cut`);
-    }
-    if (typeof e.file === "string") requireFile(e.file, "LUT");
-  }
-}
-
-/** Every clip, insert and layer checked before anything is read, and each file they name there. */
-function checkCut(
-  path: string,
-  clips: Clip[],
-  { inserts, adjust, sounds }: Required<Pick<Cut, "inserts" | "adjust" | "sounds">>,
-) {
-  if (!clips.length) throw new Error("No clips: give at least one { from, to } in seconds.");
-  for (const [i, c] of clips.entries()) {
-    if (!(Number.isFinite(c.from) && Number.isFinite(c.to) && c.from >= 0 && c.to > c.from)) {
-      throw new Error(`A clip needs 0 <= from < to, in seconds; got ${JSON.stringify(c)}.`);
-    }
-    checkFx(c.effects, `clips[${i}].effects`);
-  }
-  for (const [i, t] of inserts.entries()) {
-    if (t.blend !== undefined && !BLENDS.includes(t.blend)) {
-      throw new Error(`inserts[${i}].blend must be one of ${BLENDS.join(", ")}; got ${t.blend}`);
-    }
-    if (t.blend && t.blend !== "normal" && t.box) {
-      throw new Error(`inserts[${i}]: a blend mode covers the whole frame, so it can't have a box`);
-    }
-    checkFx(t.effects, `inserts[${i}].effects`, true);
-  }
-  for (const [i, a] of adjust.entries()) {
-    if (!(a.to > a.from)) throw new Error(`adjust[${i}] needs from < to`);
-    if (!a.effects.length) throw new Error(`adjust[${i}] needs effects`);
-    checkFx(a.effects, `adjust[${i}].effects`, true);
-  }
-  const files = sourcesOf(path, clips);
-  for (const file of [...files, ...inserts.map((i) => i.path), ...sounds.map((s) => s.path)]) {
-    requireFile(file, "File");
-  }
-}
 
 /**
  * Cuts `clips` out of a video and joins them into one MP4, optionally 9:16
@@ -153,6 +111,7 @@ async function renderCut(
     inserts = [],
     adjust = [],
     sounds = [],
+    loudness,
     out,
     named = path,
     kind = "short",
@@ -172,7 +131,7 @@ async function renderCut(
   using _ = hold([...copies.values()].filter(isCached));
   const of = (c: Clip) => probes.get(c.path ?? path) as Awaited<ReturnType<typeof probe>>;
   const source = probes.get(path) as Awaited<ReturnType<typeof probe>>;
-  for (const c of clips) {
+  for (const [i, c] of clips.entries()) {
     const from = of(c);
     if (!from.video) throw new Error(`${c.path ?? path} has no video, only audio.`);
     // A J or L cut's sound has to be there too.
@@ -185,7 +144,7 @@ async function renderCut(
     // A clip past the end would come out short, and captions timed to it would drift. A hair
     // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
     // A draft's proxy was checked when it was made: `held` is there, if only as undefined.
-    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
+    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds, i + 1);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
@@ -223,7 +182,7 @@ async function renderCut(
     else if (grid) c.shown = stretch(grid, c, rate);
   });
   for (const [i, c] of shaped.entries())
-    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate);
+    checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate, i + 1);
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
@@ -280,6 +239,7 @@ async function renderCut(
       inserts: placed,
       adjust: layers,
       sounds: heard,
+      loudness,
       out,
       named,
       kind,
@@ -295,6 +255,7 @@ async function renderCut(
     ...{ captions: said, texts: lines, adjust: layers, sounds: heard },
     captionsY,
     captionStyle: style,
+    loudness,
     out,
     named,
     kind,
@@ -303,7 +264,8 @@ async function renderCut(
     language,
   };
   const look = { audio, size: frameSize, fps: rate, split };
-  if (clips.length > CLIPS_PER_PASS) {
+  // Clips with no sound aren't opened for the sound alone, however many.
+  if (clips.length > CLIPS_PER_PASS && (audio || !soundOnly)) {
     return await renderBatches(path, cut, look, { ...over, inserts: placed, progress });
   }
   return await onePass(path, cut, { ...over, ...look, inserts: placed, progress, bare, probes });
@@ -316,21 +278,29 @@ async function renderCut(
 async function renderBatches(
   path: string,
   clips: (Shaped & Placed)[],
-  look: Parameters<typeof joinBatches>[3],
-  { progress, ...over }: Cut,
+  look: Pick<Pass, "audio" | "size" | "fps" | "split">,
+  { progress, ...over }: Omit<Pass, keyof typeof look | "bare" | "probes">,
 ): Promise<string> {
   const batches = mkdtempSync(join(tmpdir(), "mockingbird-batches-"));
   try {
     // The batches are the first half of the progress, the pass over them the second.
     const length = framesOf(clips) / look.fps;
     const half = (s: number) => progress?.((s / length) * 0.5);
-    const joined = await joinBatches(path, clips, batches, look, half);
+    const { soundOnly } = over;
+    const joined = await joinBatches(path, clips, batches, { ...look, soundOnly }, half);
+    const rest = progress && ((f: number) => progress(0.5 + f / 2));
+    if (soundOnly) {
+      const frames = framesOf(clips);
+      const one = { from: 0, to: length, at: 0, frames, heard: { from: 0, to: frames } };
+      const as = { progress: rest, bare: false, probes: new Map() };
+      return await onePass(joined, [one], { ...over, ...look, ...as });
+    }
     // The file's own length is rounded to the millisecond, and a clip can't end past it.
     const { seconds } = await probe(joined);
     // Framed and split already; this pass lays everything else over it.
     return await renderCut(joined, [{ from: 0, to: Math.min(seconds, length) }], {
       ...{ ...over, onFrames: true, fps: look.fps },
-      progress: progress && ((f) => progress(0.5 + f / 2)),
+      progress: rest,
     });
   } finally {
     rmSync(batches, { recursive: true, force: true });

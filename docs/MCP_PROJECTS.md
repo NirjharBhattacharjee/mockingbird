@@ -48,10 +48,21 @@ call and changing the cut doesn't break the timing of what's laid over it
   LUFS, or `{ "target": -18 }`. `render` measures each source's sound once
   (ffmpeg's `ebur128`) and puts a `gain` on all its clips, up to 30 dB either
   way, so a quiet recording and a loud one meet in the middle. It keeps each
-  speaker's own dynamics, and the finished video is still brought to −14 LUFS.
+  speaker's own dynamics, and the finished video is still brought to its `loudness`.
   The log says what it measured and the gain it set. A source quieter than
   −60 LUFS (silence, a card) is left alone; the result names it, and any source
   the 30 dB cap held short. D5's seven speakers' spread: 21.1 LU to 1.9 LU.
+- **`loudness`** is what the finished sound is brought to (#977): −30 to −6
+  LUFS, such as −23 for European broadcast, or `"off"` to leave the mix at its
+  own level. Without it, −14. The same limiter holds the peaks either way, so
+  a loud mix doesn't clip. At any target the speech is raised to −14 before sounds are mixed under it, so the balance is
+  the same and only the whole gets louder or quieter. With `"off"` nothing is
+  raised: speech and sounds play at their own level times their `volume`, and
+  a ducked sound still hears the speech as if at −14. Changing it redraws no
+  picture. `null` clears it.
+- **`ducking`** is how `duck` sounds are turned down, with
+  [`render`'s settings and ranges](./MCP.md#render-options): `{ "threshold": 0.02, "ratio": 4 }`.
+  A setting left out keeps `render`'s default.
 - **`captions`** makes word-by-word captions for the cut as it is when it's
   rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, `maxSeconds` (0.3 to
   10, default 1.2) and `pauseSeconds` (0.05 to 5, default 0.5), which say where a
@@ -204,7 +215,7 @@ length: on an M3, 60 s of `corporate.js` took 5 s and 600 s took 44 s
 (#272).
 
 `render` with `project` and `soundOnly: true` (`sound: true` still works, the old name) saves the sound alone as
-`<name>-sound-N.m4a` at −14 LUFS, to check the mix without the picture:
+`<name>-sound-N.m4a` at the project's `loudness`, to check the mix without the picture:
 nothing is drawn or encoded, and captions aren't transcribed. Overlays'
 sounds aren't in it. On an M3, a 12 s project with speech and a lo-fi bed:
 the sound alone in 2.5 s (making the bed), then full renders in 1.2 s and

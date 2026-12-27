@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { allText, buildPage, launch } from "./browser.ts";
+import { allText, type launch } from "./browser.ts";
 import { BAR, fill, hand, pick, q, rows, saved, versions } from "./hand-page.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * What the page says when a change by hand isn't made, and what becomes of
@@ -12,27 +11,14 @@ import { BAR, fill, hand, pick, q, rows, saved, versions } from "./hand-page.ts"
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's refused", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   /** The fake's second thread with its rows open, a clip selected, and each change taking `slow` ms to save. */

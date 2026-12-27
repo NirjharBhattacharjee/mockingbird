@@ -162,6 +162,27 @@ test("level is true or { target }, and the outline says so (#265)", () => {
   );
 });
 
+test("loudness is a target or off, ducking render's settings, and the outline says both (#977)", () => {
+  const base = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
+  const p = check({ ...base, loudness: -23, ducking: { threshold: 0.1, ratio: 4 } });
+  expect(p).toMatchObject({ loudness: -23, ducking: { threshold: 0.1, ratio: 4 } });
+  expect(outline(p, "p.json")).toContain("loudness -23 LUFS, ducking threshold 0.1 ratio 4");
+  for (const off of ["off", false])
+    expect(outline(check({ ...base, loudness: off }), "p.json")).toContain("loudness off");
+  for (const loudness of [-31, -5, "loud", true, null])
+    expect(() => check({ ...base, loudness })).toThrow(
+      'loudness must be from -30 to -6 LUFS, or "off"',
+    );
+  expect(() => check({ ...base, ducking: { ratio: 50 } })).toThrow(
+    "ducking.ratio must be from 1 to 20; got 50",
+  );
+  expect(() => check({ ...base, ducking: { knee: 1 } })).toThrow("ducking has no knee");
+  // A project without them has neither.
+  expect(Object.keys(check(base))).not.toContain("loudness");
+  const { project } = apply(p, [{ op: "set", loudness: null, ducking: null }]);
+  expect([project.loudness, project.ducking]).toEqual([undefined, undefined]);
+});
+
 test("the outline shows the cue breaks a project's captions set (#741)", () => {
   const base = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
   const line = (captions: object) => outline(check({ ...base, captions }), "p.json");

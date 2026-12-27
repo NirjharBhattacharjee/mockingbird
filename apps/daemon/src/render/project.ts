@@ -8,6 +8,8 @@ import { seekable } from "../inspect/stream.ts";
 import { trackNotes } from "../inspect/tracks.ts";
 import { type Ask, finalYes } from "../project/look.ts";
 import { render } from "./cut.ts";
+import { defaultsNote } from "./defaults.ts";
+import { DUCK } from "./duck.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
 import { beds } from "./music.ts";
 import { overlays } from "./overlays.ts";
@@ -60,12 +62,16 @@ export async function renderProject(
       return db ? { ...c, effects: [...(c.effects ?? []), { name: "gain", db }] } : c;
     });
   }
+  let trimmed = false;
+  const onTrim = () => {
+    trimmed = true;
+  };
   // The sound alone needs nothing drawn: `given` is ignored and nothing is transcribed.
   const said = soundOnly
     ? undefined
     : (given ??
       (cut.captions
-        ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
+        ? await cutCaptions(cut, log, { ...cut.captions, onTrim }, project.transcription, (d, t) =>
             progress?.(t ? (d / t) * (PREPARING / 2) : 0),
           )
         : undefined));
@@ -87,6 +93,7 @@ export async function renderProject(
         log,
         part(progress, PREPARING / 2, PREPARING),
       );
+  const ducking = project.ducking && { ...DUCK, ...project.ducking };
   const done = await render(clips[0]?.path ?? first, clips, {
     size: cut.size ?? (draft ? source.size : undefined),
     // The rate everything was placed at, which a draft's proxy could say another way.
@@ -99,7 +106,10 @@ export async function renderProject(
     inserts: laid.inserts,
     adjust: soundOnly ? [] : cut.adjust.map(on.layer),
     // A page's own sounds are timed from its insert, which is on its frames already.
-    sounds: [...(await beds(cut, log)).map(on.sound), ...laid.sounds],
+    sounds: [...(await beds(cut, log)).map(on.sound), ...laid.sounds].map((s) =>
+      ducking ? { ...s, ducking } : s,
+    ),
+    loudness: project.loudness,
     onFrames: true,
     out,
     named: file,
@@ -123,5 +133,20 @@ export async function renderProject(
   const tracks = await trackNotes(
     [...cut.clips, ...cut.sounds].flatMap((i) => (i.path ? [i.path] : [])),
   );
-  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}${tracks}`;
+  // The sound alone draws nothing: only its loudness is chosen.
+  const chosen = await defaultsNote({
+    levelled: project.loudness === undefined && done.includes(" LUFS, brought to "),
+    size: cut.split ? undefined : (cut.size ?? source.size),
+    clips: soundOnly
+      ? []
+      : cut.clips.map((c, i) => ({ ...c, name: `clip ${project.clips[i]?.id}` })),
+    inserts: soundOnly ? [] : cut.inserts,
+    captions: said,
+    style: set.style,
+    asked: cut.captions ?? {},
+    trimmed,
+    texts: cut.texts.map((t, i) => ({ ...t, name: `text ${project.texts[i]?.id}` })),
+    fields: { style: "captions.style", y: "captions.y" },
+  });
+  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}${tracks}${chosen}`;
 }

@@ -295,7 +295,7 @@ export function claude(
             running = { query, seen: state };
             return query;
           };
-          (async () => {
+          void (async () => {
             let error: string | undefined;
             try {
               for await (const m of orAgain(query, again)) {

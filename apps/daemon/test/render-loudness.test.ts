@@ -11,6 +11,9 @@ test("render's result says the loudness it found and reached (#359)", () => {
   expect(levelledNote({ measured: -Infinity, reached: -70, clamped: false })).toBe(
     ", no sound loud enough to level",
   );
+  expect(levelledNote({ measured: -22, reached: -22, clamped: false, off: true })).toBe(
+    ", sound left at -22.0 LUFS",
+  );
 });
 
 test("a project's level names the sources it skipped or clamped (#359)", async () => {

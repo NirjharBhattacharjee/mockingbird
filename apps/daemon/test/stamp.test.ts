@@ -56,6 +56,7 @@ test("the ENGINE list covers timeline, audio and the files graph.ts builds with 
     "render/cut.ts",
     "render/insert.ts",
     "render/project.ts",
+    "render/sound-graph.ts",
     "color-grade/luts",
   ])
     expect(names).toContain(want);

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, utimesSync } from "node:fs";
+import { mkdtempSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -7,11 +7,11 @@ import {
   buildPage,
   chromePath,
   launch,
-  type Page,
   removeDir,
   sideShows,
   versionsIn,
 } from "./browser.ts";
+import { shot } from "./serve.ts";
 
 /**
  * Review's pictures of a change only to layout, a text moved (#608): a frame
@@ -21,13 +21,6 @@ import {
 
 const root = mkdtempSync(join(tmpdir(), "web-frame-"));
 afterAll(() => removeDir(root));
-
-const shots = process.env.MOCKINGBIRD_SHOTS;
-const shot = async (page: Page, name: string) => {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "a layout change's pictures (integration)",

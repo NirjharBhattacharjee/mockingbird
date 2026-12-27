@@ -212,7 +212,7 @@ export function drafts(
       sent = Date.now();
       say({ fraction });
     };
-    gone
+    void gone
       .then(() => {
         if (!current()) return; // another took its place, or the server is closing
         const engine = ctx.servers.mockingbird;

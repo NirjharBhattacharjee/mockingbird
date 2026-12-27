@@ -1,19 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
+import fs, {
   mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
-  statfsSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
 import { CAPS, GRACE, hit, hold, trim, trimSoon } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
+import { clockOf } from "./clock.ts";
 import { head, isPhoto, toPng, Unread } from "./photo.ts";
 
 /**
@@ -47,12 +46,21 @@ const PICTURE = new Set(["h264", "hevc", "mpeg2video", "mpeg1video", "mpeg4"]);
  */
 const READ = ["-probesize", "200M", "-analyzeduration", "20M", "-f", "mpegts"];
 
+/** What puts `path` on one clock, with the gaps the recording has and no others (#1231). */
+const oneClockIn = async (path: string) => [
+  "-dts_delta_threshold",
+  String((await clockOf(path)).limit),
+];
+
 /**
  * A subtitle with nothing to say, at 0. A recording that starts between keyframes loses the packets
  * before its first, which show nothing, and its zero would move with them: words are heard in the
  * file itself, and would be off (#900).
  */
 const ZERO = `data:text/plain;base64,${btoa("1\n00:00:00,000 --> 00:00:00,001\n.\n")}`;
+
+/** The disk has no room for a copy. */
+export class NoRoom extends Error {}
 
 /** Room left on the disk for everything else, in bytes. */
 const SPARE = 1024 ** 3;
@@ -81,7 +89,7 @@ async function kept(path: string, home: string, kind: "streams" | "photos"): Pro
   const real = realpathSync.native(path);
   const { size, mtimeMs } = statSync(real);
   // The number is the copies' version: a change to how they're made has to raise it.
-  const version = 3;
+  const version = kind === "streams" ? 4 : 3;
   const key = createHash("sha256").update(JSON.stringify([version, real, size, mtimeMs]));
   const folder = join(home, "cache", kind);
   const ext = kind === "streams" ? "copy" : "png";
@@ -125,7 +133,8 @@ export async function oneClock(path: string): Promise<string> {
 export async function lengthOnOneClock(path: string): Promise<number> {
   const proc = spawn(
     [
-      ...["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", ...READ, "-i", path],
+      ...["ffmpeg", "-nostdin", "-v", "error", ...(await oneClockIn(path))],
+      ...["-protocol_whitelist", "file", ...READ, "-i", path],
       ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "null"],
       ...["-progress", "pipe:1", "-"],
     ],
@@ -136,83 +145,11 @@ export async function lengthOnOneClock(path: string): Promise<number> {
   return Number(out.match(/.*out_time_us=(\d+)/s)?.[1] ?? 0) / 1e6;
 }
 
-/** `startsAgain` of each file read so far, as it was then. */
-const looked = new Map<string, Promise<boolean>>();
-
 /**
- * Whether `path` is an MPEG-TS whose clock starts again partway: two recordings joined, or a stream
- * that dropped. The whole file is read for it, once, and here, so an ordinary one starts no
- * process more.
+ * Whether `path` is an MPEG-TS that ffmpeg reads at the wrong times: two recordings joined, a stream
+ * that dropped, or one with a long gap. The whole file is read for it, once.
  */
-export function startsAgain(path: string): Promise<boolean> {
-  if (!isStream(path)) return Promise.resolve(false);
-  const file = statSync(path, { throwIfNoEntry: false });
-  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
-  const found = looked.get(key) ?? readClock(path).catch(() => false);
-  looked.set(key, found);
-  return found;
-}
-
-/** An MPEG-TS's times are 33 bits at 90 kHz: past 26.5 hours they go on from 0, which is no new start. */
-const AROUND = 2 ** 33 / 90_000;
-
-async function readClock(path: string): Promise<boolean> {
-  await using file = await open(path);
-  const bytes = Buffer.allocUnsafe(4 << 20);
-  const byte = (at: number) => bytes[at] as number;
-  /** The time last seen in each track, by its number in the file. */
-  const last = new Map<number, number>();
-  for (let kept = 0; ; ) {
-    const { bytesRead } = await file.read(bytes, kept, bytes.length - kept);
-    if (!bytesRead) return false;
-    const end = kept + bytesRead;
-    let at = 0;
-    while (at + 192 < end) {
-      const next = byte(at + 188) === 0x47 ? 188 : 192;
-      if (byte(at) !== 0x47 || byte(at + next) !== 0x47) {
-        // Where two recordings were joined, one can have stopped in the middle of a packet.
-        at++;
-        continue;
-      }
-      // Only a packet that starts a piece of picture or sound has a time.
-      if (byte(at + 1) & 0x40) {
-        const track = ((byte(at + 1) & 0x1f) << 8) | byte(at + 2);
-        const read = timeIn(bytes.subarray(at, at + 188));
-        const before = read && last.get(track);
-        if (read) last.set(track, read.time);
-        if (read && before !== undefined) {
-          const on = (read.time - before + 1.5 * AROUND) % AROUND;
-          const by = on - AROUND / 2;
-          // What ffmpeg takes for a new start, so what the copy has put on one clock.
-          if (by < -0.1 || (by > 10 && !read.sparse)) return true;
-        }
-      }
-      at += next;
-    }
-    bytes.copy(bytes, 0, at, end);
-    kept = end - at;
-  }
-}
-
-/**
- * The time in seconds a packet of an MPEG-TS gives, if it starts a piece of picture or sound:
- * when it's decoded, since pictures are stored out of order. `sparse` tracks can say nothing for a
- * while: subtitles, which have the same number as AC-3 sound.
- */
-function timeIn(packet: Buffer): { time: number; sparse: boolean } | undefined {
-  const byte = (at: number) => packet[at] ?? 0;
-  if (!(byte(3) & 0x10)) return undefined;
-  const at = 4 + (byte(3) & 0x20 ? 1 + byte(4) : 0);
-  const [kind, has] = [byte(at + 3), byte(at + 7)];
-  const sparse = kind === 0xbd;
-  if (byte(at) || byte(at + 1) || byte(at + 2) !== 1 || !(has & 0x80)) return undefined;
-  if (!(sparse || kind === 0xfd || (kind >= 0xc0 && kind < 0xf0))) return undefined;
-  const t = at + (has & 0x40 ? 14 : 9);
-  if (t + 5 > packet.length) return undefined;
-  const high = ((byte(t) & 0x0e) << 14) | (byte(t + 1) << 7) | (byte(t + 2) >> 1);
-  const low = (byte(t + 3) << 7) | (byte(t + 4) >> 1);
-  return { time: (high * 2 ** 15 + low) / 90_000, sparse };
-}
+export const startsAgain = async (path: string) => isStream(path) && (await clockOf(path)).again;
 
 /** Runs `make` once no other call here or in another engine is making a copy in `folder`. */
 async function alone(folder: string, make: () => Promise<void>): Promise<void> {
@@ -253,10 +190,9 @@ function gone(lock: string): boolean {
 
 /** Copies `path`, of `size` bytes, to `file`. `same` throws if it isn't the file it was: before anyone can read the copy. */
 async function copy(path: string, file: string, size: number, same: () => void): Promise<void> {
-  const { picture, sound, midway } = await tracks(path);
   const folder = join(file, "..");
   const free = () => {
-    const { bavail, bsize } = statfsSync(folder);
+    const { bavail, bsize } = fs.statfsSync(folder);
     return bavail * bsize;
   };
   // The copies nobody has used for an hour go first, whatever the folder's cap.
@@ -264,18 +200,20 @@ async function copy(path: string, file: string, size: number, same: () => void):
   const room = free();
   if (room < size + SPARE) {
     const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
-    throw new Error(
+    throw new NoRoom(
       `There isn't room on the disk to read ${path}: reading it at the right times takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
     );
   }
+  const { picture, sound, midway } = await tracks(path);
   const mov = !picture || PICTURE.has(picture);
+  const clock = await oneClockIn(path);
   // One per attempt, so what a cancelled or crashed one left is never taken for a whole copy.
   const part = `${file}.${process.pid}-${randomUUID()}.part`;
   try {
     const proc = spawn(
       [
         ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-protocol_whitelist", "file"],
-        ...[...READ, "-i", path],
+        ...[...clock, ...READ, "-i", path],
         ...(midway ? ["-f", "srt", "-i", ZERO] : []),
         ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
         ...(midway ? ["-map", "1", "-c:s", mov ? "mov_text" : "srt"] : []),

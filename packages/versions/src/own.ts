@@ -45,9 +45,12 @@ export function isOpen(fd: number, path: string): boolean {
   return file.isFile() && !!there?.isFile() && file.ino === there.ino;
 }
 
-/** Copies the open file `fd` to `to`, which mustn't be there, not even as a link. `made` hears once it is. */
+/**
+ * Copies the open file `fd` to `to`, which mustn't be there, not even as a link. `made` hears once it is.
+ * The copy can be written, whatever the file could: Windows won't remove a read-only one (#989).
+ */
 function copyOpen(fd: number, to: string, made: () => void): void {
-  const out = openSync(to, "wx", fstatSync(fd).mode & 0o777);
+  const out = openSync(to, "wx", (fstatSync(fd).mode & 0o777) | 0o200);
   try {
     made();
     for (const chunk of chunks(fd)) {

@@ -287,6 +287,22 @@ test("inserts take a box, a blend and effects; adjustment layers go under the te
   );
 });
 
+test("only a blended insert that can be see-through is laid with its transparency (#1230)", () => {
+  const laid = (insert: object) =>
+    renderGraph([{ from: 0, to: 4 }], {
+      audio: false,
+      size: "640x360",
+      fps: 30,
+      inserts: [{ start: 1, end: 3, blend: "screen", ...insert }],
+    }).includes("alphamerge,format=gbrap[il0]");
+  expect(laid({})).toBe(false);
+  expect(laid({ effects: [{ name: "vignette" }] })).toBe(false);
+  expect(laid({ clear: true })).toBe(true);
+  for (const name of ["chromakey", "crop"]) expect(laid({ effects: [{ name }] })).toBe(true);
+  const mask = { shape: "rect", x: 0, y: 0, w: 0.5, h: 1 };
+  expect(laid({ effects: [{ name: "blur", mask }] })).toBe(true);
+});
+
 test("an adjustment layer off the frame grid starts at its first whole frame (#290)", () => {
   const graph = renderGraph([{ from: 0, to: 4 }], {
     audio: false,

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import type { launch, Page } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
 /**
  * The side panel's tabs and the dock's one thing (#663), in the pinned
@@ -49,6 +50,7 @@ const mod = (letter: string) =>
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel and the dock", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
   const shots = process.env.MOCKINGBIRD_SHOTS;
   const shot = async (page: Page, name: string) => {
@@ -58,24 +60,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
   };
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage());
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   // The page before is closed, so a save it still has pending can't write over the next one's.

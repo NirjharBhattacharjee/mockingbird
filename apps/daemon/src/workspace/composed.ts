@@ -72,7 +72,7 @@ export type Composed = {
 export function composed(o: Composed): Promise<string | undefined> {
   const asked = JSON.stringify([o.dir, o.version, o.file, o.at, o.w]);
   const known = making.get(asked);
-  if (known) return known;
+  if (known !== undefined) return known;
   const made = draw(o).finally(() => making.delete(asked));
   making.set(asked, made);
   return made;
@@ -130,7 +130,7 @@ async function draw(o: Composed): Promise<string | undefined> {
   // A caption line can hold another clip's words, at a transition or a J or L cut.
   if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-6"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-7"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);

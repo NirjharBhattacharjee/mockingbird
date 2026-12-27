@@ -15,6 +15,7 @@ import type { Word } from "@mockingbird/timeline";
 import { renameOver } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
 import { seekable, startsAgain } from "../inspect/stream.ts";
+import { hold } from "../install/cache.ts";
 import type { Engines } from "../install/whisper.ts";
 import {
   asrChoice,
@@ -140,7 +141,8 @@ export const DEFAULT_SILENCE_DB = -35;
  * Where a source's words are kept: a file per source, model and language
  * under ~/.mockingbird/cache/words/. A source that changes on disk gets a new
  * one, so its old words are never used. `again` is whether its clock starts
- * again (#1170): words heard before that was known are at the wrong times.
+ * again (#1170): words heard before that was known are at the wrong times, and so are those from
+ * before its copy had no gaps of its own (#1231).
  */
 export function heardFile(
   source: string,
@@ -157,7 +159,7 @@ export function heardFile(
       JSON.stringify([
         ...[5, source, size, mtimeMs, resolve(model), language],
         ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
-        ...(again ? ["one clock"] : []),
+        ...(again ? ["one clock", 2] : []),
       ]),
     )
     .digest("hex")
@@ -267,6 +269,8 @@ export async function sourceWords(
           heard.tracks = await tracksOf(source);
           if (info.audio) {
             const read = again ? await seekable(source) : source;
+            // Hearing it can take longer than an unused copy is kept (#1233).
+            using _ = hold(again ? [read] : []);
             const before = heard.covered;
             const fresh = (middle: number, s: Span) =>
               middle >= s.from &&

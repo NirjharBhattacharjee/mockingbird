@@ -3,7 +3,7 @@ import { tempo } from "@mockingbird/audio";
 import { moving, onFrames, seekClips, timeline } from "../src/render/camera.ts";
 import type { Clip } from "../src/render/types.ts";
 
-test("each clip is its own input, opened at its start and read for its length", () => {
+test("each clip is its own input, opened 0.1 s before its start for its sound (#1215)", () => {
   expect(
     seekClips("/v.mp4", [
       { from: 1, to: 2.5 },
@@ -13,17 +13,17 @@ test("each clip is its own input, opened at its start and read for its length", 
     "-hwaccel",
     "auto",
     "-ss",
-    "1",
+    "0.9",
     "-t",
-    "1.5",
+    "1.6",
     "-i",
     "/v.mp4",
     "-hwaccel",
     "auto",
     "-ss",
-    "10",
+    "9.9",
     "-t",
-    "2",
+    "2.1",
     "-i",
     "/v.mp4",
   ]);
@@ -40,7 +40,7 @@ test("speed and transitions set where each clip starts and how long the cut is",
   // atempo takes 0.5-2 a step.
   expect(tempo(2)).toBe("atempo=2");
   expect(tempo(4)).toBe("atempo=2,atempo=2");
-  expect(tempo(0.25)).toBe("atempo=0.5,atempo=0.5");
+  expect(tempo(0.25)).toBe("aresample=48000,atempo=0.5,atempo=0.5");
   expect(tempo(1.5)).toBe("atempo=1.5");
 });
 

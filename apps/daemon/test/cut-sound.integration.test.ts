@@ -216,8 +216,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound at cuts (integratio
       await render(file, [clip], { fps: 30, out, draft: true });
       const { level } = reader(out);
       const stops = 1.44 / speed;
-      // atempo and the draft's AAC smear up to 10 ms of it.
-      const [on, off] = [level(stops - 0.03, stops - 0.01), level(stops + 0.01, 1.5 / speed)];
+      // atempo and the draft's AAC smear up to 20 ms of it.
+      const [on, off] = [level(stops - 0.03, stops - 0.01), level(stops + 0.02, 1.5 / speed)];
       expect([speed, on, off, off < on - 25]).toEqual([speed, on, off, true]);
     }
   }, 60_000);

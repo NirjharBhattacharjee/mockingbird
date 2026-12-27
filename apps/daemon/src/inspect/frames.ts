@@ -203,8 +203,9 @@ export async function frames(
       made.push(...times.keys());
     } else if (source.grid && every <= denseLimit(source.size)) {
       const open = seekTo(source.grid, from);
-      // The frame nearest the last time can start half a frame after `end`.
-      const length = end + frame - open;
+      // The frame nearest the last time can start half a frame after `end`. Before the picture
+      // starts it's the first one, however far after (#1281).
+      const length = Math.max(end, source.grid.start) + frame - open;
       const list = join(dir, "stills.txt");
       // No `-hwaccel auto` here, though the seeks below use it: on 60 s of 4K HEVC it took
       // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was

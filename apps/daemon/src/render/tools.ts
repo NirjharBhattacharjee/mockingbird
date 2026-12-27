@@ -10,6 +10,7 @@ import { MOTION_MAX_SECONDS } from "../motion/run.ts";
 import { renderInThread, threadOf } from "../project/thread.ts";
 import { notDraft } from "../runtime.ts";
 import { render } from "./cut.ts";
+import { defaultsNote } from "./defaults.ts";
 import { music } from "./music.ts";
 import { renderProject } from "./project.ts";
 import { duckFrom, RENDER_INPUT, THREAD_RENDER_INPUT, tracked } from "./render.schema.ts";
@@ -83,9 +84,25 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
           duck: !!t.duck,
           ...(a.ducking === undefined ? {} : { ducking: duckFrom(a.ducking) }),
         }));
+        // Vertical is the 9:16 frame a project would ask for by size.
+        const size = a.vertical ? "1080x1920" : undefined;
+        const style = captionStyle(lookCaptions(a.captionStyle));
+        const inserts = items(a.inserts).map((t, i) => ({
+          path: resolve(String(t.path)),
+          ...stretch(t, `inserts[${i}]`),
+          ...(t.box === undefined ? {} : { box: tracked(t.box, `inserts[${i}].box`) }),
+          ...(t.blend === undefined ? {} : { blend: String(t.blend) }),
+          ...(t.effects === undefined
+            ? {}
+            : { effects: checkEffects(t.effects, `inserts[${i}].effects`) }),
+        }));
+        const texts = items(a.texts).map((t, i) => ({
+          text: String(t.text ?? ""),
+          ...stretch(t, `texts[${i}]`),
+          y: within(t.y, 0, 1, `texts[${i}].y`, CAPTIONS_Y),
+        }));
         const said = await render(path, clips, {
-          // Vertical is the 9:16 frame a project would ask for by size.
-          size: a.vertical ? "1080x1920" : undefined,
+          size,
           split: a.split
             ? {
                 top: area((a.split as Record<string, unknown>).top, "split.top"),
@@ -94,21 +111,9 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
             : undefined,
           captions: given,
           captionsY: within(a.captionsY, 0, 1, "captionsY", CAPTIONS_Y),
-          captionStyle: captionStyle(lookCaptions(a.captionStyle)),
-          texts: items(a.texts).map((t, i) => ({
-            text: String(t.text ?? ""),
-            ...stretch(t, `texts[${i}]`),
-            y: within(t.y, 0, 1, `texts[${i}].y`, CAPTIONS_Y),
-          })),
-          inserts: items(a.inserts).map((t, i) => ({
-            path: resolve(String(t.path)),
-            ...stretch(t, `inserts[${i}]`),
-            ...(t.box === undefined ? {} : { box: tracked(t.box, `inserts[${i}].box`) }),
-            ...(t.blend === undefined ? {} : { blend: String(t.blend) }),
-            ...(t.effects === undefined
-              ? {}
-              : { effects: checkEffects(t.effects, `inserts[${i}].effects`) }),
-          })),
+          captionStyle: style,
+          texts,
+          inserts,
           adjust: items(a.adjust).map((t, i) => ({
             ...stretch(t, `adjust[${i}]`),
             effects: checkEffects(t.effects ?? [], `adjust[${i}].effects`),
@@ -119,7 +124,22 @@ export function renderTools(log: (m: string) => void): [render: Tool, music: Too
           progress,
         });
         // A clip here has no path of its own: they are all cut from `path`.
-        return said + (await trackNotes([path, ...sounds.map((s) => s.path)]));
+        const tracks = await trackNotes([path, ...sounds.map((s) => s.path)]);
+        const chosen = await defaultsNote({
+          size: a.split ? undefined : size,
+          clips: clips.map((c, i) => ({ ...c, path, name: `clips[${i}]` })),
+          inserts,
+          captions: given,
+          style,
+          asked: { style: a.captionStyle, y: (a.captionsY ?? undefined) as number | undefined },
+          texts: texts.map((t, i) => ({
+            ...t,
+            y: (items(a.texts)[i]?.y ?? undefined) as number | undefined,
+            name: `texts[${i}]`,
+          })),
+          fields: { style: "captionStyle", y: "captionsY" },
+        });
+        return said + tracks + chosen;
       },
     },
     {

@@ -1,5 +1,5 @@
 // One clip's own sound, before the clips are joined.
-import { onClock, TRACK, tempo } from "@mockingbird/audio";
+import { early, onClock, TRACK, tempo } from "@mockingbird/audio";
 import type { Ctx } from "../effects/catalog.ts";
 import { effectFilters } from "../effects/filters.ts";
 import type { SoundFrames } from "../inspect/sound-frames.ts";
@@ -41,6 +41,15 @@ const mirrored = (tag: string, cut: string, fade = "", first = false) =>
   `${first ? `[${tag}c][${tag}a]` : `[${tag}a][${tag}c]`}concat=n=2:v=0:a=1`;
 const QUIETER = "d=0.002:curve=exp:silence=0.35";
 
+/** `by` seconds more in front of a sound: its own start, that quiet and backwards. */
+const sooner = (tag: string, by: number) =>
+  mirrored(
+    tag,
+    `end=${num(by)}`,
+    `,afade=t=in:st=${num(Math.max(0, by - 0.002))}:${QUIETER}`,
+    true,
+  );
+
 /**
  * A sound that should last `has` seconds, `by` longer. One whose file's sound stops before that is
  * silent up to there first, or its end would come again inside the clip. The times are counted
@@ -68,13 +77,15 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
     clip.piece || clip.sound || clip.held !== undefined || from < heard.from
       ? `atrim=start=${num(heard.from - from)}:duration=${num(heard.to - heard.from)},`
       : "";
-  // atempo drops up to 0.05 s of the end of what it's given, so it gets more than that after it.
+  // atempo drops up to 0.05 s of the end of what it's given, so it gets more than that after it,
+  // and plays a slowed sound early, so it gets some in front (#1251).
   const long = heard.to - heard.from;
   const { speed: by = 1 } = clip;
+  const front = early(by);
   const speed =
     by === 1
       ? ""
-      : `${longer(`s${i}`, long, 0.1 * Math.max(1, by))},${tempo(by)},atrim=duration=${num(long / by)}`;
+      : `${longer(`s${i}`, long, 0.1 * Math.max(1, by))}${front ? sooner(`e${i}`, front) : ""},${tempo(by)},atrim=duration=${num(long / by)}`;
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }
@@ -100,16 +111,7 @@ export const fitted = (i: number, has: number, seconds: number, hush = 0) => {
   if (!(seconds > 0)) throw new Error(`A clip's sound can't last ${seconds} s.`);
   const by = num(Math.abs(hush));
   const start =
-    by === "0"
-      ? ""
-      : hush > 0
-        ? mirrored(
-            `h${i}`,
-            `end=${by}`,
-            `,afade=t=in:st=${num(Math.max(0, hush - 0.002))}:${QUIETER}`,
-            true,
-          )
-        : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
+    by === "0" ? "" : hush > 0 ? sooner(`h${i}`, hush) : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
   const short = seconds - has - hush;
   const end =
     short > 1e-6 ? longer(`f${i}`, has + hush, short, `,afade=t=out:st=0:${QUIETER}`) : "";

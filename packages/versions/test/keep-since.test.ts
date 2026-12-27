@@ -1,5 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -259,6 +260,7 @@ test("what B plays of A's comes with B, and A in the project plays what it did",
   const real = join(temp(), "A");
   renameSync(at(dir, "A"), real);
   symlinkSync(real, at(dir, "A"), "junction");
+  chmodSync(join(real, "title.mp4"), 0o644); // kept, so read-only (#989)
   for (const name of ["card.html", "logo.png", "title.mp4"]) {
     copyFileSync(at(one, "A", name), join(real, name));
   }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { launch } from "./browser.ts";
+import { serveScript } from "./serve.ts";
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "only the open project's library counts: its font files, and when the video is fetched; and the arrows on a size (#463)",
@@ -10,17 +10,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       define: { "process.env.NODE_ENV": '"production"' },
     });
     const script = await built.outputs[0]?.text();
-    const server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: (req) =>
-        new URL(req.url).pathname === "/page.js"
-          ? new Response(script, { headers: { "content-type": "text/javascript" } })
-          : new Response('<!doctype html><body><script type="module" src="/page.js"></script>', {
-              headers: { "content-type": "text/html" },
-            }),
-    });
-    const chrome = await launch();
+    const { server, chrome, close } = await serveScript(script);
     try {
       const page = await chrome.open(`http://127.0.0.1:${server.port}/`);
       const faces = `[...document.querySelectorAll("style")].some((s) => s.textContent.includes("@font-face"))`;
@@ -65,8 +55,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await Bun.sleep(100);
       expect(await page.eval<boolean>(faces)).toBe(false);
     } finally {
-      await chrome.close();
-      server.stop(true);
+      await close();
     }
   },
   30_000,

@@ -1,4 +1,4 @@
-import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
@@ -285,11 +285,13 @@ function keepNow(dir: string, title: string): string {
       sources,
       (name) => also.has(name) || (mine.has(videoOf(name)) && !older.has(name)),
     );
-    carry(dir, main, mine, made, folders);
+    const clips = carry(dir, main, mine, made, folders);
     const some = stay.slice(0, 3).map((name) => `"${basename(name)}"`);
     const more = stay.length > 3 ? ` and ${stay.length - 3} more` : "";
     const but = stay.length ? `, with the project's newer ${some.join(" and ")}${more}` : "";
     const kept = saveNow(main, `Kept: ${title}${but}`);
+    // Last, so nothing that's undone is read-only.
+    readOnly(clips);
     note(dir, main);
     return kept ?? "Already the project's edit.";
   } catch (error) {
@@ -318,6 +320,20 @@ function keepNow(dir: string, title: string): string {
       remove(folder, () => rmdirSync(folder));
     }
     throw new Told("This edit couldn't be kept, so nothing was changed.");
+  }
+}
+
+/**
+ * Makes each kept clip read-only, as an imported file is: threads get a link to it, and an agent
+ * writing its own clip again under that name would change the kept video (#989).
+ */
+function readOnly(clips: string[]): void {
+  for (const clip of clips) {
+    try {
+      chmodSync(clip, 0o444);
+    } catch (error) {
+      console.error(`mockingbird: keeping, making a clip read-only: ${(error as Error).message}`);
+    }
   }
 }
 

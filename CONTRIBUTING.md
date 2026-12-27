@@ -25,7 +25,7 @@ front saves everyone a declined PR.
 6. [Coding standards](#6-coding-standards)
 7. [Commit messages](#7-commit-messages)
 8. [Tests & CI gate](#8-tests--ci-gate)
-9. [Docs move in the same PR as the change](#9-docs-move-in-the-same-pr-as-the-change)
+9. [Docs](#9-docs)
 10. [Pull request process](#10-pull-request-process)
 11. [Contributor licensing — DCO, not a CLA](#11-contributor-licensing--dco-not-a-cla)
 12. [Reporting security issues](#12-reporting-security-issues)
@@ -147,9 +147,9 @@ These are enforced, not stylistic suggestions:
 - **Headless-testable.** Point 4 of §2: every tool must run and be
   testable with no GUI, mic or permission prompt. If your change makes that
   untestable, that's a design problem to raise before merging, not after.
-- **Files stay short.** Each file has a line limit by type (code 350,
-  docs 500, tests 600, entry points 200); see
-  [AGENTS.md §File size](./AGENTS.md#file-size). `bun run lint` checks it.
+- **Files stay short.** Each file has a line limit by type (entry points 200,
+  tests 600, code and docs 500; motion styles exempt); see
+  [`scripts/file-size.ts`](./scripts/file-size.ts). `bun run lint` checks it.
 - **Degrade, don't break.** Point 5 of §2: a dependency dying should degrade
   functionality, not break every tool. New integrations with external
   processes (a new ASR backend, say) need a defined fallback
@@ -238,7 +238,9 @@ ffmpeg renders, the transcribe CLI) skip in the `bun run test` jobs, since they
 need local models. `transcribe-other` runs the whisper-server and transcribe
 CLI ones on Linux and Windows, with base.en, and `edit-windows` runs the
 render, motion and music ones on Windows. `web` and `bundle` run a few more.
-The rest run only on your computer.
+`nightly-integration` runs all of them on Linux once a day, in four parts on
+four machines, with the ffmpeg Ubuntu ships. Before a merge the rest run only
+on your computer.
 
 The repo keeps LF line endings on every OS (`.gitattributes`): Biome and
 gofmt check for them, and `install.sh` and the plugin's `launch` won't run
@@ -249,18 +251,9 @@ A PR that only "probably passes CI" is not ready for review — run it first.
 New code needs new tests; a bug fix without a regression test that would
 have caught the bug is treated as incomplete.
 
-## 9. Docs move in the same PR as the change
+## 9. Docs
 
-This project treats documentation as load-bearing, not optional:
-
-- Any PR that changes architecture, adds/removes a dependency, or moves
-  where state lives **must** update `docs/ARCHITECTURE.md` in the same PR
-  ([ARCHITECTURE.md §17](./docs/ARCHITECTURE.md#17-versioning--how-this-doc-evolves)).
-- Any PR that changes data handling, storage, or network behavior must
-  reconcile with `docs/SECURITY_PRIVACY.md` in the same PR.
-- Any PR that adds, removes, or swaps a model must update `docs/MODELS.md`.
-- If review finds the docs and the code disagree, that's a bug against the
-  docs, filed and fixed like any other — don't leave it for later.
+When to update the docs is the "Docs" rule in [AGENTS.md](./AGENTS.md#workflow).
 
 ## 10. Pull request process
 

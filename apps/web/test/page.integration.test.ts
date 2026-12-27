@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { GIT_WORDS, launch, type Page } from "./browser.ts";
+import { servePage, shot } from "./serve.ts";
 
 /**
  * The built page in the pinned headless Chrome, on the in-page fake server
@@ -9,44 +8,24 @@ import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
  * screenshots there: light, dark and phone width.
  */
 
-const shots = process.env.MOCKINGBIRD_SHOTS;
-const shot = async (page: Page, name: string) => {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
-
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
+  let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
   /** What `/api/state` answers a page that isn't on the fake: nothing, until a test says so. */
   let state: object | undefined;
 
   beforeAll(async () => {
-    const dist = buildPage();
-    server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch(req) {
-        const { pathname } = new URL(req.url);
-        if (pathname.startsWith("/api/")) {
-          return pathname === "/api/state" && state
-            ? Response.json(state)
-            : Response.json({ error: "The workspace isn't running." }, { status: 500 });
-        }
-        const path = join(dist, pathname);
-        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
-        return new Response(Bun.file(file ? path : join(dist, "index.html")));
-      },
-    });
-    chrome = await launch();
+    ({ server, chrome, close } = await servePage((req) => {
+      const { pathname } = new URL(req.url);
+      if (!pathname.startsWith("/api/")) return;
+      return pathname === "/api/state" && state
+        ? Response.json(state)
+        : Response.json({ error: "The workspace isn't running." }, { status: 500 });
+    }));
   });
   afterAll(async () => {
-    try {
-      await chrome?.close();
-    } finally {
-      server?.stop(true);
-    }
+    await close?.();
   });
 
   const open = async (o: { width: number; height: number; dark?: boolean }, hash = "") => {

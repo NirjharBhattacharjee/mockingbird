@@ -23,14 +23,15 @@ import { alike, soundOf } from "./clip-sound.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
-import { level, levelledNote, speechGain } from "./loudness.ts";
-import { onTime, type Sound, soundFiles } from "./mix.ts";
+import { level, levelledNote, speechGain, type Target } from "./loudness.ts";
+import { atLevel, onTime, type Sound, soundFiles } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
 import { ffmpeg, graphFile, spawn } from "./run.ts";
 import { SMALL } from "./segmented.ts";
 import { lineCache } from "./segments.ts";
+import { soundGraph } from "./sound-graph.ts";
 import type { Area, Shaped, Text } from "./types.ts";
 
 /**
@@ -81,6 +82,7 @@ export async function onePass(
     inserts,
     adjust,
     sounds: given,
+    loudness,
     out,
     named,
     kind,
@@ -102,6 +104,7 @@ export async function onePass(
     inserts: Read[];
     adjust: { from: number; to: number; effects: Effect[] }[];
     sounds: (Sound & { path: string })[];
+    loudness?: Target;
     out?: string;
     named: string;
     kind: string;
@@ -115,7 +118,7 @@ export async function onePass(
     probes: Map<string, Awaited<ReturnType<typeof probe>>>;
   },
 ): Promise<string> {
-  const sounds = await onTime(given);
+  const timed = await onTime(given);
   const text = captions?.trim();
   const cues = text ? parseSrt(text) : [];
 
@@ -132,8 +135,8 @@ export async function onePass(
     const srt = text && !images ? join(dir, CAPTIONS) : undefined;
     // One cue a word for libass and other players, which can't light a word in a page (#354).
     if (srt) writeFileSync(srt, `${toSrt(cues)}\n`);
-    const gain =
-      audio && sounds.length
+    const raise =
+      audio && timed.length
         ? await speechGain(
             seekClips(path, clips),
             clips.flatMap((c, i) => {
@@ -143,44 +146,51 @@ export async function onePass(
             }),
           )
         : 0;
+    const { sounds, gain } = atLevel(timed, raise, loudness);
     const tracks = images
       ? captionTracks(
           cues.map((c, i) => ({ ...c, image: images[i] as string })),
           { dir, fps, height: Number((split ? "1080x1920" : size).split("x")[1]), y: captionsY },
         )
       : [];
-    const graph = renderGraph(clips, {
-      audio,
-      size,
-      fps,
-      split,
-      burn,
-      captionsY,
-      overlays: images && [
-        ...tracks,
-        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
-      ],
-      inserts: inserts.map(({ from, to, path: _, ...look }) => ({ start: from, end: to, ...look })),
-      adjust: adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects })),
-      sounds,
-      gain,
-    });
+    const graph = soundOnly
+      ? soundGraph(clips, { audio, fps, sounds, gain })
+      : renderGraph(clips, {
+          audio,
+          size,
+          fps,
+          split,
+          burn,
+          captionsY,
+          overlays: images && [
+            ...tracks,
+            ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
+          ],
+          inserts: inserts.map(({ from, to, path: _, ...look }) => ({
+            start: from,
+            end: to,
+            ...look,
+          })),
+          adjust: adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects })),
+          sounds,
+          gain,
+        });
     const extras = [
       ...trackInputs(tracks),
       ...(images ?? []).slice(cues.length).flatMap((image) => ["-i", image]),
       ...opening(inserts),
       ...soundFiles(sounds),
     ];
+    // The sound alone opens no picture, and the clips only if they have sound (#906).
+    const inputs = soundOnly
+      ? [...(audio ? seekClips(path, clips) : []), ...soundFiles(sounds)]
+      : [...seekClips(path, clips), ...extras, ...(sidecar ? ["-i", CAPTIONS] : [])];
     const hasSound = audio || sounds.length > 0;
     if (soundOnly && !hasSound) throw new Error("This edit has no sound to render on its own.");
     const unlevelled = join(dir, "unlevelled.mkv");
     // Nothing drawn over the picture, no split, and every clip played as it
     // was recorded: the stretches already in the output's codec, size and rate
     // can be copied (#166). If copying fails, the whole picture is encoded.
-    // The sound alone still runs the picture's graph, into ffmpeg's null output: unencoded, it costs little.
-    const picture = soundOnly
-      ? ["-map", "[a]", "-c:a", "pcm_f32le", unlevelled, "-map", "[v]", "-f", "null", "-"]
-      : undefined;
     const copied =
       bare &&
       (await copyRender(path, clips, dir, unlevelled, {
@@ -195,28 +205,27 @@ export async function onePass(
       const proc = spawn(
         [
           "ffmpeg",
-          ...["-nostdin", "-y", "-loglevel", "error", ...PROGRESS, ...seekClips(path, clips)],
-          ...extras,
-          ...(sidecar ? ["-i", CAPTIONS] : []),
-          // The sound alone maps [v] to the null output, so it's never scaled.
+          ...["-nostdin", "-y", "-loglevel", "error", ...PROGRESS, ...inputs],
           ...(draft && !soundOnly
             ? graphFile(`${graph};[v]${SMALL}[small]`, dir)
             : graphFile(graph, dir)),
-          ...(picture ?? [
-            ...["-map", draft ? "[small]" : "[v]"],
-            // Uncompressed until `level` sets the volume, and in floating point:
-            // music and effects mixed over speech can go past full scale, which
-            // 16-bit samples would clip before the limiter could hold it.
-            ...(hasSound ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
-            // The subtitle file is the input after the clips and the extras.
-            ...(sidecar
-              ? ["-map", `${clips.length + extras.filter((a) => a === "-i").length}:s`]
-              : []),
-            ...(sidecar ? ["-c:s", "srt"] : []),
-            ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
-            ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p"],
-            unlevelled,
-          ]),
+          ...(soundOnly ? [] : ["-map", draft ? "[small]" : "[v]"]),
+          // Uncompressed until `level` sets the volume, and in floating point:
+          // music and effects mixed over speech can go past full scale, which
+          // 16-bit samples would clip before the limiter could hold it.
+          ...(hasSound ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
+          ...(soundOnly
+            ? []
+            : [
+                // The subtitle file is the input after the clips and the extras.
+                ...(sidecar
+                  ? ["-map", `${clips.length + extras.filter((a) => a === "-i").length}:s`]
+                  : []),
+                ...(sidecar ? ["-c:s", "srt"] : []),
+                ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
+                ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p"],
+              ]),
+          unlevelled,
         ],
         { cwd: dir, stderr: "pipe" },
       );
@@ -228,7 +237,7 @@ export async function onePass(
         );
       }
     }
-    const loud = hasSound ? levelledNote(await level(unlevelled, target)) : "";
+    const loud = hasSound ? levelledNote(await level(unlevelled, target, undefined, loudness)) : "";
     if (!hasSound) {
       await ffmpeg(
         [
