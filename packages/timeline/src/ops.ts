@@ -183,6 +183,7 @@ export function step(
           "loudness",
           "ducking",
           "look",
+          "tried",
           "transcription",
         ]);
         merge(p as unknown as Obj);

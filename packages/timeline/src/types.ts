@@ -232,6 +232,8 @@ export type Project = {
   /** How `duck` sounds are turned down, over render's defaults (#977). */
   ducking?: Ducking;
   look?: ProjectLook;
+  /** The ideas already tried for this video, one line each, written by the agent (#970). */
+  tried?: string[];
   /**
    * The Whisper model (a file in models/) and language its words are heard
    * with, when not the user's settings: `transcribe` with the project sets it,

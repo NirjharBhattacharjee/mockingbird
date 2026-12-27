@@ -75,6 +75,10 @@ call and changing the cut doesn't break the timing of what's laid over it
   cue breaks (#741), and `y` (where their middle sits). `render` and the
   `captions` tool break cues where the project says, unless a call gives its own.
   Without them, cues break at the defaults. Leave it out, or `null`, for none.
+- **`tried`** is a list of lines, one for each idea already tried for the video,
+  written by the agent (200 letters at most each). `edit`'s outline shows them, and
+  a new conversation in the workspace is also told what the project's other
+  conversations tried. They're information: nothing is refused for being close to one.
 - **`look`** is the video's look ([Looks](./MCP_MOTION.md#looks)): `file` (the look module the agent wrote; in a workspace conversation it has to be in the video's own folder or a folder in it, #865), `mood` (the vibe the user picked), and `approved`, true once the user said yes to it. All three can be left out: a yes to a draft is `approved` with no `file` (#964). `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood, with the look's file stem as `x-mockingbird-look` in both the schema and `_meta` (Codex keeps only `_meta`) so the workspace can show its board; in a workspace conversation it names only the mood and the video, no path (#405). The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; an approval of another file or mood asks again.
   With no way to ask (a client without the elicitation capability or older than MCP 2025-06-18, the CLI, or `MOCKINGBIRD_LOOK_CONFIRM=off`) the engine takes the agent's word and saves `by: "agent"`. A non-interactive run (`claude -p`, say) cancels every question at once, so every edit that settles the look, and a final render that needs the yes, fails there; such a run needs `MOCKINGBIRD_LOOK_CONFIRM=off` in the server's environment. A `by` the agent sends is overwritten. Anything but `by: "user"`, old projects included, reads "on the agent's word, not confirmed by the user" in the outline and in `render`'s result.
   This can't prove a person approved: a hand edit of the JSON, a client without elicitation, or a client hook that answers the question for the user all get past it. It puts the question in front of the person, not the model.
@@ -171,6 +175,14 @@ of encoded, and what happens with more than 100 clips.
 `render` draws a project in segments of about 10 s, keeps them in
 `~/.mockingbird/cache/segments/` and draws again only those an edit changed
 ([RENDER.md](./RENDER.md)). Deleting the folder is safe.
+
+### Another version of a video
+
+`edit` with `from` (another project file) makes `project` as a copy of it, then
+applies `ops`; if one fails, no file is left. `project` must not exist. Paths are
+named again from the new file's folder. The copy never carries the user's yes, and
+a copy into another folder carries no look. A version's draft redraws only what
+differs ([the segment cache](#the-segment-cache)).
 
 ### Drafts
 

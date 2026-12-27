@@ -169,7 +169,9 @@ export function runs(ctx: Context) {
   async function play(row: WorkspaceThread, l: Live, t: Turn, turn: Send): Promise<void> {
     let end: Item | undefined;
     try {
-      l.session ??= agent(row).start(startOptions(row, ctx.servers));
+      const others = ws.threads(row.projectId).filter((t) => t.id !== row.id);
+      const dirs = others.map((t) => t.dir);
+      l.session ??= agent(row).start(startOptions(row, ctx.servers, dirs));
       for await (const e of l.session.send(turn)) end = event(row, t, e) ?? end;
     } catch (error) {
       l.session?.close?.();

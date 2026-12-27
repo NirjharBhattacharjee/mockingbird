@@ -101,6 +101,7 @@ export function outline(p: Project, file: string): string {
     return `${t.id}  ${when}  ${/\.html?$/i.test(t.path) ? "overlay" : "insert"} ${basename(t.path)}${look}${fx}`;
   };
   const lines = [`${file}: ${head.join(", ")}`];
+  if (p.tried?.length) lines.push("ideas tried:", ...p.tried.map((idea) => `  - ${idea}`));
   for (const c of p.clips) {
     const start = at.get(c.id) ?? 0;
     const look = [

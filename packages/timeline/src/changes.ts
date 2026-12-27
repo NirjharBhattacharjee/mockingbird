@@ -296,13 +296,15 @@ export function describe(a: Project | undefined, b: Project | undefined, base?: 
     "loudness",
     "ducking",
     "look",
+    "tried",
     "transcription",
   ] as const) {
     // Loosely typed: each key is compared the same way, as an object or a value.
     const x = A[key] as Record<string, unknown> | undefined;
     const y = B[key] as Record<string, unknown> | undefined;
     if (JSON.stringify(x) === JSON.stringify(y)) continue;
-    if (key === "captions") {
+    if (key === "tried") out.push({ text: "ideas tried noted" });
+    else if (key === "captions") {
       const what = { noun: "captions", verb: "changed" };
       if (!x || !y)
         out.push({
