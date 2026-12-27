@@ -76,7 +76,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   `captions` tool break cues where the project says, unless a call gives its own.
   Without them, cues break at the defaults. Leave it out, or `null`, for none.
 - **`tried`** is a list of lines, one for each idea already tried for the video,
-  written by the agent (200 letters at most each). `edit`'s outline shows them, and
+  written by the agent (50 at most, of 200 letters at most each). `edit`'s outline shows them, and
   a new conversation in the workspace is also told what the project's other
   conversations tried. They're information: nothing is refused for being close to one.
 - **`look`** is the video's look ([Looks](./MCP_MOTION.md#looks)): `file` (the look module the agent wrote; in a workspace conversation it has to be in the video's own folder or a folder in it, #865), `mood` (the vibe the user picked), and `approved`, true once the user said yes to it. All three can be left out: a yes to a draft is `approved` with no `file` (#964). `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood, with the look's file stem as `x-mockingbird-look` in both the schema and `_meta` (Codex keeps only `_meta`) so the workspace can show its board; in a workspace conversation it names only the mood and the video, no path (#405). The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; an approval of another file or mood asks again.

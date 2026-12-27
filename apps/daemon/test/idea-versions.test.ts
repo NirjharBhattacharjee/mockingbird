@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { edit, load } from "@mockingbird/timeline";
+import { initProject, keep, newThread, saveVersion, threadDir } from "@mockingbird/versions";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { startOptions } from "../src/workspace/instructions.ts";
 
@@ -31,6 +32,9 @@ const tool = (args: Record<string, unknown>) => {
 /** A project in `videos/a`, with a clip and everything else a path or a yes can be in. */
 function first(dir: string): string {
   const file = join(dir, "videos", "a", "project.json");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(join(dirname(file), "title.html"), "<p>title</p>");
+  writeFileSync(join(dirname(file), "lofi.js"), "export default 1;");
   edit(file, [
     { op: "add", type: "clip", path: "../../footage/talk.mp4", from: 0, to: 5 },
     { op: "add", type: "overlay", page: "title.html", from: 0, to: 2 },
@@ -78,10 +82,40 @@ test("from never writes over a project, and a failed copy leaves no file", async
   await expect(tool({ project, from: join(dir, "none.json") })).rejects.toThrow("No project");
 });
 
+test("in a thread, a copy of the project's own video names footage so it survives Keep", async () => {
+  const home = temp();
+  const dir = join(home, "p");
+  mkdirSync(join(dir, "footage"), { recursive: true });
+  writeFileSync(join(dir, "footage", "talk.mp4"), "video");
+  first(dir);
+  initProject(dir);
+  saveVersion(dir);
+  newThread(dir, "t1", home);
+  const thread = threadDir(dir, "t1");
+  const project = join(thread, "videos", "c", "project.json");
+  const was = process.env.MOCKINGBIRD_THREAD;
+  process.env.MOCKINGBIRD_THREAD = thread;
+  try {
+    await tool({ project, from: join(dir, "videos", "a", "project.json") });
+  } finally {
+    if (was === undefined) delete process.env.MOCKINGBIRD_THREAD;
+    else process.env.MOCKINGBIRD_THREAD = was;
+  }
+  const made = load(project).project;
+  expect(made.clips[0]?.path).toBe("../../footage/talk.mp4");
+  expect(made.inserts[0]?.path).toBe("../a/title.html");
+  expect(made.audio[0]?.generator?.generator).toBe("../a/lofi.js");
+  keep(thread, "kept");
+  const kept = join(dir, "videos", "c", "project.json");
+  const source = load(kept).project.clips[0]?.path as string;
+  expect(existsSync(join(dirname(kept), source))).toBe(true);
+});
+
 test("tried is one short line an idea", () => {
   const file = join(temp(), "project.json");
   expect(() => edit(file, [{ op: "set", tried: ["a\nb"] }])).toThrow("one line");
   expect(() => edit(file, [{ op: "set", tried: "a" }])).toThrow("list of lines");
+  expect(() => edit(file, [{ op: "set", tried: Array(51).fill("a") }])).toThrow("50 ideas");
 });
 
 test("a thread's agent is told what only the other threads tried", () => {

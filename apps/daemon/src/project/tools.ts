@@ -6,7 +6,7 @@ import type { Tool } from "../mcp/types.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
 import { confirmLook } from "./look.ts";
-import { editInThread, lookInThread, portableOps } from "./thread.ts";
+import { editInThread, lookInThread, portable, portableOps, threadOf } from "./thread.ts";
 
 export { projectTranscript } from "./edit.ts";
 
@@ -84,7 +84,9 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
         if (a.from !== undefined && (typeof a.from !== "string" || !a.from)) {
           throw new Error("from must be the path to a project file");
         }
-        const copied = a.from === undefined ? undefined : copy(resolve(a.from), file);
+        // In a thread, a path must still name its source once the user keeps the video (#559).
+        const name = threadOf() ? (full: string) => portable(file, full) : undefined;
+        const copied = a.from === undefined ? undefined : copy(resolve(a.from), file, name);
         try {
           const out = await editFile(file, a.ops, call?.ask, log, !!copied);
           return [...(copied ?? []), out].join("\n");

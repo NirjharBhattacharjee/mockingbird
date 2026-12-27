@@ -7,9 +7,10 @@ import { attached } from "./types.ts";
 /**
  * `file`, a new project that's a copy of the one in `from`, to make another version of a video
  * with (#970). What's named from `from`'s folder is named from the new one. The user's yes to the
- * graphics isn't carried, since they haven't seen this one. Returns what was left out.
+ * graphics isn't carried, since they haven't seen this one. `name` says how the new file names
+ * the source at a whole path, where a relative path won't do (a thread). Returns what was left out.
  */
-export function copy(from: string, file: string): string[] {
+export function copy(from: string, file: string, name?: (full: string) => string): string[] {
   if (existsSync(file)) {
     throw new Error(`${file} is already there, so nothing was copied: \`from\` makes a new file.`);
   }
@@ -27,7 +28,9 @@ export function copy(from: string, file: string): string[] {
     delete look.skipped;
     delete look.by;
   }
-  if (was !== now) rename(project, (p) => (isAbsolute(p) ? p : pathFrom(now, resolve(was, p))));
+  const moved = (p: string) => (isAbsolute(p) ? p : pathFrom(now, resolve(was, p)));
+  if (name) rename(project, (p) => name(resolve(was, p)));
+  else if (was !== now) rename(project, moved);
   save(file, project);
   return notes;
 }
