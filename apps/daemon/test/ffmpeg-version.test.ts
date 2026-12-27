@@ -10,15 +10,24 @@ import { checks } from "../src/setup-checks.ts";
 
 const says = (version: string) => `ffmpeg version ${version} Copyright (c) 2000-2026`;
 
-test("only a plain version below 7.0 is too old (#1047)", () => {
-  for (const old of ["4.4.2-0ubuntu0.22.04.1", "5.0", "5.1.8", "n6.0", "6.1.1-3ubuntu5"]) {
-    expect(ffmpegTooOld(says(old))).toContain("is older than 7.0");
-  }
-  for (const fine of [
+test("only a plain version below 8.0 is too old (#1047, #1073)", () => {
+  for (const old of [
+    "4.4.2-0ubuntu0.22.04.1",
+    "5.0",
+    "5.1.8",
+    "n6.0",
+    "6.1.1-3ubuntu5",
     "7.0",
     "n7.0",
-    "7.1.1",
+    "7.1.2",
+  ]) {
+    expect(ffmpegTooOld(says(old))).toContain("is older than 8.0");
+  }
+  for (const fine of [
+    "8.0",
+    "n8.0",
     "8.0.1-3ubuntu2",
+    "9.0.2",
     "10.0",
     "N-118123-gabcdef",
     "git-2024-05-23-abc",
@@ -88,7 +97,7 @@ test.skipIf(process.platform === "win32")(
         printStatus(s);
         const printed = log.mock.calls.flat().join("\n");
         log.mockRestore();
-        expect(printed.includes("older than 7.0")).toBe(old);
+        expect(printed.includes("older than 8.0")).toBe(old);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
