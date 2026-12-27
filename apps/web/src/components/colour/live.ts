@@ -32,7 +32,7 @@ type State = {
   sure?: boolean;
   /** The file's time of the frame on the canvas. */
   drawn?: number;
-  /** When the last seek was asked for (ms), and the seconds it took. */
+  /** When the last seek, or new file, was asked for (ms), and the seconds the seek took. */
   asked: number;
   took: number;
   /** The timeline's moment the video waits at for the player (`keepUp`). */
@@ -125,16 +125,8 @@ export function useLive(
     video.playsInline = true;
     video.preload = "auto";
     for (const ev of ["loadeddata", "seeked"]) video.addEventListener(ev, draw);
-    // A seek's frame can be presented before `seeked` or after it: only what's presented after
-    // this counts, and until it is, `currentTime` (paused, exact to within the frame) stands in.
-    // A new file (`loadstart`) starts over the same way: the old file's last time isn't this one's.
     s.current = { view, video, asked: 0, took: 0 };
     const st = s.current;
-    for (const ev of ["loadstart", "seeking"]) {
-      video.addEventListener(ev, () => {
-        st.media = undefined;
-      });
-    }
     video.addEventListener("seeked", () => {
       // A quick seek after a slow one doesn't make the next quick: falling short costs a second
       // seek, landing early only a wait, so it comes down slowly. One the Mac slept through
@@ -146,7 +138,8 @@ export function useLive(
     c.addEventListener("webglcontextlost", () => setReady(false));
     let next = 0;
     const track = (_now: number, m: VideoFrameCallbackMetadata) => {
-      st.media = m.mediaTime;
+      // One from before the last seek or file was asked for says nothing of the frame to come.
+      if (m.presentationTime >= st.asked) st.media = m.mediaTime;
       // Paused, nothing else draws a frame once it's presented: a seek's, at its own time.
       if (video.paused) draw();
       next = video.requestVideoFrameCallback(track);
@@ -177,13 +170,21 @@ export function useLive(
     const st = s.current;
     const v = st.video;
     if (!v || !source) return;
+    // A seek's frame can be presented before `seeked` or after it, and on a busy page before
+    // `seeking` too (#1345), so the last frame's time is dropped here and not on an event. Until the
+    // new one's comes, `currentTime` (paused, exact to within the frame) stands in. The same for a new file.
+    const ask = () => {
+      st.asked = performance.now();
+      st.media = undefined;
+    };
     if (v.getAttribute("src") !== source) {
       setReady(false);
       st.drawn = st.aim = undefined;
+      ask();
       v.src = source;
     }
     const seek = (to: number) => {
-      st.asked = performance.now();
+      ask();
       v.currentTime = to;
     };
     if (!playing) {

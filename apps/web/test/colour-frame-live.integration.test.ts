@@ -91,6 +91,8 @@ const reload = async (page: Page) => {
 /**
  * Makes the page's two calibration clips (`decode.ts`) late, not playable, or held until
  * `letGo()`, as `reloadWith` says. While `midSeek` is set every video says it's seeking.
+ * With `lateSeek` set, the live view's next seek has its events come after its frame, as on a
+ * busy page (#1345), and `told` says they have.
  */
 const CLIPS = `(() => {
   const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
@@ -107,6 +109,22 @@ const CLIPS = `(() => {
     if (!window.midSeek) return seeking.get.call(this);
     window.asked = this;
     return true;
+  } });
+  const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+  Object.defineProperty(HTMLMediaElement.prototype, "currentTime", { ...time, set(v) {
+    if (window.lateSeek && !this.isConnected) {
+      window.lateSeek = false;
+      const held = (name) => new Promise((done) => this.addEventListener(name, (e) => {
+        e.stopImmediatePropagation();
+        done();
+      }, { capture: true, once: true }));
+      const frame = new Promise((done) => this.requestVideoFrameCallback(done));
+      Promise.all([held("seeking"), held("seeked"), frame]).then(() => {
+        for (const name of ["seeking", "seeked"]) this.dispatchEvent(new Event(name));
+        window.told = true;
+      });
+    }
+    time.set.call(this, v);
   } });
 })()`;
 const reloadWith = async (page: Page, clips: "late" | "broken" | "held") => {
@@ -218,6 +236,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     const chrome = await launch();
     const diffs: Record<string, number> = {};
     let early = true;
+    let late = "";
     try {
       const page = await chrome.open("about:blank");
       await page.view({ width: 1600, height: 1000, dark: true });
@@ -271,6 +290,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await page.eval(`window.midSeek = false; window.asked.dispatchEvent(new Event("seeked"))`);
       await page.until(`${LIVE}.dataset.fixed !== undefined`);
 
+      // 2d. A seek whose events come after its frame: the frame still goes by its own time.
+      await stillOf(page, 2);
+      await page.until(`${LIVE}.dataset.at === "2.00"`, 20_000);
+      await page.eval(`window.lateSeek = true; document.querySelector("video").currentTime = 0.2`);
+      await page.until("window.told", 20_000);
+      late = await page.eval<string>(`${LIVE}.dataset.at`);
+
       // 3. 9:16, the focus moving from left to right over the clip.
       edit(projectFile(), [
         { op: "relink", from: boxed, to: log },
@@ -318,6 +344,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     expect(diffs.boxed).toBeLessThan(1.5);
     // On the old page the view was said to be corrected with the uncorrected frame still on it.
     expect(early).toBe(false);
+    // "0.22" on the old page, the moment sought (half-way into the frame), and it stayed so.
+    expect(late).toBe("0.20");
     // The same frame read twice: the same pixels but for the LUT's rounding.
     expect(diffs.movesExact).toBeLessThan(0.5);
     for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
