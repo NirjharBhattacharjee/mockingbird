@@ -90,7 +90,7 @@ option, its range and its default, and that list is the one to go by
 | `color_grade` | Grades a project's footage in one call. See [COLOUR_FILM.md](./COLOUR_FILM.md) |
 | `color_match` | Gives a clip the look of a reference. See [COLOUR_MATCH.md](./COLOUR_MATCH.md) |
 | `color_lut` | The LUT library, and the files colourists swap. See [COLOUR.md §10](./COLOUR.md#10-the-lut-library-and-interchange-files) |
-| `track` | Follows a box through a video, so a mask or a picture can move with it |
+| `track` | Follows a box through a video, so a mask or a picture can move with it. Or writes the person's matte as a file: see [Effects](#effects) |
 | `sync` | Lines up recordings of one take by their sound |
 | `motion` | Motion graphics written as code. See [Motion graphics](./MCP_MOTION.md#motion-graphics) |
 | `look` | Draws a look made for one video on a board. See [Looks](./MCP_MOTION.md#looks) |
@@ -253,6 +253,16 @@ writes the clip's stretch as a grey video to `~/.mockingbird/cache/masks/`,
 and the graph reads it back through the clip's own speed, crop and moves, so
 it stays on the person in a vertical crop or a punch-in. `feather` softens
 its edge. Without MODNet, render says to pull it and stops.
+
+A page can use the same matte (#976). `track` with `matte`, a new file whose
+name ends in `-matte.mp4`, writes the person from `from` to `to`, white on
+black, in place of following a box: an H.264 MP4 the size of the picture, at
+its frame rate, every frame a keyframe so a page's `<video>` can seek. Make it
+from the video the page is drawn over, so the two line up. The
+[behind](../plugin/skills/motion-graphics/recipes/behind.html) recipe draws
+type behind a speaker with it. In a workspace thread it goes in the thread's
+folder, beside the page, and isn't listed with the renders. It takes up to two
+minutes of video a call, at about 0.2 to 0.3 s a frame on an M3.
 
 Inserts take `box: {x, y, w, h}` (a picture in the picture; give it
 `track`'s points as `path` and it moves with a subject, a title that follows

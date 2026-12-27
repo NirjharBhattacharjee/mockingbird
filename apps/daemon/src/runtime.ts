@@ -25,6 +25,9 @@ export function isThere(full: string): boolean | undefined {
 /** render names a draft `<project>-draft-N.mp4` and a full render `<project>-render-N.mp4`. */
 export const DRAFT = /-draft-\d+\.[^./]+$/i;
 
+/** What `track` calls a matte it writes for a page (#976): a file to draw with, never a render to show. */
+export const MATTE = /-matte\.mp4$/i;
+
 /** Refuses an `out` named like a draft: the workspace keeps only a video's newest draft and deletes the rest (#426). */
 export function notDraft(out: string): void {
   if (DRAFT.test(out)) {

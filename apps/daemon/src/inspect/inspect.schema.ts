@@ -129,10 +129,16 @@ export const INPUT = {
     type: "object",
     properties: {
       path: { type: "string" },
-      from: { type: "number", description: "Seconds where the box is given" },
-      to: { type: "number", description: "Seconds to follow it to" },
+      from: { type: "number", description: "Seconds where the box is given, or the matte starts" },
+      to: { type: "number", description: "Seconds to follow it to, or the matte ends" },
+      matte: {
+        type: "string",
+        description:
+          "Instead of `box`: absolute path of a new file ending in -matte.mp4, for the person's matte",
+      },
       box: {
         type: "object",
+        description: "Where the subject is at `from`",
         properties: {
           x: { type: "number" },
           y: { type: "number" },
@@ -142,6 +148,6 @@ export const INPUT = {
         required: ["x", "y", "w", "h"],
       },
     },
-    required: ["path", "from", "to", "box"],
+    required: ["path", "from", "to"],
   },
 };

@@ -260,7 +260,7 @@ adapter without Python.
   Face gives or `--sha256` (§5). whisper-server's build is pinned the same
   way (`pinnedWhisper` in `apps/daemon/src/runtime.ts`). `models pull
   modnet` fetches MODNet the same way (`MODNET_FILE`); a plain `models pull`
-  doesn't, since only a subject mask needs it.
+  doesn't, since only a subject's matte needs it.
 - **YuNet ships with the engine**, in `packages/matte/yunet/` with its
   licence, so grading needs no download. It's OpenCV Zoo's
   `face_detection_yunet_2023mar.onnx`, 232,589 bytes, sha256
@@ -313,5 +313,6 @@ A frame takes about 250 ms in onnxruntime on the CPU with its default
 threads. Four threads took 320 ms and eight 417 ms; CoreML took 1061 ms, since it can
 run only 176 of the graph's 236 nodes. The mask is made once per stretch of
 a source and kept in `~/.mockingbird/cache/masks/`, so re-rendering an edit
-doesn't make it again.
+doesn't make it again. `track` with `matte` writes the same matte to an MP4
+for a page to draw with (#976).
 

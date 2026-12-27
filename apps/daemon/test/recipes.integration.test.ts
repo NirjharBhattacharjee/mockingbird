@@ -103,6 +103,20 @@ const SHOWS: Record<string, (f: Frame[]) => void> = {
     expect([f[0], f[4]].map((x) => red(x?.at(0.5, 0.5) as Rgb))).toEqual([true, true]);
     expect([f[5], f[9]].map((x) => blue(x?.at(0.5, 0.5) as Rgb))).toEqual([true, true]);
   },
+  "behind.html": (f) => {
+    // The type is there beside the matte's white, and cut out where it is.
+    const type = ([r, g, b]: Rgb) => r > 200 && g < 130 && b < 100;
+    const beside = f[5]?.count(type) as number;
+    expect(beside).toBeGreaterThan(300);
+    // White is the middle third for five frames, then nowhere: all the type is seen.
+    expect(f[2]?.count(type)).toBeLessThan(0.8 * beside);
+    const middle = (x?: Frame) =>
+      Array.from({ length: 200 }, (_, i) =>
+        x?.at(0.36 + 0.28 * ((i % 20) / 20), 0.35 + 0.02 * Math.floor(i / 20)),
+      ).filter((p) => type(p as Rgb)).length;
+    expect(middle(f[2])).toBe(0);
+    expect(middle(f[7])).toBeGreaterThan(20);
+  },
   "gsap.html": (f) => {
     const there = (x?: Frame) => (x?.at(0.5, 0.5)[0] ?? 0) > 200;
     expect([f[0], f[9]].map(there)).toEqual([false, true]);
@@ -145,6 +159,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the motion playbook's rec
     const half = (color: string) => ["-f", "lavfi", "-i", `color=${color}:s=160x90:r=${FPS}:d=0.5`];
     const joined = ["-filter_complex", "concat=n=2", "-pix_fmt", "yuv420p"];
     ff([...half("red"), ...half("blue"), ...joined, join(dir, "clip.mp4")]);
+    const person = `color=black:s=${W}x${H}:r=${FPS}:d=1,drawbox=x=iw/3:w=iw/3:h=ih:c=white:t=fill:enable='lt(n,5)'`;
+    const tv = "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p";
+    ff(["-f", "lavfi", "-i", person, "-vf", tv, "-g", "1", join(dir, "talk-matte.mp4")]);
   });
 
   test.each(Object.keys(SHOWS))(

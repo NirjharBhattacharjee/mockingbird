@@ -337,6 +337,7 @@ Whole pages to copy from.
 | [particles](./recipes/particles.html) | sparks that remember where they were, with a trail |
 | [sound](./recipes/sound.html) | bars that follow a WAV or an MP4's sound |
 | [second-video](./recipes/second-video.html) | a second video, 60 to 170 ms a frame |
+| [behind](./recipes/behind.html) | type behind a person, with the matte `track` writes |
 | [gsap](./recipes/gsap.html), [p5](./recipes/p5.html), [lottie](./recipes/lottie.html) | a library's file, or JSON, beside the page |
 | [model](./recipes/model.html) | a glTF model, three.js's loader, an import map |
 | [samples](./recipes/samples.html) | many renders averaged: soft shadows, motion blur, depth of field |

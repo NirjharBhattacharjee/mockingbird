@@ -75,7 +75,7 @@ export async function subjectMask(
   const model = join(job.home, "models", MODNET_FILE.file);
   if (!existsSync(model)) {
     throw new Error(
-      "A subject mask needs MODNet: run `mockingbird models pull modnet` (26 MB), then render again.",
+      "A subject mask needs MODNet: run `mockingbird models pull modnet` (26 MB), then try again.",
     );
   }
   mkdirSync(dirname(file), { recursive: true });
