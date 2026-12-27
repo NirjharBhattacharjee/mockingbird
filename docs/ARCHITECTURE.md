@@ -8,8 +8,7 @@
 > **Last updated:** 2026-12-25
 
 This document is the single source of truth for what mockingbird is, what it's
-built from, and why. When architecture changes, this file changes in the same
-PR.
+built from, and why.
 
 The dictation-era version of this document (the Fn hotkey state machine, text
 injection, the cleanup model, the launchd agent) is in git:
