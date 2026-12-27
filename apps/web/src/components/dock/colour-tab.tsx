@@ -217,7 +217,10 @@ function Grading(props: { picture?: boolean }) {
           {clip.masked && (
             <p className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground">
               <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-              This grade covers only part of the picture. The preview shows it on all of it.
+              This grade covers only part of the picture.{" "}
+              {clip.masked === "paused"
+                ? "While it plays, the preview shows it on all of it."
+                : "The preview shows it on all of it."}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">

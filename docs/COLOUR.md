@@ -293,8 +293,9 @@ Paused, the tab shows the engine's still. While the video plays, the clip's own
 file plays, muted, through the grade's LUT in a WebGL2 shader over the player,
 framed as the render is (#620, #633). What that live view can't do:
 
-- It has only the LUT. Finishing and texts show in the still, a grade's mask in
-  neither (the tab says so, #917).
+- It has only the LUT. Finishing and texts show in the still, and so does a
+  grade's mask, mapped back through the clip's framing at that moment. The live
+  view has no mask, and a subject mask is in neither (the tab says so, #917).
 - After a cut the file seeks. Until its frame is within 0.3 s, the player's own
   picture shows, not marked Live (#916).
 - It doesn't show over a stale render, under an insert that fills the frame, or

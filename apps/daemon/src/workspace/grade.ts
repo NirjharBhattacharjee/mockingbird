@@ -8,6 +8,7 @@ import { lutsGoneSaid } from "@mockingbird/wire";
 import { lutGone, lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
 import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
+import { inMask } from "../render/mask-still.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { Refuse } from "./runs.ts";
 
@@ -84,7 +85,11 @@ export async function withGrade<T>(
   // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
   const w = Math.round(Number(url.searchParams.get("w") ?? 480));
   const width = Math.round((w * 1.5) / 2) * 2;
-  const filter = (lut: string) => graded(g, LOOKS, { width, tag: "s", lut });
+  const filter = (lut: string) => {
+    const t = Number(url.searchParams.get("t") ?? 0);
+    const on = (rgb: boolean) => graded(g, LOOKS, { width, tag: "s", lut, rgb });
+    return inMask(url.searchParams.get("mask"), t, width, on(true)) ?? on(false);
+  };
   // A match not kept yet has its LUT with the pending ones.
   const luts = lutsWith(g.lut);
   if (!moving(url)) {
