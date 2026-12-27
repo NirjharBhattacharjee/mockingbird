@@ -49,7 +49,7 @@ const INSERT = ["id", "path", "clip", "from", "to", "trimmed", "box", "blend", "
 const ADJUST = ["id", "clip", "from", "to", "trimmed", "effects"];
 const SOUND = ["id", "path", "generator", "clip", "at", "skip", "volume", "loop", "duck"];
 const GENERATED = ["generator", "tempo", "key", "energy", "seed", "length"];
-const CAPTIONS = ["perCue", "lit", "upper", "maxSeconds", "pauseSeconds", "y", "style"];
+const CAPTIONS = ["draw", "perCue", "lit", "upper", "maxSeconds", "pauseSeconds", "y", "style"];
 
 export function clip(v: unknown, what: string): Clip {
   const o = obj(v, what, CLIP);
@@ -174,6 +174,7 @@ function captions(v: unknown, what: string): Captions | null {
   if (v === null) return null;
   const o = obj(v, what, CAPTIONS);
   return clean({
+    draw: maybe(o.draw, (b) => bool(b, `${what}.draw`)),
     perCue: maybe(o.perCue, (n) => Math.round(num(n, `${what}.perCue`, 1, 8))),
     lit: maybe(o.lit, (b) => bool(b, `${what}.lit`)),
     upper: maybe(o.upper, (b) => bool(b, `${what}.upper`)),

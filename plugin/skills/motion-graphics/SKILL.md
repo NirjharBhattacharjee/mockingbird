@@ -74,7 +74,9 @@ renders to an opaque video of its own sets `alone: true`, so it leaves over its
 theme's backdrop and not black; one drawn over footage or a scene doesn't, and
 fades into what's there. Never set it for a project's `.html` insert or any
 transparent overlay: that is laid over the clips, and `alone` would hide them
-through the exit and then cut hard. `alone` covers only the 0.5 s exit, so the
+through the exit and then cut hard. An `.html` insert reads `m.cues` too, the
+captions on screen during it: to draw them yourself in a project, `set`
+`captions: {draw: false}` and add the page over the clips. `alone` covers only the 0.5 s exit, so the
 video must end by `out` + 0.5 s, or what's left is black.
 
 ## Explainer styles

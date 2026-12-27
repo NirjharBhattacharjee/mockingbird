@@ -132,7 +132,7 @@ export function handOp(raw: unknown, p: Project, t: WorkspaceThread): unknown {
   if (typeof fields.text === "string") fields.text = plainText(fields.text);
   if (typeof fields.font === "string") fields.font = listedFont(t, fields.font);
   if (op !== "captions") return { op, ...fields };
-  if (!p.captions) throw new Refuse(400, NO_CAPTIONS);
+  if (!p.captions || p.captions.draw === false) throw new Refuse(400, NO_CAPTIONS);
   // The edit tool's `set` replaces the captions whole, so the rest of them goes along.
   return { op: "set", captions: { ...p.captions, y: fields.y } };
 }

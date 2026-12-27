@@ -66,10 +66,15 @@ export function captionWords(ctx: Context, ask: AskEngine) {
 }
 
 /** What a timeline says of its captions. */
-export const captioned = (p: Project): Captioned => ({
-  captions: !!p.captions,
-  ...(p.captions && { captionsY: p.captions.y ?? CAPTIONS_Y, fixes: JSON.stringify(p.words) }),
-});
+export const captioned = (p: Project): Captioned => {
+  // Ones a page draws have no line of the engine's to show or move (#974).
+  const c = p.captions?.draw === false ? undefined : p.captions;
+  return {
+    captions: !!c,
+    ...(c && { captionsY: c.y ?? CAPTIONS_Y }),
+    ...(p.captions && { fixes: JSON.stringify(p.words) }),
+  };
+};
 
 const FIXING = "A word is being fixed. Try again once it's in.";
 const STOPPED = "Fixing the word took too long, so it was stopped. Try again.";

@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { Cue } from "@mockingbird/captions";
 import { load } from "@mockingbird/timeline";
+import { libraryFolders } from "@mockingbird/versions";
 import { PLUGIN } from "../guide.ts";
 import { hit } from "../install/cache.ts";
 import { fontFaces } from "../install/fonts.ts";
@@ -10,6 +12,7 @@ import { needChrome, sandboxed, within } from "../motion/run.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { onFrames } from "./camera.ts";
 import type { Sound } from "./mix.ts";
+import { cuesIn, type Reads, readKey, readsIn, readsWith } from "./page-reads.ts";
 import type { Fraction } from "./progress.ts";
 import { fontStamps, stamp, stampFolder } from "./stamp.ts";
 import type { Insert } from "./types.ts";
@@ -106,6 +109,8 @@ export async function overlays(
   progress?: Fraction,
   /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
   draw: typeof sandboxed = sandboxed,
+  /** The finished video's captions; each page gets those on screen while it is (#974). */
+  captions: Cue[] = [],
 ): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[]; warnings: string[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
@@ -138,8 +143,8 @@ export async function overlays(
     const fonts = fontFaces();
     const hash = createHash("sha256").update(
       JSON.stringify([
-        // Up one when pages are drawn differently: 4 is what #985 waits for and warns about.
-        4,
+        // Up one when pages are drawn differently: 5 is the cues and library files of #974.
+        5,
         basename(page),
         look,
         duration,
@@ -162,19 +167,23 @@ export async function overlays(
           .map(([, file]) => stamp(join(motionDir, file as string))),
       ),
     );
-    const key = hash.digest("hex").slice(0, 32);
+    const base = hash.digest("hex").slice(0, 32);
     const cache = join(mockingbirdHome(), "cache", "overlays");
-    const mov = join(cache, `${key}.mov`);
-    const listed = join(cache, `${key}.json`);
-    // Only there when there are some.
-    const warned = join(cache, `${key}.warnings.json`);
-    if (hit(mov) && existsSync(listed)) {
+    const cues = cuesIn(captions, insert.from, insert.to, hidden);
+    // The project's footage and assets, which `motion` lets a page read too (#370).
+    const folders = libraryFolders(dirname(page));
+    const readList = join(cache, `${base}.reads.json`);
+    hit(readList);
+    let reads: Reads = readsIn(readList);
+    let key = readKey(base, reads, cues);
+    const at = (end: string) => join(cache, `${key}${end}`);
+    if (hit(at(".mov")) && existsSync(at(".json"))) {
       log(`${basename(page)}: reusing the overlay rendered before`);
     } else {
       mkdirSync(cache, { recursive: true });
       log(`${basename(page)}: rendering ${duration.toFixed(1)} s of overlay`);
       // Temp names of its own, so two renders of one overlay don't write the same file.
-      const part = join(cache, `${key}.${process.pid}-${randomUUID()}.part`);
+      const part = join(cache, `${base}.${process.pid}-${randomUUID()}.part`);
       // A page copied from the templates imports "KIT", which motion fills in; so does this.
       const filled = withKit(page);
       try {
@@ -190,6 +199,8 @@ export async function overlays(
             start: hidden,
             alpha: true,
             fonts,
+            cues,
+            folders,
           },
           "the overlay page",
           // A page's own share of the inserts, from its frames.
@@ -197,35 +208,44 @@ export async function overlays(
         );
         const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
         writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
-        rmSync(warned, { force: true });
+        reads = readsWith(reads, result.read, folders);
+        key = readKey(base, reads, cues);
+        if (key !== base) {
+          writeFileSync(`${part}.reads.json`, JSON.stringify(reads));
+          renameSync(`${part}.reads.json`, readList);
+        }
+        rmSync(at(".warnings.json"), { force: true });
         if (result.warnings?.length) {
           writeFileSync(`${part}.warnings.json`, JSON.stringify(result.warnings));
-          renameSync(`${part}.warnings.json`, warned);
+          renameSync(`${part}.warnings.json`, at(".warnings.json"));
         }
         // These first: a reader goes by the .mov, and finds its lists there.
-        renameSync(`${part}.json`, listed);
-        renameSync(`${part}.mov`, mov);
+        renameSync(`${part}.json`, at(".json"));
+        renameSync(`${part}.mov`, at(".mov"));
       } finally {
         rmSync(`${part}.mov`, { force: true });
         rmSync(`${part}.json`, { force: true });
         rmSync(`${part}.warnings.json`, { force: true });
+        rmSync(`${part}.reads.json`, { force: true });
         if (filled !== page) rmSync(filled, { force: true });
       }
     }
-    laid.push({ ...insert, path: mov, ...(hidden && { drawnFrom: hidden }) });
-    const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
+    // Only there when there are some.
+    const warned = at(".warnings.json");
+    laid.push({ ...insert, path: at(".mov"), ...(hidden && { drawnFrom: hidden }) });
+    const sounds = JSON.parse(readFileSync(at(".json"), "utf8")) as unknown;
     if (existsSync(warned)) {
       for (const w of JSON.parse(readFileSync(warned, "utf8")) as string[])
         warnings.push(`${basename(page)}: ${w}`);
     }
     for (const [i, t] of (Array.isArray(sounds) ? sounds : []).map((v) => v ?? {}).entries()) {
-      const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
+      const from = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
       // The overlay is off screen by then (#948).
-      if (at >= insert.to - insert.from) continue;
+      if (from >= insert.to - insert.from) continue;
       heard.push({
         path: requireFile(String(t.path), `${basename(page)}'s audio[${i}]`),
-        at: insert.from + Math.max(0, at),
-        ...(at < 0 && { skip: -at }),
+        at: insert.from + Math.max(0, from),
+        ...(from < 0 && { skip: -from }),
         volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
         loop: !!t.loop,
         duck: !!t.duck,

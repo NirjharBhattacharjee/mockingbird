@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { initProject, newThread } from "@mockingbird/versions";
 import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 
@@ -148,6 +149,86 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("overlay pages (integratio
         ];
         expect(rgb[0]).toBeGreaterThan(200);
         expect(rgb[2]).toBeLessThan(60);
+      } finally {
+        if (home === undefined) delete process.env.MOCKINGBIRD_HOME;
+        else process.env.MOCKINGBIRD_HOME = home;
+        if (chrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+        else process.env.MOCKINGBIRD_CHROME = chrome;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
+
+  test.skipIf(!findChrome())(
+    "a thread's caption page reads its cues and a picture in assets/, and the engine draws no captions (#974)",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mb-overlay-cues-"));
+      const home = process.env.MOCKINGBIRD_HOME;
+      const chrome = process.env.MOCKINGBIRD_CHROME;
+      try {
+        process.env.MOCKINGBIRD_CHROME = findChrome();
+        process.env.MOCKINGBIRD_HOME = join(dir, "home");
+        const main = join(dir, "project");
+        mkdirSync(join(main, "assets"), { recursive: true });
+        const ffmpeg = (...args: string[]) =>
+          Bun.spawnSync(["ffmpeg", "-loglevel", "error", ...args]).stdout;
+        ffmpeg(
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=red:s=40x40:d=1",
+          "-frames:v",
+          "1",
+          join(main, "assets", "dot.png"),
+        );
+        initProject(main);
+        const video = join(newThread(main, "idea", join(dir, "threads")), "videos", "short");
+        mkdirSync(video, { recursive: true });
+        const talk = join(video, "talk.mp4");
+        ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=320x240:r=30:d=3", "-pix_fmt", "yuv420p", talk);
+        // The picture top left; a green square top right while a cue is on.
+        writeFileSync(
+          join(video, "captions.html"),
+          '<body style="margin:0"><img src="../../assets/dot.png" style="position:fixed;left:0;top:0"><div id="said" style="position:fixed;right:0;top:0;width:40px;height:40px"></div><script>mockingbird.draw = (t) => { document.getElementById("said").style.background = mockingbird.cues.some((c) => t >= c.start && t < c.end) ? "lime" : "transparent"; };</script></body>',
+        );
+        const project = join(video, "edit.json");
+        await mcpTools(
+          async () => ({}),
+          () => {},
+        )
+          .find((t) => t.name === "edit")
+          ?.run({
+            project,
+            ops: [
+              { op: "add", type: "clip", path: talk, from: 0, to: 3 },
+              {
+                op: "add",
+                type: "overlay",
+                page: join(video, "captions.html"),
+                clip: "c1",
+                from: 1,
+                to: 3,
+              },
+              { op: "set", captions: { draw: false }, look: { skipped: true } },
+            ],
+          });
+        await run({ project, captions: "1\n00:00:01,500 --> 00:00:02,000\nSAID ALOUD" });
+        const frame = (t: number, crop: string) => [
+          ...ffmpeg(
+            ...["-ss", String(t), "-i", join(video, "edit-render-1.mp4"), "-frames:v", "1"],
+            ...["-vf", `format=rgb24,crop=${crop}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+          ),
+        ];
+        const [r = 0, g = 255] = frame(1.7, "1:1:20:20");
+        expect(r).toBeGreaterThan(200);
+        expect(g).toBeLessThan(60);
+        expect(frame(1.7, "1:1:300:20")[1]).toBeGreaterThan(200);
+        expect(frame(2.5, "1:1:300:20")[1]).toBeLessThan(60);
+        // Under the page's squares it's all the clip's blue: no caption was drawn on it.
+        const rest = frame(1.7, "320:192:0:48");
+        expect(rest).toHaveLength(320 * 192 * 3);
+        expect(rest.filter((v, i) => i % 3 === 0 && v > 60)).toEqual([]);
       } finally {
         if (home === undefined) delete process.env.MOCKINGBIRD_HOME;
         else process.env.MOCKINGBIRD_HOME = home;

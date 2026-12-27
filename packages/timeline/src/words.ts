@@ -98,6 +98,8 @@ export function captions(x: Captions, y: Captions): string[] {
   const [a, b] = [shown(x), shown(y)];
   const moved = raised(x, y);
   return [
+    (x.draw === false) !== (y.draw === false) &&
+      (y.draw === false ? "Captions now left to a graphic to draw" : "Captions now drawn as usual"),
     moved && `Captions ${moved}`,
     a.perCue !== b.perCue &&
       `Captions now show ${b.perCue === 1 ? "1 word" : `${b.perCue} words`} at a time`,
