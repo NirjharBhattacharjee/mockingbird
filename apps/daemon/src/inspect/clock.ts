@@ -8,14 +8,23 @@ export type Clock = {
   again: boolean;
   /** The step forward, in seconds, over which ffmpeg is to take a time for a new start, not time that passed. */
   limit: number;
-  /** Where the copy has nothing for a while though the recording goes on: no limit suits the whole file. */
-  gaps: { at: number; seconds: number }[];
+  /**
+   * Set when no limit suits the whole file, so its copy can have nothing for a while though the
+   * recording goes on (`gapsOf`): the steps forward of each kind that are time that passed.
+   */
+  passed?: { picture: Passed[]; sound: Passed[] };
   /**
    * Recordings joined on with other track numbers, which ffmpeg leaves out: how long, from which
    * byte, and the byte each one that follows another starts at (#1271).
    */
   unused?: { what: "picture" | "sound"; seconds: number; byte: number; joins: number[] };
 };
+
+/**
+ * A step forward that's time that passed. It's from the start of one piece of sound to the start of
+ * the next, and a piece can hold many frames, so up to `piece` seconds of it were played.
+ */
+export type Passed = { seconds: number; piece: number };
 
 /** ffmpeg's own limit. */
 const LIMIT = 10;
@@ -24,10 +33,13 @@ const LIMIT = 10;
  * time that passed. A guess: nothing in the file says which it is.
  */
 const PASSED = 60;
+/** No piece of sound is longer than this: ffmpeg's are 0.7 s at most. */
+const PIECE = 1;
 /** A step back smaller than this is only times out of order, as ffmpeg has it. */
 const BACK = 0.1;
 /** Shorter than this, a gap or a recording left out isn't worth a word. */
-const SAID = 0.5;
+export const SAID = 0.5;
+const STEPS = 10_000;
 /** More changes of track than this are tracks that play together, not recordings joined. */
 const TURNS = 50;
 /** An MPEG-TS's times are 33 bits at 90 kHz: past 26.5 hours they go on from 0, which is no new start. */
@@ -43,7 +55,11 @@ type Track = {
   /** Its longest step forward, and its longest that isn't over `PASSED`. */
   longest: number;
   on: number;
-  back: { at: number; seconds: number }[];
+  /** Its steps back, and its steps forward over `SAID` that aren't over `PASSED`: the first `STEPS` of each. */
+  back: number[];
+  passed: Passed[];
+  /** How long its last piece of sound was. A picture has a time of its own, so 0. */
+  piece: number;
   /** The byte its recording starts at, and those it took over from another of its kind at. */
   byte: number;
   turns: number[];
@@ -68,7 +84,7 @@ export async function clockOf(path: string): Promise<Clock> {
   const signal = callSignal();
   signal?.throwIfAborted();
   const file = statSync(path, { throwIfNoEntry: false });
-  if (!file?.isFile()) return { again: false, limit: LIMIT, gaps: [] };
+  if (!file?.isFile()) return { again: false, limit: LIMIT };
   const key = JSON.stringify([path, file.size, file.mtimeMs]);
   let reading = read.get(key);
   if (!reading) {
@@ -116,7 +132,7 @@ export async function clockOf(path: string): Promise<Clock> {
 export function clockFrom(tracks: Track[]): Clock {
   const heard = tracks.some((t) => !t.sparse) ? tracks.filter((t) => !t.sparse) : tracks;
   const lead = heard.find((t) => t.picture) ?? heard[0];
-  if (!lead) return { again: false, limit: LIMIT, gaps: [] };
+  if (!lead) return { again: false, limit: LIMIT };
   // Sound that stops for minutes under a picture that goes on is no new recording.
   const later = lead.longest > PASSED;
   const passed = Math.max(...heard.map((t) => (later ? t.on : t.longest)));
@@ -124,12 +140,15 @@ export function clockFrom(tracks: Track[]): Clock {
   // Over ffmpeg's own limit they aren't stored apart: each has a clock of its own.
   const apart = tracks.map((t) => t.apart).filter((by) => by <= LIMIT);
   const limit = again ? Math.max(passed, ...apart) + 1 : LIMIT;
-  const gaps: Clock["gaps"] = [];
+  // Those of a recording joined on too: its copy has them as the first one's has.
+  const of = (picture: boolean) =>
+    heard
+      .filter((t) => t.picture === picture)
+      .filter((t, n) => n === 0 || t.since === t.until)
+      .flatMap((t) => t.passed);
   // One track alone has nothing stored late.
-  if (heard.length > 1)
-    for (const { at, seconds } of lead.back)
-      if (seconds > SAID && seconds < limit)
-        gaps.push({ at: gaps.reduce((t, g) => t + g.seconds, at), seconds });
+  const under = heard.length > 1 && heard.some((t) => t.back.some((s) => s > SAID && s < limit));
+  const passes = under ? { passed: { picture: of(true), sound: of(false) } } : {};
   for (const what of ["picture", "sound"] as const) {
     const kind = heard.filter((t) => t.picture === (what === "picture"));
     const left = kind.slice(1).filter((t) => t.since === t.until && t.played > SAID);
@@ -137,10 +156,10 @@ export function clockFrom(tracks: Track[]): Clock {
     if (left[0]) {
       const turns = kind.flatMap((t) => t.turns).sort((a, b) => a - b);
       const joins = turns.length > TURNS ? [] : [...new Set(turns)].filter((at) => at > 0);
-      return { again, limit, gaps, unused: { what, seconds, byte: left[0].byte, joins } };
+      return { again, limit, ...passes, unused: { what, seconds, byte: left[0].byte, joins } };
     }
   }
-  return { again, limit, gaps };
+  return { again, limit, ...passes };
 }
 
 /** The tracks of the MPEG-TS at `path`, in the order they start in. */
@@ -187,7 +206,18 @@ async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
                 byte: list,
                 turns: [],
               },
-              ...{ played: 0, longest: 0, on: 0, back: [], times: 0, since: 0, until: 0, apart: 0 },
+              ...{
+                played: 0,
+                longest: 0,
+                on: 0,
+                back: [],
+                passed: [],
+                piece: 0,
+                times: 0,
+                since: 0,
+                until: 0,
+                apart: 0,
+              },
             };
             tracks.set(number, track);
           }
@@ -232,9 +262,14 @@ const between = (from: number, to: number) => ((to - from + 1.5 * AROUND) % AROU
 function step(track: Track, time: number): void {
   const by = between(track.last, time);
   track.last = time;
-  if (by < -BACK) track.back.push({ at: track.played, seconds: -by });
+  if (by < -BACK && track.back.length < STEPS) track.back.push(-by);
   track.longest = Math.max(track.longest, by);
   if (by > PASSED) return;
+  const { piece } = track;
+  // Sound at a low bitrate has pieces over `SAID` with nothing missing.
+  if (by > Math.max(SAID, piece + SAID / 2) && track.passed.length < STEPS)
+    track.passed.push({ seconds: by, piece });
+  if (!track.picture && by > 0 && by <= PIECE) track.piece = by;
   track.on = Math.max(track.on, by);
   track.played += Math.max(0, by);
 }

@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clockOf } from "../src/inspect/clock.ts";
+import { gapsOf } from "../src/inspect/gaps.ts";
 import { lengthOnOneClock, seekable, startsAgain } from "../src/inspect/stream.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 
@@ -161,8 +162,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     );
     return { holes, end: times.at(-1) ?? 0 };
   };
-  /** How far the tone's starts are from the picture's, at most, over all of `file`. */
-  const apart = (file: string) => {
+  /** How far the tone's starts are from the picture's, at most, over all of `file`, or `from` a time on. */
+  const apart = (file: string, from = 0) => {
     const white = [
       ...run(
         ...(["ffmpeg", "-nostdin", "-i", file, "-an", "-vf", "fps=100,scale=1:1"] as const),
@@ -188,8 +189,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     const starts = (on: boolean[]) =>
       on.flatMap((v, i) => (v && i > 30 && !on.slice(i - 30, i).some(Boolean) ? [i / 100] : []));
     const [seen, heard] = [starts(white), starts(loud)];
-    expect(seen.length).toBeGreaterThan(5);
-    return Math.max(...seen.map((t) => Math.min(...heard.map((h) => Math.abs(h - t)))));
+    const after = seen.filter((t) => t > from);
+    expect(after.length).toBeGreaterThan(from ? 2 : 5);
+    return Math.max(...after.map((t) => Math.min(...heard.map((h) => Math.abs(h - t)))));
   };
 
   test.each([
@@ -211,7 +213,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
       }
       expect(apart(file)).toBeLessThan(0.1);
       expect(Math.abs((await lengthOnOneClock(at(name))) - seconds)).toBeLessThan(0.4);
-      expect((await clockOf(at(name))).gaps).toEqual([]);
+      expect(await gapsOf(at(name))).toEqual([]);
       expect(await call("scenes", { path: at(name) })).not.toContain("Note:");
     },
     60_000,
@@ -234,7 +236,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
 
   test("a file that never dropped is read as ffmpeg reads it, however its sound is stored", async () => {
     for (const name of ["eight.ts", "eight-late.ts", "eight-early.ts"])
-      expect(await clockOf(at(name))).toEqual({ again: false, limit: 10, gaps: [] });
+      expect(await clockOf(at(name))).toEqual({ again: false, limit: 10 });
   });
 
   test("a first recording with no sound doesn't put the next one's far from it", async () => {
@@ -256,12 +258,131 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("gaps in a .ts (integratio
     expect(apart(file)).toBeLessThan(0.1);
     const { holes } = played(file, "v");
     expect(holes[0]).toBe(15);
-    const { gaps } = await clockOf(at("neither.ts"));
+    const gaps = await gapsOf(at("neither.ts"));
     expect(gaps.map((g) => Math.round(g.at))).toEqual(holes.slice(1));
     expect(gaps).toHaveLength(1);
     expect(await call("scenes", { path: at("neither.ts") })).toMatch(
       /nothing in it for 8\.\d s at \[00:(39|40)\.\d\d\]/,
     );
+  }, 60_000);
+
+  /**
+   * `file` cut at 10 s, going on from `back` seconds before: a drop, with the clock that far back.
+   * `broken`: the cut is put off until it's inside a piece of sound.
+   */
+  const dropped = (name: string, file: string, back: number, broken = false) => {
+    const rows = run(
+      ...(["ffprobe", "-select_streams", "v", "-show_entries", "packet=dts_time,pos"] as const),
+      ...["-of", "csv=p=0", at(file)],
+    );
+    const seen = rows
+      .toString()
+      .split("\n")
+      .filter(Boolean)
+      .map((r) => r.split(",").map(Number) as [number, number]);
+    const byte = (t: number) => seen.find(([dts]) => dts >= (seen[0]?.[0] ?? 0) + t)?.[1] ?? 0;
+    const all = readFileSync(at(file));
+    let cut = byte(10);
+    // A packet of sound that goes on from the one before it.
+    while (broken && all.readUInt16BE(cut + 1) !== 0x101) cut += 188;
+    writeFileSync(at(name), Buffer.concat([all.subarray(0, cut), all.subarray(byte(10 - back))]));
+    return at(name);
+  };
+
+  test("a sound frame broken by a drop is left out, and the rest plays in step (#1291)", async () => {
+    make("aac.ts", 14, "-c:v", "libx264", "-c:a", "aac");
+    stored("aac-late.ts", "aac.ts", 2);
+    for (const back of [1.5, 2, 2.5, 3]) {
+      const path = dropped(`broken-${back}.ts`, "aac-late.ts", back, true);
+      const plain = ["-i", path, "-map", "0:a:0", "-c", "copy", "-f", "mov", "-y", at("no.mov")];
+      expect(() => run("ffmpeg", ...plain)).toThrow("Error applying bitstream filters");
+      const file = await seekable(path);
+      // The drop is 10 s in.
+      expect(apart(file, 10.5)).toBeLessThan(0.1);
+      const [picture, sound] = [played(file, "v").end, played(file, "a").end];
+      expect(picture).toBeGreaterThan(13.8 + back);
+      expect(Math.abs(picture - sound)).toBeLessThan(0.3);
+      expect(await call("measure", { path })).toMatch(/length (1[5-9]|20)\./);
+    }
+  }, 60_000);
+
+  test("one with no broken frame has the copy ffmpeg makes on its own (#1291)", async () => {
+    make("aac8.ts", 8, "-c:v", "libx264", "-c:a", "aac");
+    join2("aac-joined.ts", "aac8.ts", "aac8.ts");
+    const { limit } = await clockOf(at("aac-joined.ts"));
+    const maps = ["-map", "0:v:0", "-map", "0:a:0", "-c", "copy"];
+    const threshold = ["-dts_delta_threshold", String(limit)];
+    run("ffmpeg", "-y", ...threshold, "-i", at("aac-joined.ts"), ...maps, at("own.mov"));
+    const packets = (file: string) =>
+      run("ffmpeg", "-i", file, ...maps, "-f", "framemd5", "-").toString();
+    const own = packets(at("own.mov"));
+    expect(own.split("\n").length).toBeGreaterThan(700);
+    expect(packets(await seekable(at("aac-joined.ts")))).toBe(own);
+  }, 60_000);
+
+  test("a note says which of picture and sound is missing, and only where one is (#1291)", async () => {
+    make("mpeg.ts", 14);
+    const said: string[] = [];
+    for (const [way, by] of [
+      ["late", 2],
+      ["early", -2],
+    ] as const) {
+      stored(`mpeg-${way}.ts`, "mpeg.ts", by);
+      for (const back of [1.5, 2, 2.5, 3, 4]) {
+        const path = dropped(`mpeg-${way}-${back}.ts`, `mpeg-${way}.ts`, back);
+        const file = await seekable(path);
+        const holes = { picture: played(file, "v").holes, sound: played(file, "a").holes };
+        const gaps = await gapsOf(path);
+        for (const what of ["picture", "sound"] as const)
+          expect([
+            ...[way, back, what],
+            gaps.filter((g) => (g.what ?? what) === what).map((g) => Math.round(g.at)),
+          ]).toEqual([way, back, what, holes[what]]);
+        said.push(await call("scenes", { path }));
+      }
+    }
+    const notes = said.filter((s) => s.includes("Note:"));
+    // Some have holes and some none: before, 8 of 14 such notes were of nothing.
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes.length).toBeLessThan(said.length);
+    for (const note of notes) expect(note).toMatch(/no (picture|sound) for \d\.\d s at \[/);
+  }, 120_000);
+
+  test("a gap that's in a recording joined on with other track numbers isn't noted (#1291)", async () => {
+    make("fourteen.ts", 14);
+    stored("fourteen-late.ts", "fourteen.ts", 2);
+    make("other-long.ts", 20, "-mpegts_start_pid", "0x200");
+    writeFileSync(at("other-gap.ts"), without("other-long.ts", 8, 11));
+    const drop = readFileSync(dropped("fourteen-drop.ts", "fourteen-late.ts", 2));
+    join2("drop-other.ts", drop, "other-gap.ts");
+    const path = at("drop-other.ts");
+    expect((await clockOf(path)).passed).toBeDefined();
+    // The first recording plays for 16 s, and the second has its gap 8 s in.
+    expect(played(await seekable(path), "v").holes.some((t) => t > 20)).toBe(true);
+    expect((await gapsOf(path)).filter((g) => g.at > 20)).toEqual([]);
+  }, 60_000);
+
+  test("a gap in AAC, stored many frames to a piece, isn't noted in either recording (#1291)", async () => {
+    // At 32 kb/s a piece is 0.7 s long, and at 192 kb/s 0.3 s.
+    for (const rate of ["32k", "64k", "192k"]) {
+      const aac = ["-c:v", "libx264", "-g", "25", "-tune", "zerolatency", "-c:a", "aac"];
+      make(`short-${rate}.ts`, 8, ...aac, "-b:a", rate);
+      make(`long-${rate}.ts`, 40, ...aac, "-b:a", rate);
+      const gap = without(`long-${rate}.ts`, 15, 27);
+      join2(`gap-second-${rate}.ts`, `short-${rate}.ts`, gap);
+      join2(`gap-first-${rate}.ts`, gap, `short-${rate}.ts`);
+      // Only the gap, not each long piece. The other file has a limit that suits all of it.
+      const { passed } = await clockOf(at(`gap-second-${rate}.ts`));
+      expect([rate, passed?.picture.length, passed?.sound.length]).toEqual([rate, 1, 1]);
+      for (const [name, at12] of [
+        [`gap-second-${rate}.ts`, 23],
+        [`gap-first-${rate}.ts`, 15],
+      ] as const) {
+        expect(played(await seekable(at(name)), "v").holes).toEqual([at12]);
+        expect([name, await gapsOf(at(name))]).toEqual([name, []]);
+        expect(await call("scenes", { path: at(name) })).not.toContain("Note:");
+      }
+    }
   }, 60_000);
 
   test.each([

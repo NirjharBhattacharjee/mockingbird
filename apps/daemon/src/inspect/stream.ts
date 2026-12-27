@@ -250,6 +250,9 @@ async function copy(path: string, file: string, size: number, same: () => void):
         ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
         ...(zero ? ["-map", "1", "-c:s", mov ? "mov_text" : "srt"] : []),
         ...(sound && !SOUND.has(sound) ? ["-c:a", "pcm_s24le"] : []),
+        // The filter ffmpeg puts in for AAC anyway. Named here, a broken frame is left out, where
+        // it would end the whole copy (#1291).
+        ...(sound === "aac" ? ["-bsf:a", "aac_adtstoasc"] : []),
         ...["-f", mov ? "mov" : "matroska", pieces[n] ?? part],
       ]);
     }

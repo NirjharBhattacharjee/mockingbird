@@ -152,7 +152,9 @@ change one of these:
   `inspect/clock.ts` reads from the packets' times whether the file's clock starts
   again, and picks for each file how long a step forward counts as time that
   passed (#1231). If it can't read the file to its end, the call fails and the
-  next one reads it again (#1233).
+  next one reads it again (#1233). Where no limit suits the whole file, the tools
+  say where the copy has no picture, no sound or neither, read from the copy
+  (`inspect/gaps.ts`, #1291).
 - **A `.ts` joined on with other track numbers is read too** (#1271):
   `inspect/parts.ts` copies each recording on its own, from its bytes of the
   file, and the copies are joined, so for a moment they take twice the file's
@@ -212,6 +214,8 @@ What was measured, and what happens when something goes wrong:
   one sound can still be 10 ms from the mean.
 - With ffmpeg's own limit on a forward step (10 s), a clock that went back 8 s
   left 8 s of nothing (#1231).
+- An AAC frame a drop broke is left out of an MPEG-TS's copy. Before #1291 it
+  ended the copy, and the file couldn't be read.
 - On an 88 s cut, a draft after a trim went from 7.6 s to 3.1 s with segments.
   On a 75 s clip with 120 lines of text, one after a text change went from 11.3
   s to 2.2 s with pieces and each drawn line kept in `cache/captions/`.
