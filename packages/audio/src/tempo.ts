@@ -1,7 +1,8 @@
 /**
  * How much sooner than its place atempo plays sound at `speed`, in seconds of what goes in: what to
  * put in front of it. A quarter of its window for each step below 1 (#1251). Above 1, speech is on
- * its place as it is, though a steady tone's middle is 5 or 6 ms early.
+ * its place as it is, and more in front made voices 4 to 11 ms late. A steady tone is another matter:
+ * its middle is 5 to 8 ms early and its start 12 to 18.
  */
 export function early(speed: number): number {
   let sum = 0;
@@ -11,7 +12,11 @@ export function early(speed: number): number {
   return (sum * WINDOW) / 4;
 }
 
-/** atempo's window at 48 kHz, in seconds: 2048 samples, the power of two above a 24th of a second. */
+/**
+ * atempo's window at 48 kHz, in seconds: 2048 samples, the power of two above a 24th of a second.
+ * It moves whole windows, so a click is heard up to three times. Shorter windows put a tone of
+ * 110 Hz or lower off its pitch.
+ */
 const WINDOW = 2048 / 48_000;
 
 /** ffmpeg atempo steps, each within its supported 0.5–2 range. */

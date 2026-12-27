@@ -139,9 +139,6 @@ change one of these:
 - **A slowed clip gets 11 ms of its start in front** (`early` in `packages/audio`,
   #1251), backwards and 9 dB quieter, since `atempo` plays a slowed sound early.
   Above normal speed nothing is added.
-- **A sound that a transition fades in is held open** until `acrossfade` asks for
-  more of it (`render/sound-graph.ts`, #1073): before ffmpeg 8, one that ended
-  sooner was dropped.
 - **A clip shows its own frames** (`stretch` in `render/camera.ts`, #1152). On a
   source at a steady rate it opens on the frame nearest its `from` and shows none
   that starts less than half an output frame before its `to`, whether it's
@@ -179,7 +176,7 @@ What was measured, and what happens when something goes wrong:
   can state 30/1 twice with its frames milliseconds off, so two stated rates
   that agree prove nothing. ffprobe's `r_frame_rate` said 60 for a 240 fps clip.
 - `probe` reads the time of every frame of a new source, once: 0.05 s for a
-  small file, 0.64 s for an hour of 1080p, 1.43 s for ten minutes of 4K.
+  small file, 0.64 s for an hour of 1080p (1.4 GB), 1.43 s for ten minutes of 4K (3.5 GB).
   `cache/grids/` keeps the answer.
 - A 100-clip draft of a phone file took 49.4 s, against 49.2 s before #851.
 - An MPEG-TS's copy took 5 to 10 s for 4 GB, and finding out whether its clock
@@ -207,8 +204,6 @@ What was measured, and what happens when something goes wrong:
   at 0.8. With 11 ms in front they're 6 and 4 ms late. Above normal speed they're
   within 4 ms as they are. `atempo` moves whole 43 ms windows, so at half speed
   one sound can still be 10 ms from the mean.
-- Before ffmpeg 8, a clip of half a second or less that a transition faded in
-  lost its sound, and everything after it came early (#1073).
 - With ffmpeg's own limit on a forward step (10 s), a clock that went back 8 s
   left 8 s of nothing (#1231).
 - On an 88 s cut, a draft after a trim went from 7.6 s to 3.1 s with segments.
@@ -220,7 +215,8 @@ What was measured, and what happens when something goes wrong:
   of 60 was taken out, 7 of 8 were reused, where ending segments by length alone
   reused none: 5.0 s against 25.3 s.
 - 300 clips under one layer peaked at 3,530 MB in one ffmpeg, and 500 failed to
-  open. Joined in batches first (#901), 300 took 1,701 MB, but 106.8 s against
+  open. Joined in batches first (#901), 300 took 1,701 MB, and 500 took
+  1,817 MB with an adjustment layer and 1,855 MB with a logo, but 106.8 s against
   58.4 s, and any change under the layer draws all of it again. More than 100
   clips all joined by transitions can't be parted: they go in one ffmpeg, and
   the edit is refused only if that runs out of memory, threads or open files.
