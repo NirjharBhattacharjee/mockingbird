@@ -28,8 +28,21 @@ export const DRAFT = /-draft-\d+\.[^./]+$/i;
 /** What `track` calls a matte it writes for a page (#976): a file to draw with, never a render to show. */
 export const MATTE = /-matte\.mp4$/i;
 
-/** Refuses an `out` named like a draft: the workspace keeps only a video's newest draft and deletes the rest (#426). */
+/** Refuses an `out` named like a matte: a thread's page never shows one, so the video would seem lost. */
+export function notMatte(out: string): void {
+  if (MATTE.test(out)) {
+    throw new Error(
+      `${out} is named like a matte (-matte.mp4), which the workspace doesn't show as a video. Give \`out\` another name.`,
+    );
+  }
+}
+
+/**
+ * Refuses an `out` named like a draft: the workspace keeps only a video's newest draft and
+ * deletes the rest (#426). Or like a matte.
+ */
 export function notDraft(out: string): void {
+  notMatte(out);
   if (DRAFT.test(out)) {
     throw new Error(
       `${out} is named like a preview (-draft-N), and the workspace deletes older previews. Give \`out\` another name.`,

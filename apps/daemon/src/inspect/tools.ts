@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { checkGrade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { LOOKS, userLuts } from "../guide.ts";
@@ -174,9 +174,9 @@ export const inspectTools: [
       const to = within(a.to, from, end, "to", end);
       if (a.matte !== undefined && a.matte !== null) {
         if (a.box) throw new Error("Give `box` or `matte`, not both.");
-        if (typeof a.matte !== "string") throw new Error("`matte` must be the path to write");
-        const out = resolve(a.matte);
-        return matteFile(path, { from, to, out }, (f) => call?.progress(f, 1));
+        if (typeof a.matte !== "string" || !isAbsolute(a.matte))
+          throw new Error("`matte` must be the absolute path of the file to write");
+        return matteFile(path, { from, to, out: resolve(a.matte) }, (f) => call?.progress(f, 1));
       }
       if (!a.box) throw new Error("Give `box`, where the subject is at `from`, or `matte`.");
       const b = a.box as Record<string, unknown>;

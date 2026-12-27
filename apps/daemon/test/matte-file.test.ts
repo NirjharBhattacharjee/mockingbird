@@ -125,6 +125,7 @@ describe.skipIf(!Bun.which("ffmpeg"))("track writes the person's matte", () => {
     const box = { x: 0, y: 0, w: 0.1, h: 0.1 };
     await expect(run({ from: 0, to: 1, box, matte: there })).rejects.toThrow("not both");
     await expect(run({ from: 0, to: 1 })).rejects.toThrow("Give `box`");
+    await expect(run({ from: 0, to: 1, matte: "talk-matte.mp4" })).rejects.toThrow("absolute path");
   });
 
   test("in a thread it lands beside the page, and isn't shown as a render", async () => {
