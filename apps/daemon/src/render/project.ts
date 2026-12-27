@@ -1,4 +1,5 @@
 import { basename, dirname } from "node:path";
+import { parseSrt } from "@mockingbird/captions";
 import { compile, load, NEWER, UnknownField } from "@mockingbird/timeline";
 import { projectFonts } from "../captions/burn.ts";
 import { cutCaptions } from "../captions/cues.ts";
@@ -75,6 +76,8 @@ export async function renderProject(
             progress?.(t ? (d / t) * (PREPARING / 2) : 0),
           )
         : undefined));
+  // `captions.draw: false` leaves them to a page: it gets their cues and the engine draws none.
+  const drawn = cut.captions?.draw === false ? undefined : said;
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
   const source = await probe(await seekable(first));
@@ -92,6 +95,8 @@ export async function renderProject(
         { size: cut.split ? "1080x1920" : (cut.size ?? source.size), fps },
         log,
         part(progress, PREPARING / 2, PREPARING),
+        undefined,
+        parseSrt(on.captions(said)?.trim() ?? ""),
       );
   const ducking = project.ducking && { ...DUCK, ...project.ducking };
   const done = await render(clips[0]?.path ?? first, clips, {
@@ -99,7 +104,7 @@ export async function renderProject(
     // The rate everything was placed at, which a draft's proxy could say another way.
     fps,
     split: cut.split,
-    captions: on.captions(said),
+    captions: on.captions(drawn),
     captionsY: cut.captions?.y ?? CAPTIONS_Y,
     captionStyle: set.style,
     texts: soundOnly ? [] : set.texts.map(on.layer),
@@ -141,10 +146,10 @@ export async function renderProject(
       ? []
       : cut.clips.map((c, i) => ({ ...c, name: `clip ${project.clips[i]?.id}` })),
     inserts: soundOnly ? [] : cut.inserts,
-    captions: said,
+    captions: drawn,
     style: set.style,
     asked: cut.captions ?? {},
-    trimmed,
+    trimmed: !!drawn && trimmed,
     texts: cut.texts.map((t, i) => ({ ...t, name: `text ${project.texts[i]?.id}` })),
     fields: { style: "captions.style", y: "captions.y" },
   });

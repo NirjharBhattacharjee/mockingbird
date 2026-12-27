@@ -188,6 +188,19 @@ export function pageClock(
   let each = true;
   const m = ${JSON.stringify(scene)};
   window.mockingbird = m;
+  // Whether the page read its cues is noted, on the top page from a frame too, so a cached
+  // drawing is made again for other words only when it read them (#974).
+  let cues = m.cues;
+  Object.defineProperty(m, "cues", {
+    enumerable: true,
+    get: () => {
+      try {
+        top.__mockingbirdReadCues = true;
+      } catch {}
+      return cues;
+    },
+    set: (v) => (cues = v),
+  });
   Object.defineProperty(window, "__mockingbird", { value: {
     // For \`settled\`, once the page has loaded. An animation frame only comes with the first frame, so it isn't work.
     async look() {
@@ -266,7 +279,7 @@ export function pageClock(
         if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
       if (offFrame.crowded()) warnings.add("This page has too many texts to check for ones that run off the frame.");
-      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], cut: offFrame.cut(), undrawn: !drew && document.scripts.length > 0 };
+      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], cut: offFrame.cut(), undrawn: !drew && document.scripts.length > 0, readCues: window.__mockingbirdReadCues === true };
     },
     // For every tab but one, when each sees every frame.
     lookAway: offFrame.off,

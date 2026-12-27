@@ -181,6 +181,8 @@ export const DUCKING = {
 
 /** Word-by-word captions, made for the cut as it is when it's rendered. */
 export type Captions = {
+  /** False leaves the drawing to a page among the inserts, which gets the cues (#974). */
+  draw?: boolean;
   perCue?: number;
   lit?: boolean;
   upper?: boolean;

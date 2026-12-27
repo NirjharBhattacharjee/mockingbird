@@ -28,6 +28,8 @@ export type Chrome = {
   explain: (error: unknown) => unknown;
   /** Each file URL the gate refused, in order: Chrome sometimes fires no `error` for a refused image (#289). */
   refused: readonly string[];
+  /** Each file the gate let a page read, symlinks followed (#974). */
+  read: ReadonlySet<string>;
   /**
    * Each error the pages wrote to their console, and each thing WebGL or WebGPU couldn't do for them,
    * once (#985), and each file they asked for in a script and didn't get: a page goes on without what
@@ -270,8 +272,10 @@ export async function launchChrome(
   };
 
   const refused: string[] = [];
+  const read = new Set<string>();
   const gate = ({ requestId, request }: Paused) => {
     const ok = readable(request.url, folders);
+    if (ok) read.add(real(fileURLToPath(request.url)));
     if (!ok && request.url.startsWith("file:")) refused.push(request.url);
     const [method, params] = ok
       ? ["Fetch.continueRequest", { requestId }]
@@ -318,7 +322,7 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close, explain, refused, problems, loading: inFlight.busy };
+  return { send, close, explain, refused, read, problems, loading: inFlight.busy };
 }
 
 /** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */

@@ -57,6 +57,7 @@ try {
   const warnings: string[] = [];
   let fonts: string[] = [];
   let told = 0;
+  let read: { files: string[]; cues: boolean } | undefined;
   const frames = await renderHtml(script, {
     ...options,
     chrome,
@@ -69,6 +70,9 @@ try {
     onFonts: (used) => {
       fonts = used;
     },
+    onRead: (r) => {
+      read = r;
+    },
     // A line a frame at most ten times a second, and the last: `sandboxed` tells its caller (#734).
     ...(reportFrames && {
       onFrame: (done: number, count: number) => {
@@ -78,7 +82,7 @@ try {
       },
     }),
   });
-  console.log(JSON.stringify({ frames, sounds, fonts, warnings }));
+  console.log(JSON.stringify({ frames, sounds, fonts, warnings, read }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);

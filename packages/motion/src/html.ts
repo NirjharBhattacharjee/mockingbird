@@ -47,6 +47,8 @@ type RenderOptions = {
   onWarning?: (message: string) => void;
   /** The font families the page's text was drawn in, once the last frame is done. */
   onFonts?: (families: string[]) => void;
+  /** After the last frame: the files the page read, and whether it read `mockingbird.cues` (#974). */
+  onRead?: (read: { files: string[]; cues: boolean }) => void;
   /** Each frame captured, of how many: 1 to `count` (#734). */
   onFrame?: (done: number, count: number) => void;
   /** Keep the page's transparency: ProRes 4444 in a .mov, to lay over a video later (#163). */
@@ -97,6 +99,7 @@ async function render(
     onLoad = () => {},
     onWarning = () => {},
     onFonts = () => {},
+    onRead = () => {},
     onFrame,
     alpha = false,
     videoFilters = "",
@@ -287,13 +290,16 @@ async function render(
     const used = new Set<string>();
     const warned = new Set<string>();
     const cut: CutText[] = [];
+    let readCues = false;
     for (const tab of tabs) {
       const said = (await onClock(browser, tab, "done()", total - 1, fps)) as {
         fonts?: unknown[];
         warnings?: unknown[];
         cut?: CutText[];
         undrawn?: boolean;
+        readCues?: boolean;
       } | null;
+      readCues ||= !!said?.readCues;
       for (const f of said?.fonts ?? []) used.add(String(f));
       for (const w of said?.warnings ?? []) warned.add(String(w));
       cut.push(...(said?.cut ?? []));
@@ -305,6 +311,7 @@ async function render(
     const off = offFrameWarning(cut);
     if (off) warned.add(off);
     onFonts([...used].sort());
+    onRead({ files: [...browser.read].sort(), cues: readCues });
     for (const w of warned) onWarning(w);
     return drawn;
   } catch (error) {

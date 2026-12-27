@@ -46,6 +46,7 @@ export const short = (n: number) => String(Number(n.toFixed(2)));
 /** What a project's captions set about their cues, for the outline: `set` replaces them whole, so the agent should see it. */
 function cueBreaks(c: NonNullable<Project["captions"]>) {
   const set = [
+    c.draw === false && "drawn by a page",
     c.perCue && `${c.perCue} a cue`,
     c.maxSeconds && `at most ${c.maxSeconds} s a cue`,
     c.pauseSeconds && `new cue after a ${c.pauseSeconds} s pause`,
