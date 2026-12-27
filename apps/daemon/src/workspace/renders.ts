@@ -249,6 +249,10 @@ const code = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
  * for the same file, else a copy. `EEXIST` if `to` is taken. A second name is
  * never chmodded or touched, which would change the thread's file too; its
  * time is already the render's.
+ *
+ * So on a disk that can't clone, the project's finished video and the thread's
+ * render are one file under two names: deleting the thread frees no space, and
+ * writing over the render changes the project's copy.
  */
 async function store(from: string, to: string, at: Date): Promise<void> {
   try {

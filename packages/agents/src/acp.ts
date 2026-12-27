@@ -48,6 +48,9 @@ function outputOf(u: Obj): string | undefined {
 /**
  * One `session/update` as the events it stands for. Thoughts, plans and
  * any kind we don't know are no events.
+ *
+ * OpenCode's `usage_update` is dropped too: its `used` said how full the
+ * conversation was, not what was used.
  */
 export function acpEvents(update: unknown, s: Seen): AgentEvent[] {
   const u = obj(update);

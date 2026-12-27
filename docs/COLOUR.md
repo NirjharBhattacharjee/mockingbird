@@ -286,8 +286,8 @@ costs 0.016 mean and 0.46 max on its own.
 
 What an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
-[WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab) has its pages, how a
-grade is saved and what happens while the agent works.
+The tab is `apps/web/src/components/dock/colour-tab.tsx`, and its controls are in
+`apps/web/src/components/colour/`.
 
 Paused, the tab shows the engine's still. While the video plays, the clip's own
 file plays, muted, through the grade's LUT in a WebGL2 shader over the player,

@@ -185,7 +185,8 @@ export type Imported = { kind: Kind; path: string };
  * too. A file that's already there is left, and
  * a different file with the same name gets a number. The copy is a clone
  * where the disk can make one (APFS), so it takes no extra space; `link`
- * leaves the file where it is.
+ * leaves the file where it is. An import is a read-only copy and never a hard
+ * link, which would make the user's own file read-only.
  */
 export async function importFile(
   dir: string,

@@ -188,7 +188,7 @@ CREATE TABLE usage (
 
 An agent reports its session's totals, so a row gets the new totals less
 `thread.usage`, written in the same transaction
-([WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md#what-the-agents-used)). Usage is
+(`apps/daemon/src/workspace/usage.ts`). Usage is
 reported, never used to limit anything
 ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 

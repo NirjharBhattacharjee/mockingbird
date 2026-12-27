@@ -273,6 +273,8 @@ function* adoptSteps(
     const back = was?.failed();
     for (const a of anchored) putBack(a);
     back?.({ index: !saved });
+    // `mockingbird projects add` runs outside the server's queue: if it versioned this
+    // folder after `fresh` was looked at, its `.git` goes too.
     if (fresh) undo(join(real, ".git"));
     throw error;
   }
