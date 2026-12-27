@@ -147,7 +147,7 @@ CSS is Latte or Mocha (by the system's light or dark) before any is set.
 `themes/catppuccin.css` holds the four flavours' 26 values each, from
 catppuccin/palette 1.8.0, as `--ctp-*`, with the MIT licence beside it in
 `themes/CATPPUCCIN_LICENSE`. `index.css` maps the page's tokens onto them.
-muted text is `subtext1`, not
+Muted text is `subtext1`, not
 `subtext0`, and the muted, secondary and accent surfaces are one colour:
 `crust` in Latte and `surface0` in the dark flavours. That keeps body and
 muted text at 4.5:1 or better on every surface they're drawn on, a hovered
