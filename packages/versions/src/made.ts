@@ -232,7 +232,7 @@ function twin(fd: number, from: string, named: string): void {
  * kept edit would name files that only the thread has. A name the project has is skipped: by now
  * `rename` has made it the same file, or the keep was refused. Adds each file
  * and folder it makes to `made` and `folders`, so a keep that fails can take
- * them away again. Only for `own`, as `rename`.
+ * them away again. Returns the clips among them. Only for `own`, as `rename`.
  */
 export function carry(
   dir: string,
@@ -240,8 +240,9 @@ export function carry(
   own: Set<string>,
   made: string[],
   folders: string[],
-): void {
-  for (const { inside, page, drawn } of played(dir, own)) {
+): string[] {
+  const clips: string[] = [];
+  for (const { inside, what, page, drawn } of played(dir, own)) {
     const to = join(main, inside);
     if (page && hidden(nameIn(dir, inside))) continue; // only in a sentence: `strayClip` refused any other
     if (drawn && linkTo(main, inside)) continue; // `stays` names it
@@ -250,8 +251,10 @@ export function carry(
     const fd = openOwn(dir, inside);
     try {
       copyTo(fd, to, made, folders);
+      if (what === "clip") clips.push(to);
     } finally {
       closeSync(fd);
     }
   }
+  return clips;
 }
