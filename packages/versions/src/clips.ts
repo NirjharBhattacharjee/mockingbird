@@ -5,6 +5,7 @@ import { must } from "./git.ts";
 import { copied, type Had, hadIn, isCopy } from "./had.ts";
 import { isEdit, isLibrary, on, projectIn, starts, videoOf } from "./holds.ts";
 import { type Clips, type Kept, keptIn } from "./kept.ts";
+import { finder } from "./names.ts";
 import { linkTo } from "./own.ts";
 import { insideOf, namedIn, nameIn, pictures } from "./plays.ts";
 
@@ -20,10 +21,11 @@ export type Clip = { inside: string; name: string; videos: Set<string> };
 export function clipsIn(dir: string): Clip[] {
   const found = new Map<string, Clip>();
   const had = hadIn(dir);
+  const find = finder(dir);
   for (const by of starts(dir)) {
     const project = by.endsWith(".json") ? projectIn(join(dir, by)) : undefined;
     for (const { path } of project ? namedIn(project) : []) {
-      const inside = insideOf(dir, dirname(by), path);
+      const inside = insideOf(dir, dirname(by), path, find);
       if (!inside) continue;
       const known = found.get(inside);
       if (known) known.videos.add(videoOf(by));
@@ -48,10 +50,11 @@ export function clipsIn(dir: string): Clip[] {
 /** The clips the edit in the thread at `dir` names that the project at `main` hasn't got, to note as it starts. */
 export function missing(dir: string, main: string): Had {
   const none: Had = {};
+  const find = finder(dir);
   for (const by of starts(dir)) {
     const project = by.endsWith(".json") ? projectIn(join(dir, by)) : undefined;
     for (const { path } of project ? namedIn(project) : []) {
-      const inside = insideOf(dir, dirname(by), path);
+      const inside = insideOf(dir, dirname(by), path, find);
       if (inside && !on(join(main, inside))) none[nameIn(dir, inside)] = { none: true };
     }
   }

@@ -143,8 +143,9 @@ export async function overlays(
     const fonts = fontFaces();
     const hash = createHash("sha256").update(
       JSON.stringify([
-        // Up one when pages are drawn differently: 5 is the cues and library files of #974.
-        5,
+        // Up one when pages are drawn differently: 4 is what #985 waits for and warns about,
+        // 5 Linux's letters where the page put them (#1305), 6 the cues and library files of #974.
+        6,
         basename(page),
         look,
         duration,

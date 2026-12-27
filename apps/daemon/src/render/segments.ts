@@ -20,6 +20,17 @@ const MARK_SECONDS = 7;
  * its source, its stretch and its settings, never its place. So the segments
  * after a clip that's taken out end where they did before. The source goes by
  * its name, so a project moved to another folder is cut the same.
+ *
+ * Simulated, 200 edits of 300 clips each with one of the first 15 taken out, segments drawn again,
+ * mean and 90th percentile of all, ending them by length alone and by these marks:
+ *
+ * | Clip lengths | By length    | By marks    |
+ * | ------------ | ------------ | ----------- |
+ * | 1.5 s        | 42.5, 43/43  | 1.3, 2/41   |
+ * | 1 to 2 s     | 18.3, 42/42  | 1.3, 2/39   |
+ * | 0.3 to 1 s   | 9.9, 19/19   | 1.1, 2/17   |
+ * | 2 to 6 s     | 7.9, 17/99   | 1.5, 3/107  |
+ * | 3 to 20 s    | 0.7, 2/209   | 0.3, 1/251  |
  */
 // ponytail: the same stretch of one file many times over all marks or none does; then segments end by length alone, as before #890.
 function marks({ at, frames, heard, held, piece, sdr, path, ...own }: Shaped & Placed) {

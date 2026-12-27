@@ -159,10 +159,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a still of the finished v
       for (const t of new Set(at)) {
         const n = Math.floor(t * p.fps + 0.06);
         const still = await take(t);
-        // The frame next to it is 1 or more away, but in a still stretch.
+        // The frame next to it is 1 or more away, but in a still stretch. The two are encoded apart, which
+        // alone makes up to 2.7 on a Mac and 3.1 on Linux.
         const near = [n - 2, n - 1, n, n + 1, n + 2].map((k) => off(still, k));
         const mine = near[2] as number;
-        if (mine > 3 || mine > Math.min(...near) + 0.05) {
+        if (mine > 3.5 || mine > Math.min(...near) + 0.05) {
           wrong.push(`${t.toFixed(2)} s: ${near.map((d) => d.toFixed(2)).join(" ")}`);
         }
       }

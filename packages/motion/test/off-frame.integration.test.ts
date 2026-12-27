@@ -91,6 +91,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text off the frame (#1124
     ).toContain(`"${LONG}" (right`);
   }, 60_000);
 
+  test.each(["left", "center", "right"])(
+    "a thin letter's own room isn't a space: drawn one by one, from the %s (#1305)",
+    async (align) => {
+      const from = { left: "0", center: "w / 2", right: "w" }[align];
+      // The frame cuts its last letter in half.
+      const each = `x.font = "24px Menlo, 'DejaVu Sans Mono', monospace"; x.textAlign = "${align}"; const w = x.measureText("d").width;
+        [..."Not ill, indeed"].forEach((c, i) => x.fillText(c, 320 - (14.5 - i) * w + ${from}, 90));`;
+      expect((await said(canvas(each)))[0]).toContain('"indeed" (right');
+    },
+    60_000,
+  );
+
   test("a canvas drawn onto its own glow and back, over and over, is one text", async () => {
     const glow = `x.fillText("${LONG}", 20, 90); for (let i = 0; i < 40; i++) { y.drawImage(x.canvas, 0, 0); x.drawImage(l, 0, 0); }`;
     const w = await said(
