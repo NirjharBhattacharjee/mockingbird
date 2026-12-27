@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -6,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -187,4 +189,47 @@ test("the page is told when a clip made again replaces another thread's (#1168)"
   ]);
   writeFileSync(join(three.dir, "videos", "Film", "title.mp4"), "Three's second");
   expect((await video(three.id)).against).toEqual([{ text, kind: "changed" }]);
+}, 20_000);
+
+test("a long clip is copied while the server answers, and a thread taken up meanwhile isn't kept (#1077)", async () => {
+  const { at, headers, post, video, folder, one } = await shots();
+  const clip = graphic(one.dir, "planet.mov");
+  writeFileSync(clip, Buffer.alloc(3 << 20, "a"));
+  // A disk that can't share the space.
+  const { copyFileSync, read } = fs;
+  const share = spyOn(fs, "copyFileSync").mockImplementation((from, to, mode) => {
+    if (from === clip) throw new Error("ENOTSUP");
+    copyFileSync(from, to, mode);
+  });
+  // The first read of the clip waits until the rest here is done.
+  const [reached, go] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const slow = spyOn(fs, "read").mockImplementation(((...a: Parameters<typeof read>) => {
+    reached.resolve();
+    void go.promise.then(() => read(...a));
+  }) as never);
+  const keep = () =>
+    fetch(at(`/api/threads/${one.id}/keep`), { method: "POST", headers, body: "{}" });
+  try {
+    const kept = keep();
+    await reached.promise;
+    expect((await video(one.id)).canKeep).toBe(true);
+    await post(`/api/threads/${one.id}/delete`, {});
+    go.resolve();
+    expect((await kept).status).not.toBe(200);
+    expect(existsSync(graphic(folder, "planet.mov"))).toBe(false);
+  } finally {
+    go.resolve();
+    slow.mockRestore();
+    share.mockRestore();
+  }
+}, 20_000);
+
+test("two keeps of a thread at once make one version (#1077)", async () => {
+  const { at, headers, folder, one } = await shots();
+  writeFileSync(graphic(one.dir, "planet.mov"), Buffer.alloc(3 << 20, "a"));
+  const keep = () =>
+    fetch(at(`/api/threads/${one.id}/keep`), { method: "POST", headers, body: "{}" });
+  const both = await Promise.all([keep(), keep()]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(statSync(graphic(folder, "planet.mov")).size).toBe(3 << 20);
 }, 20_000);

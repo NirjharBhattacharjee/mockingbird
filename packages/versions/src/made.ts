@@ -187,6 +187,16 @@ export function rename(
   }
 }
 
+/** The path in the thread at `dir` of its file `inside` under a name with `hash`, 8 hex of its bytes. */
+export function hashName(dir: string, main: string, inside: string, hash: string): string {
+  const from = join(dir, inside);
+  const ext = extname(from);
+  const full = from.slice(0, from.length - ext.length);
+  const bare = full.replace(/-[0-9a-f]{8}$/, "");
+  const stem = existsSync(join(main, relative(dir, `${bare}${ext}`))) ? bare : full;
+  return `${stem}-${hash}${ext}`;
+}
+
 /**
  * The name, from its top, that the thread's file `inside` gets when the project has a different
  * file by the one it has; undefined when it hasn't. The thread has it by both names then.
@@ -198,11 +208,7 @@ function ownName(dir: string, main: string, inside: string): string | undefined 
   const fd = openOwn(dir, inside);
   try {
     if (same(fd, to)) return;
-    const ext = extname(from);
-    const full = from.slice(0, from.length - ext.length);
-    const bare = full.replace(/-[0-9a-f]{8}$/, "");
-    const stem = existsSync(join(main, relative(dir, `${bare}${ext}`))) ? bare : full;
-    const named = `${stem}-${hashOf(fd)}${ext}`;
+    const named = hashName(dir, main, inside, hashOf(fd));
     for (const taken of [named, join(main, relative(dir, named))]) {
       if (existsSync(taken) && !same(fd, taken)) {
         throw new Error(`${taken} holds other bytes than ${from}`);
@@ -253,7 +259,7 @@ export function carry(
     if (existsSync(to) || linkTo(dir, inside) || !on(join(dir, inside))?.isFile()) continue;
     const fd = openOwn(dir, inside);
     try {
-      copyTo(fd, to, made, folders);
+      copyTo(fd, to, made, folders, join(dir, inside));
       if (what === "clip") clips.push(to);
     } finally {
       closeSync(fd);

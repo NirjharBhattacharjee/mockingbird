@@ -110,10 +110,17 @@ test("a keep that fails halfway leaves no file behind, even of a read-only clip"
     }
     return openSync(path, ...rest);
   }) as never);
+  // Nor by sharing the space (#1077).
+  const { copyFileSync } = fs;
+  const clone = spyOn(fs, "copyFileSync").mockImplementation((from, to, mode) => {
+    if (to === join(dir, "next.mp4")) throw new Error("the disk is full");
+    copyFileSync(from, to, mode);
+  });
   try {
     expect(() => keep(t, "Red")).toThrow("so nothing was changed.");
   } finally {
     spy.mockRestore();
+    clone.mockRestore();
   }
   expect(existsSync(join(dir, "title.mp4"))).toBe(false);
   expect(existsSync(join(dir, "next.mp4"))).toBe(false);
