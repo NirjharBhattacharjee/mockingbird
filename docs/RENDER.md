@@ -153,6 +153,12 @@ change one of these:
   again, and picks for each file how long a step forward counts as time that
   passed (#1231). If it can't read the file to its end, the call fails and the
   next one reads it again (#1233).
+- **A `.ts` joined on with other track numbers is read too** (#1271):
+  `inspect/parts.ts` copies each recording on its own, from its bytes of the
+  file, and the copies are joined, so for a moment they take twice the file's
+  size. If the recordings differ in picture size, codec or sound format they
+  can't be joined, and the tools say how much isn't used, and how to split it
+  off.
 - **A project is drawn in cached segments** (`segmented` in
   `render/segmented.ts`, #165), and `segments` (`render/segments.ts`) says what
   ends one. A clip is marked as an end by what it is, never by its place, so
