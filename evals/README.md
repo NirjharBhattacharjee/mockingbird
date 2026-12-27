@@ -2,7 +2,8 @@
 
 Checks on what mockingbird makes. Development only: nothing in `apps/` or
 `packages/` imports this folder. Only [`eval:shots`](#evalshots-a-3d-shot-from-the-workspace)
-calls an AI model, and it asks first. Speech is heard by the same local
+and [`eval:spread`](#evalspread-how-varied-and-how-fitting) call an AI model,
+and both ask first. Nothing in CI does. Speech is heard by the same local
 Whisper the engine uses. `eval:blind` uses the network too: it fetches openly
 licensed clips when you run it.
 
@@ -239,3 +240,50 @@ This was written before the first run.
 
 `conversation.ts` holds the conversation itself (start a server, send the
 words, answer, collect the clip) and knows nothing of shots or judges.
+
+## `eval:spread`: how varied and how fitting
+
+Do two versions of the playbooks make an agent's videos more varied or more
+alike, and better or worse? For each version this asks for the first six
+seconds of two made-up talks, three times each, in a real workspace
+conversation. Two judges see both versions' openings of a talk side by side,
+under shuffled letters, group them by idea and score each 1 to 5. It's a
+report, not a gate.
+
+```sh
+MOCKINGBIRD_HOME=<tools> bun apps/daemon/src/cli.ts models pull chrome
+export CLAUDE_CODE_OAUTH_TOKEN=...   # from `claude setup-token`
+bun run eval:spread --base origin/staging --head <ref> --tools <tools> --out <folder>
+```
+
+`--base` and `--head` are commits, tags or branches of this checkout. Each
+one's files are copied under `--out`, which has to be outside the checkout,
+and `bun install` runs there. `--model` runs the same thing on another Claude
+model, such as `claude-haiku-5-5`; the judges stay Claude Opus. `--effort` is
+the workspace's default unless you set it, and `--runs` is 3.
+
+`--out` gets `table.md`, `sheets/<talk>-<version>.jpg` (six stills of each
+opening, a row a run), the clips, and each conversation. The table has, for
+each version, the different ideas among its openings of each talk, and the
+means of fit, legibility, craft and "would keep watching".
+
+### What it costs
+
+The default is 12 runs and 4 judgings. The same openings made by hand took 1.4
+to 3.4 minutes each (#963), so it's about half an hour and, as a guess, $5 of
+your Claude plan at list prices. The table says what the runs did cost, without
+the judges. A run is stopped after 20 minutes and counts as no video.
+
+It prints what's left and starts only on a yes typed in a terminal. It never
+runs in CI. Ctrl+C ends everything it started, and the same command then goes
+on from there. The agent and each judge work in the same macOS sandbox as
+[`eval:shots`](#what-the-agent-may-do), with the same answers to their
+questions and the same care for the token.
+
+### Reading the result
+
+A few runs can show a large difference and can't show a small one. Three
+openings of a talk can tell "one idea three times" from "three ideas", and not
+much between. The judges are the same kind of model as the one that draws by
+default, see six stills and no motion, and two talks and one kind of video
+say nothing about the rest. Look at the sheets as well.
