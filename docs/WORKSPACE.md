@@ -29,7 +29,7 @@ are and stay usable without it.
   inside it is refused before anything is written there, and one that can't
   be versioned is left as it was. Archiving, asked first,
   takes a project off the list until Archived projects brings it back. One
-  whose folder moved says so, and Find its folder opens it where it is now.
+  whose folder moved says so, and Find its folder opens it where it is now, and no other.
 - **Threads.** A conversation with an agent about a video, on its own copy of
   the edit, so two never overwrite each other. A new one is numbered until
   its first message names it, and starts with the agent, model and effort

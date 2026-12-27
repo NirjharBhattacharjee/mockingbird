@@ -135,7 +135,8 @@ export type Item =
       error?: string;
     };
 
-export type NewProject = { name: string } | { folder: string };
+/** `project`: from Find its folder, the id of the project `folder` has to be. */
+export type NewProject = { name: string } | { folder: string; project?: string };
 export type ProjectChange = { name?: string; archived?: boolean };
 /** `side: true` answers the project's side chat, made the first time it's asked for. */
 export type NewThread = {

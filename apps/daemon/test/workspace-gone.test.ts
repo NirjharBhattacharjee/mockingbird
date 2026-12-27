@@ -1,10 +1,25 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { load } from "@mockingbird/timeline";
-import { goneSaid, lutsGoneSaid, type ThreadVideo, unmadeSaid } from "@mockingbird/wire";
+import {
+  goneSaid,
+  lutsGoneSaid,
+  type State,
+  type ThreadVideo,
+  unmadeSaid,
+} from "@mockingbird/wire";
 import { lutPath, saveLut } from "../src/colour/library.ts";
 import { LOOKS } from "../src/guide.ts";
+import { NOT_THAT_PROJECT } from "../src/workspace/adopt.ts";
 import { FOLDER_GONE } from "../src/workspace/projects.ts";
 import { NO_FFMPEG } from "../src/workspace/refuse.ts";
 import { cleanup, FIRST, ownHome, setup, until } from "./workspace-setup.ts";
@@ -117,6 +132,29 @@ test("a moved project folder is said as that: no empty history, and no render th
   expect(s.renders().at(-1)).toMatchObject({ error: FOLDER_GONE, gone: true });
   renameSync(`${s.project} moved`, s.project);
   expect((await s.video()).away).toBeUndefined();
+});
+
+test("Find its folder takes the project's own folder and no other, writing nothing in one it refuses (#950)", async () => {
+  const s = await start([CLIP]);
+  const listed = async () => ((await (await s.get("/api/state")).json()) as State).projects;
+  const [lost] = await listed();
+  const moved = `${s.project} moved`;
+  renameSync(s.project, moved);
+  const find = (folder: string) => s.call("/api/projects", { folder, project: lost?.id });
+
+  const plain = join(dirname(s.project), "clips");
+  mkdirSync(plain);
+  writeFileSync(join(plain, "a.mp4"), "a clip");
+  const other = await s.call("/api/projects", { name: "Other" });
+  for (const folder of [plain, (await listed()).find((p) => p.id === other.json.project)?.dir]) {
+    const said = await find(folder ?? "");
+    expect([said.status, said.json.error]).toEqual([400, NOT_THAT_PROJECT]);
+  }
+  expect(readdirSync(plain)).toEqual(["a.mp4"]);
+  expect((await listed()).map((p) => p.missing)).toEqual([undefined, true]);
+
+  expect((await find(moved)).json).toEqual({ project: lost?.id });
+  expect((await listed()).map((p) => p.missing)).toEqual([undefined, undefined]);
 });
 
 test("a full video refused for a moved folder doesn't keep the user's yes to its graphics (#964)", async () => {

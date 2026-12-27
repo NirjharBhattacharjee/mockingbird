@@ -26,8 +26,8 @@ import {
 /** What the list asks the user about in a dialog. */
 export type Ask =
   | { kind: "project" }
-  | { kind: "folder" }
-  | { kind: "pick" }
+  | { kind: "folder"; find?: string }
+  | { kind: "pick"; find?: string }
   | { kind: "rename"; thread: Thread }
   | { kind: "delete"; thread: Thread }
   /** `left` are the videos an earlier keep left out (#1186), by name. */
