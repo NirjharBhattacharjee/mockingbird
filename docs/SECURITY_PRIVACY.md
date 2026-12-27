@@ -259,19 +259,20 @@ flowchart LR
 - **Every request needs the token**, on loopback too: another user of the
   computer, or a web page in a browser on it, can reach `127.0.0.1`. The
   token is new at each start and never kept, and the link that carries it
-  trades it for an `HttpOnly`, `SameSite=Strict` cookie. A request without it
-  gets a 403, and tokens are compared in constant time. So a page opened
+  trades it for an `HttpOnly`, `SameSite=Strict` cookie and takes it out of
+  the address. A request without it gets a 403, and tokens are compared in constant time. So a page opened
   before a restart can't get back in by itself: it says to open the link
   `mockingbird workspace` printed.
 - **A page on another site can't drive it.** The server refuses a foreign
   `Host` (DNS rebinding) or `Origin`, WebSockets included, and takes changes
-  only as JSON. A Content-Security-Policy lets the page load from the server
+  only as JSON, file uploads apart. A Content-Security-Policy lets the page load from the server
   alone, and nothing is cached by the browser (`no-store`).
 - **A file attached from a browser** is saved under
   `~/.mockingbird/uploads/`, by the last part of its name only, so it can't
   land elsewhere. There's no size limit: the token is the gate. One nothing
   names goes at a start once over a day old, or when taken off its message;
-  one sent for the library goes once the library takes or refuses it
+  one sent for the library goes once the library takes or refuses it too,
+  unless a message still carries it
   ([WORKSPACE.md §4](./WORKSPACE.md#4-where-things-live)). A copy of a
   project, or a file an agent wrote outside every project and thread, isn't
   read, so a file named only there can go.
@@ -279,8 +280,8 @@ flowchart LR
   a path can't climb out of it. A file that is itself a link is read
   wherever it leads: that's how footage on another disk is in the library,
   and only someone who can already write the project folder can make one.
-  Finished videos are only the project's and its threads' full renders. Anything but a video,
-  sound, picture or font goes out as plain bytes with `nosniff`, so a
+  Finished videos are only the project's and its threads' full renders.
+  Anything but a video, sound, picture or font goes out as plain bytes with `nosniff`, so a
   library file can't load as a script or a page.
 - **Adding to the library copies a file the page names by its path**, only
   if it ends as video, sound, a picture or a font does, so not a key or a
@@ -297,12 +298,13 @@ flowchart LR
   the thread or its project are refused. A project file may name footage
   elsewhere on the computer, so the server signs that file's path with a key
   made new at each start, and a page can't ask for any other. A file on a
-  network share gets no such address, and the server doesn't look at it.
-  The colour tab's live view is served the whole video file, not a frame,
-  under the same rules. ffmpeg reads a
-  still with only the `file` protocol and a fixed list of formats with no
-  playlists, since on Windows a `\\server\share` path is a file and a
-  playlist could send ffmpeg to another computer.
+  network share (`\\server\share` on Windows) gets no such address, and the
+  server doesn't look at it. The colour tab's live view is served the whole
+  video file, not a frame, under the same rules, and refuses a file whose
+  ending isn't a video's. ffmpeg reads a still with only the `file` protocol
+  and a fixed list of formats with no playlists, since on Windows a
+  `\\server\share` path is a file and a playlist could send ffmpeg to another
+  computer. A still of a format outside the list shows no picture.
 - **A change by hand can do only the operations
   [`hand-check.ts`](../apps/daemon/src/workspace/hand-check.ts) lists**:
   cutting and arranging clips, a clip's grade, and the words, place and look
