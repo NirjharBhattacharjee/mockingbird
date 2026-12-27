@@ -77,36 +77,43 @@ describe.skipIf(!Bun.which("ffmpeg"))("with made-up videos", () => {
     return { said: JSON.stringify({ ideas, scores }), costUsd: 0.1 };
   };
 
-  test("two sheets a talk and the table, and a second time nothing is done again", async () => {
-    const out = join(dir, "out");
-    const drawn: string[] = [];
-    const said: string[] = [];
-    const go = () =>
-      run({
-        ...{ store: store(out), settings, runs: 2, ask, log: (l) => void said.push(l) },
-        // The second run of `head` makes no video.
-        draw: async (version) => {
-          const n = drawn.filter((v) => v === version).length;
-          drawn.push(version);
-          return made(version === "head" && n >= 2 ? undefined : clips[n % 2]);
-        },
-      });
-    await go();
-    expect(drawn).toHaveLength(8);
-    expect(judgings).toBe(4);
-    for (const brief of Object.keys(BRIEFS)) {
-      for (const version of ["base", "head"]) {
-        expect(existsSync(join(out, "sheets", `${brief}-${version}.jpg`))).toBe(true);
-      }
-    }
-    const table = readFileSync(join(out, "table.md"), "utf8");
-    expect(table).toContain("| base (11111111) | 1.0 | 1.0 | 4.0 | 4.0 | 4.0 | 4.0 | 4 of 4 |");
-    expect(table).toContain("| head (22222222) | 1.0 | 1.0 | 4.0 | 4.0 | 4.0 | 4.0 | 2 of 4 |");
-    await go();
-    expect([drawn.length, judgings]).toEqual([8, 4]);
-  }, 60_000);
+  // Judging makes its folder as the box does, which is macOS only.
+  const onMac = test.skipIf(process.platform !== "darwin");
 
-  test.skipIf(process.platform !== "darwin")(
+  onMac(
+    "two sheets a talk and the table, and a second time nothing is done again",
+    async () => {
+      const out = join(dir, "out");
+      const drawn: string[] = [];
+      const said: string[] = [];
+      const go = () =>
+        run({
+          ...{ store: store(out), settings, runs: 2, ask, log: (l) => void said.push(l) },
+          // The second run of `head` makes no video.
+          draw: async (version) => {
+            const n = drawn.filter((v) => v === version).length;
+            drawn.push(version);
+            return made(version === "head" && n >= 2 ? undefined : clips[n % 2]);
+          },
+        });
+      await go();
+      expect(drawn).toHaveLength(8);
+      expect(judgings).toBe(4);
+      for (const brief of Object.keys(BRIEFS)) {
+        for (const version of ["base", "head"]) {
+          expect(existsSync(join(out, "sheets", `${brief}-${version}.jpg`))).toBe(true);
+        }
+      }
+      const table = readFileSync(join(out, "table.md"), "utf8");
+      expect(table).toContain("| base (11111111) | 1.0 | 1.0 | 4.0 | 4.0 | 4.0 | 4.0 | 4 of 4 |");
+      expect(table).toContain("| head (22222222) | 1.0 | 1.0 | 4.0 | 4.0 | 4.0 | 4.0 | 2 of 4 |");
+      await go();
+      expect([drawn.length, judgings]).toEqual([8, 4]);
+    },
+    60_000,
+  );
+
+  onMac(
     "a conversation in the box gives a video",
     async () => {
       const server = join(import.meta.dir, "../shots/fixture-server.ts");
