@@ -10,8 +10,11 @@ export type Clock = {
   limit: number;
   /** Where the copy has nothing for a while though the recording goes on: no limit suits the whole file. */
   gaps: { at: number; seconds: number }[];
-  /** Recordings joined on with other track numbers, which ffmpeg leaves out: how long, and from which byte. */
-  unused?: { what: "picture" | "sound"; seconds: number; byte: number };
+  /**
+   * Recordings joined on with other track numbers, which ffmpeg leaves out: how long, from which
+   * byte, and the byte each one that follows another starts at (#1271).
+   */
+  unused?: { what: "picture" | "sound"; seconds: number; byte: number; joins: number[] };
 };
 
 /** ffmpeg's own limit. */
@@ -25,6 +28,8 @@ const PASSED = 60;
 const BACK = 0.1;
 /** Shorter than this, a gap or a recording left out isn't worth a word. */
 const SAID = 0.5;
+/** More changes of track than this are tracks that play together, not recordings joined. */
+const TURNS = 50;
 /** An MPEG-TS's times are 33 bits at 90 kHz: past 26.5 hours they go on from 0, which is no new start. */
 const AROUND = 2 ** 33 / 90_000;
 
@@ -39,8 +44,9 @@ type Track = {
   longest: number;
   on: number;
   back: { at: number; seconds: number }[];
-  /** The byte its recording starts at. */
+  /** The byte its recording starts at, and those it took over from another of its kind at. */
   byte: number;
+  turns: number[];
   /** How many times it gave, and how many the first track of its kind had given at its own first and last. */
   times: number;
   since: number;
@@ -128,7 +134,11 @@ export function clockFrom(tracks: Track[]): Clock {
     const kind = heard.filter((t) => t.picture === (what === "picture"));
     const left = kind.slice(1).filter((t) => t.since === t.until && t.played > SAID);
     const seconds = left.reduce((sum, t) => sum + t.played, 0);
-    if (left[0]) return { again, limit, gaps, unused: { what, seconds, byte: left[0].byte } };
+    if (left[0]) {
+      const turns = kind.flatMap((t) => t.turns).sort((a, b) => a - b);
+      const joins = turns.length > TURNS ? [] : [...new Set(turns)].filter((at) => at > 0);
+      return { again, limit, gaps, unused: { what, seconds, byte: left[0].byte, joins } };
+    }
   }
   return { again, limit, gaps };
 }
@@ -142,6 +152,8 @@ async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
   const first: { picture?: Track; sound?: Track } = {};
   /** The one of them that began last, until the other's next time. */
   let begun: Track | undefined;
+  /** The track of each kind that gave the last time. */
+  const playing: { picture?: Track; sound?: Track } = {};
   /** Where `bytes` starts in the file, and the last list of programmes, which a recording starts with. */
   let start = 0;
   let list = 0;
@@ -168,7 +180,13 @@ async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
           if (track) step(track, got.time);
           else {
             track = {
-              ...{ picture: got.picture, sparse: got.sparse, last: got.time, byte: list },
+              ...{
+                picture: got.picture,
+                sparse: got.sparse,
+                last: got.time,
+                byte: list,
+                turns: [],
+              },
               ...{ played: 0, longest: 0, on: 0, back: [], times: 0, since: 0, until: 0, apart: 0 },
             };
             tracks.set(number, track);
@@ -178,6 +196,10 @@ async function tracksIn(path: string, signal: AbortSignal): Promise<Track[]> {
           if (!track.sparse) {
             const kind = got.picture ? "picture" : "sound";
             const other = first[kind === "picture" ? "sound" : "picture"];
+            // One over `TURNS` says there were too many: no more are kept.
+            if (playing[kind] && playing[kind] !== track && track.turns.length <= TURNS)
+              track.turns.push(list);
+            playing[kind] = track;
             first[kind] ??= track;
             if (other && first[kind] === track) {
               const by = Math.abs(between(other.last, got.time));

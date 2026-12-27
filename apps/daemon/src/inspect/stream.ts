@@ -13,6 +13,7 @@ import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
 import { CAPS, GRACE, hit, hold, trim, trimSoon } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { clockOf } from "./clock.ts";
+import { from, partsOf, probe, READ } from "./parts.ts";
 import { head, isPhoto, toPng, Unread } from "./photo.ts";
 
 /**
@@ -39,12 +40,6 @@ export function isStream(path: string): boolean {
 const SOUND = new Set(["aac", "ac3", "eac3", "mp2", "mp3"]);
 /** The pictures it does. Others (VC-1) go in a Matroska file, whose times are rounded to a millisecond. */
 const PICTURE = new Set(["h264", "hevc", "mpeg2video", "mpeg1video", "mpeg4"]);
-
-/**
- * How the file is read: as the MPEG-TS it is, and how far in to look for the tracks. At 60 Mbit a
- * second the first sound can be 10 MB in, past ffmpeg's 5.
- */
-const READ = ["-probesize", "200M", "-analyzeduration", "20M", "-f", "mpegts"];
 
 /** What puts `path` on one clock, with the gaps the recording has and no others (#1231). */
 const oneClockIn = async (path: string) => [
@@ -89,7 +84,7 @@ async function kept(path: string, home: string, kind: "streams" | "photos"): Pro
   const real = realpathSync.native(path);
   const { size, mtimeMs } = statSync(real);
   // The number is the copies' version: a change to how they're made has to raise it.
-  const version = kind === "streams" ? 4 : 3;
+  const version = kind === "streams" ? 5 : 3;
   const key = createHash("sha256").update(JSON.stringify([version, real, size, mtimeMs]));
   const folder = join(home, "cache", kind);
   const ext = kind === "streams" ? "copy" : "png";
@@ -131,10 +126,21 @@ export async function oneClock(path: string): Promise<string> {
  * read the same way and written nowhere, for a list that needs only that (#1232). 0 if it can't be read.
  */
 export async function lengthOnOneClock(path: string): Promise<number> {
+  const clock = await oneClockIn(path);
+  let seconds = 0;
+  for (const input of (await partsOf(path))?.inputs ?? [path]) {
+    const one = await lengthOf(clock, input);
+    if (!one) return 0;
+    seconds += one;
+  }
+  return seconds;
+}
+
+async function lengthOf(clock: string[], input: string): Promise<number> {
   const proc = spawn(
     [
-      ...["ffmpeg", "-nostdin", "-v", "error", ...(await oneClockIn(path))],
-      ...["-protocol_whitelist", "file", ...READ, "-i", path],
+      ...["ffmpeg", "-nostdin", "-v", "error", ...clock],
+      ...[...from(input), ...READ, "-i", input],
       ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "null"],
       ...["-progress", "pipe:1", "-"],
     ],
@@ -146,10 +152,11 @@ export async function lengthOnOneClock(path: string): Promise<number> {
 }
 
 /**
- * Whether `path` is an MPEG-TS that ffmpeg reads at the wrong times: two recordings joined, a stream
- * that dropped, or one with a long gap. The whole file is read for it, once.
+ * Whether `path` is an MPEG-TS that ffmpeg reads at the wrong times, or not all of: two recordings
+ * joined, a stream that dropped, or one with a long gap. The whole file is read for it, once.
  */
-export const startsAgain = async (path: string) => isStream(path) && (await clockOf(path)).again;
+export const startsAgain = async (path: string) =>
+  isStream(path) && ((await clockOf(path)).again || !!(await partsOf(path)));
 
 /** Runs `make` once no other call here or in another engine is making a copy in `folder`. */
 async function alone(folder: string, make: () => Promise<void>): Promise<void> {
@@ -188,40 +195,37 @@ function gone(lock: string): boolean {
   }
 }
 
-/** Copies `path`, of `size` bytes, to `file`. `same` throws if it isn't the file it was: before anyone can read the copy. */
+/**
+ * Copies `path`, of `size` bytes, to `file`. `same` throws if it isn't the file it was: before
+ * anyone can read the copy. Recordings joined with other track numbers are copied one by one, and
+ * the copies joined (#1271).
+ */
 async function copy(path: string, file: string, size: number, same: () => void): Promise<void> {
   const folder = join(file, "..");
   const free = () => {
     const { bavail, bsize } = fs.statfsSync(folder);
     return bavail * bsize;
   };
+  const parts = (await partsOf(path))?.inputs;
+  // Joined recordings are all on the disk twice for a moment.
+  const need = (parts ? 2 * size : size) + SPARE;
   // The copies nobody has used for an hour go first, whatever the folder's cap.
-  if (free() < size + SPARE) trim(folder, 0, Date.now(), GRACE);
+  if (free() < need) trim(folder, 0, Date.now(), GRACE);
   const room = free();
-  if (room < size + SPARE) {
+  if (room < need) {
     const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
     throw new NoRoom(
-      `There isn't room on the disk to read ${path}: reading it at the right times takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
+      `There isn't room on the disk to read ${path}: reading it at the right times takes a copy of it, which needs ${gb(need)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
     );
   }
-  const { picture, sound, midway } = await tracks(path);
-  const mov = !picture || PICTURE.has(picture);
-  const clock = await oneClockIn(path);
   // One per attempt, so what a cancelled or crashed one left is never taken for a whole copy.
   const part = `${file}.${process.pid}-${randomUUID()}.part`;
-  try {
-    const proc = spawn(
-      [
-        ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-protocol_whitelist", "file"],
-        ...[...clock, ...READ, "-i", path],
-        ...(midway ? ["-f", "srt", "-i", ZERO] : []),
-        ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
-        ...(midway ? ["-map", "1", "-c:s", mov ? "mov_text" : "srt"] : []),
-        ...(sound && !SOUND.has(sound) ? ["-c:a", "pcm_s24le"] : []),
-        ...["-f", mov ? "mov" : "matroska", part],
-      ],
-      { stderr: "pipe" },
-    );
+  const pieces = parts?.map((_, n) => `${part}.${n}.part`) ?? [];
+  const list = `${part}.list.part`;
+  const run = async (args: string[]) => {
+    const proc = spawn(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", ...args], {
+      stderr: "pipe",
+    });
     const said = (await new Response(proc.stderr).text()).trim();
     if ((await proc.exited) !== 0) {
       callSignal()?.throwIfAborted();
@@ -231,30 +235,49 @@ async function copy(path: string, file: string, size: number, same: () => void):
         `ffmpeg couldn't copy ${basename(path)} to read it at the right times. Convert it to an MP4 and use that.\n${why}`,
       );
     }
+  };
+  try {
+    const clock = await oneClockIn(path);
+    let mov = true;
+    for (const [n, input] of (parts ?? [path]).entries()) {
+      const { picture, sound, midway } = await tracks(input);
+      mov = !picture || PICTURE.has(picture);
+      // Words are heard in the copy of joined recordings, so it needs no zero of its own.
+      const zero = midway && !parts;
+      await run([
+        ...[...from(input), ...clock, ...READ, "-i", input],
+        ...(zero ? ["-f", "srt", "-i", ZERO] : []),
+        ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
+        ...(zero ? ["-map", "1", "-c:s", mov ? "mov_text" : "srt"] : []),
+        ...(sound && !SOUND.has(sound) ? ["-c:a", "pcm_s24le"] : []),
+        ...["-f", mov ? "mov" : "matroska", pieces[n] ?? part],
+      ]);
+    }
+    if (parts) {
+      const lines = pieces.map((p) => `file '${p.replaceAll("'", "'\\''")}'`);
+      writeFileSync(list, lines.join("\n"));
+      await run([
+        ...["-protocol_whitelist", "file", "-f", "concat", "-safe", "0", "-i", list],
+        ...["-map", "0", "-c", "copy", "-f", mov ? "mov" : "matroska", part],
+      ]);
+    }
     same();
     renameSync(part, file);
   } finally {
-    await removeFile(part);
+    for (const made of [part, list, ...pieces]) await removeFile(made);
   }
 }
 
-/** The codecs of `path`'s first picture and first sound, and whether its picture starts between keyframes. */
+/** The codecs of `input`'s first picture and first sound, and whether its picture starts between keyframes. */
 async function tracks(
-  path: string,
+  input: string,
 ): Promise<{ picture?: string; sound?: string; midway?: boolean }> {
-  const proc = spawn(
-    [
-      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", ...READ],
-      ...["-read_intervals", "%+#200", "-show_entries"],
-      ...["stream=codec_type,codec_name:packet=codec_type,flags", "-of", "json", path],
-    ],
-    { stderr: "ignore" },
-  );
-  const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return {};
-  type Of = { codec_type: string; codec_name?: string; flags?: string };
-  const { streams = [], packets = [] } = JSON.parse(out) as { streams?: Of[]; packets?: Of[] };
-  const first = (list: Of[], type: string) => list.find((s) => s.codec_type === type);
+  const { streams, packets } = await probe(input, [
+    ...["-read_intervals", "%+#200", "-show_entries"],
+    "stream=codec_type,codec_name:packet=codec_type,flags",
+  ]);
+  const first = <T extends { codec_type: string }>(list: T[], type: string) =>
+    list.find((s) => s.codec_type === type);
   return {
     picture: first(streams, "video")?.codec_name,
     sound: first(streams, "audio")?.codec_name,
