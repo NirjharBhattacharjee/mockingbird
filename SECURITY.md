@@ -13,8 +13,8 @@ pending; a vulnerability report needs to stay private until a fix ships.
 
 Report privately, by either:
 
-- **GitHub Private Vulnerability Reporting** — if enabled on this repo, use
-  the "Report a vulnerability" button under the Security tab at
+- **GitHub Private Vulnerability Reporting** — use the "Report a
+  vulnerability" button under the Security tab at
   [github.com/NirjharBhattacharjee/mockingbird/security](https://github.com/NirjharBhattacharjee/mockingbird/security).
 - **Email** — bhattacharjeenirjhar26@gmail.com. Include what you found,
   affected version/commit, and reproduction steps if you have them.
@@ -37,8 +37,7 @@ can track exposure and update our bundled/pinned versions.
 
 ## Supported versions
 
-Pre-1.0: only the latest release is supported. This section will be
-expanded once there's a version history to maintain a policy over.
+Only the latest release is supported.
 
 ## What "secure" means for this project
 
