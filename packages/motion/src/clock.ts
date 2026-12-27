@@ -194,7 +194,7 @@ export function pageClock(
     await turn(); // for what the page does right after
   };
   /** What's read once, before the first frame. */
-  const asked = () => ({ audio: JSON.stringify(m.audio ?? null), drawVideo: m.drawVideo === true, everyFrame: m.everyFrame });
+  const asked = () => ({ audio: JSON.stringify(m.audio ?? null), drawVideo: m.drawVideo === true || (m.drawVideo === "given" && "given"), everyFrame: m.everyFrame });
   let read;
   /** False for a page that set \`everyFrame = false\`: draw runs only for a frame that's captured. */
   let each = true;
@@ -250,13 +250,13 @@ export function pageClock(
     },
     // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
     // frame only: the frames before it, stepped through so the page sees each time, get
-    // a blank picture, so no draw sees a frame ahead of its own. \`shown\` is whether \`to\` is captured.
+    // a blank picture, so no draw sees a frame ahead of its own. "blank" is that for all of them. \`shown\` is whether \`to\` is captured.
     async step(from, to, picture, shown = true) {
       let bitmap = null;
       if (picture) {
         if (m.video !== blank) m.video?.close();
         blank ??= await createImageBitmap(new ImageData(m.width, m.height));
-        bitmap = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + picture)).blob());
+        bitmap = picture === "blank" ? blank : await createImageBitmap(await (await fetch("data:image/jpeg;base64," + picture)).blob());
       }
       for (let f = from; f <= to; f++) {
         if (f) late();

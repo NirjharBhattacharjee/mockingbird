@@ -172,6 +172,13 @@ change one of these:
 - **A long clip is cut in 10 s pieces** (`inPieces` in `render/pieces.ts`,
   #567, #1036) where it looks and sounds the same in pieces, so a text over a
   minute-long clip draws 10 s again.
+- **A page that draws the footage gets it from the same segments** (`beneath` in
+  `render/beneath.ts`, #978). Only the page can say that it does, so the first
+  time it's opened and asked, and the answer is kept with what it read. Then the
+  segments under it are drawn with no sound, words or adjustment layers, and
+  their frames are the page's `m.video`. The page's cache key has what's under it
+  in it, by its place from the page's start, so a cut elsewhere draws nothing
+  again. A clip that can't be cut in pieces is drawn whole for it.
 - **A photo ffmpeg can't use as it is becomes a PNG** (`asPng` in
   `inspect/stream.ts`, #898): a HEIC, an AVIF and a GIF of one frame. It's turned
   as the photo says, keeps its clear parts, and is made sRGB from Display P3 and

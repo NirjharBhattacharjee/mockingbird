@@ -307,7 +307,7 @@ function page(draw, {
   canvas.style.cssText = "position:absolute;left:0;top:0";
   document.body.append(canvas);
   const ctx = canvas.getContext("2d");
-  m.drawVideo = true;
+  m.drawVideo ??= "given";
   if (audio)
     m.audio = audio(m);
   picture(GRAIN);

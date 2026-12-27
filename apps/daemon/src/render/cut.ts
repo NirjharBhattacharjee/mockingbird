@@ -63,6 +63,8 @@ type Cut = {
   cache?: boolean;
   /** Everything over the cut and its sounds are where `onClips` puts them already (#1089). */
   onFrames?: boolean;
+  /** Only the picture of these frames, and what's around them to a segment's edges: see `segmented` (#978). */
+  only?: Parameters<typeof segmented>[2]["only"];
 };
 
 /**
@@ -119,6 +121,7 @@ async function renderCut(
     soundOnly = false,
     cache = false,
     onFrames = false,
+    only,
     language,
     progress: whole,
   }: Cut,
@@ -147,8 +150,15 @@ async function renderCut(
     if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds, i + 1);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
-  const audio = clips.some((c) => of(c).audio);
-  const { sdr, made } = colours(clips, inserts, adjust, of, !!captions?.trim() || !!texts.length);
+  const audio = !only && clips.some((c) => of(c).audio);
+  const { sdr, made } = colours(
+    clips,
+    inserts,
+    adjust,
+    of,
+    // What `only` makes goes back under a page, so it's read as a clip under one is.
+    !!captions?.trim() || !!texts.length || !!only,
+  );
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
   const shaped = clips.map((c, i) => ({
@@ -228,7 +238,7 @@ async function renderCut(
     !adjust.length &&
     clips.every((c) => !c.transition && !c.sound && (c.speed ?? 1) === 1 && !c.effects?.length);
   // Nothing drawn and every clip as recorded: copying (#166) beats encoding segments to cache.
-  if (cache && !soundOnly && !bare) {
+  if (cache && !soundOnly && (!bare || only)) {
     const made = await segmented(path, cut, {
       audio,
       size: frameSize,
@@ -248,6 +258,7 @@ async function renderCut(
       draft,
       language,
       progress,
+      only,
       // A clip well past its picture's end stays whole: a piece from there has no frame (#948).
       grid: (c) => (c.to > of(c).pictureEnd + 0.1 ? undefined : of(c).grid),
     });

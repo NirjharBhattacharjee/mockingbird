@@ -96,6 +96,13 @@ there. On Linux and Windows, WebGL is drawn in software.
   1080x1920 took 2.8 to 2.9 s this way against 2.0 s laid over the video. A
   `<video>` element seeking frame by frame took about 290 ms a frame, so the
   engine doesn't use one.
+- **Drawing the footage in a project** (#978). An insert's page that sets
+  `drawVideo = true` gets the picture under it as `m.video`: the clips and the
+  inserts laid before it, as `render` shows them, in a draft at half the size. The
+  page keeps its transparency and goes back over the same stretch. After a trim
+  hid its start, `m.video` is blank on the frames it steps through unseen. The kit's
+  `page()` sets `drawVideo` to `"given"` instead, which takes the video `motion`
+  gives it and asks for none, so a kit title in a project stays see-through.
 - **Setup that takes time** (`mockingbird.ready`, #985). `mockingbird.audio`,
   `drawVideo` and `everyFrame` are read once it's done. Don't wait for an
   animation frame in it: none runs until the first frame. A page without `ready`
