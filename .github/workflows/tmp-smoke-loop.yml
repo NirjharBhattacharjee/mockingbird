@@ -1,0 +1,40 @@
+name: tmp-smoke-loop
+# Temporary, for #1069. Removed before review.
+on:
+  push:
+    branches: [agent/smoke-fullscreen]
+permissions:
+  contents: read
+jobs:
+  loop:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Linux libraries
+        uses: ./.github/actions/apt
+        with:
+          packages: xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+      - run: bun install --frozen-lockfile
+      - run: bun run build:web
+      - run: bun install --frozen-lockfile && bun run fetch-electron && bun run build
+        working-directory: apps/desktop
+      - name: Smoke test in a loop
+        working-directory: apps/desktop
+        run: |
+          fail=0
+          for i in $(seq 1 100); do
+            if ! timeout 180 xvfb-run -a bun test/smoke.ts > run.log 2>&1; then
+              fail=$((fail+1))
+              echo "== run $i failed"; cat run.log
+            fi
+          done
+          echo "RESULT failed $fail of 100"
+          [ $fail = 0 ]

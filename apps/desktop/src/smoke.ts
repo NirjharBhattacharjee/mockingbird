@@ -57,10 +57,22 @@ export async function smoke(
       console.log("SHOW IN FOLDER REFUSED");
       // The player's full-screen button works (#873), and camera, microphone and location don't.
       const full = await web.executeJavaScript(
-        `Promise.race([
-          document.documentElement.requestFullscreen().then(() => document.exitFullscreen()).then(() => "ok", (e) => e.message),
-          new Promise((done) => setTimeout(done, 10000, "no answer")),
-        ])`,
+        `(async () => {
+          const seen = [];
+          const t0 = performance.now();
+          const note = (what) => seen.push(what + " " + Math.round(performance.now() - t0) + "ms " + innerWidth + "x" + innerHeight);
+          for (const type of ["fullscreenchange", "fullscreenerror", "visibilitychange"]) document.addEventListener(type, () => note(type));
+          addEventListener("resize", () => note("resize"));
+          note("start " + document.visibilityState + " screen " + screen.width + "x" + screen.height);
+          let step = "requestFullscreen";
+          const run = document.documentElement.requestFullscreen().then(() => {
+            note("entered");
+            step = "exitFullscreen";
+            return document.exitFullscreen();
+          }).then(() => "ok", (e) => e.message);
+          const r = await Promise.race([run, new Promise((done) => setTimeout(done, 10000, "no answer"))]);
+          return r === "ok" ? r : r + " to " + step + " [" + seen.join("; ") + "] element " + Boolean(document.fullscreenElement) + " " + innerWidth + "x" + innerHeight;
+        })()`,
         true, // as a click would
       );
       const asked = await peek(
@@ -68,6 +80,9 @@ export async function smoke(
       );
       if (full !== "ok" || asked !== "denied,denied,denied") {
         process.stderr.write(`permissions are wrong: full screen ${full}, the rest ${asked}\n`);
+        process.stderr.write(
+          `window: full screen ${win.isFullScreen()} visible ${win.isVisible()} focused ${win.isFocused()} ${JSON.stringify(win.getBounds())}\n`,
+        );
         return finish(engine, 1);
       }
       console.log("FULL SCREEN ALLOWED");
