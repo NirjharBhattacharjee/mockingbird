@@ -163,6 +163,12 @@ each family:
 | Gemini CLI, OpenCode and other ACP agents | the Agent Client Protocol over stdin and stdout (`acp.ts`) |
 | Codex | `codex app-server` (`codex.ts`) |
 
+Gemini CLI needs a paid Gemini API key or Gemini Code Assist Standard or
+Enterprise. Google
+[stopped serving it to personal accounts](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)
+on 18 June 2026, Google AI Pro and Ultra included. The Agents page shows it as
+Installed whichever account it has: mockingbird doesn't check.
+
 The Agent SDK isn't under an open-source licence
 ([SECURITY_PRIVACY.md §7](./SECURITY_PRIVACY.md#7-supply-chain--install-integrity)).
 
