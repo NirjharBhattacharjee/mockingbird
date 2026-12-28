@@ -54,6 +54,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a slow still (integration
     const chrome = await launch();
     try {
       const page = await chrome.open("about:blank");
+      page.expectError(/^404 from .*\/frame\?/); // the one that runs out of time
       const shot = async (name: string) => {
         if (!shots) return;
         mkdirSync(shots, { recursive: true });

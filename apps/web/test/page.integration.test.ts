@@ -229,7 +229,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
   const dialog = (page: Page) =>
     page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
   const nav = (page: Page) => page.eval<string>(`document.querySelector("#sidebar").innerText`);
-  /** What the list's Settled entry says: "Settled threads (2)". */
+  /** What the list's Settled entry says: "Settled threads: 2". */
   const settled = (page: Page) =>
     page.eval<string>(`document.querySelector('button[aria-label^="Settled threads"]').ariaLabel`);
 
@@ -315,7 +315,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
   test("every project's settled threads are in one entry, and a thread is deleted after a confirm (#410, #537)", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t2");
     // One entry at the list's foot, above Agents, for every project: no row per project.
-    expect(await settled(page)).toBe("Settled threads (2)");
+    expect(await settled(page)).toBe("Settled threads: 2");
     expect(await nav(page)).toMatch(/Settled threads[\s\S]*Agents/);
 
     // One the agent is working in can't be.
@@ -337,7 +337,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     await page.until(`!document.querySelector("nav").innerText.includes("Colour pass")`);
 
     // A settled one is found under its project's name there, and can be deleted from there too.
-    await page.click("", 'button[aria-label="Settled threads (2)"]');
+    await page.click("", 'button[aria-label="Settled threads: 2"]');
     await page.until(`document.querySelector('[aria-label="Settled threads"]')`);
     const list = await page.eval<string>(
       `document.querySelector('[aria-label="Settled threads"]').innerText`,
@@ -350,11 +350,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     await page.until(`document.querySelector('[role="dialog"]')`);
     await page.click("Delete", '[role="dialog"] button');
     await page.until(`!document.body.innerText.includes("First rough cut")`);
-    expect(await settled(page)).toBe("Settled threads (1)");
+    expect(await settled(page)).toBe("Settled threads: 1");
   }, 30_000);
 
   test("a page that can't reach its server says so, and trying again opens it", async () => {
     const page = await chrome.open(`http://127.0.0.1:${server.port}/`);
+    page.expectError(/^500 from .*\/api\/(state|prefs)$/);
     await page.until(`document.body.innerText.includes("The workspace isn't running.")`);
     expect(await page.eval<string | undefined>("document.documentElement.dataset.ready")).toBe(
       undefined,

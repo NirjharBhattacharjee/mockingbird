@@ -106,6 +106,14 @@ export function SidePanel(props: {
     );
     go(tabs[(at + by + tabs.length) % tabs.length]);
   };
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "Home") go(tabs[0]);
+    else if (e.key === "End") go(tabs.at(-1));
+    else return;
+    e.preventDefault();
+  };
 
   return (
     <section
@@ -114,20 +122,14 @@ export function SidePanel(props: {
       className={cn("min-h-0 min-w-0 flex-col bg-background", props.className)}
     >
       <div ref={row} className="flex h-14 shrink-0 items-center gap-1 border-b px-2">
-        <div
-          role="tablist"
-          id="side-tabs"
-          aria-label="Tabs"
-          className="flex min-w-0 items-center gap-1 overflow-x-auto"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight") step(1);
-            else if (e.key === "ArrowLeft") step(-1);
-            else if (e.key === "Home") go(tabs[0]);
-            else if (e.key === "End") go(tabs.at(-1));
-            else return;
-            e.preventDefault();
-          }}
-        >
+        <div id="side-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          {/* Only tabs may be in a tab list, and each one's Close is beside it, so the list names them. */}
+          <span
+            role="tablist"
+            aria-label="Tabs"
+            className="sr-only"
+            aria-owns={tabs.map((t) => `side-tab-${dom(t.id)}`).join(" ")}
+          />
           {tabs.map((t, n) => {
             const Icon = ICONS[t.kind];
             const on = t.id === current?.id;
@@ -151,6 +153,7 @@ export function SidePanel(props: {
                   title={n < 9 ? `${name} (Alt+${n + 1})` : name}
                   className="flex h-full min-w-0 items-center gap-2 rounded-md pr-1 pl-2.5 text-(length:--text-panel) outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => pick(t.id)}
+                  onKeyDown={keys}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
                   <span className="truncate">{name}</span>
@@ -162,6 +165,7 @@ export function SidePanel(props: {
                   title={`Close ${name}`}
                   className="mr-1 grid size-6 shrink-0 place-items-center rounded opacity-60 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => set((l) => closeTab(l, t.id))}
+                  onKeyDown={keys}
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>

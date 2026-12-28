@@ -25,8 +25,8 @@ export function Settled({
   const count = groups.reduce((n, g) => n + g.threads.length, 0);
   return (
     <div>
-      <Toggle open={open} onClick={onToggle} label={`Settled threads (${count})`}>
-        <span className="flex-1">Settled threads</span>
+      <Toggle open={open} onClick={onToggle} label={`Settled threads: ${count}`}>
+        <span className="flex-1">Settled threads</span>{" "}
         <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
           {count}
         </span>

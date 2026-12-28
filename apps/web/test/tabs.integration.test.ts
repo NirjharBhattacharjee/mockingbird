@@ -322,6 +322,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await press(page, `{ key: "Home" }`);
     await page.until(`${PICKED} === "Video"`);
     await page.until(`document.activeElement?.textContent.trim() === "Video"`);
+    // They work from a tab's Close button too.
+    await page.eval(`document.querySelector('#side-tabs [aria-label="Close Video"]').focus()`);
+    await press(page, `{ key: "ArrowRight" }`);
+    await page.until(`${PICKED} === "Review"`);
+    await page.until(`document.activeElement?.textContent.trim() === "Review"`);
     // With the picker up nothing is picked: the arrows start from the focused tab.
     await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
     await page.until(`document.querySelector("[data-picker]")`);

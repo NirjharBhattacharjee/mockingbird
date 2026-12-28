@@ -69,6 +69,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
     const chrome = await launch();
     try {
       const page = await chrome.open("about:blank");
+      page.expectError(/^(404|410) from .*\/still\?/);
+      page.expectError(/^409 from .*\/render$/);
       await page.view({ width: 1600, height: 1000, dark: true });
       await page.goto(server.url);
       await page.until(`document.documentElement.dataset.ready === "true"`);

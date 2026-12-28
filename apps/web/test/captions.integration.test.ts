@@ -147,6 +147,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await Bun.sleep(300);
         expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
         // A fix refused keeps what was typed, to try again.
+        page.expectError(/^400 from .*\/edit$/);
         await page.key("Enter");
         await page.until(`document.body.innerText.includes("No word is said there any more.")`);
         expect(await page.eval<string>(`${field}?.value`)).toBe("diction");

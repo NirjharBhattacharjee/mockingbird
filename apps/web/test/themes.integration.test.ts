@@ -130,7 +130,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("themes", () => {
 
   test("the screen in each flavour, with Settled open", async () => {
     const page = await open();
-    await page.click("", 'button[aria-label="Settled threads (2)"]');
+    await page.click("", 'button[aria-label="Settled threads: 2"]');
     for (const id of ["latte", "frappe", "macchiato", "mocha"]) {
       await page.eval(`document.documentElement.dataset.theme = "${id}"`);
       await shot(page, `screen-${id}`);

@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { removeDir } from "../../../packages/versions/src/remove.ts";
+import { askFirst, expectPageError, pageError, testNow } from "./page-errors.ts";
 
 export { removeDir };
 
@@ -93,6 +94,10 @@ export type Page = {
   cut(part: string): Promise<void>;
   /** Runs `script` in every page loaded from now on, before the page's own. */
   first(script: string): Promise<void>;
+  /** Says this test makes the page log an error like `like`; one it never logs fails the test (page-errors.ts). */
+  expectError(like: RegExp): void;
+  /** Says the page may log an error like `like` in this test, for one that comes only if it's quick enough. */
+  allowError(like: RegExp): void;
   /** Closes the page, so nothing it has pending runs after the next test starts. */
   close(): Promise<void>;
   shot(path: string): Promise<void>;
@@ -116,6 +121,10 @@ type Heard = {
   pending: Map<string, string>;
   /** Its last requests that got no answer, each with Chrome's reason. */
   failed: { what: string; type?: string; why: string }[];
+  /** The test each request it's waiting on was asked in, by its id. */
+  asked: Map<string, number>;
+  /** The test that last drove it. */
+  test: number;
 };
 
 /**
@@ -129,17 +138,21 @@ const OFFLINE = /^net::ERR_(NETWORK_CHANGED|INTERNET_DISCONNECTED|NO_BUFFER_SPAC
 const ANSWER = 30_000;
 
 /** Keeps what `Heard` holds. */
-function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
-  const error = (text: string) => errors.push(text.slice(0, 500)) > 10 && errors.shift();
+function heed(method: string, e: Event, heard: Heard) {
+  const { errors, pending, failed, asked } = heard;
   const id = e.requestId ?? "";
-  if (method === "Network.requestWillBeSent")
+  const error = (text: string) => {
+    pageError(text.slice(0, 500), asked.get(id) ?? heard.test);
+    if (errors.push(text.slice(0, 500)) > 10) errors.shift();
+  };
+  if (method === "Network.requestWillBeSent") {
     pending.set(id, `${e.request?.method} ${e.request?.url.slice(0, 200)}`);
+    asked.set(id, heard.test);
+  }
   if (method === "Network.loadingFailed") {
     const what = pending.get(id) ?? "a request from before";
     if (failed.push({ what, type: e.type, why: e.errorText ?? "" }) > 10) failed.shift();
   }
-  if (method === "Network.loadingFinished" || method === "Network.loadingFailed")
-    pending.delete(id);
   if (method === "Network.responseReceived" && (e.response?.status ?? 0) >= 400)
     error(`${e.response?.status} from ${e.response?.url}`);
   if (method === "Runtime.consoleAPICalled" && e.type === "error")
@@ -148,6 +161,10 @@ function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
   if (method === "Inspector.targetCrashed") error("the page crashed");
   if (method === "Runtime.exceptionThrown")
     error(e.exceptionDetails?.exception?.description ?? e.exceptionDetails?.text ?? "");
+  if (method === "Network.loadingFinished" || method === "Network.loadingFailed") {
+    pending.delete(id);
+    asked.delete(id);
+  }
 }
 
 /** A page expression: the address, and the text of each panel and dialog on screen. */
@@ -222,6 +239,8 @@ export async function launch(): Promise<{
       input.write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
     });
 
+  /** Each page's way out of the check after a test, for when Chrome closes. */
+  const asks: (() => void)[] = [];
   const open = async (url: string): Promise<Page> => {
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", {
       url: "about:blank",
@@ -244,11 +263,19 @@ export async function launch(): Promise<{
         s,
       );
     await media(false);
-    const { errors, pending, failed }: Heard = { errors: [], pending: new Map(), failed: [] };
+    const state: Heard = {
+      errors: [],
+      pending: new Map(),
+      failed: [],
+      asked: new Map(),
+      test: testNow(),
+    };
+    const { errors, pending, failed } = state;
     let cut: string | undefined;
     heard.set(s, (method, params) => {
       const e = params as Event;
-      heed(method, e, { errors, pending, failed });
+      heed(method, e, state);
+      if (method === "Inspector.targetCrashed") answered(); // it has no answer to wait for
       if (method !== "Fetch.requestPaused") return;
       const { requestId } = e;
       const fails = cut !== undefined && e.request?.url.includes(cut);
@@ -261,6 +288,8 @@ export async function launch(): Promise<{
     });
     await send("Runtime.enable", {}, s);
     await send("Network.enable", {}, s);
+    const answered = askFirst(() => send("Runtime.evaluate", { expression: "0" }, s));
+    asks.push(answered);
     const page: Page = {
       eval: async <T>(expression: string) => {
         const r = await send<{ result: { value: T }; exceptionDetails?: { text: string } }>(
@@ -375,7 +404,10 @@ export async function launch(): Promise<{
         await send("Page.enable", {}, s);
         await send("Page.addScriptToEvaluateOnNewDocument", { source }, s);
       },
+      expectError: (like) => expectPageError(like, true),
+      allowError: (like) => expectPageError(like, false),
       close: async () => {
+        answered();
         await send("Target.closeTarget", { targetId }).catch(() => {});
       },
       shot: async (path) => {
@@ -385,10 +417,19 @@ export async function launch(): Promise<{
       },
     };
     await page.goto(url);
-    return page;
+    // Whatever a test does with the page makes what it logs next that test's.
+    const driven = Object.entries(page).map(([name, act]) => [
+      name,
+      (...args: unknown[]) => {
+        state.test = testNow();
+        return (act as (...args: unknown[]) => unknown)(...args);
+      },
+    ]);
+    return Object.fromEntries(driven) as Page;
   };
 
   const close = async () => {
+    for (const answered of asks.splice(0)) answered();
     // A Chrome that has already exited, or never started, has no exit left to wait for.
     if (!gone && proc.exitCode === null && proc.signalCode === null) {
       const exited = new Promise((r) => proc.once("exit", r));

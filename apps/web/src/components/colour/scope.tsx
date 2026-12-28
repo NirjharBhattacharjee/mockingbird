@@ -8,7 +8,7 @@ const NAMES: Record<Kind, string> = {
   vectorscope: "Vector",
   levels: "Levels",
 };
-/** What a screen reader says for each. */
+/** Each in full: a button's tooltip, and what a screen reader says of the picture. */
 const LONG: Record<Kind, string> = {
   waveform: "Waveform",
   parade: "RGB parade",
@@ -163,7 +163,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
             key={k}
             type="button"
             aria-pressed={kind === k}
-            aria-label={LONG[k]}
+            title={LONG[k]}
             onClick={() => props.onKind(k)}
             className={cn(
               "h-5 rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:text-foreground",
