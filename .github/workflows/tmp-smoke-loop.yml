@@ -24,4 +24,10 @@ jobs:
         working-directory: apps/desktop
       - name: Smoke test in a loop
         working-directory: apps/desktop
-        run: xvfb-run -a bun test/smoke.ts || true
+        run: |
+          for i in $(seq 1 500); do
+            xvfb-run -a bun test/smoke.ts > run.log 2>&1 || { cat run.log; echo "RESULT failed at $i"; exit 1; }
+          done
+          echo "RESULT passed $i in a row"
+          sed -i 's/done(permission === "fullscreen")/done(false)/' src/permissions.ts
+          bun run build && ! xvfb-run -a bun test/smoke.ts
