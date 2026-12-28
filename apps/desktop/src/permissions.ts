@@ -5,6 +5,6 @@ import type { Session } from "electron";
  * No camera, microphone, location, notifications or anything else.
  */
 export function lockPermissions(ses: Session) {
-  ses.setPermissionRequestHandler((_wc, permission, done) => done(permission === "fullscreen"));
+  ses.setPermissionRequestHandler((_wc, permission, done) => done(false));
   ses.setPermissionCheckHandler(() => false);
 }
