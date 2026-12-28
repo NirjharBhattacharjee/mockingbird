@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Box, changes, decode } from "./compare.ts";
 import { type Shot, shots } from "./shoot.ts";
@@ -71,6 +71,13 @@ export function approve(id: string, before: string, after: string, approved: str
   }
 }
 
+/** Drops what was approved of a screen before, so it's asked about again. */
+function forget(id: string, approved: string) {
+  for (const side of ["before", "after"])
+    for (const file of [`${id}.png`, `${id}.json`])
+      rmSync(join(approved, side, file), { force: true });
+}
+
 /** What's posted on the PR for the screens rejected. */
 export const rejected = (screens: Changed[], verdicts: Verdict[], sha: string) =>
   [
@@ -83,6 +90,32 @@ export const rejected = (screens: Changed[], verdicts: Verdict[], sha: string) =
         return `- **${name}:** ${v.note.trim().replace(/\s+/g, " ")}`;
       }),
   ].join("\n");
+
+/**
+ * Keeps the owner's answers and posts them with `status`, and with `comment` what was rejected. The
+ * answers are kept first, each one replacing the last given for its screen: a post that fails is
+ * sent again, maybe with other answers, and what was rejected must never be left as approved.
+ */
+export async function settle(o: {
+  screens: Changed[];
+  verdicts: Verdict[];
+  before: string;
+  after: string;
+  approved: string;
+  head: string;
+  status: (state: "success" | "failure", description: string) => Promise<void>;
+  comment: (body: string) => Promise<void>;
+}) {
+  for (const { id, ok } of o.verdicts) {
+    forget(id, o.approved);
+    if (ok) approve(id, o.before, o.after, o.approved);
+  }
+  const no = o.verdicts.filter((v) => !v.ok).length;
+  const all = `${o.verdicts.length} ${o.verdicts.length === 1 ? "screen" : "screens"}`;
+  if (!no) return o.status("success", `${all} approved`);
+  await o.status("failure", `${no} of ${all} rejected`);
+  await o.comment(rejected(o.screens, o.verdicts, o.head));
+}
 
 /** Why the verdicts can't be sent; nothing when each screen has one, and a rejection its reason. */
 function lacking(verdicts: Verdict[], ids: Set<string>) {

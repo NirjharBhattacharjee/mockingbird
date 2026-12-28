@@ -4,6 +4,8 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** A status on the commit: its context, who posted it, and its description. */
+type Said = [string, string, string];
 type Look = {
   on: Record<string, unknown>;
   permissions: Record<string, string>;
@@ -31,17 +33,20 @@ test.skipIf(process.platform === "win32")(
     /** The state posted for a PR of these files, or nothing. */
     const posted = (
       files: (string | { filename: string; previous_filename: string })[],
-      { changed = files.length, head = "abc", said = [] as string[] } = {},
+      { changed = files.length, head = "abc", base = "staging", said = [] as Said[] } = {},
     ) => {
       const dir = mkdtempSync(join(tmpdir(), "look-"));
       const put = (name: string, value: unknown) =>
         writeFileSync(join(dir, name), JSON.stringify(value));
-      put("pr", { head: { sha: head }, changed_files: changed });
+      put("pr", { head: { sha: head }, base: { ref: base }, changed_files: changed });
       put(
         "files",
         files.map((f) => (typeof f === "string" ? { filename: f } : f)),
       );
-      put("status", { statuses: said.map((context) => ({ context })) });
+      put(
+        "status",
+        said.map(([context, login, description]) => ({ context, creator: { login }, description })),
+      );
       writeFileSync(
         join(dir, "gh"),
         `#!/bin/bash
@@ -49,7 +54,7 @@ case "$*" in
   *"-X POST repos/o/r/statuses/abc"*"context=look"*) echo "$*" > "${dir}/posted" ;;
   *repos/o/r/pulls/9/files*) cat "${dir}/files" ;;
   *repos/o/r/pulls/9) cat "${dir}/pr" ;;
-  *repos/o/r/commits/abc/status) cat "${dir}/status" ;;
+  *"repos/o/r/commits/abc/statuses?per_page=100") cat "${dir}/status" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
 esac
 `,
@@ -75,14 +80,31 @@ esac
     };
     expect(posted(["docs/a.md", "apps/daemon/src/cli.ts"])).toBe("success");
     expect(posted(["apps/web/test/a.test.ts", "apps/web/look/index.ts"])).toBe("success");
-    for (const file of ["apps/web/src/app.tsx", "packages/wire/src/a.ts", "bun.lock"])
+    for (const file of [
+      "apps/web/src/app.tsx",
+      "packages/wire/src/a.ts",
+      "bun.lock",
+      "tsconfig.json",
+    ])
       expect(posted(["docs/a.md", file])).toBe("pending");
     // Moved out of the page, or a list that isn't whole.
     const moved = { filename: "docs/a.md", previous_filename: "apps/web/src/a.tsx" };
     expect(posted([moved])).toBe("pending");
     expect(posted(["docs/a.md"], { changed: 2 })).toBe("pending");
-    expect(posted(["apps/web/src/app.tsx"], { said: ["review"] })).toBe("pending");
-    expect(posted(["apps/web/src/app.tsx"], { said: ["look"] })).toBeUndefined();
+    expect(posted(["apps/web/src/app.tsx"], { said: [["review", "owner", "Tier 1: pass"]] })).toBe(
+      "pending",
+    );
+    // The owner's answer stands, whatever it was, but not once the PR is pointed at another branch.
+    const yes: Said = ["look", "owner", "2 screens approved, against staging"];
+    const bot: Said = ["look", "github-actions[bot]", "No screen can have changed"];
+    expect(posted(["apps/web/src/app.tsx"], { said: [yes, bot] })).toBeUndefined();
+    expect(posted(["docs/a.md"], { said: [yes] })).toBeUndefined();
+    expect(posted(["apps/web/src/app.tsx"], { said: [yes], base: "agent/x" })).toBe("pending");
+    const elsewhere: Said = ["look", "owner", "2 screens approved, against agent/x"];
+    expect(posted(["apps/web/src/app.tsx"], { said: [elsewhere] })).toBe("pending");
+    // Passed by this workflow before: looked at afresh. On another branch it can't tell.
+    expect(posted(["apps/web/src/app.tsx"], { said: [bot, yes] })).toBe("pending");
+    expect(posted(["docs/a.md"], { base: "agent/x" })).toBe("pending");
     expect(posted(["docs/a.md"], { head: "def" })).toBeUndefined();
   },
 );

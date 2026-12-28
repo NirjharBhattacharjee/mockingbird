@@ -93,7 +93,10 @@ export async function shoot(dist: string, to: string, { hands = 3, only = shots(
     try {
       for (let shot = left.shift(); shot; shot = left.shift()) {
         const { id } = shot;
-        await take(shot).catch((e: Error) => failed.set(id, e.message.split("\n")[0] ?? ""));
+        // Once more, for a page that was only slow.
+        await take(shot)
+          .catch(() => take(shot as Shot))
+          .catch((e: Error) => failed.set(id, e.message.split("\n")[0] ?? ""));
       }
     } finally {
       await close();

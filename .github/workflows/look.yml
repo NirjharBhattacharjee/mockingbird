@@ -7,7 +7,7 @@ name: look
 # check would then count as the status.
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: look-${{ github.event.pull_request.number }}
@@ -36,20 +36,24 @@ jobs:
             echo "Skipping: the PR has a newer commit, with a run of its own."
             exit 0
           fi
+          base="$(jq -r '.base.ref' <<< "$pr")"
+          # An answer given for this commit against this base stands. The workflow's own don't count,
+          # nor one against another base: the PR has other changes now.
+          answered="$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/statuses?per_page=100" | jq --arg against ", against $base" '
+            [.[] | select(.context == "look")][0]
+            | . != null and .creator.login != "github-actions[bot]" and (.description | endswith($against))')"
+          if [ "$answered" = true ]; then exit 0; fi
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add // []')"
           state=pending
           description="Waiting for the owner: bun run look $PR_NUMBER"
-          # What the page is built from. A list that isn't whole counts as touching it.
-          if [ "$(jq 'length' <<< "$files")" -eq "$(jq '.changed_files' <<< "$pr")" ] && jq -e '
+          # What the page is built from. A list that isn't whole counts as touching it, and so does a
+          # PR on another branch, whose own changes aren't in the list.
+          if [ "$base" = staging ] && [ "$(jq 'length' <<< "$files")" -eq "$(jq '.changed_files' <<< "$pr")" ] && jq -e '
             all(.[] | .filename, (.previous_filename // empty);
-              test("^(apps/web/(?!test/|look/)|packages/(wire|agents|grade)/|bun\\.lock$|package\\.json$)") | not)
+              test("^(apps/web/(?!test/|look/)|packages/(wire|agents|grade)/|(bun\\.lock|package\\.json|tsconfig\\.json|bunfig\\.toml)$)") | not)
           ' <<< "$files" > /dev/null; then
             state=success
             description="No screen can have changed"
-          else
-            # The owner's answer may already be in.
-            said="$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/status" | jq 'any(.statuses[]; .context == "look")')"
-            if [ "$said" = true ]; then exit 0; fi
           fi
           gh api -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \
             -f "state=$state" -f context=look -f "description=$description"

@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { changes, type Picture } from "../look/compare.ts";
-import { rejected } from "../look/review.ts";
+import { rejected, settle, type Verdict } from "../look/review.ts";
 import { shots } from "../look/shoot.ts";
 
 const plain = (width = 200, height = 100): Picture => ({
@@ -34,6 +37,39 @@ test("a video's own small differences don't count, a real one there does", () =>
   expect(changes(plain(), dot(plain(), 70, 5, 106), video)).toHaveLength(1);
 });
 
+test("a video a little darker or tinted all over is a change", () => {
+  const video = [{ x: 0, y: 0, w: 200, h: 100 }];
+  const shifted = (by: (i: number) => number) => {
+    const p = plain();
+    p.rgb.forEach((v, i) => {
+      p.rgb[i] = v + by(i);
+    });
+    return p;
+  };
+  expect(
+    changes(
+      plain(),
+      shifted(() => -3),
+      video,
+    ),
+  ).toHaveLength(1);
+  expect(
+    changes(
+      plain(),
+      shifted((i) => (i % 3 === 2 ? 3 : 0)),
+      video,
+    ),
+  ).toHaveLength(1);
+  // As far each way: only noise.
+  expect(
+    changes(
+      plain(),
+      shifted((i) => (i % 2 ? 6 : -6)),
+      video,
+    ),
+  ).toEqual([]);
+});
+
 test("a screen of another size is a change all over", () => {
   expect(changes(plain(), plain(200, 120))).toEqual([{ x: 0, y: 0, w: 200, h: 120 }]);
 });
@@ -60,4 +96,42 @@ test("what's posted names the rejected screens only, each note on one line", () 
   expect(said).toBe(
     "**Look: changes wanted** on 0123456\n\n- **Colour, phone, dark:** Too dark. # Not a heading",
   );
+});
+
+test("a screen approved, then rejected when a failed post is sent again, isn't left approved", async () => {
+  const root = mkdtempSync(join(tmpdir(), "look-settle-"));
+  const [before, after, approved] = [join(root, "b"), join(root, "a"), join(root, "ok")];
+  for (const dir of [before, after]) {
+    mkdirSync(dir);
+    for (const id of ["x", "y"])
+      for (const end of ["png", "json"]) writeFileSync(join(dir, `${id}.${end}`), "[]");
+  }
+  const posted: string[] = [];
+  let offline = true;
+  const send = (x: boolean, y: boolean) => {
+    const verdicts: Verdict[] = [
+      { id: "x", ok: x, note: "Off" },
+      { id: "y", ok: y, note: "Off" },
+    ];
+    return settle({
+      ...{ screens: [], verdicts, before, after, approved, head: "abc" },
+      status: async (state, said) => void posted.push(`${state}: ${said}`),
+      comment: async () => {
+        if (offline) throw new Error("offline");
+      },
+    });
+  };
+  const kept = () => ["x", "y"].filter((id) => existsSync(join(approved, "after", `${id}.png`)));
+  await expect(send(true, false)).rejects.toThrow("offline");
+  expect(kept()).toEqual(["x"]);
+  offline = false;
+  await send(false, true);
+  expect(kept()).toEqual(["y"]);
+  await send(true, true);
+  expect(posted).toEqual([
+    "failure: 1 of 2 screens rejected",
+    "failure: 1 of 2 screens rejected",
+    "success: 2 screens approved",
+  ]);
+  rmSync(root, { recursive: true });
 });

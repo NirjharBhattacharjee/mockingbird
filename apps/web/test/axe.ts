@@ -23,6 +23,9 @@ export async function scan(page: Page, within?: string): Promise<Problem[]> {
     rule: v.id,
     at: n.target.join(" "),
     why: [...n.any, ...n.all, ...n.none].map((c) => c.message).join("; "),
-    // A clip on the timeline is as wide as it is long, which WCAG lets be.
-  })).filter((p) => p.rule !== "target-size" || !document.querySelector(p.at)?.closest("[data-row]"))))`);
+  })).filter((p) => {
+    // A clip on the timeline is as wide as it is long, which WCAG lets be. Its height isn't.
+    const e = document.querySelector(p.at);
+    return p.rule !== "target-size" || !e?.closest("[data-row]") || e.getBoundingClientRect().height < 24;
+  })))`);
 }

@@ -114,7 +114,7 @@ function draw() {
     shown.push(figure("Before on the left, after on the right", pic));
   } else {
     if (how !== "after") shown.push(figure("Before", mark(picture(s, "before"), s)));
-    if (how !== "before") shown.push(figure(s.fresh ? "New screen" : "After", mark(picture(s, "after"), s)));
+    if (how !== "before") shown.push(figure(s.fresh ? "New: it couldn't be opened before this PR" : "After", mark(picture(s, "after"), s)));
   }
   $("#stage").replaceChildren(...shown);
   for (const b of document.querySelectorAll("[data-mode]")) {

@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { approve, changed, rejected, serveReview } from "./review.ts";
+import { changed, serveReview, settle } from "./review.ts";
 import { shoot, shots } from "./shoot.ts";
 
 const root = join(import.meta.dir, "../../..");
@@ -63,13 +63,13 @@ async function buildAt(sha: string, dist: string) {
 
 const work = mkdtempSync(join(store, "run-"));
 process.once("exit", () => rmSync(work, { recursive: true, force: true }));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit(130));
 const [before, after] = [join(work, "before"), join(work, "after")];
 console.log(`#${pr}: building ${base.slice(0, 7)} and ${head.slice(0, 7)}`);
 await Promise.all([
   buildAt(base, join(work, "built-before")),
-  run([process.execPath, "apps/web/build.ts"]).then(() =>
-    cpSync(join(root, "apps/web/dist"), join(work, "built-after"), { recursive: true }),
-  ),
+  // Not from this checkout: what's installed here may not be what the PR asks for.
+  buildAt(head, join(work, "built-after")),
 ]);
 console.log(`taking ${shots().length} pictures of each`);
 const [old, now] = await Promise.all([
@@ -80,15 +80,26 @@ if (now.size) {
   const list = [...now].map(([id, why]) => `  ${id}: ${why}`).join("\n");
   throw new Error(`Screens that can't be reached (apps/web/test/screens.ts):\n${list}`);
 }
-for (const [id, why] of old) console.log(`shown as new, not reached before: ${id} (${why})`);
+for (const [id, why] of old)
+  console.log(`shown as new, not reached before this PR: ${id} (${why})`);
 
-/** Posts the `look` status, unless the PR has moved on since its pictures were taken. */
+/**
+ * Posts the `look` status, unless the PR has moved on since its pictures were taken. It ends with
+ * the base they're against: look.yml drops the answer if the PR is pointed at another.
+ */
 async function post(state: "success" | "failure", description: string) {
   if ((await pull()).headRefOid !== head)
     throw new Error("The PR has a newer commit than these pictures. Run bun run look again.");
   await run([
     ...["gh", "api", "-X", "POST", `repos/{owner}/{repo}/statuses/${head}`],
-    ...["-f", `state=${state}`, "-f", "context=look", "-f", `description=${description}`],
+    ...[
+      "-f",
+      `state=${state}`,
+      "-f",
+      "context=look",
+      "-f",
+      `description=${description}, against ${baseRefName}`,
+    ],
   ]);
 }
 
@@ -105,15 +116,11 @@ const review = serveReview({
   screens,
   before,
   after,
-  async done(verdicts) {
-    const no = verdicts.filter((v) => !v.ok);
-    const all = `${verdicts.length} ${verdicts.length === 1 ? "screen" : "screens"}`;
-    if (no.length) await post("failure", `${no.length} of ${all} rejected`);
-    else await post("success", `${all} approved`);
-    for (const v of verdicts) if (v.ok) approve(v.id, before, after, approved);
-    if (no.length)
-      await run(["gh", "pr", "comment", `${pr}`, "--body", rejected(screens, verdicts, head)]);
-  },
+  done: (verdicts) =>
+    settle({
+      ...{ screens, verdicts, before, after, approved, head, status: post },
+      comment: async (body) => void (await run(["gh", "pr", "comment", `${pr}`, "--body", body])),
+    }),
 });
 // The link is opened, not printed: the answer is the owner's, not whoever reads this output.
 const openers: Record<string, string[]> = {
