@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Look review</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: light-dark(#f6f7f9, #15171c); --panel: light-dark(#fff, #1d2027); --line: light-dark(#d9dde4, #333843);
+  --text: light-dark(#1b1f27, #e9ecf2); --quiet: light-dark(#5a6372, #a3abba); --blue: light-dark(#2459c9, #8fb2ff);
+  --yes: light-dark(#187243, #6fd39a); --no: light-dark(#b32b2b, #ff9a94);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template: auto 1fr auto / 280px 1fr; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+header { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+h1 { font-size: 15px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav { overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; }
+button, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--quiet); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+nav button { display: flex; width: 100%; gap: 8px; border-color: transparent; background: none; text-align: left; padding: 7px 10px; }
+nav button[aria-current=true] { background: var(--panel); border-color: var(--line); font-weight: 600; }
+nav span { flex: 1; } nav em { font-style: normal; font-weight: 400; color: var(--quiet); }
+nav em.yes, #said.yes { color: var(--yes); } nav em.no, #said.no { color: var(--no); }
+.modes { display: flex; gap: 4px; border: 0; margin: 0; padding: 0; } .modes button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); }
+main { min-height: 0; min-width: 0; padding: 16px 20px; display: flex; }
+#stage { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 16px; justify-content: center; }
+figure { margin: 0; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+figcaption { color: var(--quiet); }
+.room { flex: 1; align-self: stretch; min-height: 0; display: grid; place-items: center; container-type: size; }
+.pic { position: relative; aspect-ratio: var(--ratio); width: min(100cqw, 100cqh * var(--ratio)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pic i { position: absolute; border: 2px solid #e5399b; border-radius: 4px;  pointer-events: none; }
+.slide .old { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.slide::after { content: ""; position: absolute; inset: 0 auto 0 var(--at); width: 2px; margin-left: -1px; background: #e5399b; pointer-events: none; }
+.slide input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.slide:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+footer { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel); }
+textarea { flex: 1; min-width: 0; height: 38px; resize: none; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+#ok { color: var(--yes); border-color: var(--yes); } #no { color: var(--no); border-color: var(--no); }
+#send { background: var(--blue); border-color: var(--blue); color: light-dark(#fff, #10131a); font-weight: 600; }
+#done { grid-column: 1 / -1; place-self: center; font-size: 18px; }
+@media (max-width: 800px) { body { grid-template: auto auto 1fr auto / 1fr; } nav { max-height: 25dvh; border: 0; } header, footer { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Look review</h1>
+  <fieldset class="modes" aria-label="How to compare">
+    <button type="button" data-mode="side">Side by side</button><button type="button" data-mode="slide">Slider</button>
+    <button type="button" data-mode="before">Before</button><button type="button" data-mode="after">After</button>
+  </fieldset>
+  <button type="button" id="mark">Mark changes</button>
+</header>
+<nav aria-label="Changed screens"></nav>
+<main><div id="stage"></div></main>
+<footer>
+  <button type="button" id="ok">Approve</button>
+  <button type="button" id="no">Reject</button>
+  <textarea id="note" aria-label="What's wrong with this screen" placeholder="What's wrong with it? Needed to reject."></textarea>
+  <span id="said" role="status"></span>
+  <button type="button" id="send" disabled>Send</button>
+</footer>
+<script type="module">
+const key = new URLSearchParams(location.search).get("key");
+const at = (path) => `${path}?key=${key}`;
+const $ = (q) => document.querySelector(q);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const { title, screens } = await (await fetch(at("/screens"))).json();
+// What's been answered survives a reload.
+const saved = JSON.parse(sessionStorage.getItem(key) ?? "{}");
+const verdicts = new Map(Object.entries(saved));
+const notes = new Map([...verdicts].map(([id, v]) => [id, v.note]));
+let now = 0, mode = "side", marked = true;
+
+document.title = `Look: ${title}`;
+$("h1").textContent = title;
+$("nav").append(...screens.map((s, n) => el("button", { onclick: () => show(n) }, el("span", { textContent: s.name }), el("em"))));
+
+function picture(s, side) {
+  const pic = el("div", { className: "pic" });
+  pic.style.setProperty("--ratio", s.width / s.height);
+  pic.append(el("img", { src: at(`/${side}/${s.id}`), alt: `${s.name}, ${side}` }));
+  return pic;
+}
+function mark(pic, s) {
+  if (marked) for (const b of s.boxes) {
+    const i = el("i");
+    Object.assign(i.style, { left: `${b.x / s.width * 100}%`, top: `${b.y / s.height * 100}%`, width: `${b.w / s.width * 100}%`, height: `${b.h / s.height * 100}%` });
+    pic.append(i);
+  }
+  return pic;
+}
+const figure = (name, pic) => el("figure", {}, el("figcaption", { textContent: name }), el("div", { className: "room" }, pic));
+
+function draw() {
+  const s = screens[now], v = verdicts.get(s.id), how = s.fresh ? "after" : mode;
+  const shown = [];
+  if (how === "slide") {
+    const pic = picture(s, "after");
+    const old = picture(s, "before").firstChild;
+    old.className = "old";
+    const range = el("input", { type: "range", min: 0, max: 100, step: 0.1, value: 50 });
+    range.setAttribute("aria-label", "How much of before to show");
+    range.oninput = () => pic.style.setProperty("--at", `${range.value}%`);
+    pic.classList.add("slide");
+    pic.style.setProperty("--at", "50%");
+    pic.append(old);
+    mark(pic, s).append(range);
+    shown.push(figure("Before on the left, after on the right", pic));
+  } else {
+    if (how !== "after") shown.push(figure("Before", mark(picture(s, "before"), s)));
+    if (how !== "before") shown.push(figure(s.fresh ? "New: it couldn't be opened before this PR" : "After", mark(picture(s, "after"), s)));
+  }
+  $("#stage").replaceChildren(...shown);
+  for (const b of document.querySelectorAll("[data-mode]")) {
+    b.ariaPressed = String(b.dataset.mode === how);
+    b.disabled = s.fresh;
+  }
+  $("#mark").ariaPressed = String(marked);
+  $("#mark").textContent = marked ? "Hide marks" : "Mark changes";
+  $("#note").value = notes.get(s.id) ?? "";
+  [...$("nav").children].forEach((b, n) => {
+    const x = verdicts.get(screens[n].id);
+    b.ariaCurrent = String(n === now);
+    b.lastChild.textContent = x ? (x.ok ? "Approved" : "Rejected") : "";
+    b.lastChild.className = x ? (x.ok ? "yes" : "no") : "";
+  });
+  const left = screens.length - verdicts.size, no = [...verdicts.values()].filter((x) => !x.ok).length;
+  say(left ? `${left} left` : no ? `${no} rejected` : "All approved", v ? (v.ok ? "yes" : "no") : "");
+  $("#send").disabled = left > 0;
+}
+function say(text, kind = "") { $("#said").textContent = text; $("#said").className = kind; }
+function show(n) { now = n; draw(); $("nav").children[n].scrollIntoView({ block: "nearest" }); }
+function answer(ok) {
+  const { id } = screens[now], note = $("#note").value.trim();
+  if (!ok && !note) { say("Say what's wrong with it first.", "no"); $("#note").focus(); return; }
+  verdicts.set(id, { id, ok, note: ok ? "" : note });
+  sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(verdicts)));
+  // On to the next one without an answer, if there is one.
+  const next = screens.findIndex((_, k) => !verdicts.has(screens[(now + k) % screens.length].id));
+  show(next < 0 ? now : (now + next) % screens.length);
+}
+$("#note").oninput = () => notes.set(screens[now].id, $("#note").value);
+$("#ok").onclick = () => answer(true);
+$("#no").onclick = () => answer(false);
+$("#mark").onclick = () => { marked = !marked; draw(); };
+for (const b of document.querySelectorAll("[data-mode]")) b.onclick = () => { mode = b.dataset.mode; draw(); };
+$("#send").onclick = async () => {
+  $("#send").disabled = true;
+  say("Sending");
+  const r = await fetch(at("/send"), { method: "POST", body: JSON.stringify([...verdicts.values()]) }).catch(() => null);
+  if (r?.ok) document.body.replaceChildren(el("p", { id: "done", textContent: "Sent. You can close this tab." }));
+  else { say(r ? (await r.json()).error : "The review has stopped. Run bun run look again.", "no"); $("#send").disabled = false; }
+};
+draw();
+</script>
+</body>
+</html>

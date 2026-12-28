@@ -3,4 +3,4 @@ exact = true
 
 [test]
 root = "."
-preload = ["./scripts/test-home.ts", "./apps/web/test/page-errors.ts"]
+preload = ["./scripts/test-home.ts", "./apps/web/test/page-errors.preload.ts"]
