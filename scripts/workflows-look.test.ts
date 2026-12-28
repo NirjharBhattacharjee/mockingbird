@@ -107,4 +107,5 @@ esac
     expect(posted(["docs/a.md"], { base: "agent/x" })).toBe("pending");
     expect(posted(["docs/a.md"], { head: "def" })).toBeUndefined();
   },
+  20_000, // some fifteen runs of the step
 );

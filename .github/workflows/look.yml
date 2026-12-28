@@ -50,7 +50,7 @@ jobs:
           # PR on another branch, whose own changes aren't in the list.
           if [ "$base" = staging ] && [ "$(jq 'length' <<< "$files")" -eq "$(jq '.changed_files' <<< "$pr")" ] && jq -e '
             all(.[] | .filename, (.previous_filename // empty);
-              test("^(apps/web/(?!test/|look/)|packages/(wire|agents|grade)/|(bun\\.lock|package\\.json|tsconfig\\.json|bunfig\\.toml)$)") | not)
+              test("^(apps/web/(?!test/|look/)|packages/(wire|agents|grade)/|patches/|(bun\\.lock|package\\.json|tsconfig\\.json|bunfig\\.toml)$)") | not)
           ' <<< "$files" > /dev/null; then
             state=success
             description="No screen can have changed"

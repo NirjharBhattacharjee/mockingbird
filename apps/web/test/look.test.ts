@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { changes, type Picture } from "../look/compare.ts";
-import { rejected, settle, type Verdict } from "../look/review.ts";
+import { movedOn, rejected, settle, type Verdict } from "../look/review.ts";
 import { shots } from "../look/shoot.ts";
 
 const plain = (width = 200, height = 100): Picture => ({
@@ -72,6 +72,13 @@ test("a video a little darker or tinted all over is a change", () => {
 
 test("a screen of another size is a change all over", () => {
   expect(changes(plain(), plain(200, 120))).toEqual([{ x: 0, y: 0, w: 200, h: 120 }]);
+});
+
+test("an answer isn't posted on a PR with a new commit, or one that goes to another branch now", () => {
+  const shot = { headRefOid: "abc", baseRefName: "agent/x" };
+  expect(movedOn(shot, { ...shot })).toBeUndefined();
+  expect(movedOn(shot, { ...shot, headRefOid: "def" })).toContain("newer commit");
+  expect(movedOn(shot, { ...shot, baseRefName: "staging" })).toContain("now goes to staging");
 });
 
 test("each picture has a name of its own", () => {

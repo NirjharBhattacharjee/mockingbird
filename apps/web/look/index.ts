@@ -2,9 +2,9 @@
 // `look` status. Run from a checkout of the PR's head: `bun run look <PR>`. The pictures are of the
 // fake project and stay on this computer.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { changed, serveReview, settle } from "./review.ts";
+import { changed, movedOn, serveReview, settle } from "./review.ts";
 import { shoot, shots } from "./shoot.ts";
 
 const root = join(import.meta.dir, "../../..");
@@ -30,7 +30,8 @@ const FIELDS = "headRefOid,baseRefName,title,isCrossRepository";
 const pull = async (): Promise<Pull> =>
   JSON.parse(await run(["gh", "pr", "view", `${pr}`, "--json", FIELDS]));
 
-const { headRefOid: head, baseRefName, title, isCrossRepository } = await pull();
+const shot = await pull();
+const { headRefOid: head, baseRefName, title, isCrossRepository } = shot;
 // Its code runs here.
 if (isCrossRepository) throw new Error(`#${pr} is from a fork: read it before running any of it.`);
 if ((await run(["git", "rev-parse", "HEAD"])) !== head)
@@ -47,23 +48,26 @@ const store = join(
 const approved = join(store, "approved");
 mkdirSync(store, { recursive: true });
 
-/** Builds the page as it was at `sha` into `dist`, in a checkout of its own that's then removed. */
+const work = mkdtempSync(join(store, "run-"));
+const checkouts = new Set<string>();
+process.once("exit", () => {
+  // Stopped half way, git still lists the checkouts made here. Only these: others aren't ours.
+  for (const dir of checkouts)
+    Bun.spawnSync(["git", "worktree", "remove", "--force", dir], { cwd: root });
+  rmSync(work, { recursive: true, force: true });
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit(130));
+
+/** Builds the page as it was at `sha` into `dist`, in a checkout of its own that goes when this ends. */
 async function buildAt(sha: string, dist: string) {
-  const dir = mkdtempSync(join(tmpdir(), "look-base-"));
-  try {
-    await run(["git", "worktree", "add", "-q", "--detach", dir, sha]);
-    await run([process.execPath, "install", "--frozen-lockfile"], dir);
-    await run([process.execPath, "apps/web/build.ts"], dir);
-    cpSync(join(dir, "apps/web/dist"), dist, { recursive: true });
-  } finally {
-    await run(["git", "worktree", "remove", "--force", dir]).catch(() => {});
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = mkdtempSync(join(work, "at-"));
+  checkouts.add(dir);
+  await run(["git", "worktree", "add", "-q", "--detach", dir, sha]);
+  await run([process.execPath, "install", "--frozen-lockfile"], dir);
+  await run([process.execPath, "apps/web/build.ts"], dir);
+  cpSync(join(dir, "apps/web/dist"), dist, { recursive: true });
 }
 
-const work = mkdtempSync(join(store, "run-"));
-process.once("exit", () => rmSync(work, { recursive: true, force: true }));
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit(130));
 const [before, after] = [join(work, "before"), join(work, "after")];
 console.log(`#${pr}: building ${base.slice(0, 7)} and ${head.slice(0, 7)}`);
 await Promise.all([
@@ -88,8 +92,8 @@ for (const [id, why] of old)
  * the base they're against: look.yml drops the answer if the PR is pointed at another.
  */
 async function post(state: "success" | "failure", description: string) {
-  if ((await pull()).headRefOid !== head)
-    throw new Error("The PR has a newer commit than these pictures. Run bun run look again.");
+  const moved = movedOn(shot, await pull());
+  if (moved) throw new Error(moved);
   await run([
     ...["gh", "api", "-X", "POST", `repos/{owner}/{repo}/statuses/${head}`],
     ...[

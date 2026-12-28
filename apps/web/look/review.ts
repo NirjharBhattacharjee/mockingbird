@@ -14,6 +14,8 @@ export type Changed = {
   height: number;
   boxes: Box[];
 };
+/** A PR's head commit and the branch it goes to. */
+type Aim = { headRefOid: string; baseRefName: string };
 export type Verdict = { id: string; ok: boolean; note: string };
 
 const videos = (dir: string, id: string): Box[] =>
@@ -69,6 +71,14 @@ export function approve(id: string, before: string, after: string, approved: str
     for (const file of [`${id}.png`, `${id}.json`])
       if (existsSync(join(from, file))) copyFileSync(join(from, file), join(to, file));
   }
+}
+
+/** Why an answer about the PR as it was in `shot` isn't one about the PR `now`; nothing if it is. */
+export function movedOn(shot: Aim, now: Aim) {
+  if (now.headRefOid !== shot.headRefOid)
+    return "The PR has a newer commit than these pictures. Run bun run look again.";
+  if (now.baseRefName !== shot.baseRefName)
+    return `The PR now goes to ${now.baseRefName}, and these pictures are against ${shot.baseRefName}. Run bun run look again.`;
 }
 
 /** Drops what was approved of a screen before, so it's asked about again. */
