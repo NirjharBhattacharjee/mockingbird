@@ -29,6 +29,10 @@ on your computer. It transcribes the speech, cuts on word boundaries,
 frames the speaker for a vertical video, adds word-by-word captions, b-roll,
 music and motion graphics, and sets the loudness to what YouTube plays at.
 
+Gemini CLI needs a paid API key or Gemini Code Assist Standard or Enterprise:
+Google [stopped serving it to personal accounts](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)
+on 18 June 2026, Google AI Pro and Ultra included.
+
 Your footage never leaves your computer. There's no account, no cloud and no
 usage limit, and nothing is held back for a paid tier
 ([why](docs/PHILOSOPHY.md)).
@@ -108,7 +112,8 @@ mockingbird setup
 It finds Claude Code, Cursor, Codex, Gemini CLI and VS Code, whichever you
 have, and asks before adding mockingbird to each. To do it by hand, see
 [MCP.md](docs/MCP.md#register-it). Run `mockingbird doctor` any time to check
-the install.
+the install. Gemini CLI no longer serves personal Google accounts
+([what it needs now](docs/WORKSPACE.md#5-agents)).
 
 ### Claude Desktop
 

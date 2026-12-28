@@ -38,7 +38,7 @@ const KNOWN: Record<string, Known> = {
     command: "gemini",
     program: "Gemini CLI",
     pointer:
-      "mockingbird doesn't record what Gemini CLI used yet, or know what your plan allows. See a session's numbers with /stats in Gemini CLI.",
+      "Gemini CLI needs a paid Gemini API key or Code Assist Standard or Enterprise: Google stopped serving it to personal accounts on 18 June 2026. mockingbird doesn't record what Gemini CLI used yet, or know what your plan allows. See a session's numbers with /stats in Gemini CLI.",
   },
   opencode: {
     command: "opencode",
