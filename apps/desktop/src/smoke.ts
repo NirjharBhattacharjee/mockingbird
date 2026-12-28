@@ -29,6 +29,28 @@ async function finish(engine: Engine, code: number): Promise<never> {
   return new Promise(() => {});
 }
 
+/**
+ * Asks for full screen as a click would, then leaves it, within 10 s: "ok", or why not. A step
+ * with no answer is named, with what the page saw (#1069: Linux under xvfb, once). A request the
+ * app refuses gets no answer too, so a failure also says whether the window entered full screen.
+ */
+const FULL_SCREEN = `(async () => {
+  const start = performance.now();
+  const seen = [];
+  const note = (what) => seen.push(what + " " + Math.round(performance.now() - start) + "ms " + innerWidth + "x" + innerHeight);
+  const types = ["fullscreenchange", "fullscreenerror", "visibilitychange", "resize"];
+  for (const type of types) addEventListener(type, () => note(type));
+  note("asked while " + document.visibilityState);
+  let step = "requestFullscreen";
+  const both = document.documentElement.requestFullscreen().then(() => {
+    step = "exitFullscreen";
+    return document.exitFullscreen();
+  }).then(() => "ok", (e) => step + " refused: " + e.message);
+  const late = new Promise((done) => setTimeout(() => done("no answer to " + step), 10000));
+  const said = await Promise.race([both, late]);
+  return said === "ok" ? said : said + " (" + seen.join(", ") + ")";
+})()`;
+
 /** Waits for the page's ready signal, checks the desktop bridge, saves a screenshot, and exits. */
 export async function smoke(
   win: BrowserWindow,
@@ -56,18 +78,18 @@ export async function smoke(
       }
       console.log("SHOW IN FOLDER REFUSED");
       // The player's full-screen button works (#873), and camera, microphone and location don't.
-      const full = await web.executeJavaScript(
-        `Promise.race([
-          document.documentElement.requestFullscreen().then(() => document.exitFullscreen()).then(() => "ok", (e) => e.message),
-          new Promise((done) => setTimeout(done, 10000, "no answer")),
-        ])`,
-        true, // as a click would
-      );
+      const did: string[] = [];
+      web.on("enter-html-full-screen", () => did.push("entered"));
+      web.on("leave-html-full-screen", () => did.push("left"));
+      const full = await web.executeJavaScript(FULL_SCREEN, true); // true: as a click would
       const asked = await peek(
         `Promise.all(["camera", "microphone", "geolocation"].map((name) => navigator.permissions.query({ name }).then((p) => p.state))).then(String)`,
       );
       if (full !== "ok" || asked !== "denied,denied,denied") {
         process.stderr.write(`permissions are wrong: full screen ${full}, the rest ${asked}\n`);
+        const now = `full screen ${win.isFullScreen()}, visible ${win.isVisible()}, focused ${win.isFocused()}`;
+        const bounds = JSON.stringify(win.getBounds());
+        process.stderr.write(`the window: did [${did}], ${now}, ${bounds}\n`);
         return finish(engine, 1);
       }
       console.log("FULL SCREEN ALLOWED");
