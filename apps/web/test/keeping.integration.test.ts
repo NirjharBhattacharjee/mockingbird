@@ -40,7 +40,7 @@ const listed = async (page: Page) => {
     `${cards}.map((li) => [...li.querySelector("button").lastElementChild.firstElementChild.children].slice(0, -1).map((e) => e.innerText).join(" | "))`,
   );
 };
-/** What the list's Settled entry says: "Settled threads (2)". */
+/** What the list's Settled entry says: "Settled threads: 2". */
 const nav = (page: Page) =>
   page.eval<string>(`document.querySelector('button[aria-label^="Settled threads"]').ariaLabel`);
 
@@ -110,6 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 
     const opened = async (s: Running, thread: string) => {
       const page = await chrome.open(`${s.url}#${thread}`);
+      page.allowError(/^404 from .*\/still\?/); // the footage isn't really a video
       await page.until(`document.documentElement.dataset.ready === "true"`);
       await page.click("Tabs", "header button");
       await page.until(`${versionsIn(PANEL)} > 0`);
@@ -151,7 +152,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const { s, ids, dirs } = await setup(2);
       await edited(dirs[0] ?? "", "Hello");
       const page = await opened(s, ids[0] ?? "");
-      expect(await nav(page)).toContain("Settled threads (0)");
+      expect(await nav(page)).toContain("Settled threads: 0");
 
       await settle(page, "Thread 1");
       await page.until(`document.querySelector('[role="dialog"]')`);
@@ -162,15 +163,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(said).not.toMatch(GIT_WORDS);
       await page.click("Cancel", '[role="dialog"] button');
       await page.until(`!document.querySelector('[role="dialog"]')`);
-      expect(await nav(page)).toContain("Settled threads (0)");
+      expect(await nav(page)).toContain("Settled threads: 0");
 
       await settle(page, "Thread 1");
       await page.click("Settle", '[role="dialog"] button');
-      await page.until(`document.querySelector('button[aria-label="Settled threads (1)"]')`);
+      await page.until(`document.querySelector('button[aria-label="Settled threads: 1"]')`);
 
       // Nothing of its own: nothing to lose, so no question.
       await settle(page, "Thread 2");
-      await page.until(`document.querySelector('button[aria-label="Settled threads (2)"]')`);
+      await page.until(`document.querySelector('button[aria-label="Settled threads: 2"]')`);
       expect(await page.eval<boolean>(`!!document.querySelector('[role="dialog"]')`)).toBe(false);
     }, 60_000);
 

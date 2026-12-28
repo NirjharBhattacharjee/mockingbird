@@ -35,7 +35,7 @@ Stop and flag before crossing any of these — never implement a suggestion that
 | Claude Desktop bundle (ffmpeg) | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` |
 | Go CLI | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` |
 
-Run `bun run test:integration` locally for changes to `packages/{audio,vad,asr,captions,motion}`, editing tools, or integration tests. Every `bun test` run isolates `MOCKINGBIRD_HOME` and `MOCKINGBIRD_PROJECTS` via `scripts/test-home.ts`.
+Run `bun run test:integration` locally for changes to `packages/{audio,vad,asr,captions,motion}`, editing tools, or integration tests. Every `bun test` run isolates `MOCKINGBIRD_HOME` and `MOCKINGBIRD_PROJECTS` via `scripts/test-home.ts`. A workspace page that logs an error fails its test unless the test calls `page.expectError` (`apps/web/test/page-errors.ts`), and `a11y.integration.test.ts` scans every main screen: add a new screen to its list.
 
 ## Docs map
 

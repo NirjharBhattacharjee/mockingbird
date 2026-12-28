@@ -38,6 +38,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const chrome = await launch();
         try {
           const page = await chrome.open("about:blank");
+          page.expectError(/^400 from .*\/api\/projects$/); // the folder that isn't the project
           // Wide enough for the video beside the conversation.
           await page.view({ width: 1440, height: 900 });
           await page.goto(server.url);

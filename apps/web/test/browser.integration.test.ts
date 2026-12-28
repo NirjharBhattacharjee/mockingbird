@@ -105,6 +105,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const chrome = await launch();
     try {
       const page = await chrome.open("about:blank");
+      page.allowError(/the page crashed/); // not said on Windows
       await page.goto("chrome://crash").catch(() => {});
       await expect(page.until("true", 100)).rejects.toThrow("the page doesn't answer");
     } finally {

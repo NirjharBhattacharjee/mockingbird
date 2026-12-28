@@ -226,7 +226,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     const page = await open(1440, 900, true);
     await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
-    await page.eval(`document.querySelector('#dock-panel [aria-label="Levels"]').click()`);
+    await page.eval(`document.querySelector('#dock-panel [title="Levels"]').click()`);
     const canvas = `document.querySelector('#dock-panel canvas[data-scope="levels"]')`;
     // A sum over the canvas's pixels that the theme's red, green and blue change.
     const sum = `(() => { const c = ${canvas}; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * (i % 4 + 1); return t; })()`;
@@ -254,13 +254,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
           await pick(page, "#dock-panel", name);
           await page.shot(join(shots as string, `${theme}-1920-${name.toLowerCase()}.png`));
         }
-        const levels = await page.eval<boolean>(
-          `!!document.querySelector('[aria-label="Levels"], [aria-label="Histogram"]')`,
-        );
+        const levels = await page.eval<boolean>(`!!document.querySelector('[title="Levels"]')`);
         if (levels) {
-          await page.eval(
-            `document.querySelector('[aria-label="Levels"], [aria-label="Histogram"]').click()`,
-          );
+          await page.eval(`document.querySelector('[title="Levels"]').click()`);
           await Bun.sleep(800);
           await page.shot(join(shots as string, `${theme}-1920-levels.png`));
         }

@@ -62,6 +62,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
     };
     try {
       const page = await chrome.open("about:blank");
+      page.expectError(/^422 from .*my-look/);
       await page.view({ width: 1600, height: 1000, dark: true });
       await page.goto(server.url);
       await page.until(`document.documentElement.dataset.ready === "true"`);

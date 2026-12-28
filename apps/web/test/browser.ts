@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { removeDir } from "../../../packages/versions/src/remove.ts";
+import { askFirst, expectPageError, pageError } from "./page-errors.ts";
 
 export { removeDir };
 
@@ -93,6 +94,10 @@ export type Page = {
   cut(part: string): Promise<void>;
   /** Runs `script` in every page loaded from now on, before the page's own. */
   first(script: string): Promise<void>;
+  /** Says this test makes the page log an error like `like`; one it never logs fails the test (page-errors.ts). */
+  expectError(like: RegExp): void;
+  /** Says the page may log an error like `like` in this test, for one that comes only if it's quick enough. */
+  allowError(like: RegExp): void;
   /** Closes the page, so nothing it has pending runs after the next test starts. */
   close(): Promise<void>;
   shot(path: string): Promise<void>;
@@ -130,7 +135,10 @@ const ANSWER = 30_000;
 
 /** Keeps what `Heard` holds. */
 function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
-  const error = (text: string) => errors.push(text.slice(0, 500)) > 10 && errors.shift();
+  const error = (text: string) => {
+    pageError(text.slice(0, 500));
+    if (errors.push(text.slice(0, 500)) > 10) errors.shift();
+  };
   const id = e.requestId ?? "";
   if (method === "Network.requestWillBeSent")
     pending.set(id, `${e.request?.method} ${e.request?.url.slice(0, 200)}`);
@@ -222,6 +230,8 @@ export async function launch(): Promise<{
       input.write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
     });
 
+  /** Each page's way out of the check after a test, for when Chrome closes. */
+  const asks: (() => void)[] = [];
   const open = async (url: string): Promise<Page> => {
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", {
       url: "about:blank",
@@ -261,6 +271,8 @@ export async function launch(): Promise<{
     });
     await send("Runtime.enable", {}, s);
     await send("Network.enable", {}, s);
+    const answered = askFirst(() => send("Runtime.evaluate", { expression: "0" }, s));
+    asks.push(answered);
     const page: Page = {
       eval: async <T>(expression: string) => {
         const r = await send<{ result: { value: T }; exceptionDetails?: { text: string } }>(
@@ -375,7 +387,10 @@ export async function launch(): Promise<{
         await send("Page.enable", {}, s);
         await send("Page.addScriptToEvaluateOnNewDocument", { source }, s);
       },
+      expectError: (like) => expectPageError(like, true),
+      allowError: (like) => expectPageError(like, false),
       close: async () => {
+        answered();
         await send("Target.closeTarget", { targetId }).catch(() => {});
       },
       shot: async (path) => {
@@ -389,6 +404,7 @@ export async function launch(): Promise<{
   };
 
   const close = async () => {
+    for (const answered of asks.splice(0)) answered();
     // A Chrome that has already exited, or never started, has no exit left to wait for.
     if (!gone && proc.exitCode === null && proc.signalCode === null) {
       const exited = new Promise((r) => proc.once("exit", r));
