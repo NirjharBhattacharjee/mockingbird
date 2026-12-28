@@ -1,14 +1,13 @@
-import { afterEach } from "bun:test";
-
 /**
  * Fails a test whose page logged an error the test didn't expect: a `console.error`, an uncaught
- * exception, a crash, or an answer of 400 or more. Preloaded by `bun test` (bunfig.toml), so it
+ * exception, a crash, or an answer of 400 or more. `page-errors.preload.ts` checks after every test, so it
  * holds for every test that opens a page, with nothing to call. A request that got no answer
  * isn't counted: a CI machine loses its network for a moment (#1068, #1276).
  *
  * An error is charged to the test that last drove its page, or, for an answer, the test that was
  * driving it when it was asked for. One that comes after that test has ended is charged to nobody,
- * never to the test after.
+ * never to the test after. So a test that shares a page with others calls it before it causes
+ * anything on it: until then an error there is charged to the test before.
  */
 
 type Expected = { like: RegExp; must: boolean; met: boolean };
@@ -57,11 +56,12 @@ export function wrong(errors: string[], expected: Expected[]): string[] {
   return said;
 }
 
-afterEach(async () => {
+/** Ends a test: throws what was wrong with its pages' errors, if anything was. */
+export async function endTest() {
   // A page that crashed, or whose Chrome is gone, never answers.
   const asked = Promise.allSettled([...watch.asks].map((ask) => ask()));
   if (watch.asks.size) await Promise.race([asked, Bun.sleep(1000)]);
   watch.test++;
   const said = wrong(watch.errors.splice(0), watch.expected.splice(0));
   if (said.length) throw new Error(said.join("\n"));
-});
+}

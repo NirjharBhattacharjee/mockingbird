@@ -101,6 +101,8 @@ export type Page = {
   /** Closes the page, so nothing it has pending runs after the next test starts. */
   close(): Promise<void>;
   shot(path: string): Promise<void>;
+  /** The page as it is now, as a PNG. */
+  png(): Promise<Buffer>;
 };
 
 type Event = {
@@ -412,8 +414,11 @@ export async function launch(): Promise<{
       },
       shot: async (path) => {
         await Bun.sleep(150); // let a transition finish
+        writeFileSync(path, await page.png());
+      },
+      png: async () => {
         const { data } = await send<{ data: string }>("Page.captureScreenshot", {}, s);
-        writeFileSync(path, Buffer.from(data, "base64"));
+        return Buffer.from(data, "base64");
       },
     };
     await page.goto(url);

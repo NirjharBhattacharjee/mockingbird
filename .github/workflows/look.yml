@@ -1,0 +1,55 @@
+name: look
+
+# Says on each PR whether its look needs the owner's approval, as the `look` commit status. A PR
+# that can't change the page passes at once; any other waits for `bun run look <PR>`, which shows
+# the owner each changed screen and posts their answer. As in tier0-review, there's no checkout,
+# so a PR can't edit this or run its own code to approve itself. The job isn't called `look`: its
+# check would then count as the status.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: look-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  look-needed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
+          if [ "$(jq -r '.head.sha' <<< "$pr")" != "$HEAD_SHA" ]; then
+            echo "Skipping: the PR has a newer commit, with a run of its own."
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add // []')"
+          state=pending
+          description="Waiting for the owner: bun run look $PR_NUMBER"
+          # What the page is built from. A list that isn't whole counts as touching it.
+          if [ "$(jq 'length' <<< "$files")" -eq "$(jq '.changed_files' <<< "$pr")" ] && jq -e '
+            all(.[] | .filename, (.previous_filename // empty);
+              test("^(apps/web/(?!test/|look/)|packages/(wire|agents|grade)/|bun\\.lock$|package\\.json$)") | not)
+          ' <<< "$files" > /dev/null; then
+            state=success
+            description="No screen can have changed"
+          else
+            # The owner's answer may already be in.
+            said="$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/status" | jq 'any(.statuses[]; .context == "look")')"
+            if [ "$said" = true ]; then exit 0; fi
+          fi
+          gh api -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \
+            -f "state=$state" -f context=look -f "description=$description"

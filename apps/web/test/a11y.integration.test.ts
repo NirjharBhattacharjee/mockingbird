@@ -1,75 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { scan } from "./axe.ts";
-import { dockShows, type launch, type Page, sideShows } from "./browser.ts";
+import type { launch } from "./browser.ts";
+import { DIALOG, dock, press, SIZES } from "./screens.ts";
 import { servePage } from "./serve.ts";
 
 /**
  * Every main screen of the page, on the fake (`?fake`), looked over by axe-core: light and dark,
  * at a desk's width and a phone's.
  */
-
-const DIALOG = `document.querySelector('[role="dialog"]')`;
-const press = (label: string) => async (page: Page) => {
-  await page.until(`document.querySelector('button[aria-label^="${label}"]')`);
-  await page.eval(`document.querySelector('button[aria-label^="${label}"]').click()`);
-};
-/** Opens a menu as the keyboard does; a scripted click doesn't. */
-const menu = (button: string) => async (page: Page) => {
-  await page.until(`document.querySelector('${button}')`);
-  await page.eval(
-    `document.querySelector('${button}').dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
-  );
-  await page.until(`document.querySelector('[role="menu"]')`);
-};
-const dock = (name: string, shown: string) => async (page: Page) => {
-  await dockShows(page, name);
-  await page.until(`document.querySelector("#dock-panel ${shown}")`);
-};
-const side = (name: string) => async (page: Page) => {
-  await page.click("Tabs", "header button");
-  await sideShows(page, name);
-};
-const dialog = (open: (page: Page) => Promise<void>) => async (page: Page) => {
-  await open(page);
-  await page.until(DIALOG);
-};
-
-type Screen = { name: string; at: string; go?: (page: Page) => Promise<void>; within?: string };
-const DESK: Screen[] = [
-  { name: "welcome", at: "" },
-  { name: "conversation", at: "#t1" },
-  { name: "video", at: "#t2", go: dock("Video", "button") },
-  { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
-  { name: "review", at: "#t2", go: dock("Review", "button") },
-  { name: "library", at: "#t2", go: dock("Library", "button") },
-  { name: "settled", at: "#t2", go: press("Settled threads") },
-  { name: "settings", at: "#t2", go: dialog(press("Settings")) },
-  { name: "new project", at: "#t2", go: dialog((page) => page.click("New project")) },
-  {
-    name: "thread menu",
-    at: "#t2",
-    go: menu('button[aria-label^="More for Colour pass"]'),
-    within: '[role="menu"]',
-  },
-  { name: "dock menu", at: "#t2", go: menu("#dock-menu"), within: '[role="menu"]' },
-];
-const PHONE: Screen[] = [
-  { name: "welcome", at: "" },
-  { name: "conversation", at: "#t1" },
-  { name: "list", at: "#t2", go: press("Show projects") },
-  { name: "video", at: "#t2", go: side("Video") },
-  { name: "review", at: "#t2", go: side("Review") },
-  { name: "library", at: "#t2", go: side("Library") },
-  { name: "colour", at: "#t2", go: side("Colour") },
-  {
-    name: "settings",
-    at: "#t2",
-    go: async (page) => {
-      await press("Show projects")(page);
-      await dialog(press("Settings"))(page);
-    },
-  },
-];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -160,10 +98,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
     expect(seen.size).toBeGreaterThan(90);
   }, 60_000);
 
-  for (const [width, height, screens] of [
-    [1440, 900, DESK],
-    [390, 844, PHONE],
-  ] as const) {
+  for (const { width, height, screens } of SIZES) {
     for (const { name, at, go, within } of screens) {
       for (const dark of [false, true]) {
         test(`${name} at ${width} px, ${dark ? "dark" : "light"}`, async () => {

@@ -18,6 +18,7 @@ Stop and flag before crossing any of these — never implement a suggestion that
 - **Branch from `origin/staging`** in an isolated worktree (`.worktrees/`, branch `agent/<name>`). Never commit directly to `main` or `staging`, and never use plain `--force` (only `--force-with-lease` on your own task branch).
 - **Keep PRs scoped** (under 30 files target, hard cap 100; flat or stacked at most 1 level deep). Regenerate `bun.lock` instead of hand-merging it.
 - **Prove changes with measured evidence:** run `bun scripts/proof-card.ts` to emit the 10-line Proof Card (`Before`/`After` numbers or local daily digest stills; `n/a` is fine for refactors/docs). Never upload private footage or push image branches to the repo.
+- **The look is the owner's to approve:** a PR that can change the page waits on the `look` status. From a checkout of its head run `bun run look <PR>`, which opens each changed screen, before and after, in the owner's browser and posts their answer. An agent never answers it, never posts a `look` status any other way, and never merges while it's pending or failed. Rejections come back as a PR comment.
 - **Docs:** update user-facing docs only when changing user-facing behavior, tool contracts, security/privacy, or database schema — not for internal refactors.
 - **File size (`scripts/file-size.ts`):** 200 lines for entry points/tool handlers, 600 for tests, 500 for everything else; motion style files are exempt.
 
@@ -35,7 +36,7 @@ Stop and flag before crossing any of these — never implement a suggestion that
 | Claude Desktop bundle (ffmpeg) | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` |
 | Go CLI | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` |
 
-Run `bun run test:integration` locally for changes to `packages/{audio,vad,asr,captions,motion}`, editing tools, or integration tests. Every `bun test` run isolates `MOCKINGBIRD_HOME` and `MOCKINGBIRD_PROJECTS` via `scripts/test-home.ts`. A workspace page that logs an error fails its test unless the test calls `page.expectError` (`apps/web/test/page-errors.ts`), and `a11y.integration.test.ts` scans every main screen: add a new screen to its list.
+Run `bun run test:integration` locally for changes to `packages/{audio,vad,asr,captions,motion}`, editing tools, or integration tests. Every `bun test` run isolates `MOCKINGBIRD_HOME` and `MOCKINGBIRD_PROJECTS` via `scripts/test-home.ts`. A workspace page that logs an error fails its test unless the test calls `page.expectError` (`apps/web/test/page-errors.ts`), and `a11y.integration.test.ts` scans every main screen: add a new screen to `apps/web/test/screens.ts`.
 
 ## Docs map
 

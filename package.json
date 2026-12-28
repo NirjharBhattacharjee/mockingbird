@@ -25,6 +25,7 @@
     "kit": "bun build plugin/skills/motion-graphics/kit.ts --target=browser --outfile plugin/skills/motion-graphics/kit.js && bun build plugin/skills/motion-graphics/styles/index.ts --target=browser --outfile plugin/skills/motion-graphics/styles.js",
     "styles": "bun scripts/styles-index.ts && bun run kit",
     "build:web": "bun apps/web/build.ts",
+    "look": "bun apps/web/look/index.ts",
     "mcpb": "bun scripts/mcpb.ts"
   },
   "devDependencies": {
