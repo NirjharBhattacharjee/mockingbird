@@ -389,7 +389,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const chrome = await launch();
         try {
           const page = await chrome.open(first.url);
-          page.expectError(/^403 from /); // the old link, once it has started again
+          page.expectError(/^403 from http:\/\/[^/]+\/(api\/state)?$/); // the old link, once it has started again
           const status = `(document.querySelector('main > [role="status"]')?.innerText ?? "")`;
           const off = (label: string) =>
             page.eval<boolean>(

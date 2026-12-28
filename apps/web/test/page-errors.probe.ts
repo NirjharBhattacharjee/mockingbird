@@ -8,13 +8,15 @@ let chrome: Awaited<ReturnType<typeof launch>>;
 let close: (() => Promise<void>) | undefined;
 let url = "";
 beforeAll(async () => {
-  const served = await serve((req) =>
-    new URL(req.url).pathname === "/broken"
+  const served = await serve(async (req) => {
+    const { pathname } = new URL(req.url);
+    if (pathname === "/slow") await Bun.sleep(300);
+    return pathname === "/broken" || pathname === "/slow"
       ? new Response("no", { status: 500 })
       : new Response("<!doctype html><link rel=icon href=data:,>", {
           headers: { "content-type": "text/html" },
-        }),
-  );
+        });
+  });
   ({ chrome, close } = served);
   url = `http://127.0.0.1:${served.server.port}/`;
 });
@@ -46,4 +48,18 @@ test("passes: an error expected, and one allowed that doesn't come", async () =>
 test("passes: nothing carries over from the tests before", async () => {
   const page = await chrome.open(url);
   expect(await page.eval<number>("1 + 1")).toBe(2);
+});
+
+let shared: Awaited<ReturnType<typeof chrome.open>>;
+test("passes: a page left open, with a request and a timer that fail once it's over", async () => {
+  shared = await chrome.open(url);
+  await shared.eval(`void fetch("/slow")`);
+  await shared.eval(`void setTimeout(() => console.error("too late"), 300)`);
+});
+test("passes: the test after, which those errors aren't charged to", async () => {
+  const page = await chrome.open(url);
+  await page.eval("new Promise((r) => setTimeout(r, 600))");
+});
+test("fails: an error on a page an earlier test opened", async () => {
+  await shared.eval(`console.error("said by the shared page")`);
 });

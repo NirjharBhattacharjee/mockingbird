@@ -5,10 +5,16 @@ import { afterEach } from "bun:test";
  * exception, a crash, or an answer of 400 or more. Preloaded by `bun test` (bunfig.toml), so it
  * holds for every test that opens a page, with nothing to call. A request that got no answer
  * isn't counted: a CI machine loses its network for a moment (#1068, #1276).
+ *
+ * An error is charged to the test that last drove its page, or, for an answer, the test that was
+ * driving it when it was asked for. One that comes after that test has ended is charged to nobody,
+ * never to the test after.
  */
 
 type Expected = { like: RegExp; must: boolean; met: boolean };
 type Watch = {
+  /** Which test is running, counted from 0. What a `beforeAll` does counts as the first test's. */
+  test: number;
   errors: string[];
   expected: Expected[];
   /** Asks each open page something, so an error it has already logged is in before the check. */
@@ -17,11 +23,15 @@ type Watch = {
 
 // On globalThis: the preload and a test file needn't be given the same copy of this module.
 const store = globalThis as { __pageErrors?: Watch };
-store.__pageErrors ??= { errors: [], expected: [], asks: new Set() };
+store.__pageErrors ??= { test: 0, errors: [], expected: [], asks: new Set() };
 const watch = store.__pageErrors;
 
-/** Keeps an error a page logged, for the check after the test. */
-export const pageError = (text: string) => void watch.errors.push(text);
+export const testNow = () => watch.test;
+
+/** Keeps an error a page logged for the check after `test`, unless that test is over. */
+export function pageError(text: string, test: number) {
+  if (test === watch.test) watch.errors.push(text);
+}
 
 /** Lets this test's pages log errors like `like`. With `must`, the test fails if none comes. */
 export const expectPageError = (like: RegExp, must: boolean) =>
@@ -51,6 +61,7 @@ afterEach(async () => {
   // A page that crashed, or whose Chrome is gone, never answers.
   const asked = Promise.allSettled([...watch.asks].map((ask) => ask()));
   if (watch.asks.size) await Promise.race([asked, Bun.sleep(1000)]);
+  watch.test++;
   const said = wrong(watch.errors.splice(0), watch.expected.splice(0));
   if (said.length) throw new Error(said.join("\n"));
 });

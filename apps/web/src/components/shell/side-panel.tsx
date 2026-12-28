@@ -165,6 +165,7 @@ export function SidePanel(props: {
                   title={`Close ${name}`}
                   className="mr-1 grid size-6 shrink-0 place-items-center rounded opacity-60 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => set((l) => closeTab(l, t.id))}
+                  onKeyDown={keys}
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { removeDir } from "../../../packages/versions/src/remove.ts";
-import { askFirst, expectPageError, pageError } from "./page-errors.ts";
+import { askFirst, expectPageError, pageError, testNow } from "./page-errors.ts";
 
 export { removeDir };
 
@@ -121,6 +121,10 @@ type Heard = {
   pending: Map<string, string>;
   /** Its last requests that got no answer, each with Chrome's reason. */
   failed: { what: string; type?: string; why: string }[];
+  /** The test each request it's waiting on was asked in, by its id. */
+  asked: Map<string, number>;
+  /** The test that last drove it. */
+  test: number;
 };
 
 /**
@@ -134,20 +138,21 @@ const OFFLINE = /^net::ERR_(NETWORK_CHANGED|INTERNET_DISCONNECTED|NO_BUFFER_SPAC
 const ANSWER = 30_000;
 
 /** Keeps what `Heard` holds. */
-function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
+function heed(method: string, e: Event, heard: Heard) {
+  const { errors, pending, failed, asked } = heard;
+  const id = e.requestId ?? "";
   const error = (text: string) => {
-    pageError(text.slice(0, 500));
+    pageError(text.slice(0, 500), asked.get(id) ?? heard.test);
     if (errors.push(text.slice(0, 500)) > 10) errors.shift();
   };
-  const id = e.requestId ?? "";
-  if (method === "Network.requestWillBeSent")
+  if (method === "Network.requestWillBeSent") {
     pending.set(id, `${e.request?.method} ${e.request?.url.slice(0, 200)}`);
+    asked.set(id, heard.test);
+  }
   if (method === "Network.loadingFailed") {
     const what = pending.get(id) ?? "a request from before";
     if (failed.push({ what, type: e.type, why: e.errorText ?? "" }) > 10) failed.shift();
   }
-  if (method === "Network.loadingFinished" || method === "Network.loadingFailed")
-    pending.delete(id);
   if (method === "Network.responseReceived" && (e.response?.status ?? 0) >= 400)
     error(`${e.response?.status} from ${e.response?.url}`);
   if (method === "Runtime.consoleAPICalled" && e.type === "error")
@@ -156,6 +161,10 @@ function heed(method: string, e: Event, { errors, pending, failed }: Heard) {
   if (method === "Inspector.targetCrashed") error("the page crashed");
   if (method === "Runtime.exceptionThrown")
     error(e.exceptionDetails?.exception?.description ?? e.exceptionDetails?.text ?? "");
+  if (method === "Network.loadingFinished" || method === "Network.loadingFailed") {
+    pending.delete(id);
+    asked.delete(id);
+  }
 }
 
 /** A page expression: the address, and the text of each panel and dialog on screen. */
@@ -254,11 +263,19 @@ export async function launch(): Promise<{
         s,
       );
     await media(false);
-    const { errors, pending, failed }: Heard = { errors: [], pending: new Map(), failed: [] };
+    const state: Heard = {
+      errors: [],
+      pending: new Map(),
+      failed: [],
+      asked: new Map(),
+      test: testNow(),
+    };
+    const { errors, pending, failed } = state;
     let cut: string | undefined;
     heard.set(s, (method, params) => {
       const e = params as Event;
-      heed(method, e, { errors, pending, failed });
+      heed(method, e, state);
+      if (method === "Inspector.targetCrashed") answered(); // it has no answer to wait for
       if (method !== "Fetch.requestPaused") return;
       const { requestId } = e;
       const fails = cut !== undefined && e.request?.url.includes(cut);
@@ -400,7 +417,15 @@ export async function launch(): Promise<{
       },
     };
     await page.goto(url);
-    return page;
+    // Whatever a test does with the page makes what it logs next that test's.
+    const driven = Object.entries(page).map(([name, act]) => [
+      name,
+      (...args: unknown[]) => {
+        state.test = testNow();
+        return (act as (...args: unknown[]) => unknown)(...args);
+      },
+    ]);
+    return Object.fromEntries(driven) as Page;
   };
 
   const close = async () => {

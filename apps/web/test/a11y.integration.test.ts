@@ -54,11 +54,21 @@ const DESK: Screen[] = [
   { name: "dock menu", at: "#t2", go: menu("#dock-menu"), within: '[role="menu"]' },
 ];
 const PHONE: Screen[] = [
+  { name: "welcome", at: "" },
   { name: "conversation", at: "#t1" },
   { name: "list", at: "#t2", go: press("Show projects") },
   { name: "video", at: "#t2", go: side("Video") },
   { name: "review", at: "#t2", go: side("Review") },
   { name: "library", at: "#t2", go: side("Library") },
+  { name: "colour", at: "#t2", go: side("Colour") },
+  {
+    name: "settings",
+    at: "#t2",
+    go: async (page) => {
+      await press("Show projects")(page);
+      await dialog(press("Settings"))(page);
+    },
+  },
 ];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
@@ -111,6 +121,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
     })()`);
     const seen = new Set<number>();
     const bad: string[] = [];
+    let last = -1;
+    let round = false;
     for (let n = 0; n < 300; n++) {
       await page.key("Tab");
       const stop = await page.eval<{ id: number; name: string; ok: boolean } | null>(`(() => {
@@ -119,24 +131,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
         if (!stops.has(e)) stops.set(e, stops.size);
         const r = e.getBoundingClientRect();
         const inSight = r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+        const id = stops.get(e);
+        // Tab goes through a video's own controls, which Chrome draws and marks, with the video
+        // the active element all along. Focused again it would start from the first of them.
+        if (e.tagName === "VIDEO") return { id, name: "VIDEO", ok: inSight };
         const focused = drawn(e);
         e.blur();
         const marked = drawn(e) !== focused;
         e.focus({ preventScroll: true });
         return {
-          id: stops.get(e),
+          id,
           name: e.tagName + " " + (e.ariaLabel || e.id || e.innerText?.slice(0, 40)),
           ok: inSight && marked,
         };
       })()`);
       if (!stop) continue; // the page's own edge, before it goes round
-      if (seen.has(stop.id)) break;
+      if (stop.id === last) continue; // still in the video
+      last = stop.id;
+      round = seen.size > 1 && stop.id === 0;
+      if (round) break;
       seen.add(stop.id);
       if (!stop.ok) bad.push(stop.name);
     }
     await page.close();
     expect(bad).toEqual([]);
-    expect(seen.size).toBeGreaterThan(20);
+    // Back at the first stop: nothing on the way kept the keyboard.
+    expect(round).toBe(true);
+    expect(seen.size).toBeGreaterThan(90);
   }, 60_000);
 
   for (const [width, height, screens] of [
