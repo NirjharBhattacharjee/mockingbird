@@ -40,11 +40,12 @@ export type Order = Omit<Ask, "film"> & {
 /** Clips in one room, one light and one camera setting, and how to grade them. */
 export type Place = Order & { clips: string[] };
 
-/** A shot with what a call says of its camera in its own settings. It's taken out under the camera's own roll-off, as it went in. */
+/** A shot with what a call says of its camera in its own settings. It's taken out under the camera's own roll-off, as it went in: as much of one as somebody set, or all of it. */
 function told<S extends { base: Grade }>(shot: S, camera: Partial<Grade> = {}): S {
   const base = { ...shot.base, ...camera };
   const light = base.exposure || base.temperature || base.tint;
-  return { ...shot, base: { ...base, rolloff: light && base.input === "rec709" ? 1 : 0 } };
+  const rolloff = light && base.input === "rec709" ? base.rolloff || 1 : 0;
+  return { ...shot, base: { ...base, rolloff } };
 }
 
 /** Every film on each shot, side by side, for the agent and the user to choose from. */

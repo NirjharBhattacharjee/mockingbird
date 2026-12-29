@@ -138,28 +138,44 @@ export function sceneWords(scene: Scene, asked: Asked) {
 /**
  * How many stops darker or lighter than most clips a scene may read before something in it has to
  * explain that. Of 79 clips, 13% read darker as they came and 8% lighter; made 1 to 2 stops too dark
- * 81% do, and 0.7 to 1.5 too light 66%.
+ * 78% do, and 0.7 to 1.5 too light 62%.
  */
-const FAR = { dark: -0.8, light: 0.6 };
-/** Why a scene may have been made too dark or too bright, `exposure` said or not: only 0 says it's right. */
+const FAR = { dark: -0.9, light: 0.8 };
+/** Past this many there's no number to give: it's a night, a title or a blank wall, or there's too little left in it. */
+const MOST = 3;
+/** How far off most clips a picture is (`stopsOff`), in words. */
+export function stopsWords(off: number): string {
+  const by = Math.abs(off) > MOST ? `more than ${MOST}` : Math.abs(off).toFixed(1);
+  if (by === "0.0") return "as light as most";
+  return `${by} stops ${off > 0 ? "lighter" : "darker"} than most`;
+}
+
+/** What may have made a scene dark or bright, `exposure` said or not, which only somebody who sees it can tell. */
 function brightDoubt(
   { before, after, shots }: Scene,
   { camera, alone }: Asked,
 ): string | undefined {
   if (camera?.exposure === 0) return;
-  const own = shots[0]?.base.exposure ?? 0;
-  const off = stopsOff(before);
+  const { exposure: own, input } = shots[0]?.base ?? GRADE_DEFAULTS;
+  const off = stopsOff(before, input);
   const [was, is] = [before.q[6] as number, after.q[6] as number];
   const up = is > 1.3 * was ? (2.4 * Math.log2(is / was)).toFixed(1) : undefined;
-  if (off >= FAR.dark && off <= FAR.light && !up) return;
-  const how = `${own ? `With \`exposure\` ${Number(own.toFixed(2))} it's` : "It came"} ${Math.abs(off).toFixed(1)} stops`;
-  const back = `\`exposure\` ${(own - off).toFixed(1)} ${alone ? "in `base`" : "on these clips"} puts all of it back, and 0 says it's right as it is`;
+  const where = alone ? "with `rolloff: 1` in `base`" : "on these clips";
+  const all = own - off;
+  // 0 is no answer to one that has an exposure: it would take that off.
+  const right = own || alone ? "" : "; 0 says it's right as it is";
+  const back =
+    Math.abs(off) > MOST || Math.abs(all) > 5
+      ? ""
+      : ` \`exposure\` ${all.toFixed(1)} ${where} puts all of it back${right}.`;
+  const how = `${own ? `With \`exposure\` ${Number(own.toFixed(2))} it's` : "It came"} ${stopsWords(off)} clips`;
   if (off > FAR.light)
-    return `${how} lighter than most clips. Unless a bright sky, fog, snow or a white wall fills the picture, the camera did that: ${back}. What burnt out stays white.`;
+    return `${how}: a bright sky, fog, snow or a white wall filling the picture, or a camera set too bright.${back}`;
+  if (off >= FAR.dark && !up) return;
   const first =
     off < FAR.dark
-      ? `${how} darker than most clips${up ? `, and the grade brought it up ${up}` : ""}. Unless it's night or something dark fills the picture, the camera did that: ${back}.`
-      : `Nothing in it was bright, so the grade brought it up ${up} stops. A day shot made too dark wants \`exposure\`, in stops, ${alone ? "in `base`" : "on these clips"}.`;
+      ? `${how}: a night, a light in the picture, something dark filling it, or a camera set too dark.${up ? ` The grade brought it up ${up}.` : ""}${back}`
+      : `Nothing in it was bright, so the grade brought it up ${up} stops. A day shot made too dark wants \`exposure\`, in stops, ${where}.`;
   return `${first} A night or a fog that's meant to be like that wants a lower \`strength\`, or film "moody"; look for noise too.`;
 }
 

@@ -4,7 +4,9 @@
  */
 
 import { displayToOklab, isSkinRgb, luma, SKIN_MIN, toLch, toLinear } from "./colour.ts";
+import type { Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
+import { unrolled } from "./pixel.ts";
 import { some } from "./solve.ts";
 import { median, quantiles } from "./stats.ts";
 import type { Face, Samples } from "./types.ts";
@@ -323,13 +325,19 @@ const MOST_CLIPS = [
   [5, 0.835],
 ] as const;
 /**
- * How many stops lighter than most clips a picture is, or darker, under 0.
- * Only somebody who sees it knows whether it's a camera set wrong, a night, or
- * a white room.
+ * How many stops lighter than most clips a picture is, or darker, under 0. It's
+ * counted where light adds up, behind the curve its `input` is shown through, so
+ * it's what `exposure` takes, and one that's sent moves it by as much. Only
+ * somebody who sees the picture knows whether it's a camera set wrong, a night,
+ * or a white room.
  */
-export const stopsOff = ({ q }: Pick<Tones, "q">) =>
-  MOST_CLIPS.reduce((n, [i, y]) => n + 2.4 * Math.log2(Math.max(0.01, q[i] as number) / y), 0) /
-  MOST_CLIPS.length;
+export function stopsOff({ q }: Pick<Tones, "q">, input: Grade["input"] = "rec709"): number {
+  const light = unrolled(input);
+  const off = MOST_CLIPS.map(
+    ([i, y]) => 2.4 * Math.log2(Math.max(0.01, light(q[i] as number)) / light(y)),
+  );
+  return off.reduce((a, b) => a + b) / off.length;
+}
 
 /** How much of `rgb`'s first `n` is as light as paper, 1 from a sixteenth of it up: a blown sky or a white backdrop turns grey under a vignette. */
 export function burnt(rgb: ArrayLike<number>, n: number): number {

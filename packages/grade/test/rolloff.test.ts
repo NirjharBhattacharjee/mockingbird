@@ -3,6 +3,7 @@ import { gradePixel } from "../src/bake.ts";
 import { lightOf } from "../src/film-read.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
+import { unrolled } from "../src/pixel.ts";
 import { rolloffOf } from "../src/rolloff.ts";
 
 const grade = (g: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...g });
@@ -90,4 +91,18 @@ test("alone it does nothing, and a log input has its own", () => {
   expect(gradePixel(c, grade({ rolloff: 1 }))).toEqual(c);
   const log = { input: "slog3", temperature: 40, exposure: 0.5 } as const;
   expect(gradePixel(c, grade({ ...log, rolloff: 1 }))).toEqual(gradePixel(c, grade(log)));
+});
+
+test("a reading taken back out of the curve is what takes the cast out, off a camera's white and off log", () => {
+  const seen = cast(0.88, -0.8);
+  expect(warmth(seen)).toBeGreaterThan(-0.6);
+  expect(warmth(seen.map(unrolled("rec709")) as V3)).toBeCloseTo(-0.8, 6);
+  const log: V3 = [0.75, 0.74, 0.7];
+  const shown = gradePixel(log, grade({ input: "slog3" }));
+  expect(Math.max(...shown)).toBeWithin(0.85, 0.95);
+  const left = ({ warm, green }: ReturnType<typeof lightOf>) =>
+    lightOf(gradePixel(log, grade({ input: "slog3", temperature: -100 * warm, tint: 200 * green })))
+      .warm;
+  expect(left(lightOf(shown.map(unrolled("slog3")) as V3))).toBeCloseTo(0, 6);
+  expect(left(lightOf(shown))).toBeGreaterThan(0.1);
 });

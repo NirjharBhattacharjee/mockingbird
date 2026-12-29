@@ -140,35 +140,57 @@ test("a face's hue is never minus nothing", () => {
   expect(skinWords({ ...skin, hue: -12.4 })).toBe("-12° 0.026 0.39");
 });
 
-const doubtsOf = async (up: number, args: Record<string, unknown> = {}, kind?: object) => {
-  const seen = { ...clip("c1", "a", { up }), ...(kind ? { kind } : {}) } as Seen;
+const doubtsOf = async (
+  up: number,
+  args: Record<string, unknown> = {},
+  { alone = false, ...more }: { alone?: boolean; kind?: object } = {},
+) => {
+  const seen = { ...clip("c1", "a", { up }), ...more } as Seen;
   const [scene] = await place([seen], args);
-  return (sceneWords(scene as Scene, orderOf(args)).doubts ?? []).join();
+  return (sceneWords(scene as Scene, { ...orderOf(args), alone }).doubts ?? []).join();
 };
 
-test("a picture darker or lighter than most says by how much, until its exposure is said to be right", async () => {
+test("a picture darker or lighter than most says by how much and what can be why, until its exposure is said to be right", async () => {
+  const asks = (words: string) => words.match(/`exposure` (-?[\d.]+) (on|with)/)?.[1];
   const dark = await doubtsOf(-2);
-  expect(dark).toMatch(/^It came 2\.\d stops darker than most clips, and the grade brought it up/);
-  for (const says of ["Unless it's night", 'film "moody"', "`exposure` 2."])
-    expect(dark).toContain(says);
-  // Half of it said, the other half is still named, and all of it is what to send.
-  expect(await doubtsOf(-2, { exposure: 1 })).toMatch(
-    /^With `exposure` 1 it's 1\.\d stops darker.*`exposure` 2\.\d on these clips/,
+  expect(dark).toMatch(
+    /^It came 2\.\d stops darker than most clips: a night, a light in the picture/,
   );
-  expect(await doubtsOf(1.2)).toMatch(/^It came 0\.\d stops lighter.*`exposure` -0\.\d on these/);
-  for (const right of [{ exposure: 0 }, { exposure: 2.2 }]) {
+  for (const says of [
+    ...["or a camera set too dark. The grade brought it up 1.", ". `exposure` 2."],
+    ...["puts all of it back; 0 says it's right", 'film "moody"'],
+  ])
+    expect(dark).toContain(says);
+  // Half of it said, the other half is still named, and what to send is still the same number:
+  // 0 would take that half off again.
+  const half = await doubtsOf(-2, { exposure: 1 });
+  expect(half).toMatch(/^With `exposure` 1 it's 1\.\d stops darker/);
+  expect(asks(half)).toBe(asks(dark));
+  expect(half).not.toContain("0 says");
+  const light = await doubtsOf(1.2);
+  expect(light).toMatch(
+    /^It came 1\.\d stops lighter than most clips: a bright sky.*set too bright/,
+  );
+  expect(asks(light)).toMatch(/^-1\.\d$/);
+  for (const right of [{ exposure: 0 }, { exposure: 2.2 }])
     expect(await doubtsOf(-2, right)).not.toContain("darker than most");
-  }
+  // A file in no project has its settings in `base`, where 0 is what it had.
+  const alone = await doubtsOf(-2, {}, { alone: true });
+  expect(alone).toContain("with `rolloff: 1` in `base` puts all of it back. A night");
+  // So far off, a number would be made up, and could be more than `exposure` takes.
+  const black = await doubtsOf(-5);
+  expect(black).toMatch(/^It came more than 3 stops darker than most clips/);
+  expect(asks(black)).toBeUndefined();
   expect(await doubtsOf(-2, { film: "off", strength: 0, exposure: 0 })).toBe("");
   expect(await doubtsOf(0)).toBe("");
 });
 
 test("a flat picture may only be dim, and log has no stops to read", async () => {
   const signs = ["highlights stop at 0.450", "range only 0.350"];
-  const flat = await doubtsOf(-2, {}, { kind: "ambiguous", signs });
+  const flat = await doubtsOf(-2, {}, { kind: { kind: "ambiguous", signs } });
   expect(flat).toContain("c1: flat and dull (highlights stop at 0.450, range only 0.350): haze");
   expect(flat).toContain("darker than most clips");
-  const log = await doubtsOf(-2, {}, { kind: "log", confidence: 0.8, signs });
+  const log = await doubtsOf(-2, {}, { kind: { kind: "log", confidence: 0.8, signs } });
   expect(log).toContain("c1: footage: log (confidence 80%");
   expect(log).not.toContain("most clips");
 });

@@ -68,8 +68,9 @@ Three kinds of evidence, each for what it can show:
    1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
    stops of warmth and of green. The film's own warmth still goes on top.
 
-   Both `cast` and `exposure` set the clip's `rolloff`, so what they take out
-   fades toward white as the camera's own curve faded it ([below](#a-cameras-roll-off)).
+   Both `cast` and `exposure` set the clip's `rolloff` to 1, unless it has one
+   already, so what they take out fades toward white as the camera's own curve
+   faded it ([below](#a-cameras-roll-off)).
    The part of a big cast that's in the fit's gains doesn't fade, and what a
    cast burnt out in one channel has no colour to bring back, so a white beach
    2 stops too blue still comes out yellow.
@@ -103,22 +104,27 @@ place, so a later call without `places` shares by file and light again.
 **How bright a picture is as its camera made it.** `stopsOff` reads it against
 79 of the blind comparison's clips, those that aren't log or a drawing: the
 mean of how far its luma's 50th, 75th and 95th percentiles are from their
-medians, 0.43, 0.61 and 0.835, in stops. Half of the clips read within 0.4.
+medians, 0.43, 0.61 and 0.835, in stops. They're counted where light adds up,
+behind the camera's roll-off or a log input's display curve, so an `exposure`
+that's sent moves the reading by as much. Half of the clips read within 0.4.
 The same clips made too dark or too light, with a camera's soft shoulder:
 
-| Clips | Read more than 0.8 darker | More than 0.6 lighter | Of those, right within half a stop when all of it is sent back |
+| Clips | Read more than 0.9 darker | More than 0.8 lighter | Of those, right within half a stop when all of it is sent back |
 |---|---|---|---|
 | as they came | 13% | 8% | |
-| 1 to 2 stops too dark | 81% | | 66% |
-| 0.7 to 1.5 stops too light | | 66% | 81% |
+| 1 to 2 stops too dark | 78% | | 67% |
+| 0.7 to 1.5 stops too light | | 62% | 83% |
+
+Read off the levels as shown instead it finds about as many, but falls 0.3 of a
+stop short on the light ones, where this falls 0.1.
 
 A model fitted to more percentiles and the burnt share did no better on clips
 it hadn't seen. The good clips that read far off are a night, a dark wall, a
 deep sky or a screen, so it takes somebody who sees the picture: past those
-limits a doubt says by how much and what `exposure` would put it back, and
-`exposure: 0` says it's right. Half of the 24 clips with a face have it at a
-luma of 0.34 to 0.50. A flat, dull picture can be haze or too little light as
-well as log, and its doubt says so.
+limits a doubt says by how much, what can be why and what `exposure` would put
+it back, and `exposure: 0` says it's right. Past 3 stops it gives no number.
+Half of the 24 clips with a face have it at a luma of 0.34 to 0.50. A flat, dull
+picture can be haze or too little light as well as log, and its doubt says so.
 
 ### A camera's roll-off
 

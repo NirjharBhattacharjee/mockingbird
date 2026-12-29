@@ -17,6 +17,18 @@ import { warpOf } from "./warp.ts";
 const WHITE = 6;
 const filmic = (x: number) => (x <= 0 ? 0 : (x * (1 + x / WHITE ** 2)) / (1 + x));
 
+/**
+ * A level of a picture back to where its light adds up, which is where a cast went in and is
+ * taken out: out of the roll-off most cameras have, or of what `filmic` does to a log input.
+ */
+export function unrolled(input: Grade["input"]): (v: number) => number {
+  const camera = rolloffOf(1);
+  if (input === "rec709" && camera) return camera.off;
+  const scene = (y: number) =>
+    (WHITE ** 2 * (y - 1 + Math.sqrt((1 - y) ** 2 + (4 * y) / WHITE ** 2))) / 2;
+  return (v) => scene(v ** 2.4) ** (1 / 2.4);
+}
+
 const C = [0, 1, 2] as const;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 

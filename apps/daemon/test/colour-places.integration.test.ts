@@ -190,11 +190,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     const more = projectOf("cast-more", [
       { path: blue, effects: effects({ input: "slog3" }) },
       { path: blue, effects: effects({ temperature: 40 }) },
+      { path: blue, effects: effects({ temperature: 40, rolloff: 0.5 }) },
     ]);
-    await grade({ project: more, places: [{ clips: ["c1"], cast }, { clips: ["c2"] }] });
+    const c3 = { clips: ["c3"], cast };
+    await grade({ project: more, places: [{ clips: ["c1"], cast }, { clips: ["c2"] }, c3] });
     expect(of(more, "c1")).toMatchObject({ temperature: 100 });
     expect(of(more, "c2")).toMatchObject({ temperature: 40 });
     for (const id of ["c1", "c2"]) expect(of(more, id)).not.toHaveProperty("rolloff");
+    // How much of it somebody chose is theirs too, until there's no light left to fade.
+    expect(of(more, "c3")).toMatchObject({ temperature: 100, rolloff: 0.5 });
+    await grade({ project: more, ...c3, cast: {} });
+    expect(of(more, "c3")).not.toHaveProperty("rolloff");
   }, 60_000);
 
   test("before is the clip as the call found it, as the sheet has it, and not with its cast and exposure in", async () => {

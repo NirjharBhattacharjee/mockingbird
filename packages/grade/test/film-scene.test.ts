@@ -57,8 +57,16 @@ test("shots in one light are told from shots in another", () => {
 
 test("a picture is so many stops lighter or darker than most clips, by its middle and light tones", () => {
   const most = [0, 0, 0, 0.43, 0.61, 0.835, 1];
-  const by = (stops: number) => stopsOff({ q: most.map((y) => y * 2 ** (stops / 2.4)) });
-  for (const stops of [-2, 0, 0.7]) expect(by(stops)).toBeCloseTo(stops, 5);
+  const read = (q: number[], g: Partial<Grade>) => {
+    const as = { ...GRADE_DEFAULTS, ...g };
+    return stopsOff({ q: q.map((y) => through([y, y, y], as)[0]) }, as.input);
+  };
+  // In the stops `exposure` takes: one that's sent moves the reading by as much.
+  for (const exposure of [-2, 0, 0.7])
+    expect(read(most, { exposure, rolloff: 1 })).toBeCloseTo(exposure, 5);
+  const log = (exposure: number) =>
+    read([0, 0, 0, 0.35, 0.42, 0.55, 0.6], { input: "slog3", exposure });
+  expect(log(1) - log(0)).toBeCloseTo(1, 5);
   // A dark wall behind somebody in good light is only part of the way there.
   expect(stopsOff({ q: most.with(3, 0.2) })).toBeWithin(-1, -0.8);
   expect(Number.isFinite(stopsOff({ q: most.map(() => 0) }))).toBe(true);
