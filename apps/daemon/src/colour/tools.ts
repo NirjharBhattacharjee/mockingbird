@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   checkGrade,
@@ -6,14 +7,14 @@ import {
   MATCH_RANGES,
   type MatchMode,
 } from "@mockingbird/grade";
-import { FILM_LIGHTS } from "@mockingbird/grade/film";
 import { seconds, within } from "../mcp/args.ts";
-import type { Tool } from "../mcp/types.ts";
+import type { Call, Tool } from "../mcp/types.ts";
 import { requireFile } from "../runtime.ts";
 import { INPUT } from "./colour.schema.ts";
 import { lutJob } from "./files.ts";
 import { type Ask, FILMS } from "./grade.ts";
 import { type MatchRequest, matchFiles, type Source } from "./match.ts";
+import { ids, orderOf, placesOf } from "./places.ts";
 import { gradeFile, gradeProject, type Order } from "./project.ts";
 import { metricWords } from "./report.ts";
 
@@ -48,15 +49,28 @@ function point(value: unknown): Ask["white"] {
   };
 }
 
-/** `clips`: nothing for all of them. Anything else that isn't a list of ids would grade them all too. */
-function ids(value: unknown): string[] | undefined {
-  if (value == null) return;
-  if (Array.isArray(value) && value.length && value.every((v) => typeof v === "string"))
-    return value;
-  throw new Error(`clips is a list of ids, such as ["c2"]; leave it out to grade them all.`);
-}
-
 const json = (v: unknown) => JSON.stringify(v, null, 2);
+
+/**
+ * The most one sheet may hold, in bytes. `show` takes a reply's first picture
+ * whatever its size, and a client that refuses the reply for it refuses a
+ * grade that's saved.
+ */
+const BIGGEST = 700_000;
+
+/** `reply` with its sheets put in as pictures too, as many as fit, and which ones those are. */
+function withSheets(reply: object, call?: Call) {
+  const { sheets = [] } = reply as { sheets?: string[] };
+  if (!call?.show || !sheets.length) return reply;
+  const label = (i: number) => `Sheet ${i + 1} of ${sheets.length}`;
+  const here = sheets.flatMap((file, i) =>
+    statSync(file).size <= BIGGEST && call.show?.(file, label(i)) ? [i + 1] : [],
+  );
+  const which = here.length ? `sheet ${here.join(", ")}` : "none";
+  const rest =
+    here.length < sheets.length ? "; no room for the rest, which are at their paths" : "";
+  return { ...reply, shown: `in this reply: ${which} of ${sheets.length}${rest}` };
+}
 
 /** The colour tools, with the match that `color_match` runs given, so a test can stand in for it. */
 export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof matchFiles>): Tool[] {
@@ -64,29 +78,27 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
     {
       name: "color_grade",
       description:
-        "Grade footage as a film's colourist would. Give it a `project` and one call grades every clip and saves it as one edit. It reads each clip's light, tones and faces, lets cuts from one take share a tone curve and a white balance so a jump cut doesn't show, and fits each shot's faces and vignette on their own, aimed at where finished films put blacks, faces and colour. It isn't a filter: two pictures get two grades, made of `grade` settings a person can change. Night stays dark. Returns `sheets`, each numbered pair a clip before and after: only someone looking can tell whether an orange picture is a lamp or a camera set wrong. `scenes` says which clips are in each, what was measured before and after, and `doubts`: what the numbers can't settle, and the setting that would. `clips` with `light`, `white` or `relight` grades some of them again. Screens, slides, drawings and clips whose grade somebody made or changed by hand are left alone and listed with the reason; name one in `clips` to grade it anyway. A clip's `input` (its camera's log), exposure, temperature, tint and finishing are kept and built on, so set `input` first for log footage. To match a film frame or another clip instead, use `color_match`.",
+        "Grade footage as a film's colourist would. Give it a `project` and one call grades every clip and saves it as one edit. It reads each clip's light, tones and faces, lets cuts from one take share a tone curve and a white balance so a jump cut doesn't show, and fits each shot's faces and vignette on their own, aimed at where finished films put blacks, faces and colour. It isn't a filter: two pictures get two grades, made of `grade` settings a person can change. Night stays dark. Returns `sheets`, in the reply as far as they fit, each numbered pair a clip before and after: only someone looking can tell whether an orange picture is a lamp or a camera set wrong. `scenes` says which clips are in each, what was measured before and after, and `doubts`: what the numbers can't settle, and the setting that would. `clips` with `light`, `white` or `relight` grades some of them again. `cast` takes out exactly what you say the camera put in, and `exposure` lights a shot made too dark. `places` says which clips are one room in one light, and grades each place as one, all in one edit; `apart` says which of them read unlike their first. A later call without `places` groups them by file and light again. Screens, slides, drawings and clips whose grade somebody made or changed by hand are left alone and listed with the reason; name one in `clips` to grade it anyway. A clip's `input` (its camera's log), exposure, temperature, tint and finishing are kept and built on, so set `input` first for log footage. To match a film frame or another clip instead, use `color_match`.",
       inputSchema: INPUT.color_grade,
       run: async (a, call) => {
-        const one = <T extends string>(k: string, of: readonly T[]): T | undefined => {
-          if (a[k] === undefined) return;
-          if (!of.includes(a[k] as T)) throw new Error(`${k} must be one of ${of.join(", ")}`);
-          return a[k] as T;
-        };
-        const part = (k: string, most: number) =>
-          a[k] === undefined ? undefined : within(a[k], 0, most, k);
+        const places = placesOf(a);
         const how: Order = {
-          ...{ film: one("film", [...FILMS, "all"]), light: one("light", FILM_LIGHTS) },
-          ...{ strength: part("strength", 1), relight: part("relight", 2.5) },
+          ...orderOf(a, [...FILMS, "all"]),
           white: a.white == null ? undefined : point(a.white),
         };
         if ((a.project === undefined) === (a.clip === undefined))
           throw new Error("Give a `project`, or a `clip` that's in none.");
         if (a.clip !== undefined) {
+          if (places || how.camera)
+            throw new Error(
+              "`cast`, `exposure` and `places` are for a project's clips. A `clip` in none has them in `base`: `exposure`, `temperature` (-100 takes a stop of orange out) and `tint` (100 takes out half a stop of green), with `rolloff: 1`, which fades them toward white as a camera's curve does.",
+            );
           const base = a.base === undefined ? GRADE_DEFAULTS : gradeArg(a.base, "base");
-          return json(await gradeFile(source(a.clip, "clip"), base, how));
+          return json(withSheets(await gradeFile(source(a.clip, "clip"), base, how), call));
         }
+        const file = resolve(String(a.project));
         return json(
-          await gradeProject(resolve(String(a.project)), how, ids(a.clips), call?.progress),
+          withSheets(await gradeProject(file, places ?? how, ids(a.clips), call?.progress), call),
         );
       },
     },

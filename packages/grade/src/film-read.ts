@@ -4,7 +4,9 @@
  */
 
 import { displayToOklab, isSkinRgb, luma, SKIN_MIN, toLch, toLinear } from "./colour.ts";
+import type { Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
+import { unrolled } from "./pixel.ts";
 import { some } from "./solve.ts";
 import { median, quantiles } from "./stats.ts";
 import type { Face, Samples } from "./types.ts";
@@ -215,8 +217,9 @@ function leastWarm(rgb: ArrayLike<number>, open: ArrayLike<number>, wide: boolea
  * warmth and green, in stops, by the same amount, so the light is where most
  * of them gather, given that it's seldom far off neutral. `wide` when
  * something says the camera's off, so a light far from neutral is likelier.
+ * Over `top` a pixel is burnt.
  */
-export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false): Light {
+export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false, top = 0.985): Light {
   const far = wide ? [1, 0.35] : [0.5, 0.2];
   const least = leastWarm(rgb, p.open, wide);
   const all = Array.from({ length: p.n }, (_, i) => at(rgb, i))
@@ -230,7 +233,7 @@ export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false): Ligh
   ) as [number];
   // Clipped white says nothing: it's white in any light.
   const px = all
-    .filter((v) => v.y >= Math.max(0.12, bright) && Math.max(...v.c) <= 0.985)
+    .filter((v) => v.y >= Math.max(0.12, bright) && Math.max(...v.c) <= top)
     .map((v) => v.stops);
   if (!px.length) return none;
   /** How many gather round this light, and their middle. */
@@ -311,6 +314,30 @@ export function sameLight(a: FilmRead, b: FilmRead): boolean {
     stops(3) < 0.9 &&
     stops(5) < 0.5
   );
+}
+
+/**
+ * The middle, 75th and 95th percentiles of luma of most clips as their cameras
+ * made them: the medians of 79 ordinary ones (docs/COLOUR_FILM.md).
+ */
+const MOST_CLIPS = [
+  [3, 0.43],
+  [4, 0.61],
+  [5, 0.835],
+] as const;
+/**
+ * How many stops lighter than most clips a picture is, or darker, under 0. It's
+ * counted where light adds up, behind the curve its `input` is shown through, so
+ * it's what `exposure` takes, and one that's sent moves it by as much. Only
+ * somebody who sees the picture knows whether it's a camera set wrong, a night,
+ * or a white room.
+ */
+export function stopsOff({ q }: Pick<Tones, "q">, input: Grade["input"] = "rec709"): number {
+  const light = unrolled(input);
+  const off = MOST_CLIPS.map(
+    ([i, y]) => 2.4 * Math.log2(Math.max(0.01, light(q[i] as number)) / light(y)),
+  );
+  return off.reduce((a, b) => a + b) / off.length;
 }
 
 /** How much of `rgb`'s first `n` is as light as paper, 1 from a sixteenth of it up: a blown sky or a white backdrop turns grey under a vignette. */

@@ -31,7 +31,7 @@ export const drawn = (effects: Effect[], dir: string) =>
     .map((e) => (typeof e.file === "string" ? { ...e, file: resolve(dir, e.file) } : e));
 /** What a film grade keeps of a clip's own, the camera's part and the finishing, and its mark. */
 const KEPT = new Set<string>([
-  ...["name", "fitted", "input", "exposure", "temperature", "tint"],
+  ...["name", "fitted", "input", "exposure", "temperature", "tint", "rolloff"],
   ...FINISH_KEYS,
 ]);
 /** The clip's `grade`, whole, or the default when it has none. */
@@ -93,7 +93,7 @@ export async function footageIn(
       : effects.some((e) => e.name === "chromakey")
         ? "it's keyed over the cut, and a grade would fill the hole back in"
         : !named && byHand(effects)
-          ? "it has a grade of its own; name it in `clips` to replace it"
+          ? "it has a grade of its own; to replace it, name it in `clips`, in a call without `places`"
           : undefined;
     if (why) {
       out.left[id] = why;
