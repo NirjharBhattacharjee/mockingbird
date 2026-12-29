@@ -14,7 +14,9 @@ test("the same words again renew a note, and never take the user's yes back", ()
   expect(store.keepColourNote(fact("my  phone goes BLUE", true))).toMatchObject({
     ...{ id: 1, said: "My phone goes blue", confirmed: true },
   });
-  expect(store.keepColourNote(fact("My phone goes blue"))?.confirmed).toBe(true);
+  expect(store.keepColourNote(fact("My phone goes blue. "))).toMatchObject({
+    ...{ id: 1, said: "My phone goes blue", confirmed: true },
+  });
   // As a liked grade they're another note, one for each video.
   const liked = (video: string, grade = "film warm at strength 1") =>
     store.keepColourNote({ ...fact("My phone goes blue"), liked: { video, grade } });
@@ -26,6 +28,28 @@ test("the same words again renew a note, and never take the user's yes back", ()
     [2, false, "film moody at strength 1"],
     [3, false, "film warm at strength 1"],
   ]);
+  store.close();
+});
+
+test("a grade the user said yes to stays as it is on an agent's word, date too", () => {
+  const store = openStore(dbPath());
+  const liked = (grade: string, confirmed: boolean) =>
+    store.keepColourNote({ said: "nice", liked: { video: "a", grade }, confirmed });
+  liked("film warm at strength 1", true);
+  const before = store.colourNotes();
+  expect(liked("film moody at strength 1", false)).toEqual(before[0]);
+  expect(store.colourNotes()).toEqual(before);
+  expect(liked("film moody at strength 1", true)?.liked?.grade).toBe("film moody at strength 1");
+  store.close();
+});
+
+test("a full stop at the end doesn't make a second note, and another word does", () => {
+  const store = openStore(dbPath());
+  const ids = ["cream walls", "Cream walls.", "cream walls !", "cream walls…", "cream walls?!"];
+  expect(ids.map((said) => store.keepColourNote(fact(said))?.id)).toEqual([1, 1, 1, 1, 1]);
+  expect(store.keepColourNote(fact("ঘরটা নীল"))?.id).toBe(2);
+  expect(store.keepColourNote(fact("ঘরটা নীল।"))?.id).toBe(2);
+  expect(store.keepColourNote(fact("cream walls, not white"))?.id).toBe(3);
   store.close();
 });
 

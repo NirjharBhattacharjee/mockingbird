@@ -209,7 +209,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       const copy = saveCopy(join(home, "mockingbird-color-notes.txt"), `${notes.join("\n")}\n`);
       log(
         `Your colour notes are in ${copy}. After a reinstall, ` +
-          '`mockingbird color-notes add "<words>"` keeps one again.',
+          '`mockingbird color-notes add "<words>"` keeps a fact again.',
       );
     } catch (error) {
       log(`Your colour notes couldn't be copied out, so nothing was removed: ${why(error)}`);

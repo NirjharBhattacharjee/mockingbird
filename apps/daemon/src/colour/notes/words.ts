@@ -25,6 +25,13 @@ export function wordsOf(value: unknown): string {
 
 const near = (v: number) => String(Number(v.toPrecision(3)));
 
+/** What the words name by itself: a LUT over the clip, and the look and LUT in its grade. */
+const NAMED = new Set(["look", "lookMix", "lut", "lutMix"]);
+const unnamed = (effects: Effect[]) =>
+  effects
+    .filter((e) => e.name !== "lut")
+    .map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !NAMED.has(k))) as Effect);
+
 /**
  * What the user chose of a clip's grade and can choose again, off its effects as they stand: the
  * film, the finishing and any look. Never the camera's part, the light or a measured number: those
@@ -34,7 +41,7 @@ const near = (v: number) => String(Number(v.toPrecision(3)));
 export function likedWords(effects: Effect[]): string | undefined {
   const own = effects.filter(colours);
   const mark = saidOf(gradeOf(own));
-  const hand = byHand(own);
+  const hand = byHand(unnamed(own));
   const film =
     mark &&
     mark.film !== "off" &&

@@ -27,9 +27,15 @@ export const COLOUR_NOTES = `CREATE TABLE IF NOT EXISTS colour_note (
   created_at  INTEGER NOT NULL
 )`;
 
-const plain = (said: string) => said.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+const plain = (said: string) =>
+  said
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/[ .!?…।]+$/, "")
+    .trim();
 
-/** Whether two notes are one, case and spacing aside: the same fact, or the same words of the same video's grade. */
+/** Whether two notes are one, but for case, spacing and a full stop at the end: the same fact, or the same words of the same video's grade. */
 export const sameNote = (a: ColourWords, b: ColourWords) =>
   plain(a.said) === plain(b.said) && a.liked?.video === b.liked?.video;
 
@@ -57,6 +63,8 @@ export function colourNotes(db: Database) {
     const [grade, video, at] = [liked?.grade ?? null, liked?.video ?? null, Date.now()];
     const had = notes.find((n) => sameNote(n, note));
     if (had) {
+      // The user said yes to that grade, so an agent's word can't put another under their name.
+      if (had.confirmed && !note.confirmed && had.liked?.grade !== liked?.grade) return had;
       const confirmed = had.confirmed || note.confirmed;
       db.run("UPDATE colour_note SET grade = ?, confirmed = ?, created_at = ? WHERE id = ?", [
         ...[grade, Number(confirmed), at, had.id],
@@ -73,7 +81,7 @@ export function colourNotes(db: Database) {
   return {
     /** Every note, by its number. */
     colourNotes: all,
-    /** Keeps a note, or renews the one that says the same, whose yes from the user stays. Nothing back when it's one fact too many. */
+    /** Keeps a note, or renews the one that says the same, whose yes from the user stays, and the grade they said it of. Nothing back when it's one fact too many. */
     keepColourNote: (note: NewColourNote) => keep.immediate(note),
     /** Forgets a note, and gives it back if there was one. Its number isn't used again. */
     removeColourNote(id: number): ColourNote | undefined {

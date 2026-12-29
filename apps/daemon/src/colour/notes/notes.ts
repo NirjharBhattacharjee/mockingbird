@@ -116,6 +116,10 @@ export async function keepNote(
   // A yes was to the grade as well as to the words, so another grade is asked about.
   const known = !!had?.confirmed && had.liked?.grade === liked?.grade;
   const confirmed = known || (await saidYes(note, home, ask));
+  if (had?.confirmed && !confirmed)
+    throw new Error(
+      `Note ${had.id} is a grade the user said yes to: ${noteLine(had)}. The clip's grade is different now and their app can't be asked, so the note stays as it is. Other words in \`said\` keep the new grade beside it.`,
+    );
   const kept = save(home, { ...note, confirmed });
   const line = noteLine(kept);
   return confirmed

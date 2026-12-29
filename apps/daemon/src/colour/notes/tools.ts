@@ -7,7 +7,7 @@ export const colourNotesTools: Tool[] = [
   {
     name: "color_notes",
     description:
-      "What the user has said about colour and grades they liked, kept on this computer for every later video. `color_read` and `color_grade` show them when they're about a whole project. With nothing given, lists every note. `said` keeps a fact: something the user said, or said yes to, that stays true in another video, such as \"my phone goes blue indoors\". Not for what's true of this video only, or what an agent measured or worked out. `said` with `project` and `clip` keeps a grade the user liked: its film, finishing and look, never what was done about the camera or the light. `remove` forgets one. mockingbird shows the user the exact words and asks before it keeps them, if their app can; if it can't, the note is marked unconfirmed. At most 12 facts.",
+      "What the user has said about colour and grades they liked, kept on this computer for every later video. `color_read` and `color_grade` show them when they're about a whole project. With nothing given, lists every note. `said` keeps a fact: something the user said, or said yes to, that stays true in another video, such as \"my phone goes blue indoors\". Not for what's true of this video only, or what an agent measured or worked out. `said` with `project` and `clip` keeps a grade the user liked: its film, finishing and look, never what was done about the camera or the light. `remove` forgets one, and only when the user asks. mockingbird shows the user the exact words and asks before it keeps them, if their app can; if it can't, the note is marked unconfirmed. At most 12 facts.",
     inputSchema: {
       type: "object",
       properties: {
@@ -31,7 +31,8 @@ export const colourNotesTools: Tool[] = [
         remove: {
           type: "integer",
           minimum: 1,
-          description: "The number of a note to forget, on its own. The user isn't asked",
+          description:
+            "The number of a note to forget, on its own, and only when the user asks. They aren't asked again",
         },
       },
     },
