@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawn } from "@mockingbird/motion/children";
+import { callSignal, spawn } from "@mockingbird/motion/children";
 import { outTimes, PROGRESS } from "./progress.ts";
 
 /** Starts a program the client can cancel with its call (#729). */
@@ -36,6 +36,33 @@ export const ffmpegMajor = () => {
   return major;
 };
 
+/**
+ * What ffmpeg, x264 or the system says when there's no memory left, or `whyStopped` below. Windows calls
+ * that "Not enough space", and a full disk "not enough space on the disk".
+ */
+const NO_MEMORY =
+  /Cannot allocate memory|Not enough (space(?! on)|memory)|out of memory|malloc of size \d+ failed/i;
+
+/** Whether `error` is a pass that ran out of memory: one that takes more can't do better (#1356). */
+export const ranOut = (error: unknown) => error instanceof Error && NO_MEMORY.test(error.message);
+
+/**
+ * Why `proc`, which has ended badly, did: what it said, and that the memory ran out when it did.
+ * Killed by the system for that, it says nothing itself (#1356). A cancelled call kills it the
+ * same way, and that's never called out of memory.
+ */
+export async function whyStopped(proc: {
+  stderr: ReadableStream<Uint8Array>;
+  signalCode: string | null;
+}): Promise<string> {
+  const said = (await new Response(proc.stderr).text()).trim();
+  if (callSignal()?.aborted) return said || "it was cancelled";
+  const killed = proc.signalCode === "SIGKILL";
+  if (!killed && !NO_MEMORY.test(said)) return said || "it stopped and didn't say why";
+  const why = `${killed ? "it was stopped, most likely because " : ""}this computer ran out of memory. Close other apps and try again, or render at a smaller size.`;
+  return said ? `${said}\n${why[0]?.toUpperCase()}${why.slice(1)}` : why;
+}
+
 /** Runs ffmpeg with `args`, throwing its error output if it fails. */
 export async function ffmpeg(
   args: string[],
@@ -46,10 +73,6 @@ export async function ffmpeg(
   const proc = spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
   if (heard) await outTimes(proc.stdout, heard);
   if ((await proc.exited) !== 0) {
-    const said = (await new Response(proc.stderr).text()).trim();
-    // Killed, as when the system is out of memory, it says nothing itself.
-    throw new Error(
-      `ffmpeg couldn't ${what}: ${said || (proc.signalCode ? `it was stopped (${proc.signalCode})` : "")}`,
-    );
+    throw new Error(`ffmpeg couldn't ${what}: ${await whyStopped(proc)}`);
   }
 }

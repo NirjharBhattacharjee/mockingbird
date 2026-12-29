@@ -5,7 +5,7 @@ import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import { LABEL, RGB_709 } from "../inspect/matrix.ts";
 import type { probe } from "../inspect/probe.ts";
-import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
+import { batches, type Fits, fewEnough, inBatches } from "./batch.ts";
 import { frameAt, num, opened, seekClips } from "./camera.ts";
 import { alike, fitted } from "./clip-sound.ts";
 import { renderGraph } from "./graph.ts";
@@ -53,6 +53,20 @@ export function pieces(
   });
 }
 
+/** Whether a source's picture can go into a file of `size` and `fps` as it is. */
+export const copyable = (
+  p: Awaited<ReturnType<typeof probe>>,
+  { size, fps }: { size: string; fps: number },
+): boolean =>
+  p.codec === "h264" &&
+  p.pix === "yuv420p" &&
+  // An HDR stretch copied as it is would land in an SDR file unconverted.
+  !p.transfer &&
+  p.size === size &&
+  // A copy keeps the picture as it's stored: on its side, or squashed (#863).
+  p.asStored &&
+  p.fps === fps;
+
 /**
  * Writes `unlevelled` (picture and unlevelled sound, as render's one pass
  * would) by copying the groups of pictures that need nothing done to them
@@ -74,6 +88,7 @@ export async function copyRender(
     sounds,
     probes,
     gain,
+    fits = fewEnough,
   }: {
     audio: boolean;
     size: string;
@@ -81,23 +96,14 @@ export async function copyRender(
     sounds: (Sound & { path: string })[];
     probes: Map<string, Awaited<ReturnType<typeof probe>>>;
     gain: number;
+    /** How many encoded pieces go in one ffmpeg: see `batches`. */
+    fits?: Fits;
   },
 ): Promise<boolean> {
   // ponytail: copies from the first source only, so its parameter sets are the only 0s; one per source if mixed edits need it.
   const from = given[0]?.path ?? path;
   const p = probes.get(from);
-  // An HDR stretch copied as it is would land in an SDR file unconverted.
-  if (
-    p?.codec !== "h264" ||
-    p.pix !== "yuv420p" ||
-    p.transfer ||
-    p.size !== size ||
-    // A copy keeps the picture as it's stored: on its side, or squashed (#863).
-    !p.asStored ||
-    p.fps !== fps
-  ) {
-    return false;
-  }
+  if (!p || !copyable(p, { size, fps })) return false;
   // One from another source is made as in one pass: its frames aren't on this one's grid (#1152).
   const other = (c: Clip) => (c.path ?? path) !== from;
   const can = (c: Clip) => !other(c) && (c.zoom ?? 1) === 1 && !c.moves?.length;
@@ -116,10 +122,14 @@ export async function copyRender(
   const beside = [undefined, LABEL, RGB_709];
   if (given.some((c) => !beside.includes(c.sdr) || (c.sdr && can(c)) || drawn(c))) return false;
   const files: string[] = plan.map((_, i) => `piece-${i}.ts`);
-  // The encoded pieces, CLIPS_PER_PASS to an ffmpeg, each starting on a keyframe.
+  // The encoded pieces, as many to an ffmpeg as fit, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));
-  for (let n = 0; n < encoded.length; n += CLIPS_PER_PASS) {
-    const batch = encoded.slice(n, n + CLIPS_PER_PASS);
+  const runs = batches(
+    encoded.map(({ q }) => q.clip),
+    fits,
+  );
+  for (const [n, end] of runs) {
+    const batch = encoded.slice(n, end);
     let frame = 0;
     const starts = batch.map(({ q }) => {
       const s = frame;
