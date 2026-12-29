@@ -137,6 +137,23 @@ describe("the user's work", () => {
     }
   });
 
+  test("in projects elsewhere is named and stays, even when the list of them goes (#1362)", async () => {
+    const m = used((q) => (q.startsWith("Keep your own work") ? "n" : "y"));
+    const at = (name: string) => join(realpathSync(m.home), name);
+    const [film, old, gone] = [at("Film"), at("Old"), at("Gone")] as const;
+    const ws = openWorkspace(join(m.mb, "workspace.db"));
+    for (const dir of [film, old, gone]) ws.addProject({ id: dir, name: "a", dir });
+    ws.archiveProject(old, true);
+    ws.close();
+    for (const dir of [film, old]) put(join(dir, "footage", "a.mov"));
+    expect(await uninstall([], m.deps)).toBe(0);
+    expect(existsSync(join(m.mb, "workspace.db"))).toBe(false);
+    for (const dir of [film, old]) expect(existsSync(join(dir, "footage", "a.mov"))).toBe(true);
+    const left = m.said().split("uninstalled. Left on this computer:")[1] ?? "";
+    for (const dir of [film, old]) expect(left).toContain(`\n    ${dir}`);
+    expect(left).not.toContain(gone);
+  });
+
   test("goes on a clear no to keeping it, and what isn't mockingbird's still stays", async () => {
     const m = used((q) => (q.startsWith("Keep your own work") ? "n" : "y"));
     const footage = temp("footage");

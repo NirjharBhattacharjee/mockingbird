@@ -25,7 +25,7 @@ import { lutOf } from "./grade.ts";
 import { hand, type Probe } from "./hand.ts";
 import { prefs } from "./prefs.ts";
 import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
-import { remove, renders } from "./renders.ts";
+import { rooms } from "./room.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { staying } from "./stays.ts";
 import { upload } from "./upload.ts";
@@ -51,6 +51,7 @@ export function api(
   const { ws } = ctx;
   const side = video(ctx, turns, drafts);
   const gone = deleter(ctx, turns, drafts);
+  const room = rooms(ctx, turns, drafts);
   const still = (id: string) => {
     gone.check(id);
     findThread(id);
@@ -151,6 +152,8 @@ export function api(
       }
       if (c.archived !== undefined) ws.archiveProject(id, c.archived === true);
       ctx.changed();
+      // Its threads are put away with it, so what can be made again goes as when one is settled (#1362).
+      if (c.archived === true) for (const t of ws.threads(id)) await room.clear(t);
       return {};
     }
     if (threadsPath) {
@@ -262,12 +265,8 @@ export function api(
         ws.changeThread(t.id, { title: titleOf(c.title) });
       }
       if (c.archived !== undefined) ws.changeThread(t.id, { archived: c.archived === true });
-      // A settled thread's previews go, and its full renders stay (#426).
-      if (c.archived === true) {
-        await drafts.stop(t.id);
-        if (!turns.running(t.id)) remove(t.dir, renders(t.dir));
-      }
       ctx.changed();
+      if (c.archived === true) await room.clear(t);
       return {};
     }
     throw new Refuse(404, "There's nothing at that address.");
@@ -284,12 +283,13 @@ export function api(
         }
         if (req.method === "GET" && url.pathname === "/api/lut") return await lutOf(url);
         const seen = url.pathname.match(
-          /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame|stays)$/,
+          /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame|stays|size)$/,
         );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
           if (seen[2] === "stays") return Response.json(staying(ctx, t, url));
+          if (seen[2] === "size") return Response.json({ bytes: await room.size(t) });
           if (seen[2] === "frame")
             return await frame(ctx, t, ctx.servers.mockingbird, url, req.signal);
           return await side.get(t, seen[2] as string, req, url);
@@ -299,6 +299,11 @@ export function api(
         );
         if (req.method === "GET" && held) {
           return await library.get(findProject(held[1] as string), held[2] ?? "", req, url);
+        }
+        const listed = url.pathname.match(/^\/api\/projects\/([^/]+)$/);
+        if (req.method === "DELETE" && listed) {
+          await gone.removeProject(findProject(listed[1] as string), fixes.check);
+          return Response.json({});
         }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
         if (url.pathname === "/api/uploads") return Response.json(await upload(ctx.home, req, url));

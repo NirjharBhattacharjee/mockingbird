@@ -6,7 +6,7 @@ import { removeAll } from "./remove.ts";
 import type { Steps } from "./steps.ts";
 
 /** Where `ownCopySteps` moves a copy's threads, until `kept` says what to do with them. */
-const aside = (dir: string) => join(dir, ".git", "mockingbird-worktrees-aside");
+export const aside = (dir: string) => join(dir, ".git", "mockingbird-worktrees-aside");
 const listed = (dir: string) => join(dir, ".git", "worktrees");
 
 /**

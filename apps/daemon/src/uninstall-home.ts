@@ -107,7 +107,11 @@ const plural = (n: number, one: string, many: string) =>
   n ? `${n} ${n === 1 ? one : many}` : many;
 
 /** How many conversations and projects `workspace.db` lists, and those projects' folders; none when it can't be read. */
-function workspace(file: string): { conversations?: number; listed?: number; projects: string[] } {
+export function workspace(file: string): {
+  conversations?: number;
+  listed?: number;
+  projects: string[];
+} {
   if (!existsSync(file)) return { projects: [] };
   try {
     const ws = openWorkspace(file);

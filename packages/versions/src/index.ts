@@ -53,4 +53,5 @@ export {
   threadDir,
   threads,
 } from "./threads.ts";
+export { tidy, tidyDue } from "./tidy.ts";
 export { Told } from "./told.ts";

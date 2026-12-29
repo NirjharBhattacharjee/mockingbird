@@ -14,6 +14,7 @@ import type { Probe } from "./hand.ts";
 import { sweep } from "./library.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
+import { tidied, tidyAll } from "./room.ts";
 import { type Context, runs } from "./runs.ts";
 import { sweepUploads } from "./uploads.ts";
 
@@ -60,8 +61,6 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const ws = workspaceDb(home);
   for (const p of ws.projects()) sweep(p.dir);
   noteCopies(ws);
-  // Off the start: reading every project's versions can take a while.
-  const swept = sweepUploads(home, ws);
   let server: ReturnType<typeof Bun.serve<undefined>> | undefined;
   const send = (to: string, m: ServerMessage) => server?.publish(to, JSON.stringify(m));
 
@@ -180,6 +179,12 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
 
   const port = server.port ?? 0;
   clearLeftoversSoon();
+  // Off the start: tidying and reading every project's versions can take a while. In this order,
+  // so an upload only a deleted thread's versions named goes too (#1362).
+  let stopping = false;
+  const swept = tidyAll(ws, () => stopping).then(async () => {
+    if (!stopping) await sweepUploads(home, ws);
+  });
   return {
     url: `http://127.0.0.1:${port}/?token=${token}`,
     port,
@@ -189,7 +194,9 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
       await making.close();
       await calls.close();
       server?.stop(true);
-      await swept;
+      stopping = true;
+      // One that takes longer is ended with the engine, or goes on without it: neither loses anything.
+      await Promise.race([Promise.all([swept, tidied()]), Bun.sleep(2000)]);
       ws.close();
     },
   };
