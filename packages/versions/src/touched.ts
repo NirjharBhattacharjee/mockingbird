@@ -1,10 +1,19 @@
 import { join } from "node:path";
 import { same } from "./bytes.ts";
-import { git, must, statuses, type Unsaved, unsavedFiles, type Walked } from "./git.ts";
+import {
+  git,
+  must,
+  nothingSaved,
+  statuses,
+  type Unsaved,
+  unsavedFiles,
+  type Walked,
+} from "./git.ts";
 import { hadIn, isOlder } from "./had.ts";
 import { fits, hidden, isEdit, linked, on, videoOf } from "./holds.ts";
 import { filesOf } from "./many.ts";
-import { Told } from "./told.ts";
+import { runSync } from "./steps.ts";
+import { unreadable } from "./told.ts";
 
 /**
  * Whether keeping carries a file's change, given its status, to the project at `main`. Not a
@@ -37,11 +46,12 @@ export function changedIn(
   const log = ["log", "--format=", "--name-status", "--no-renames", "-z", range];
   const files = new Map<string, string>();
   if (dirty) {
-    const all = now ?? unsavedFiles(dir);
-    if (!all) throw new Told("mockingbird couldn't read this thread's latest changes.");
-    for (const { status, name } of all) files.set(name, status);
+    for (const { status, name } of now ?? unsavedFiles(dir)) files.set(name, status);
   }
-  for (const { status, name } of statuses(git(dir, log).out)) {
+  const said = git(dir, log);
+  // Only before its first version has it changed nothing (#1355).
+  if (!said.ok && !runSync(nothingSaved(dir))) throw unreadable(dir, said.err);
+  for (const { status, name } of statuses(said.out)) {
     if (!files.has(name)) files.set(name, status);
   }
   return files;
