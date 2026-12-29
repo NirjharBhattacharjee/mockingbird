@@ -24,7 +24,8 @@ export type Load = {
  * 8-core M3 took. 3 or 4 s of a page of the kit's over a video: 805, 1350 and 2006 at 1080x1920 in
  * 1, 4 and 8 tabs, and 2992, 3851 and 4143 at 2160x3840 in 2, 4 and 5. A longer draw takes no more:
  * 30 s in those 8 took 2032, and 9 s in those 5 4166. With no video 2150, 2851 and 4319 there in 2, 4
- * and 8; WebGL over a video at 1080x1920 1731 and 2566 in 2 and 4.
+ * and 8, and 3025 and 4080 in 2 and 5 see-through; WebGL over a video at 1080x1920 1731 and 2566 in
+ * 2 and 4.
  * ponytail: a page's own pictures aren't counted.
  */
 export function tabsFor(
@@ -33,7 +34,7 @@ export function tabsFor(
   cores = availableParallelism(),
 ): number {
   const mp = (width * height) / 1e6;
-  const rest = 250 + mp * ((alpha ? 200 : 150) + (video ? 110 : 0));
+  const rest = 250 + mp * ((alpha ? 225 : 150) + (video ? 110 : 0));
   const tab = gpu ? 120 + mp * 170 : 100 + mp * 44;
   const fit = Math.floor((memory / 1e6 - rest) / tab);
   return Math.max(1, Math.min(gpu ? GPU_TABS : 8, cores, fit));
