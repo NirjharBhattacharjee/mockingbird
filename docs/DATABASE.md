@@ -81,8 +81,9 @@ CREATE TABLE IF NOT EXISTS colour_note (
 );
 ```
 
-- The same words again, but for case, spacing and a full stop at the end, renew
-  the row's date and grade. For a liked grade the video has to be the same too.
+- The same words again, but for case, spacing, joiners and a full stop at the
+  end, renew the row's date and grade. For a liked grade the video has to be the
+  same too.
   `confirmed` never goes back to 0, and a grade the user said yes to never
   changes on an agent's word: that row stays as it is, date too.
 - At most 12 facts. The next is refused with the list, so the user says which

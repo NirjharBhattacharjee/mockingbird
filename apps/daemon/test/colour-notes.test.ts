@@ -141,7 +141,15 @@ describe("color_notes", () => {
       ...[
         ...["a\u0007b", "a\u202Eb", "a\u200Bb", "a\u200F", "half \ud83d", `a${hidden("b")}`],
         // Blank, or like another note to look at: a joiner is only for what's written with one.
-        ...["\u200D", "\u2800", "a \uFFFC", "pink\u200D", "pink\uFE0F", "নীল\u200D\u200D"],
+        ...[
+          "\u200D",
+          "\u2800",
+          "a \uFFFC",
+          "pink\u200D",
+          "pink\uFE0F",
+          "নীল\u200D\u200D",
+          "a\u200D\u200Dক",
+        ],
       ].map((said) => [{ said }, "characters in it that don't show"] as const),
       [{ remove: 9 }, "no colour note 9"],
       [{ said: "x", clip: "c7", project: file }, "it has c1"],
@@ -154,7 +162,7 @@ describe("color_notes", () => {
       ...[
         `${"ক".repeat(158)}\u200D😀`,
         "র\u200D্যাক নীল",
-        "نیم\u200Cفاصله ۲۰\u200Cام",
+        "نیم\u200Cفاصله ۲۰\u200Cام LUT\u200Cها «فیلم»\u200Cها",
         "क्\u200Dष नीला",
       ],
       ...["❤️\u200D🔥 👩\u200D👩\u200D👧 👍🏽 1️⃣ 🇧🇩 ☀\uFE0E", "Café, Zoë: 5° “warm” — 日本語"],

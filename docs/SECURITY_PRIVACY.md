@@ -429,8 +429,8 @@ flowchart LR
    agent with a shell can run `mockingbird color-notes add`, which counts as
    you typing, and one whose app answers questions for you gets past the
    question. What bounds it: 160 characters on one line, none of them hidden
-   but the joiners that Bangla, Persian and emoji are written with, 12 facts,
-   and a line with them that says none is an instruction.
+   but the joiners and selectors that Bangla, Persian and emoji are written
+   with, 12 facts, and a line with them that says none is an instruction.
    `mockingbird color-notes` lists them all.
 7. **Remote access sends stills and previews to the device you opened it
    on.** That's footage leaving this computer because you asked for it. Over
