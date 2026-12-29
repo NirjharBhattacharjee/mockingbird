@@ -60,6 +60,7 @@ const file = async (page: Page) => {
 const files = async (page: Page) => {
   await showOnly(page, "Podcast episode 12");
   await press("Files of Podcast episode 12")(page);
+  await page.until(`${DIALOG}?.innerText.includes("Footage")`);
 };
 
 export type Screen = {
