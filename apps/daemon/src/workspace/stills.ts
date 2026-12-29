@@ -9,6 +9,7 @@ import { is601, to709, toJpeg } from "../inspect/matrix.ts";
 import { isHeif } from "../inspect/photo.ts";
 import { heldFrom, SQUARE } from "../inspect/probe.ts";
 import { isStream, seekable } from "../inspect/stream.ts";
+import { fewThreads } from "../inspect/threads.ts";
 import { trimSoon } from "../install/cache.ts";
 import { turns } from "./in-turn.ts";
 import { clearly, FORMATS, greyed, PICTURE } from "./see-through.ts";
@@ -20,7 +21,8 @@ import { clearly, FORMATS, greyed, PICTURE } from "./see-through.ts";
  */
 
 /** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
-const turn = turns(3);
+const AT_ONCE = 3;
+const turn = turns(AT_ONCE);
 
 /** The most the stills folder holds, in bytes (#426). */
 export const LIMIT = 100 * 1024 * 1024;
@@ -124,6 +126,7 @@ function make(
         // a network share too. Only formats that hold their own picture are read, and only
         // from files.
         ...ONLY,
+        ...fewThreads(AT_ONCE),
         ...args(part),
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },

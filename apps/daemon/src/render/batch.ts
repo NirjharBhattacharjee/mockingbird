@@ -1,6 +1,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Effect } from "../effects/catalog.ts";
+import { sideBySide } from "../inspect/threads.ts";
 import { seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { framesOf, type Placed } from "./place.ts";
@@ -42,7 +43,8 @@ export async function inBatches<T>(
   run: (item: T, index: number) => Promise<unknown>,
 ): Promise<void> {
   for (let i = 0; i < items.length; i += n) {
-    await Promise.all(items.slice(i, i + n).map((item, k) => run(item, i + k)));
+    const some = items.slice(i, i + n);
+    await sideBySide(some.length, () => Promise.all(some.map((item, k) => run(item, i + k))));
   }
 }
 

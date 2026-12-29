@@ -19,6 +19,7 @@ import { probe } from "../inspect/probe.ts";
 import { samples } from "../inspect/samples.ts";
 import { parseScenes } from "../inspect/scenes.ts";
 import { seekable } from "../inspect/stream.ts";
+import { fewThreads, sideBySide } from "../inspect/threads.ts";
 import { saveLut } from "./library.ts";
 
 /** A file and, for a video, the stretch of it to read. */
@@ -84,7 +85,8 @@ async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
   const end = Math.min(to ?? info.seconds, info.seconds);
   const proc = spawn(
     [
-      ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(end - from)],
+      ...["ffmpeg", "-nostdin", "-nostats", ...fewThreads()],
+      ...["-ss", String(from), "-t", String(end - from)],
       ...["-i", file, "-an", "-vf", "scale=-2:180,scdet=threshold=10", "-f", "null", "-"],
     ],
     { stderr: "pipe" },
@@ -105,33 +107,35 @@ async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
  */
 export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPath?: string }> {
   const base = r.base ?? GRADE_DEFAULTS;
-  const [reference, clip] = await Promise.all([
-    reading(
-      r.reference.path,
-      pictured(r.reference).then(async () => {
-        const c = await cuts(r.reference);
-        return samples(r.reference.path, {
-          from: r.reference.from,
-          to: r.reference.to,
-          frames: REFERENCE_FRAMES,
-          cuts: c,
-        });
-      }),
-    ),
-    reading(
-      r.clip.path,
-      pictured(r.clip).then(() =>
-        samples(r.clip.path, {
-          from: r.clip.from,
-          to: r.clip.to,
-          frames: CLIP_FRAMES,
-          asLog: base.input !== "rec709",
-          // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
-          filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
+  const both = () =>
+    Promise.all([
+      reading(
+        r.reference.path,
+        pictured(r.reference).then(async () => {
+          const c = await cuts(r.reference);
+          return samples(r.reference.path, {
+            from: r.reference.from,
+            to: r.reference.to,
+            frames: REFERENCE_FRAMES,
+            cuts: c,
+          });
         }),
       ),
-    ),
-  ]);
+      reading(
+        r.clip.path,
+        pictured(r.clip).then(() =>
+          samples(r.clip.path, {
+            from: r.clip.from,
+            to: r.clip.to,
+            frames: CLIP_FRAMES,
+            asLog: base.input !== "rec709",
+            // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
+            filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
+          }),
+        ),
+      ),
+    ]);
+  const [reference, clip] = await sideBySide(2, both);
   const result = matchSamples(reference, clip, base, r.options);
   if (!(result.cube && result.grade.lut)) return result;
   return { ...result, lutPath: saveLut(result.grade.lut, result.cube, r.luts ?? userLuts()) };
