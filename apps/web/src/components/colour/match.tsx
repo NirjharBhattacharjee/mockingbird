@@ -1,6 +1,6 @@
 import { MATCH_RANGES, type Matched } from "@mockingbird/wire";
 import { ImagePlus, LoaderCircle, Wand2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { useColour } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
@@ -24,8 +24,9 @@ export function said(m: Matched): string[] {
   ];
 }
 
-/** A card in the row of pictures: five across, and no narrower than a picture can be told apart at. */
-const CARD = "grid w-[max(7.5rem,calc((100cqw-3rem)/5))] shrink-0 content-start gap-[5px]";
+/** A card in the row of pictures: `--across` of them fit, each wide enough to tell its picture. */
+const CARD =
+  "grid w-[max(7.5rem,calc((100cqw-3rem)/var(--across)))] shrink-0 content-start gap-[5px]";
 const PICTURE = "grid h-23 overflow-hidden rounded-md";
 const NAME = "text-(length:--text-label) leading-4";
 
@@ -44,13 +45,26 @@ function Found(props: { m: Matched }) {
         </li>
       ))}
       {notes.length > 0 && (
-        <li className="min-w-0 basis-full text-muted-foreground @4xl/colour:flex-1 @4xl/colour:basis-0">
-          <details>
-            <summary className="cursor-pointer truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <li className="min-w-0 basis-full text-muted-foreground @4xl/colour:flex @4xl/colour:flex-1 @4xl/colour:basis-0 @4xl/colour:before:mr-1.5 @4xl/colour:before:content-['·']">
+          {/* Closed by Escape, and by going on to anything else. */}
+          <details
+            className="group min-w-0 flex-1"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") e.currentTarget.open = false;
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+            }}
+          >
+            {/* Narrow, the line itself opens out. */}
+            <summary className="cursor-pointer truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring group-open:whitespace-normal @4xl/colour:group-open:whitespace-nowrap">
               {notes.join(" ")}
             </summary>
-            {/* Wide, over the pictures: the page is no taller for it. */}
-            <p className="rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md @4xl/colour:absolute @4xl/colour:inset-x-0 @4xl/colour:bottom-full @4xl/colour:z-10">
+            {/* Wide, it opens over the pictures: the page is no taller for it. */}
+            <p
+              tabIndex={-1}
+              className="absolute inset-x-0 bottom-full z-10 mb-1 hidden rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md outline-none @4xl/colour:block"
+            >
               {notes.join(" ")}
             </p>
           </details>
@@ -74,35 +88,49 @@ export function Match(props: {
   const [strength, setStrength] = useState<number>(MATCH_RANGES.strength.default);
   const off = props.disabled || c.busy !== undefined;
   const row = useRef<HTMLDivElement>(null);
-  // The one picked is in sight, such as a dropped file that sorts after the fifth.
+  // The one picked is in sight, such as a dropped file that sorts after the fourth, and stays so
+  // when the row gets wider or narrower.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new pick or list moves what's picked.
   useEffect(() => {
-    const on = row.current?.querySelector('[aria-pressed="true"]');
-    if (!row.current || !on) return;
-    const [box, at] = [row.current.getBoundingClientRect(), on.getBoundingClientRect()];
-    // The row's own scroll: scrollIntoView would move the page under a narrow window too.
-    row.current.scrollLeft +=
-      Math.max(0, at.right - box.right + 2) + Math.min(0, at.left - box.left - 2);
+    const el = row.current;
+    if (!el) return;
+    const show = () => {
+      const on = el.querySelector('[aria-pressed="true"]');
+      if (!on) return;
+      const [box, at] = [el.getBoundingClientRect(), on.getBoundingClientRect()];
+      // The row's own scroll: scrollIntoView would move the page under a narrow window too.
+      el.scrollLeft += Math.max(0, at.right - box.right + 2) + Math.min(0, at.left - box.left - 2);
+    };
+    show();
+    const seen = new ResizeObserver(show);
+    seen.observe(el);
+    return () => seen.disconnect();
   }, [c.picked, c.references.length]);
   const waiting =
     c.busy === "match"
       ? "Matching…"
       : c.busy === "drop"
         ? "Adding the reference…"
-        : props.disabled
-          ? "Wait for the agent to finish before matching colour."
-          : !c.picked && !c.error && "Pick a reference first.";
+        : c.error
+          ? undefined
+          : props.disabled && !c.result
+            ? "Wait for the agent to finish before matching colour."
+            : !c.picked && "Pick a reference first.";
   return (
     <div className="min-w-0 flex-1">
       <Section name="Make this clip look like">
         <div className="grid gap-3 @4xl/colour:grid-rows-[148px_44px] @4xl/colour:gap-0">
-          {/* Wide, the pictures sit a little down, as mid-way in their 148 px as a line under them allows. */}
-          <div className="min-w-0 @4xl/colour:pt-3.5">
-            <div ref={row} className="@container -m-0.5 flex gap-3 overflow-x-auto p-0.5">
+          <div className="@container min-w-0">
+            {/* Five across. With more, a part of the next one shows that the row goes on. */}
+            <div
+              className="flex gap-3"
+              style={{ "--across": c.references.length > 4 ? 5.4 : 5 } as CSSProperties}
+            >
               <label
+                title="Add a picture or video"
                 className={cn(
                   CARD,
-                  "group cursor-pointer text-muted-foreground hover:text-foreground",
+                  "group relative cursor-pointer text-muted-foreground hover:text-foreground",
                   off && "pointer-events-none opacity-50",
                 )}
               >
@@ -114,7 +142,7 @@ export function Match(props: {
                 >
                   <ImagePlus className="size-5" aria-hidden />
                 </span>
-                <span className={NAME}>Add a picture or video</span>
+                <span className={cn(NAME, "truncate")}>Add picture or video</span>
                 <input
                   type="file"
                   accept="image/*,video/*"
@@ -129,50 +157,64 @@ export function Match(props: {
                 />
               </label>
               {c.references.length > 0 && (
-                <ul aria-label="References" className="flex gap-3">
-                  {c.references.map((r) => {
-                    const on = c.picked === r.path;
-                    return (
-                      <li key={r.path} className={CARD}>
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={`Reference ${r.name}`}
-                          title={r.name}
-                          disabled={off}
-                          onClick={() => c.pick(r.path)}
-                          className="group grid min-w-0 gap-[5px] text-left outline-none disabled:opacity-50"
-                        >
-                          <span
-                            className={cn(
-                              PICTURE,
-                              "bg-(--viewer) ring-1 ring-border group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                              on && "ring-2 ring-primary",
-                            )}
+                // The Add card stays where it is; only the pictures scroll.
+                <div ref={row} className="-m-0.5 min-w-0 flex-1 overflow-x-auto p-0.5">
+                  <ul aria-label="References" className="flex w-max gap-3">
+                    {c.references.map((r) => {
+                      const on = c.picked === r.path;
+                      return (
+                        <li key={r.path} className={CARD}>
+                          <button
+                            type="button"
+                            aria-pressed={on}
+                            aria-label={`Reference ${r.name}`}
+                            title={r.name}
+                            disabled={off}
+                            onClick={() => c.pick(r.path)}
+                            className="group grid min-w-0 cursor-pointer gap-[5px] text-left outline-none disabled:opacity-50"
                           >
-                            <img src={r.still} alt="" className="size-full min-h-0 object-cover" />
-                          </span>
-                          <span
-                            className={cn(
-                              NAME,
-                              "truncate",
-                              on ? "text-foreground" : "text-muted-foreground",
-                            )}
-                          >
-                            {r.name}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                            <span
+                              className={cn(
+                                PICTURE,
+                                "bg-(--viewer) ring-1 ring-border group-focus-visible:ring-2 group-focus-visible:ring-ring",
+                                on ? "ring-2 ring-primary" : "group-hover:ring-ring/60",
+                              )}
+                            >
+                              <img
+                                src={r.still}
+                                alt=""
+                                className="size-full min-h-0 object-cover"
+                              />
+                            </span>
+                            <span
+                              className={cn(
+                                NAME,
+                                "truncate",
+                                on
+                                  ? "text-foreground"
+                                  : "text-muted-foreground group-hover:text-foreground",
+                              )}
+                            >
+                              {r.name}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               )}
             </div>
-            <div className="mt-[5px] text-(length:--text-label) leading-4 text-muted-foreground">
+            <div className="mt-2.5 text-(length:--text-label) leading-4 text-muted-foreground">
               <p role="status">{waiting}</p>
               {!waiting &&
                 (c.error ? (
-                  <p role="alert" className="text-destructive">
+                  // Two lines end above Strength.
+                  <p
+                    role="alert"
+                    title={c.error}
+                    className="text-destructive @4xl/colour:line-clamp-2"
+                  >
                     {c.error}
                   </p>
                 ) : (

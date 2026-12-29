@@ -82,7 +82,10 @@ export function Finish(props: {
       range={GRADE_RANGES[k]}
       value={g[k]}
       disabled={props.disabled}
-      onLive={(v) => props.onLive({ [k]: round(k, v) })}
+      onLive={(v) => {
+        pick(effect);
+        props.onLive({ [k]: round(k, v) });
+      }}
       onCommit={props.onCommit}
     />
   );
@@ -91,11 +94,17 @@ export function Finish(props: {
     <div className="grid min-w-0 flex-1 content-start gap-x-6 gap-y-3 [&_input]:w-17 @4xl/colour:grid-cols-2">
       <Section name="Effects">
         {EFFECTS.map(({ name, rows: [amount] }) => (
-          // biome-ignore lint/a11y/noStaticElementInteractions: pressing anywhere on the row, or reaching its slider, picks its effect; the button under them says which is picked.
+          // Pressing anywhere on the row picks its effect, and so does moving its slider. Tabbing
+          // past doesn't, or the keyboard could never get to another effect's settings.
           <div
             key={name}
-            className={cn("relative -mx-2 rounded-md px-2", picked === name && "bg-muted/60")}
-            onFocus={() => pick(name)}
+            className={cn(
+              "relative -mx-2 rounded-md px-2",
+              // The bar every picked row has; the slider's track is a step brighter to show on it.
+              picked === name
+                ? "bg-muted before:absolute before:inset-y-1.5 before:left-0 before:w-0.75 before:rounded-full before:bg-primary [&_[role=slider]>span:first-child]:bg-input [&>div>span:first-child]:text-foreground"
+                : "hover:bg-muted/50",
+            )}
             onPointerDown={() => pick(name)}
           >
             {/* Under the slider and its number, which are positioned and come after it. */}
@@ -104,7 +113,7 @@ export function Finish(props: {
               aria-label={`${name} settings`}
               aria-pressed={picked === name}
               onClick={() => pick(name)}
-              className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             />
             {slider(name, amount, name)}
           </div>

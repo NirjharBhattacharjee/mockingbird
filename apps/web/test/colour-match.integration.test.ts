@@ -202,10 +202,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await nudge(page, "Vignette amount", "ArrowLeft");
     await page.until(`document.querySelector('#dock-panel section[aria-label="Vignette"]')`);
     expect((await shown()).rows.length).toBe(5);
+    // Tabbing past the effect after it, to the first of its own settings, leaves it picked.
+    for (let i = 0; i < 5; i++) await page.key("Tab");
+    expect(await page.eval<string>("document.activeElement.ariaLabel")).toBe(
+      (await shown()).rows[0] as string,
+    );
+    expect((await shown()).picked).toEqual(["Vignette settings"]);
     // No column is taller than its six rows.
     const tall = `Math.max(...[...document.querySelectorAll("#dock-panel section")].map((s) => s.lastElementChild.scrollHeight))`;
     expect(await page.eval<number>(tall)).toBeLessThanOrEqual(192);
-    await page.eval(`document.querySelector('[aria-label="Sharpen settings"]').click()`);
+    // A press on an effect's name.
+    const row = await centre(page, '[aria-label="Sharpen settings"]');
+    await page.mouse("down", row.x - row.w / 2 + 30, row.y);
+    await page.mouse("up", row.x - row.w / 2 + 30, row.y);
     await page.until(`document.querySelector('#dock-panel section[aria-label="Sharpen"]')`);
     expect(await shown()).toEqual({
       picked: ["Sharpen settings"],
@@ -227,24 +236,44 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
         `document.querySelector('#dock-panel section[aria-label="Make this clip look like"]').scrollHeight`,
       );
     const empty = await tall();
+    expect(empty).toBeLessThanOrEqual(218);
     for (const name of ["a.mov", "b.mov", "c.mov", "d.mov", "e.mov"]) {
       await drop(page, name, "video/quicktime");
       await page.until(
         `document.querySelector('[aria-pressed="true"][aria-label="Reference ${name}"]')`,
       );
     }
-    // Six and the Add card: the row scrolls sideways, to the one just dropped.
-    expect(
-      await page.eval<boolean>(`(() => {
-        const row = document.querySelector('[aria-label="References"]').parentElement;
-        const on = row.querySelector('[aria-pressed="true"]').getBoundingClientRect();
-        const box = row.getBoundingClientRect();
-        return row.scrollLeft > 0 && on.right <= box.right + 1;
-      })()`),
-    ).toBe(true);
+    // Six and the Add card, which stays: the pictures scroll sideways, to the one just dropped,
+    // and it's still whole when the row's width changes.
+    const whole = `(() => {
+      const row = document.querySelector('[aria-label="References"]').parentElement;
+      const on = row.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      const add = document.querySelector('[aria-label="Choose a reference picture or video"]').parentElement;
+      return row.scrollLeft > 0 && on.left >= box.left && on.right <= box.right - 1 &&
+        add.getBoundingClientRect().right < box.left;
+    })()`;
+    expect(await page.eval<boolean>(whole)).toBe(true);
+    for (const width of [1440, 1700, 1600]) {
+      await page.view({ width, height: 1000, dark: true });
+      await page.until(`innerWidth === ${width} && ${whole}`);
+    }
     await page.click("Match", "#dock-panel section[aria-label=Match] button");
     await page.until(`document.querySelector('[aria-label="What the match found"]')`);
     expect(await tall()).toBe(empty);
+    // The line ends above Strength, and its notes open over the pictures.
+    expect(
+      await page.eval<boolean>(
+        `document.querySelector('[aria-label="What the match found"]').getBoundingClientRect().bottom <= document.querySelector('#dock-panel section[aria-label=Match] [role=slider]').getBoundingClientRect().top`,
+      ),
+    ).toBe(true);
+    const notes = await centre(page, "#dock-panel details summary");
+    await page.mouse("down", notes.x, notes.y);
+    await page.mouse("up", notes.x, notes.y);
+    await page.until(`document.querySelector("#dock-panel details[open] p")?.checkVisibility()`);
+    expect(await tall()).toBe(empty);
+    await page.key("Escape");
+    await page.until(`!document.querySelector("#dock-panel details[open]")`);
   }, 60_000);
 
   test("every new control changes the grade the page sends", async () => {
