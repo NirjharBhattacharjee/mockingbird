@@ -50,6 +50,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     rmSync(dir, { recursive: true, force: true });
   });
 
+  type Options = NonNullable<Parameters<typeof render>[2]>;
   const numbers = (file: string) => {
     const strip = "crop=320:20:0:10,scale=16:1:flags=area,format=gray";
     const bits = ffmpeg(
@@ -75,7 +76,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     const look = { size: `${W}x${H}`, fps: 30, memory: 0 };
     return room(look, () => p).needs(clips.slice(0, n)) + 1;
   };
-  type Options = NonNullable<Parameters<typeof render>[2]>;
   /** `clips` rendered whole and with room for `n` of them: the two files, and what the second said. */
   const both = async (name: string, file: string, clips: Clip[], n: number, how: Options = {}) => {
     const out = (as: string) => join(dir, `${name}-${as}.mp4`);
@@ -88,6 +88,53 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     const said = await go("parts", await roomFor(n, clips, file));
     return { whole: out("whole"), parts: out("parts"), said };
   };
+  /**
+   * `clips` rendered in a process of its own, as Bun looks for programs on the PATH it started with:
+   * what it said, and each ffmpeg that encoded a picture. One whose arguments have `on` in them runs
+   * `instead`; `$STOP` made there cancels the render.
+   */
+  const watched = (
+    name: string,
+    file: string,
+    clips: Clip[],
+    how: Options,
+    [on, instead]: [string, string] = ["", ""],
+  ) => {
+    const [bin, home] = [mkdtempSync(join(dir, "bin-")), join(dir, `${name}-home`)];
+    const [log, stop, out] = [join(bin, "calls.txt"), join(bin, "stop"), join(dir, `${name}.mp4`)];
+    const other = on && `case "$*" in *${on}*) ${instead};; esac\n`;
+    const stub = `#!/bin/sh\necho "$*" >> '${log}'\n${other}exec '${Bun.which("ffmpeg")}' "$@"\n`;
+    writeFileSync(join(bin, "ffmpeg"), stub);
+    chmodSync(join(bin, "ffmpeg"), 0o755);
+    const src = (path: string) => JSON.stringify(join(import.meta.dir, path));
+    const given = [file, clips, { fps: 30, ...how, out }].map((x) => JSON.stringify(x)).join();
+    const script = `import { existsSync } from "node:fs";
+      import { cancellable } from ${src("../../../packages/motion/src/children.ts")};
+      import { render } from ${src("../src/render/cut.ts")};
+      const call = new AbortController();
+      const timer = setInterval(() => existsSync(process.env.STOP) && call.abort(), 20);
+      try { console.log(await cancellable(call.signal, () => render(${given}))); }
+      finally { clearInterval(timer); }`;
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, STOP: stop };
+    const ran = Bun.spawnSync([process.execPath, "-e", script], {
+      env: { ...env, MOCKINGBIRD_HOME: home },
+    });
+    const [said, error] = [ran.stdout.toString(), ran.stderr.toString()];
+    const calls = readFileSync(log, "utf8").split("\n");
+    const encodes = calls.filter((c) => c.includes("libx264"));
+    return { out, said, error, code: ran.exitCode, encodes, home };
+  };
+  /** The same clips in one ffmpeg. */
+  const whole = async (name: string, file: string, clips: Clip[], how: Options = {}) => {
+    const out = join(dir, `${name}-whole.mp4`);
+    await render(file, structuredClone(clips), {
+      ...{ fps: 30, memory: Number.POSITIVE_INFINITY, out },
+      ...structuredClone(how),
+    });
+    return out;
+  };
+  const posix = test.skipIf(process.platform === "win32");
+
   /** `n` clips that start and end at word edges, off the frames, each its own length. */
   const words = (n: number, more: (i: number) => Partial<Clip> = () => ({})): Clip[] =>
     Array.from({ length: n }, (_, i) => {
@@ -119,7 +166,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     l.sound = { from: l.from, to: l.to + 0.2 };
     m.sound = { from: m.from + 0.2, to: m.to };
     const adjust = [{ from: 4, to: 14, effects: [{ name: "color", exposure: 0.1 }] }];
-    const { whole, parts, said } = await both("mixed", deep, clips, 4, { adjust });
+    const how = { adjust, cache: true };
+    const { whole, parts, said } = await both("mixed", deep, clips, 4, how);
     expect(said).toMatch(/0 of \d+ segments reused/);
     const [a, b] = [gray(whole), gray(parts)];
     expect(b.length).toBe(a.length);
@@ -137,20 +185,90 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     expect(apart(whole, parts)).toBeLessThan(0.1);
   }, 120_000);
 
-  test("clips that transitions join all through are tried together", async () => {
-    const clips = words(8, (i) => (i ? { transition: { type: "fade", duration: 0.2 } } : {}));
-    const { whole, parts, said } = await both("joined", deep, clips, 3);
-    expect(said).toContain("0 of 1 segments reused");
-    expect(gray(parts).length).toBe(gray(whole).length);
-  }, 120_000);
+  posix(
+    "clips that transitions join all through are tried together",
+    async () => {
+      const clips = words(8, (i) => (i ? { transition: { type: "fade", duration: 0.2 } } : {}));
+      const memory = await roomFor(3, clips, deep);
+      const parts = watched("joined", deep, clips, { memory });
+      expect(parts.encodes.length).toBe(1);
+      const one = await whole("joined", deep, clips);
+      expect(gray(parts.out).length).toBe(gray(one).length);
+    },
+    60_000,
+  );
 
-  test("what can be copied still is, its ends encoded a few at a time", async () => {
-    const clips = words(12, (i) => ({ to: ((i * 7.137) % 18) + 2 }));
-    const { whole, parts, said } = await both("copied", plain, clips, 3, { cache: true });
-    expect(said).not.toContain("segments");
-    expect(numbers(parts)).toEqual(numbers(whole));
-    expect(apart(whole, parts)).toBeLessThan(0.1);
-  }, 120_000);
+  posix(
+    "an edit that isn't a project goes in parts too, and keeps nothing for next time",
+    async () => {
+      const clips = words(23);
+      const memory = await roomFor(4, clips, deep);
+      const parts = watched("plain-parts", deep, clips, { memory });
+      expect(parts.encodes.length).toBeGreaterThanOrEqual(6);
+      expect(parts.said).not.toContain("segments");
+      expect(existsSync(join(parts.home, "cache", "segments"))).toBe(false);
+      const one = await whole("plain-parts", deep, clips);
+      expect(numbers(parts.out)).toEqual(numbers(one));
+      expect(apart(one, parts.out)).toBeLessThan(0.1);
+      // A clip on its own can't be parted, however little there is for it.
+      expect(watched("alone", deep, clips.slice(0, 1), { memory: 1 }).encodes.length).toBe(1);
+    },
+    120_000,
+  );
+
+  posix(
+    "clips that fit, but not with the layer over them, are joined before it goes on",
+    async () => {
+      const clips = words(4);
+      const adjust = [{ from: 0, to: 2.7, effects: [{ name: "color", exposure: 0.1 }] }];
+      const memory = await roomFor(4, clips, deep);
+      const parts = watched("under", deep, clips, { memory, adjust });
+      expect(parts.encodes.map((c) => c.includes("batch-0.mkv"))).toEqual([true, false]);
+      const one = await whole("under", deep, clips, { adjust });
+      expect(numbers(parts.out)).toEqual(numbers(one));
+      expect(apart(one, parts.out)).toBeLessThan(0.1);
+    },
+    60_000,
+  );
+
+  posix(
+    "what can be copied still is, its ends encoded a few at a time",
+    async () => {
+      const clips = words(12, (i) => ({ to: ((i * 7.137) % 18) + 2 }));
+      const memory = await roomFor(3, clips, plain);
+      const parts = watched("copied", plain, clips, { memory, cache: true });
+      expect(parts.said).not.toContain("segments");
+      expect(parts.encodes.length).toBeGreaterThan(3);
+      expect(parts.encodes.every((c) => c.includes("/encoded-"))).toBe(true);
+      const one = await whole("copied", plain, clips);
+      expect(numbers(parts.out)).toEqual(numbers(one));
+      expect(apart(one, parts.out)).toBeLessThan(0.1);
+
+      // One that can't be made, for any reason but the memory, is drawn in parts as the rest is.
+      const failing: [string, string] = ["/encoded-", "echo 'Invalid data' >&2; exit 1"];
+      const drawn = watched("not-copied", plain, clips, { memory }, failing);
+      expect(drawn.encodes.filter((c) => !c.includes("/encoded-")).length).toBeGreaterThan(3);
+      expect(numbers(drawn.out)).toEqual(numbers(one));
+    },
+    120_000,
+  );
+
+  posix(
+    "a copy killed for its memory isn't tried again whole, which takes more",
+    () => {
+      const clip = { from: 1.1, to: 6.1 };
+      const killed = watched("killed", plain, [clip], {}, ["/encoded-", "kill -9 $$"]);
+      expect(killed.error).toContain("this computer ran out of memory. Close other apps");
+      expect(killed.code).not.toBe(0);
+      expect(killed.encodes.length).toBe(1);
+      // Nor is one the user cancelled.
+      const wait = 'touch "$STOP"; sleep 30';
+      const stopped = watched("cancelled", plain, [clip], {}, ["/encoded-", wait]);
+      expect(stopped.error).toContain("cancelled");
+      expect(stopped.encodes.length).toBe(1);
+    },
+    60_000,
+  );
 
   test("a clip too long to play backwards is refused before anything is made", async () => {
     const clip = (to: number) => [{ from: 0, to, effects: [{ name: "reverse" }] }];
@@ -177,27 +295,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     ]);
     expect(numbers(two)).toEqual(numbers(one));
     expect(numbers(one)).toEqual(Array.from({ length: 120 }, (_, i) => 179 - i));
+    expect(apart(one, two)).toBeLessThan(0.1);
   }, 120_000);
-
-  test.skipIf(process.platform === "win32")(
-    "a copy killed for its memory isn't tried again whole, which takes more",
-    async () => {
-      const [bin, log] = [mkdtempSync(join(dir, "bin-")), join(dir, "calls.txt")];
-      const real = Bun.which("ffmpeg") as string;
-      const stub = `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *encoded-*) kill -9 $$;; esac\nexec '${real}' "$@"\n`;
-      writeFileSync(join(bin, "ffmpeg"), stub);
-      chmodSync(join(bin, "ffmpeg"), 0o755);
-      // In a process of its own: Bun looks for programs on the PATH it was started with.
-      const cut = `import { render } from ${JSON.stringify(join(import.meta.dir, "../src/render/cut.ts"))};
-        const clip = { from: 1.1, to: 6.1 };
-        await render(${JSON.stringify(plain)}, [clip], { fps: 30, out: ${JSON.stringify(join(dir, "k.mp4"))} });`;
-      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-      const ran = Bun.spawnSync([process.execPath, "-e", cut], { env });
-      expect(ran.stderr.toString()).toContain("this computer ran out of memory. Close other apps");
-      expect(ran.exitCode).not.toBe(0);
-      const calls = readFileSync(log, "utf8").split("\n");
-      expect(calls.filter((c) => c.includes("libx264")).length).toBe(1);
-    },
-    60_000,
-  );
 });

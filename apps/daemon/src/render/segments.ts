@@ -39,6 +39,14 @@ function marks({ at, frames, heard, held, piece, sdr, path, ...own }: Shaped & P
   return share * MARK_SECONDS < lengthOf(own);
 }
 
+/** The `layers` that are over some of `run`, by the frames they show on. */
+export function across<L extends Over>(run: Placed[], layers: L[], fps: number): L[] {
+  const [from, to] = [run[0] as Placed, run.at(-1) as Placed];
+  return layers.filter(
+    (l) => frameAt(l.from, fps) < to.at + to.frames && frameAt(l.to, fps) > from.at,
+  );
+}
+
 /**
  * Where a project's render is cut into cached segments (#165): runs of
  * clips, as [first, end) indexes. A segment ends after a clip that `marks` an
@@ -61,12 +69,8 @@ export function segments(
 ): [number, number][] {
   /** Whether clips `a` up to `b` fit in one ffmpeg, with what's laid over them. */
   const room = (a: number, b: number) => {
-    const run = clips.slice(a, b) as Placed[];
-    const [from, to] = [run[0] as Placed, run.at(-1) as Placed];
-    const over = inserts.filter(
-      (s) => frameAt(s.from, fps) < to.at + to.frames && frameAt(s.to, fps) > from.at,
-    );
-    return fits(clips.slice(a, b), over);
+    const run = clips.slice(a, b);
+    return fits(run, across(run, inserts, fps));
   };
   const runs: [number, number][] = [];
   let first = 0;

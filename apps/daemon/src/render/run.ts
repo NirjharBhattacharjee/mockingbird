@@ -36,11 +36,15 @@ export const ffmpegMajor = () => {
   return major;
 };
 
-/** What ffmpeg or the system says when there's no memory left, or `whyStopped` below. */
-const NO_MEMORY = /Cannot allocate memory|Not enough (space|memory)|ran out of memory/i;
+/**
+ * What ffmpeg, x264 or the system says when there's no memory left, or `whyStopped` below. Windows calls
+ * that "Not enough space", and a full disk "not enough space on the disk".
+ */
+const NO_MEMORY =
+  /Cannot allocate memory|Not enough (space(?! on)|memory)|out of memory|malloc of size \d+ failed/i;
 
 /** Whether `error` is a pass that ran out of memory: one that takes more can't do better (#1356). */
-export const ranOut = (error: unknown) => NO_MEMORY.test((error as Error).message);
+export const ranOut = (error: unknown) => error instanceof Error && NO_MEMORY.test(error.message);
 
 /**
  * Why `proc`, which has ended badly, did: what it said, and that the memory ran out when it did.
@@ -54,8 +58,7 @@ export async function whyStopped(proc: {
   const said = (await new Response(proc.stderr).text()).trim();
   if (callSignal()?.aborted) return said || "it was cancelled";
   const killed = proc.signalCode === "SIGKILL";
-  if (!killed && !NO_MEMORY.test(said))
-    return said || (proc.signalCode ? `it was stopped (${proc.signalCode})` : "it didn't say why");
+  if (!killed && !NO_MEMORY.test(said)) return said || "it stopped and didn't say why";
   const why = `${killed ? "it was stopped, most likely because " : ""}this computer ran out of memory. Close other apps and try again, or render at a smaller size.`;
   return said ? `${said}\n${why[0]?.toUpperCase()}${why.slice(1)}` : why;
 }

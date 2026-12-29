@@ -13,7 +13,15 @@ import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { jobMemory, mostMemory } from "../memory.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
-import { batches, CLIPS_PER_PASS, type Fits, fewEnough, inBatches, joinBatches } from "./batch.ts";
+import {
+  batches,
+  CLIPS_PER_PASS,
+  type Fits,
+  fewEnough,
+  inBatches,
+  joinBatches,
+  together,
+} from "./batch.ts";
 import { inside, opened, stretch, timeline } from "./camera.ts";
 import { checkCut } from "./check-cut.ts";
 import { colours } from "./colours.ts";
@@ -26,7 +34,7 @@ import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
 import { framesOf, onClips, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
-import { checkHeld, pixels, room } from "./room.ts";
+import { checkHeld, room } from "./room.ts";
 import { segmented } from "./segmented.ts";
 import { readSources, sourcesOf } from "./sources.ts";
 import { subjectMasks } from "./subjects.ts";
@@ -204,18 +212,20 @@ async function renderCut(
   for (const [i, c] of shaped.entries())
     checkLeft({ ...c, path: clips[i]?.path ?? path }, c.path ?? path, of(c), rate, i + 1);
   // What each file's picture is, inserts' too, to know how much one ffmpeg takes (#1356).
-  const pictures = new Map<string, Awaited<ReturnType<typeof probe>>>(probes);
-  if (!soundOnly) {
-    await inBatches([...new Set(inserts.map((i) => i.path))], 8, async (file) => {
+  const pictures = new Map(probes);
+  const learn = async (files: string[]) => {
+    const unread = soundOnly ? [] : [...new Set(files)].filter((f) => !pictures.has(f));
+    await inBatches(unread, 8, async (file) => {
       // One that can't be read is ffmpeg's to say.
-      const p = pictures.get(file) ?? (await probe(file, { grid: false }).catch(() => undefined));
+      const p = await probe(file, { grid: false }).catch(() => undefined);
       if (p) pictures.set(file, p);
     });
-  }
-  // A split is drawn tall whatever its source's size.
-  const drawnAt = split && pixels(frameSize) < 1080 * 1920 ? "1080x1920" : frameSize;
+  };
+  await learn(inserts.map((i) => i.path));
   const memory = given ?? jobMemory();
-  const budget = { size: drawnAt, fps: rate, memory };
+  // A split is drawn tall whatever size its clips are brought to.
+  const drawnAt = split ? { size: "1080x1920", framed: frameSize } : { size: frameSize };
+  const budget = { ...drawnAt, fps: rate, memory };
   const space = room(budget, (file) => pictures.get(file ?? path));
   // Nothing can part these, so they're held only to what the computer has.
   const most = { ...budget, memory: given ?? mostMemory() };
@@ -251,6 +261,8 @@ async function renderCut(
   }
   const [laid, layers, lines] = [inserts.map(on.layer), adjust.map(on.layer), texts.map(on.layer)];
   const placed = await Promise.all(laid.map((i) => read(i, made)));
+  // A photo can be read from a PNG of it.
+  await learn(placed.map((i) => i.path));
   const bare =
     !soundOnly &&
     !said?.trim() &&
@@ -280,12 +292,15 @@ async function renderCut(
   const look = { audio, size: frameSize, fps: rate, split };
   const pass = { ...over, ...look, inserts: placed, progress, bare, probes };
   // Too much to encode at once can still be copied, which opens little.
-  if (tight && bare && !only && cut.length <= CLIPS_PER_PASS && copyable(source, look)) {
+  const first = of(clips[0] as Clip);
+  if (tight && bare && !only && cut.length <= CLIPS_PER_PASS && copyable(first, look)) {
     const copied = await onePass(path, cut, { ...pass, onlyCopied: true });
     if (copied) return copied;
   }
+  // One clip with nothing over it can't be parted.
+  const parted = tight && (cut.length > 1 || placed.length + layers.length > 0);
   // Nothing drawn and every clip as recorded: copying (#166) beats encoding segments to cache.
-  if (tight || (cache && !soundOnly && (!bare || only))) {
+  if (parted || (cache && !soundOnly && (!bare || only))) {
     const made = await segmented(path, cut, {
       audio,
       size: frameSize,
@@ -307,17 +322,20 @@ async function renderCut(
       progress,
       only,
       fits,
+      keep: cache,
       // A clip well past its picture's end stays whole: a piece from there has no frame (#948).
       grid: (c) => (c.to > of(c).pictureEnd + 0.1 ? undefined : of(c).grid),
     });
     if (made) return made;
   }
+  // They fit but for what's over them, or in batches. If not, transitions join them all.
+  const joins = tight && cut.length > 1 && (fits(cut) || batches(cut, fits).length > 1);
   // Clips with no sound aren't opened for the sound alone, however many.
-  const many = clips.length > CLIPS_PER_PASS || (tight && batches(cut, fits).length > 1);
-  if (many && (audio || !soundOnly)) {
+  if ((clips.length > CLIPS_PER_PASS || joins) && (audio || !soundOnly)) {
     return await renderBatches(path, cut, look, { ...over, inserts: placed, progress });
   }
-  return (await onePass(path, cut, pass)) as string;
+  const all = async () => (await onePass(path, cut, pass)) as string;
+  return await together(0, cut.length, all, tight && cut.length > 1);
 }
 
 /**

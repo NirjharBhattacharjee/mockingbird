@@ -41,15 +41,18 @@ takes, from the width times height of each picture:
 
 | What | Memory |
 |---|---|
-| Any pass | 200 MB, and 90 bytes a pixel of the finished picture, and 12 more for each core |
+| Any pass | 200 MB, and 90 bytes a pixel of the finished picture, and 12 more for each core up to 16 |
 | HDR in it | 64 bytes a pixel of the biggest HDR source |
-| Each clip | 28 bytes a pixel of its source, 32 in 10-bit; twice that if it comes in with a transition |
-| A clip's effects, an insert, an adjustment layer | 48 bytes a pixel of the finished picture; nothing for `vignette`, `stabilize`, `blur` |
+| Each clip and insert | 28 bytes a pixel of its source, 44 for a photo, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; twice that for a clip that comes in with a transition, and 8 more for one that `moves` |
+| A clip's effects, an insert, an adjustment layer | 48 bytes a pixel of what it's drawn on (an insert's box), and 28 for each mask; nothing for `vignette`, `sharpen`, `crop`, `freeze`, `stabilize`, `blur` without one |
+| A `grade` | 12 bytes a pixel, and for its finishing `sharpen` 24, `vignette` 36, `halation` 52, `diffusion` 64, `bloom` 84, `grain` 88 |
 | `reverse` | 1.6 bytes a pixel for each frame it plays; twice that with a mask or on a layer |
 | `interpolate` | 300 bytes a pixel, however long the clip |
 
-So on 16 GB a 1080p pass takes 63 clips, 23 graded, and a 4K HDR one 7, or 3 graded. It's
-on the high side of what was measured on an M3 with 8 cores, by up to 1.45 times:
+Every filter keeps pictures of its own until the pass ends, so a grade's finishing adds up clip by
+clip. On 16 GB a 1080p pass takes 63 clips, 23 graded by `color_grade`, which lets the edges down
+with a vignette, and 8 with grain and halation too; a 4K HDR one takes 7, 3 and 1. The sum is on
+the high side of what was measured on an M3 with 8 cores, by up to 1.5 times:
 
 | 1080p | MB | 4K | MB |
 |---|---|---|---|
@@ -59,7 +62,13 @@ on the high side of what was measured on an M3 with 8 cores, by up to 1.45 times
 | 16 clips graded | 2,414 | HDR, 1 clip | 2,222 |
 | 6 s backwards | 1,016 | HDR, 8 clips | 3,899 |
 | 4 clips and 3 inserts | 1,630 | HDR, 3 clips graded | 3,865 |
+| 4 clips and 3 graphics in ProRes 4444 | 1,437 | HDR, 2 clips, 5 effects each | 3,051 |
+| 4 clips and 20 stickers in small boxes | 665 | HDR, 1 clip with grain, halation and a vignette | 3,517 |
+| 4 clips and a photo of 12 megapixels | 1,158 | HDR, 14 clips, before | 5,036 |
+| 8 clips with grain, halation and a vignette | 3,540 | the same, in parts | 3,720 |
+| 4 clips with all six finishings | 3,520 | | |
 
+A draft, clips of a second and footage that's quick to decode can take half of the sum.
 Decoded in software, as where there's no hardware decoder, 4 clips of 4K HEVC took 2,559 MB and
 3 of HDR 2,675.
 
@@ -75,11 +84,11 @@ ending it at the last that fits, a clip taken out of 4K HDR footage drew 47 of 5
 and now 3 of 54.
 
 It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
-takes more is drawn in segments, as a project is, and only cuts from a source that can be
-copied still are. Where segments can't be used, and in an edit of more than 100 clips that isn't
-a project, the clips are cut and joined in batches,
-encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
-demuxer, and then given the overlays, sound and loudness in one last pass.
+takes more is drawn in segments, as a project is, though only a project's are kept, and only
+cuts from a source that can be copied still are. Where segments can't be used, and in an edit
+of more than 100 clips that isn't a project, the clips are cut and joined in batches, encoded
+near-lossless (x264 CRF 10, PCM sound), joined with the concat demuxer, and then given the
+overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
 Where one ends at a J or L cut, the sound is joined apart from the picture,
 so it keeps its lead (#740).

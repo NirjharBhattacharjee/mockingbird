@@ -216,7 +216,7 @@ export const EFFECTS: Record<string, Entry> = {
   interpolate: {
     kind: "video",
     about:
-      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it needs a computer with 16 GB, and is refused on a smaller one",
+      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it takes a computer with 16 GB or more, and it's refused where there isn't the memory",
     params: {},
     // Placed by render before the frame rate is set, not in the effect chain.
     build: () => "",

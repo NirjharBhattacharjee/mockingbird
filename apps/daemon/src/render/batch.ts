@@ -16,7 +16,14 @@ import type { Area, Shaped } from "./types.ts";
 export const CLIPS_PER_PASS = 100;
 
 /** What's laid over the cut, in seconds of it: an insert, with a `path`, or an adjustment layer. */
-export type Over = { from: number; to: number; path?: string; effects?: Effect[] };
+export type Over = {
+  from: number;
+  to: number;
+  path?: string;
+  effects?: Effect[];
+  /** The part of the picture an insert is laid in, 0-1 of it. */
+  box?: { w: number; h: number };
+};
 
 /** Whether one ffmpeg should open these clips together, with these layers over them. */
 export type Fits = (clips: Shaped[], over?: Over[]) => boolean;
@@ -69,14 +76,14 @@ const TOO_MANY = /Resource temporarily unavailable|Too many open files/i;
  * which is only so when transitions join them all. This computer may have room for that all the
  * same, so it's tried, and refused in words the user can act on only if it hasn't (#901, #1356).
  */
-export async function together(
+export async function together<T>(
   first: number,
   end: number,
-  pass: () => Promise<void>,
+  pass: () => Promise<T>,
   over = end - first > CLIPS_PER_PASS,
-) {
+): Promise<T> {
   try {
-    await pass();
+    return await pass();
   } catch (error) {
     if (!over || !(ranOut(error) || TOO_MANY.test((error as Error).message))) throw error;
     throw new Error(
@@ -232,7 +239,8 @@ export async function joinBatches(
 /**
  * A segment's `clips`, placed from its start, joined into one file in `dir` when they're more than
  * one ffmpeg should open with `over` over them: the file, the one clip it is, and the look that's
- * left to give it. Undefined when they fit, or transitions join them all and nothing can part them.
+ * left to give it. Undefined when they fit, or are one, or transitions join them all and nothing can
+ * part them.
  */
 export async function asOneClip(
   path: string,
@@ -244,7 +252,8 @@ export async function asOneClip(
   fits: Fits,
   over: Over[],
 ) {
-  if (fits(clips, over) || batches(clips, fits).length === 1) return;
+  if (fits(clips, over) || clips.length < 2) return;
+  if (!fits(clips) && batches(clips, fits).length === 1) return;
   const file = await joinBatches(path, clips, dir, look, heard, number, fits);
   const frames = framesOf(clips);
   // An L cut on the last clip plays on past the picture (#853).

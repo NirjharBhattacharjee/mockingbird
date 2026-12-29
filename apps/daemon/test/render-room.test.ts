@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { cancellable } from "@mockingbird/motion/children";
 import { jobMemory, mostMemory } from "../src/memory.ts";
 import { batches, CLIPS_PER_PASS, type Over } from "../src/render/batch.ts";
+import { pieceRuns } from "../src/render/pieces.ts";
 import { place } from "../src/render/place.ts";
-import { checkHeld, fewest, room } from "../src/render/room.ts";
+import { checkHeld, room } from "../src/render/room.ts";
 import { ffmpeg, ranOut, whyStopped } from "../src/render/run.ts";
-import { segments } from "../src/render/segments.ts";
+import { across, segments } from "../src/render/segments.ts";
 import type { Clip } from "../src/render/types.ts";
 
 const GB = 1024 ** 3;
@@ -14,13 +15,19 @@ const files: Record<string, { size: string; pix: string; transfer?: string }> = 
   hd: { size: HD, pix: "yuv420p" },
   uhd: { size: UHD, pix: "yuv420p" },
   hdr: { size: UHD, pix: "yuv420p10le", transfer: "arib-std-b67" },
+  // A graphic in ProRes 4444.
+  graphic: { size: HD, pix: "yuva444p12le" },
+  sticker: { size: "64x64", pix: "rgba" },
+  photo: { size: "4032x3024", pix: "rgb24" },
 };
 /** The room on an 8-core computer with `gb` of memory. */
 const on = (gb: number, size = HD) => {
   const look = { size, fps: 30, memory: jobMemory(gb * GB) };
   return { look, ...room(look, (file) => files[file ?? "hd"], 8) };
 };
-const grade = [{ name: "grade", exposure: 0.2 }];
+/** As `color_grade` grades a clip: the edges let down a little too. */
+const grade = [{ name: "grade", exposure: 0.2, vignette: -0.2 }];
+const colour = [{ name: "color", exposure: 0.1 }];
 const cut = (n: number, path: string, more: Partial<Clip> = {}) =>
   Array.from({ length: n }, (_, i) => ({ path, from: i * 2, to: i * 2 + 2, ...more }));
 const most = (path: string, r: ReturnType<typeof on>, more: Partial<Clip> = {}) =>
@@ -69,6 +76,44 @@ describe("the clips in a pass (#1356)", () => {
     near("interpolate", hd.needs(cut(1, "hd", slow)), 1136);
     const inserts = ["hd", "hd", "hdr"].map((path) => ({ from: 0, to: 3, path }));
     near("inserts", hd.needs(cut(4, "hd"), inserts), 1630);
+    const laid = (n: number, path: string, box?: Over["box"]) =>
+      Array.from({ length: n }, () => ({ from: 0, to: 4, path, box }));
+    near("graphics", hd.needs(cut(4, "hd"), laid(3, "graphic")), 1437);
+    const small = laid(20, "sticker", { w: 0.05, h: 0.09 });
+    near("small stickers", hd.needs(cut(4, "hd"), small), 665);
+    near("a photo", hd.needs(cut(4, "hd"), laid(1, "photo")), 1158);
+    near("two that move", hd.needs(cut(4, "hd"), laid(2, "photo")), 1820);
+    // Several effects on a clip are about as much as the heaviest.
+    const crop = { name: "crop", left: 0.1 };
+    const more = [{ name: "sharpen" }, ...colour, crop, { name: "vignette" }];
+    const light = { name: "grade", exposure: 0.2 };
+    near("five effects", hd.needs(cut(8, "hd", { effects: [light, ...more] })), 1352, 1.55);
+    near("on HDR", uhd.needs(cut(2, "hdr", { effects: [light, ...more] })), 3051);
+    near("a light grade", hd.needs(cut(4, "hd", { effects: [light] })), 702);
+    // But each finishing of a grade is filters of its own, and they add up.
+    const finishing = {
+      ...{ grain: 1412, halation: 1118, bloom: 1389, vignette: 1072, diffusion: 1226 },
+      sharpen: 889,
+    };
+    for (const [name, measured] of Object.entries(finishing)) {
+      near(name, hd.needs(cut(4, "hd", { effects: [{ ...light, [name]: 0.3 }] })), measured);
+    }
+    const all = Object.fromEntries(Object.keys(finishing).map((name) => [name, 0.3]));
+    near("all six", hd.needs(cut(4, "hd", { effects: [{ ...light, ...all }] })), 3520);
+    const grainy = [{ ...light, sharpen: 0.3, grain: 0.3 }, ...more];
+    near("grain, and more", hd.needs(cut(8, "hd", { effects: grainy })), 3229);
+    // What an edit really has: a film look on each clip, a window on a face, and that look as a layer.
+    const film = [{ ...light, vignette: -0.2, grain: 0.3, halation: 0.3 }];
+    near("a film look", hd.needs(cut(8, "hd", { effects: film })), 3540);
+    near("on 4K HDR", uhd.needs(cut(1, "hdr", { effects: film })), 3517);
+    near("as a layer", hd.needs(cut(4, "hd"), [{ from: 0, to: 4, effects: film }]), 944);
+    const face = [...grade, { name: "grade", gammaM: 1.2, mask }];
+    near("a window", hd.needs(cut(8, "hd", { effects: face })), 2132);
+    // Footage that's quick to decode takes less than the sum, by up to twice.
+    const blurred = { effects: [light, { name: "blur", mask }] };
+    near("a masked blur", hd.needs(cut(8, "hd", blurred)), 1340, 2);
+    const moves = [{ at: 0, zoom: 1.4 }];
+    near("moves", hd.needs(cut(16, "hd", { moves })), 1195, 2);
   });
 
   test("they follow the size of the pictures, and the memory there is", () => {
@@ -155,9 +200,21 @@ describe("the clips in a pass (#1356)", () => {
     expect(again / 20).toBeLessThan(4);
   });
 
-  test("the pieces of a long clip are joined past as many as the heaviest leaves room for", () => {
-    expect(fewest(cut(3, "hdr"), on(16, UHD).fits)).toBe(7);
-    expect(fewest(cut(3, "hdr", { effects: grade }), on(4, UHD).fits)).toBe(1);
+  test("a long clip's pieces are joined again only where they don't fit, with what's over them", () => {
+    const { fits } = on(16, UHD);
+    const cutUnder = (to: number, layer: Over[]) => {
+      const clips = place([...cut(1, "hdr", { to }), ...cut(1, "hdr", { to: 40 })], 30);
+      const grid = () => ({ start: 0, rate: 30 });
+      const parts = (cs: typeof clips) => segments(cs, layer, 30, fits);
+      const runs = pieceRuns(clips, 30, grid, parts, (cs) => fits(cs, across(cs, layer, 30)));
+      return runs.map((r) => r.clips.length);
+    };
+    const layer = (to: number) => [{ from: 0, to, effects: colour }];
+    // One input under its layer; the next clip's four pieces are still segments of their own.
+    expect(cutUnder(300, layer(300))).toEqual([1, 1, 1, 1, 1]);
+    // Seven pieces fit, but not with the layer; six do.
+    expect(cutUnder(70, layer(70))).toEqual([1, 1, 1, 1, 1]);
+    expect(cutUnder(60, layer(60))).toEqual([6, 1, 1, 1, 1]);
   });
 });
 
@@ -189,15 +246,77 @@ describe("an effect that keeps its pictures (#1356)", () => {
     expect(check(64, UHD, { to: 4 * longest, effects: reverse })).not.toThrow();
   });
 
+  /** What `clip` is refused with on `gb` at `size`. */
+  const said = (gb: number, size: string, clip: Partial<Clip>) => {
+    try {
+      check(gb, size, clip)();
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return "";
+  };
+  const longest = (words: string) => Number(words.match(/room for (\S+) s/)?.[1]);
+
+  test("what's said to do about it works", () => {
+    // At half the speed it plays twice as long, and is split by its source's seconds.
+    const slow = said(16, UHD, { to: 30, speed: 0.5, effects: reverse });
+    const [each] = (slow.match(/clips of (\S+) s or less of its source/) ?? []).slice(1);
+    expect(longest(slow)).toBeGreaterThan(7);
+    expect(Math.abs(Number(each) - longest(slow) / 2)).toBeLessThan(0.11);
+    expect(check(16, UHD, { to: Number(each), speed: 0.5, effects: reverse })).not.toThrow();
+    // A hair too long never reads as if it fits.
+    const most = longest(said(16, UHD, { to: 30, effects: reverse }));
+    const near = said(16, UHD, { to: most + 0.11, effects: reverse });
+    expect(Number(near.match(/It lasts (\S+) s/)?.[1])).toBeGreaterThan(longest(near));
+    // Split, the picture round a mask would play in the wrong order, and a move would start again.
+    const mask = { shape: "rect", w: 0.4, h: 0.4 };
+    const moves = [{ at: 0, zoom: 1.2 }];
+    for (const more of [{ effects: [{ name: "reverse", mask }] }, { effects: reverse, moves }]) {
+      const words = said(16, UHD, { to: 30, ...more });
+      expect([words.includes("room for"), words.includes("split it")]).toEqual([true, false]);
+    }
+  });
+
   test("so is a layer's or an insert's, and interpolate at a size there's no room for", () => {
     const r = on(16, UHD);
     const layer = { from: 0, to: 60, effects: reverse };
-    expect(() => checkHeld([], [], [layer], r, r.look)).toThrow("Adjustment layer 1 has `reverse`");
-    expect(() => checkHeld([], [{ ...layer, path: "hd" }], [], r, r.look)).toThrow("Insert 1 has");
+    const refused = (clips: Clip[], adjust: Over[], inserts: Over[] = []) => {
+      try {
+        checkHeld(place(clips, 30), inserts, adjust, r, r.look);
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return "";
+    };
+    expect(refused([], [layer])).toStartWith("Adjustment layer 1 has `reverse`");
+    expect(refused([], [], [{ ...layer, path: "hd" }])).toStartWith("Insert 1 has `reverse`");
+    // The clip under a layer is in memory with it, and more than one as the one they're joined into.
+    const over = (clips: Clip[]) => longest(refused(clips, [layer]));
+    expect(over(cut(1, "hdr", { to: 60 }))).toBeLessThan(over([]));
+    expect(over(cut(30, "hdr"))).toBeCloseTo(over(cut(3, "hdr", { to: 20 })), 6);
     const slow = { speed: 0.5, effects: [{ name: "interpolate" }] };
     expect(check(16, HD, slow)).not.toThrow();
     expect(check(16, UHD, slow)).not.toThrow();
     expect(check(8, UHD, slow)).toThrow("Take it off, or render at a smaller size.");
+  });
+
+  test("a split's clips are held at their own size, and it's never told to be smaller", () => {
+    const look = { size: "1080x1920", framed: UHD, fps: 30, memory: mostMemory(16 * GB) };
+    const split = room(look, (file) => files[file ?? "uhd"], 8);
+    const clips = cut(1, "uhd", { to: 30, effects: reverse });
+    let words = "";
+    try {
+      checkHeld(clips, [], [], split, look);
+    } catch (error) {
+      words = (error as Error).message;
+    }
+    expect(words).toContain("at 3840x2160 this computer has room for");
+    expect(words).not.toContain("smaller size");
+    // It's drawn at 1080x1920, so there's more room than in a 4K video, and its layers take less.
+    expect(longest(words)).toBeGreaterThan(longest(said(16, UHD, { to: 30, effects: reverse })));
+    const layer = [{ from: 0, to: 2, effects: grade }];
+    const more = (r: ReturnType<typeof room>) => r.needs(clips, layer) - r.needs(clips);
+    expect(more(split)).toBeLessThan(more(on(16, UHD)) / 3);
   });
 });
 
@@ -216,10 +335,19 @@ describe("why ffmpeg stopped (#1356)", () => {
       "Error: Cannot allocate memory\nThis computer ran out of memory. Close other apps and try again, or render at a smaller size.",
     );
     for (const why of [killed, said]) expect(ranOut(new Error(why))).toBe(true);
-    for (const other of [ended("Invalid data", null), ended("", "SIGSEGV"), ended("", null)]) {
+    // As Windows, ffmpeg's filters and x264 say it.
+    for (const words of ["Not enough space", "Out of memory", "x264: malloc of size 8 failed"]) {
+      expect(await whyStopped(ended(words, null))).toContain("This computer ran out of memory.");
+    }
+    // A full disk isn't that, on Windows either.
+    const full = ["No space left on device", "There is not enough space on the disk"];
+    const others = [...full.map((words) => ended(words, null)), ended("Invalid data", null)];
+    for (const other of [...others, ended("", "SIGSEGV"), ended("", null)]) {
       const why = await whyStopped(other);
       expect([why.length > 0, ranOut(new Error(why))]).toEqual([true, false]);
+      expect(why).not.toContain("SIG");
     }
+    expect([ranOut(undefined), ranOut("Out of memory")]).toEqual([false, false]);
   });
 
   test("a call the user cancelled is never called out of memory", async () => {

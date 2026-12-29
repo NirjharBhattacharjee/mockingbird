@@ -23,9 +23,8 @@ import { outputFor } from "./output.ts";
 import { pieceRuns, readHeld } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
-import { fewest } from "./room.ts";
 import { ffmpeg, graphFile } from "./run.ts";
-import { ENGINE, lineCache, segments } from "./segments.ts";
+import { across, ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
 import type { Area, Shaped, Text } from "./types.ts";
 
@@ -42,7 +41,8 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * can't be drawn as pictures here, or a segment comes out the wrong length:
  * render's own way handles those. A segment of more clips than one ffmpeg
  * should open, all under one layer, has them joined in batches first (#901).
- * `fits` says how many that is, by the computer's memory (#1356).
+ * `fits` says how many that is, by the computer's memory (#1356), and without `keep` the segments are
+ * this render's alone, thrown away with it.
  */
 export async function segmented(
   path: string,
@@ -53,6 +53,8 @@ export async function segmented(
     grid?: (c: Shaped) => Grid | undefined;
     /** How many clips go in one ffmpeg: see `batches`. */
     fits?: Fits;
+    /** The segments go in the cache, for the next render of this edit. */
+    keep?: boolean;
     /** The captions' language (a Whisper code), for the shapes Han characters take. */
     language?: string;
     audio: boolean;
@@ -99,6 +101,7 @@ export async function segmented(
     progress: told,
     grid,
     fits = fewEnough,
+    keep = true,
     only,
     check = misfit,
     again = false,
@@ -111,12 +114,13 @@ export async function segmented(
       told(reached);
     });
   // A segment never cuts through an insert or an adjustment layer.
+  const covers = [...inserts, ...adjust];
   const all = pieceRuns(
     given,
     fps,
     grid ?? (() => undefined),
-    (cs) => segments(cs, [...inserts, ...adjust], fps, fits),
-    fewest(given, fits),
+    (cs) => segments(cs, covers, fps, fits),
+    (cs) => fits(cs, across(cs, covers, fps)),
   );
   const runs = only
     ? all.filter(({ clips: [a, ...rest] }) => {
@@ -158,7 +162,9 @@ export async function segmented(
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
     const length = framesOf(whole) / fps;
     const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
-    const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
+    const cache = keep
+      ? join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments")
+      : join(dir, "segments");
     mkdirSync(cache, { recursive: true });
     // ponytail: one segment at a time, since each is timed from the ones before; a first render is ~10% slower than one pass. Render the segments with nothing over them in parallel if that matters.
     const files: string[] = [];
@@ -332,6 +338,7 @@ export async function segmented(
       console.error(`${named}'s segments joined to the wrong length: rendering in one pass`);
       return undefined;
     }
+    if (!keep) rmSync(cache, { recursive: true, force: true });
     // Then the sound mixed and levelled: ~1 s of a 75 s draft.
     const finish = part(progress, ENCODING, 1);
     finish?.(0.2);
@@ -365,8 +372,8 @@ export async function segmented(
     }
     made = true;
     only?.began((whole[0] as Placed).at);
-    const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock(length * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
+    const kept = keep ? `, ${reused} of ${runs.length} segments reused` : "";
+    return `${target} (${fineClock(length * 1000)})${loud}${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });
