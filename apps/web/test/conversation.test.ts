@@ -3,7 +3,7 @@ import type { Answer } from "@mockingbird/wire";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QuestionCard } from "../src/components/question.tsx";
-import { Ruler } from "../src/components/video/row.tsx";
+import { ticks } from "../src/components/video/strip.tsx";
 import { type Workspace, WorkspaceContext } from "../src/lib/context.ts";
 import { ASIDE, answerChoices } from "../src/lib/questions.ts";
 
@@ -69,13 +69,10 @@ test("a look's approval or a tool's permission that Stop ended reads Not answere
   expect(no).toContain("|No|");
 });
 
-test("the ruler's middle time sits on the second it names, or isn't there (#951)", () => {
-  const ruler = (length: number) => renderToStaticMarkup(createElement(Ruler, { length }));
-  const times = (length: number) => ruler(length).match(/\d+:\d\d/g);
-  expect(times(7)).toEqual(["0:00", "0:04", "0:07"]);
-  expect(Number(ruler(7).match(/left:([\d.]+)%/)?.[1])).toBeCloseTo((4 / 7) * 100, 3);
-  expect(ruler(96)).toContain("left:50%");
-  // No whole second between the ends.
-  expect(times(1)).toEqual(["0:00", "0:01"]);
-  expect(times(0.8)).toEqual(["0:00", "0:01"]);
+test("the ruler's times are whole seconds a step apart, with none cut off at the end (#951)", () => {
+  expect(ticks(7, 4)).toEqual([0, 2, 4]);
+  expect(ticks(96, 8)).toEqual([0, 12, 24, 36, 48, 60, 72, 84]);
+  expect(ticks(0.8, 8)).toEqual([0]);
+  // Longer than the longest step has room for.
+  expect(ticks(36_000, 4)).toEqual([0, 9000, 18_000, 27_000]);
 });
