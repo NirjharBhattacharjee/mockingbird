@@ -120,7 +120,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_read (integration)"
     ]);
     const project = f.project("phone", [{ path: phone }], { look: { mood: "calm,\n honest" } });
     const db = join(mockingbirdHome(), "data.db");
-    const state = () => [readFileSync(project, "utf8"), existsSync(db) && statSync(db).mtimeMs];
+    // Opening one that's there can bring it up to date; none is made.
+    const state = () => [readFileSync(project, "utf8"), existsSync(db)];
     const heard = join(mockingbirdHome(), "cache", "words");
     const words = () => (existsSync(heard) ? readdirSync(heard).length : 0);
     const was = [state(), words(), readdirSync(join(f.dir, "phone"))];

@@ -1,11 +1,11 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-25 (what deleting `workspace.db` loses)
+> **Last updated:** 2026-12-30 (`colour_note`)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
-(`packages/store`). It holds the user's dictionary and the choices they made
-with a command. Video, renders and models are files, not rows. If the code
+(`packages/store`). It holds the user's dictionary, the choices they made
+with a command, and what they've said about colour. Video, renders and models are files, not rows. If the code
 and this file disagree, this file is wrong and gets fixed in the same PR.
 
 The dictation-era schema (utterances, learned corrections, calibration takes)
@@ -17,9 +17,10 @@ is in git: `git show v0.3.2:docs/DATABASE.md`.
   `mockingbird dictionary add` and an MCP server's `dictionary_add` can run
   at once; WAL mode and a 5-second busy timeout serialise them. `apps/cli`
   (Go) never opens `data.db`; it runs the engine's commands.
-- **Two tables.** `dictionary` and `settings`. A new table needs a tool or a
-  command that reads it.
-- **Natural keys.** `dictionary.term`, `settings.key`.
+- **Three tables.** `dictionary`, `settings` and `colour_note`. A new table
+  needs a tool or a command that reads it.
+- **Natural keys.** `dictionary.term`, `settings.key`. A colour note is a
+  sentence, so it has a number to be forgotten by.
 - **Self-contained values.** Nothing in a row points at a path on this
   machine except a model file name, so `data.db` can be copied between
   machines.
@@ -64,7 +65,40 @@ CREATE TABLE settings (
 Rows from dictation (`llm_model`, `vad_threshold`) may still be in an old
 `data.db`. Nothing reads them.
 
-## 4. Migrations
+## 4. `colour_note`
+
+What the user says about colour that stays true in another video, and grades
+they liked. Every note is for every video.
+
+```sql
+CREATE TABLE IF NOT EXISTS colour_note (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT, -- what `remove` takes; a number is never used again
+  said        TEXT NOT NULL,     -- the user's words, one line, 1 to 160 characters
+  grade       TEXT,              -- a liked grade in the engine's words, 160 bytes at most; NULL: a fact
+  video       TEXT,              -- a liked grade's project folder's name, 60 characters at most: to read, never looked up
+  confirmed   INTEGER NOT NULL,  -- 1: the user said yes in mockingbird's question, or typed it in a terminal
+  created_at  INTEGER NOT NULL   -- ms since the epoch; renewed when the same words are kept again
+);
+```
+
+- The same words again, but for case, spacing, joiners and a full stop at the
+  end, renew the row's date and grade. For a liked grade the video has to be the
+  same too.
+  `confirmed` never goes back to 0, and a grade the user said yes to never
+  changes on an agent's word: that row stays as it is, date too.
+- At most 12 facts. The next is refused with the list, so the user says which
+  goes. The count and the insert are one transaction. Liked grades have no cap.
+- `grade` is what the user chose and can choose again: the film and its
+  strength, or `by hand`; grain, halation, bloom and diffusion; a look or a LUT
+  by name, and its mix. Exposure, the cast, `input`, the light, `relight`, the
+  vignette and every measured number are left out, since they're true of one
+  picture.
+
+Written by `color_notes` and `mockingbird color-notes`. Read by those, and by
+`color_read` and `color_grade` ([MCP.md](./MCP.md#colour-notes)), which make no
+`data.db` when there's none and write no row.
+
+## 5. Migrations
 
 `PRAGMA user_version` counts the steps in `MIGRATIONS`
 (`packages/store/src/index.ts`) that have run; opening `data.db` runs the
@@ -78,19 +112,21 @@ both migrate. Steps are appended, never edited.
 | 3 | `settings` |
 | 4 | `calibration` (#106) |
 | 5 | drops `correction`, `calibration`, `dictionary.learned` and `dictionary.uses` (#135). Learned words stay as ordinary ones. |
+| 6 | `colour_note`. v0.3.2 and earlier set `user_version` back to 4 when they open the file, so steps 5 and 6 can run again, and both are safe to. |
 
 `MIGRATIONS` runs through `openDb` (`packages/store/src/db.ts`), which
 `workspace.db` uses too.
 
-## 5. Retention
+## 6. Retention
 
 Nothing expires. `mockingbird dictionary remove` deletes a word;
-`mockingbird uninstall` copies the dictionary out unless told not to, then
-deletes `data.db`. If the copy fails, it deletes nothing. `workspace.db` holds
+`color_notes` and `mockingbird color-notes remove` a colour note.
+`mockingbird uninstall` copies the dictionary and the notes out unless told not
+to, then deletes `data.db`. If the copy fails, it deletes nothing. `workspace.db` holds
 the conversations, so it stays unless the user says to delete their work, or
 it holds no conversation and no project.
 
-## 6. `workspace.db`
+## 7. `workspace.db`
 
 A second file beside `data.db`, opened by `openWorkspace`
 (`packages/store/src/workspace.ts`), for what the workspace

@@ -131,7 +131,16 @@ export type Show = (file: string, label: string) => boolean;
 /** The face model's line, when it can't be loaded. */
 export const faceWords = async () => Object.entries(await faceless()).map(([k, v]) => `${k}: ${v}`);
 
-export const nameOf = (path: string) =>
-  basename(path)
-    .replace(/[\s\p{Cc}]+/gu, " ")
-    .slice(0, 60);
+/** A joiner Bangla, Persian and emoji are written with, after or before what it belongs to, or an emoji's selector. */
+const JOINS =
+  /(?<=(?!\p{Script=Latin})[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\p{Emoji_Modifier}])(?:\u200C|\u200D)|(?<!\u200C|\u200D)(?:\u200C|\u200D)(?=(?!\p{Script=Latin})\p{L})|(?<=\p{Emoji})(?:\uFE0E|\uFE0F)/u;
+/** Characters that don't show, two blanks that pass for symbols among them. */
+const HIDDEN = new RegExp(
+  `(?!${JOINS.source})[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Default_Ignorable_Code_Point}\\u2800\\uFFFC]`,
+  "gu",
+);
+/** What the user sees of `text`: a name or a note they say yes to has nothing else in it. */
+export const seenOf = (text: string) => text.replace(HIDDEN, "");
+
+export const nameOf = (path: string, most = 60) =>
+  [...seenOf(basename(path).replace(/[\s\p{Cc}]+/gu, " "))].slice(0, most).join("");

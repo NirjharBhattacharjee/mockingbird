@@ -73,7 +73,7 @@ describe("dictionary", () => {
       .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
       .all()
       .map((t) => t.name);
-    expect(tables.sort()).toEqual(["dictionary", "settings"]);
+    expect(tables.sort()).toEqual(["colour_note", "dictionary", "settings", "sqlite_sequence"]);
     // Four connections to a new file: 0.2-0.4 s on a Windows runner, past 21 s on a slow one (#670).
   }, 60_000);
 

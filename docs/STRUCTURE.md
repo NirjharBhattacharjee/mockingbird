@@ -28,7 +28,7 @@ nothing unrelated. `scripts/imports.ts` checks the rules below as part of
 | `D/project/` | A project's edit ops and export. | edit, export |
 | `D/captions/` | Cues from words, their style and fonts. | captions |
 | `D/effects/` | The effects catalog, filters, masks and subject mattes. | effects |
-| `D/colour/` | A clip's or a project's grade, reference match, the LUT library and interchange files. `read/` shows and measures footage without changing it. | color_grade, color_read, color_match, color_lut |
+| `D/colour/` | A clip's or a project's grade, reference match, the LUT library and interchange files. `read/` shows and measures footage without changing it; `notes/` keeps what the user says about colour. | color_grade, color_read, color_notes, color_match, color_lut |
 | `D/motion/` | HTML pages, the kit, the sandbox and look boards. | motion, look |
 | `D/render/` | The finished file: framing and moves, the filter graph, the mix, loudness, music beds, stream copy and the segment cache, draft proxies, HTML overlays. Also the make_short prompt. | render, music |
 | `D/install/` | Models, Chrome, fonts, whisper-server and the cache's caps. | status |

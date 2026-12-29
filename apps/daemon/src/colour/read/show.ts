@@ -9,6 +9,7 @@ import { MANY } from "../../inspect/samples.ts";
 import { inBatches } from "../../render/batch.ts";
 import { byHand, colours, distinct } from "../footage.ts";
 import type { Progress } from "../grade.ts";
+import { noteLines } from "../notes/notes.ts";
 import { skinWords, stopsWords } from "../report.ts";
 import type { Seen } from "../see.ts";
 import { fileNow, keep } from "./kept.ts";
@@ -225,7 +226,7 @@ export async function show(
   });
   const { project, dir, shots, left } = r;
   const mood = project.look?.mood?.replace(/\s+/g, " ").trim().slice(0, 300);
-  const top = mood ? [`mood: ${mood}`] : [];
+  const top = [...(mood ? [`mood: ${mood}`] : []), ...(clips ? [] : noteLines())];
   if (!shots.length) return [...top, ...leftWords(left)].join("\n");
 
   return inFolder(async (folder) => {

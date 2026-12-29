@@ -2,6 +2,7 @@ import "@mockingbird/privacy";
 import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
 import { cancellable } from "@mockingbird/motion/children";
+import { main as colorNotesMain } from "./colour/notes/command.ts";
 import { pullChrome } from "./install/chrome.ts";
 import { MODNET_FILE, pullModels } from "./install/download.ts";
 import { MODELS_USAGE, modelsCommand, type SaveSetting } from "./install/models-command.ts";
@@ -23,6 +24,10 @@ export const COMMANDS: { name: string; summary: string }[] = [
   { name: "transcribe", summary: "an audio or video file's speech, with timestamps" },
   { name: "record", summary: "record the microphone into a file, for a voiceover" },
   { name: "dictionary", summary: "list, add and remove words it should spell right" },
+  {
+    name: "color-notes",
+    summary: "list, add and forget what you've told agents about colour",
+  },
   { name: "models", summary: "list the transcription models, or `models use <file>` one" },
   {
     name: "models pull",
@@ -71,7 +76,9 @@ export const saveSetting: SaveSetting = (key, value, home, log) =>
   withStore((store) => store.setSetting(key, value), home, log);
 
 /** Commands whose own parser prints their help. Any other gets its lines from COMMANDS. */
-const OWN_HELP = "transcribe record dictionary setup doctor projects workspace".split(" ");
+const OWN_HELP = "transcribe record dictionary color-notes setup doctor projects workspace".split(
+  " ",
+);
 
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
   const [command, ...given] = argv;
@@ -125,6 +132,8 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
       return modelsCommand(rest, { saveSetting });
     case "dictionary":
       return dictionaryMain(rest);
+    case "color-notes":
+      return colorNotesMain(rest);
     case "transcribe": {
       // A signal gives whisper-server and ffmpeg a watcher, so they end with
       // this command however it's ended (#881). The three signals it can catch

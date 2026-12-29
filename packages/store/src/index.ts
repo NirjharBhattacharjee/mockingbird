@@ -1,6 +1,14 @@
+import { COLOUR_NOTES, colourNotes } from "./colour-notes.ts";
 import { type Migration, openDb } from "./db.ts";
 import type { DictionaryEntry } from "./dictionary.ts";
 
+export {
+  type ColourNote,
+  type ColourWords,
+  FACTS,
+  type NewColourNote,
+  sameNote,
+} from "./colour-notes.ts";
 export {
   applyCorrections,
   correctionsFor,
@@ -73,6 +81,7 @@ const MIGRATIONS: Migration[] = [
         db.run(`ALTER TABLE dictionary DROP COLUMN ${column}`);
     }
   },
+  COLOUR_NOTES,
 ];
 
 export type Store = {
@@ -87,7 +96,7 @@ export type Store = {
   /** Sets a setting; undefined deletes it, so the default applies again. */
   setSetting(key: string, value: string | undefined): void;
   close(): void;
-};
+} & ReturnType<typeof colourNotes>;
 
 /**
  * Opens `data.db`, creating it and bringing its schema up to date. Every
@@ -108,6 +117,7 @@ export function openStore(path: string): Store {
   );
 
   return {
+    ...colourNotes(db),
     dictionary: () =>
       db
         .query<{ term: string; heard: string | null; hint: string | null }, []>(

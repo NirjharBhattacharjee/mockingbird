@@ -69,7 +69,7 @@ Constraints, not preferences. Check any proposed change against them.
    runs the first two, or `mockingbird setup`, which runs the same downloads and
    `brew install` after asking. The workspace's server listens on this computer. See [§9](#9-everything-is-local).
 4. **Headless-testable.** Every tool runs and is tested with no GUI, no mic
-   and no permission prompt: feed it a file, assert on the output. The one question the engine asks, the user's yes to a look or a video's graphics (MCP elicitation, #321, #964), is drawn by the client, and without it the tool still runs.
+   and no permission prompt: feed it a file, assert on the output. The questions the engine asks, for the user's yes to a look or a video's graphics (MCP elicitation, #321, #964) or to a colour note, are drawn by the client, and without it the tool still runs.
 5. **Degrade, don't break.** A missing piece narrows what works instead of
    stopping everything: no dictionary means names come out as heard, no
    Chrome means captions through ffmpeg's `subtitles` filter or a sidecar
@@ -88,7 +88,7 @@ Constraints, not preferences. Check any proposed change against them.
 | Speech-to-text | `whisper.cpp`'s `whisper-server` (Homebrew's on macOS, a pinned CPU build from `models pull` on Linux and Windows), default model `large-v3` Q5_0 | subprocess, HTTP on a free `127.0.0.1` port per call |
 | Captions | HTML in the pinned chrome-headless-shell, screenshotted to PNGs that ffmpeg overlays | subprocess, under the no-network sandbox |
 | Motion graphics | HTML pages in a pinned chrome-headless-shell, driven over the DevTools protocol; WebGL and WebGPU on the GPU on macOS, the rest in software ([MCP_MOTION.md](./MCP_MOTION.md)) | subprocess, under the no-network sandbox |
-| Storage | `bun:sqlite` (`data.db`: the dictionary and settings) | in-process |
+| Storage | `bun:sqlite` (`data.db`: the dictionary, settings and colour notes) | in-process |
 | Agent protocol | MCP, JSON-RPC over stdin/stdout | `mockingbird mcp` |
 | Tests | `bun run test`, `go test` | — |
 
@@ -162,7 +162,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 
 | What | Where | Written by |
 |---|---|---|
-| Dictionary, settings | `~/.mockingbird/data.db` ([DATABASE.md](./DATABASE.md)) | any mockingbird process (WAL, 5 s busy timeout) |
+| Dictionary, settings, colour notes | `~/.mockingbird/data.db` ([DATABASE.md](./DATABASE.md)) | any mockingbird process (WAL, 5 s busy timeout) |
 | Models | `~/.mockingbird/models/` | `mockingbird models pull` |
 | Headless Chrome | `~/.mockingbird/bin/chrome-headless-shell-<version>/` | `mockingbird models pull chrome` |
 | Word cache: each source's words and pauses | `~/.mockingbird/cache/words/` | `transcribe(project)`, `edit`'s `cut_words`, `render(project)` with captions |
