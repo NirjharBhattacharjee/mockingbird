@@ -20,7 +20,7 @@ black and white or a bleached memory can all be right.
 from a lamp, so it takes out only a little of a cast. Find one thing you know
 the colour of: if it looks right you're done, and if not, measure it (step 3).
 
-**Anything more** takes six steps, about five to eight calls for six clips.
+**Anything more** takes six steps, about six to ten calls for six clips.
 
 ### Step 1: group by place
 
@@ -100,8 +100,8 @@ measure a second thing before you go by either.
 Where we had put a cast in a good clip, each was right to a third of a stop:
 
 1. The same wall or floor in the next shot of that room, when that shot is
-   right: the difference, 12 times in 13. With a doubt, once in 9.
-2. The engine's own reading, when it's `sure` 0.5 or more: 27 times in 31.
+   right: the difference, 14 times in 15. With a doubt, half the time.
+2. The engine's own reading, when it's `sure` 0.5 or more: two times in three.
 3. What your things read together: half the time. Under luma 0.3, hardly ever.
 
 Under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
