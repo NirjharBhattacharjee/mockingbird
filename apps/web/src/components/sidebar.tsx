@@ -265,7 +265,7 @@ export function Sidebar({
         }}
       >
         Its messages, its versions and its renders are deleted for good, and so is its edit if it
-        was never kept. The project's own edit and its library stay.
+        was never kept. The project's own edit and its files stay.
       </Confirm>
     </div>
   );

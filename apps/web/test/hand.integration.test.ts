@@ -500,8 +500,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await newThreadIn(page, "Lisbon interview");
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
-    await page.click("Add from the library", "#dock button");
-    const add = `document.querySelector('#side-library button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    await page.click("Add from Files", "#dock button");
+    const tram = `document.querySelector('#side-library [data-key="footage/tram on the hill.mp4"]')`;
+    await page.until(tram);
+    await page.eval(`${tram}.click()`);
+    const add = `document.querySelector('#side-library button[aria-label="Add to the timeline: tram on the hill.mp4"]')`;
     await page.until(add);
     await shot(page, "add-library");
     // A large recording takes a while to read, and the library says it's being added (#1233).
@@ -562,13 +565,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await rows(empty);
     await pick(empty, "Text", "Episode 12");
     await list(empty);
-    const more = `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.includes("Open the library"))`;
+    const more = `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.includes("Open Files"))`;
     await empty.until(more);
     expect(await empty.eval<string>(`${more}.innerText`)).toContain(
-      "Fonts added to the library show up here.",
+      "Fonts added to Files show up here.",
     );
     await shot(empty, "text-style-empty");
     await empty.eval(`${more}.click()`);
-    await empty.until(`${allText("document.body")}.includes("Library of Podcast episode 12")`);
+    await empty.until(`${allText("document.body")}.includes("Files of Podcast episode 12")`);
   }, 30_000);
 });

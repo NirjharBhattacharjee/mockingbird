@@ -268,7 +268,7 @@ test("a library file is served whole or in part, and nothing outside the library
     const res = await file(path);
     expect([path, res.status]).toEqual([path, 404]);
     expect(((await res.json()) as { error: string }).error).toBe(
-      "That file isn't in this project's library.",
+      "That file isn't in this project's Files.",
     );
   }
   expect((await get(`${at}/file`)).status).toBe(404);

@@ -15,8 +15,18 @@ const VIEWER = `[...document.querySelectorAll('[role="dialog"]')].find((d) => !d
 const text = (page: Page) => page.eval<string>(`${LIB}?.innerText ?? ""`);
 const counts = (page: Page) =>
   page.eval<Record<string, number>>(
-    `Object.fromEntries([...${LIB}.querySelectorAll("[data-group]")].map((g) => [g.dataset.group, Number(g.querySelector("h3 span").textContent)]))`,
+    `Object.fromEntries([...${LIB}.querySelectorAll("[data-group]")].map((g) => [g.dataset.group, Number(g.querySelector("[data-count]").textContent)]))`,
   );
+/** Opens the group `title` if it's shut, and picks its file `name`, so its preview shows. */
+const pick = async (page: Page, title: string, name: string) => {
+  const group = `${LIB}.querySelector('[data-group="${title}"]')`;
+  await page.eval(`${group}.querySelector('[aria-expanded="false"]')?.click()`);
+  const row = `[...${group}.querySelectorAll("[data-file]")].find((r) => r.querySelector("[title]").title === ${JSON.stringify(name)})`;
+  await page.until(row);
+  await page.eval(`${row}.focus(), ${row}.click()`);
+  await page.until(`${DETAIL}.innerText.includes(${JSON.stringify(name)})`);
+};
+const DETAIL = `${LIB}.querySelector('[aria-label="Picked file"]')`;
 const pictures = (page: Page) =>
   page.until(`[...${LIB}.querySelectorAll("img")].every((i) => i.complete)`);
 const pressEscape = (page: Page) =>
@@ -87,7 +97,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       "Finished videos": 2,
     });
     const seen = await text(page);
-    for (const words of ["Library of Lisbon interview", "Add files", "interview.mov", "4.2 GB"]) {
+    for (const words of ["Files of Lisbon interview", "Add files", "interview.mov", "1:10:00"]) {
       expect(seen).toContain(words);
     }
     // The thread it was opened over is still the open one, with its conversation and its video.
@@ -98,7 +108,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${LIB}.scrollWidth > ${LIB}.clientWidth`;
     expect(await page.eval<boolean>(wide)).toBe(false);
     const small = await page.eval<string[]>(
-      `[...${LIB}.querySelectorAll("header button, [data-group] button")].filter((b) => b.getBoundingClientRect().height < 36).map((b) => b.innerText)`,
+      `[...${LIB}.querySelectorAll("header button")].filter((b) => b.getBoundingClientRect().height < 36).map((b) => b.innerText)`,
     );
     expect(small).toEqual([]);
     await shot(page, `library-${name}`);
@@ -126,17 +136,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
 
     // The same file again isn't a second copy, and says so. A drop goes the same way as the picker.
     await give(page, ["beach.mp4", "evening.mp3"], "drop");
-    await page.until(`${LIB}.innerText.includes("beach.mp4 was already in the library.")`);
+    await page.until(`${LIB}.innerText.includes("beach.mp4 was already in Files.")`);
     await page.until(
       `${LIB}.querySelector('[data-group="Music"]').innerText.includes("evening.mp3")`,
     );
     expect(await counts(page)).toMatchObject({ Footage: 5, Music: 3 });
     expect(await page.eval<boolean>(`!!${LIB}.querySelector('[role="alert"]')`)).toBe(false);
     await page.eval(`${LIB}.querySelector('button[aria-label="Dismiss"]').click()`);
-    await page.until(`!${LIB}.innerText.includes("already in the library")`);
+    await page.until(`!${LIB}.innerText.includes("already in Files")`);
 
     // A clip plays over the library, with the browser's own controls.
-    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await pick(page, "Footage", "interview.mov");
+    await shot(page, `library-${name}-picked`);
+    await page.eval(`${DETAIL}.querySelector('button[aria-label="Play interview.mov"]').click()`);
     await page.until(`${VIEWER}?.querySelector("video")?.readyState >= 1`);
     expect(await page.eval<string>(`${VIEWER}.querySelector("h2").innerText`)).toBe(
       "interview.mov",
@@ -146,12 +158,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await pressEscape(page);
     await page.until(`!${VIEWER}`);
     // A picture opens the same way, and a sound plays where it is.
-    await page.eval(`${LIB}.querySelector('[data-group="Pictures"] button').click()`);
+    await pick(page, "Pictures", "logo.png");
+    await page.eval(`${DETAIL}.querySelector('button[aria-label="Open logo.png"]').click()`);
     await page.until(`${VIEWER}?.querySelector("img")?.complete`);
     expect(await page.eval<string>(`${VIEWER}.querySelector("img").alt`)).toBe("logo.png");
     await pressEscape(page);
     await page.until(`!${VIEWER}`);
-    expect(await page.eval<number>(`${LIB}.querySelectorAll("audio[controls]").length`)).toBe(3);
+    for (const [group, sound] of [
+      ["Music", "soft piano.mp3"],
+      ["Footage", "voiceover.wav"],
+    ] as const) {
+      await pick(page, group, sound);
+      expect(
+        await page.eval<boolean>(
+          `!!${DETAIL}.querySelector('audio[controls][aria-label="Play ${sound}"]')`,
+        ),
+      ).toBe(true);
+    }
 
     // No version-control word and no path anywhere in it.
     const all = await text(page);
@@ -179,6 +202,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       Fonts: 0,
       "Finished videos": 0,
     });
+    await page.eval(
+      `${LIB}.querySelectorAll('[data-group] > [aria-expanded="false"]').forEach((r) => r.click())`,
+    );
+    await page.until(`!${LIB}.querySelector('[aria-expanded="false"]')`);
     const empty = await text(page);
     for (const line of [
       "Video you shot or recorded goes here.",
@@ -212,9 +239,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const page = await open({ width: 1280, height: 820 });
     await library(page, "Lisbon interview");
     // Footage and music say how long they play; every file says when it came in, to the minute.
-    expect(await footageText(page)).toMatch(/interview\.mov\s+1:10:00 · 4\.2 GB · .*\d:\d\d/);
-    expect(await text(page)).toMatch(/soft piano\.mp3\s+0:06 · 5\.8 MB/);
+    const detail = () => page.eval<string>(`${DETAIL}.innerText`);
+    await pick(page, "Footage", "interview.mov");
+    expect(await detail()).toMatch(/interview\.mov\s+1:10:00 · 4\.2 GB · added .*\d:\d\d/);
+    await pick(page, "Music", "soft piano.mp3");
+    expect(await detail()).toMatch(/soft piano\.mp3\s+0:06 · 5\.8 MB/);
 
+    await pick(page, "Pictures", "logo.png");
     await menu(page, "logo.png", "Rename");
     await page.until(`${ASKING}?.querySelector("input")`);
     await page.eval(`${ASKING}.querySelector("input").select()`);
@@ -225,8 +256,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       `${LIB}.querySelector('[data-group="Pictures"]').innerText.includes("mark.png")`,
     );
     expect(await text(page)).not.toContain("logo.png");
+    // It's still the picked one, under its new name, with the keyboard back on its menu.
+    expect(await detail()).toStartWith("mark.png");
+    await page.until(`document.activeElement.ariaLabel === "More for mark.png"`);
 
     // Removing asks first, and says it may be the only copy of a file put there by hand.
+    await pick(page, "Music", "soft piano.mp3");
     await menu(page, "soft piano.mp3", "Remove");
     await page.until(ASKING);
     const asked = await page.eval<string>(`${ASKING}.innerText`);
@@ -239,8 +274,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await page.until(`!${ASKING}`);
     await page.until(`!${LIB}.innerText.includes("soft piano.mp3")`);
     expect((await counts(page)).Music).toBe(1);
+    // Nothing is picked, and the keyboard is on the row that took its place.
+    expect(await detail()).toBe("Pick a file to see it here.");
+    await page.until(`document.activeElement.dataset.key === "music/street ambience.wav"`);
+    // Enter there picks that sound and plays it, in one press.
+    await page.eval(
+      `HTMLMediaElement.prototype.play = async function () { window.played = this.ariaLabel; }`,
+    );
+    await page.key("Enter");
+    await page.until(`window.played === "Play street ambience.wav"`);
 
     // Footage a video uses can't go, and the dialog says which video.
+    await pick(page, "Footage", "interview.mov");
     await menu(page, "interview.mov", "Remove");
     await page.until(ASKING);
     await page.eval(
@@ -273,8 +318,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const form = `document.querySelector("form")`;
     await page.until(`${form}.innerText.includes("with this message only")`);
     // Only the video has the button: a text file can't go in the library.
-    const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
-    expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
+    const buttons = `[...${form}.querySelectorAll('button[aria-label$="to Files"]')].map((b) => b.getAttribute("aria-label"))`;
+    expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to Files"]);
     await shot(page, "composer-attached");
     // Taken off, its uploaded copy is let go too (#570).
     await page.eval(`${form}.querySelector('button[aria-label="Remove notes.txt"]').click()`);
@@ -284,9 +329,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);
     // Send waits while it goes in: the copy the browser sent is removed once it's in.
     await page.eval("window.holdFake = true");
-    await page.eval(
-      `${form}.querySelector('button[aria-label="Add beach.mp4 to the library"]').click()`,
-    );
+    await page.eval(`${form}.querySelector('button[aria-label="Add beach.mp4 to Files"]').click()`);
     await page.until(`${send}.disabled`);
     await page.eval("delete window.holdFake");
     await page.until(`!${form}.innerText.includes("with this message only")`);
@@ -306,7 +349,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       input.files = files.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
-    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to the library"]')`;
+    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to Files"]')`;
     await page.until(addSurf);
     await page.eval("window.holdFake = true");
     await page.eval(`${addSurf}.click()`);
@@ -332,7 +375,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     );
     await page.until(`${which}.innerText === "Short"`);
     await library(page, "Lisbon interview");
-    const add = `${LIB}.querySelector('button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    await pick(page, "Footage", "tram on the hill.mp4");
+    const add = `${LIB}.querySelector('button[aria-label="Add to the timeline: tram on the hill.mp4"]')`;
     await page.until(`${add} && !${add}.disabled`);
     await page.eval(`${add}.click()`);
     await page.until(`${clips}.length > 0`);

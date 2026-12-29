@@ -150,9 +150,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     await page.eval(
       `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
     );
-    await page.click("Add from the library", "#dock button");
+    await page.click("Add from Files", "#dock button");
     const lib = `document.querySelector("#side-library")`;
-    const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
+    await page.until(`${lib}?.querySelector("[data-file]")`);
+    await page.eval(`${lib}.querySelector("[data-file]").click()`);
+    const add = `${lib}?.querySelector('button[aria-label^="Add to the timeline"]')`;
     await page.until(add);
     await page.eval(`${add}.click()`);
     await page.until(`${PANEL}.querySelector("video")?.getAttribute("aria-label") === "Preview"

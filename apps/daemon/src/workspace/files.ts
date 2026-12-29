@@ -161,7 +161,7 @@ export function files(ctx: Context & { home: string }) {
     const name = path?.match(LISTED)?.[1];
     const found = name && !name.startsWith(".") && really(p.dir, rootsOf(p.dir), path as string);
     if (!found || !statSync(found.real, { throwIfNoEntry: false })?.isFile()) {
-      throw new Refuse(404, "That file isn't in this project's library.");
+      throw new Refuse(404, "That file isn't in this project's Files.");
     }
     return { real: found.real, name };
   }
@@ -323,7 +323,7 @@ export function files(ctx: Context & { home: string }) {
         } catch (error) {
           // A full disk or a folder that can't be written says so with a path, which the user isn't shown.
           console.error(`mockingbird: ${(error as Error).stack}`);
-          return { file: source, error: `${name} couldn't be added to the library.` };
+          return { file: source, error: `${name} couldn't be added to Files.` };
         }
       };
       const out: Imported[] = [];

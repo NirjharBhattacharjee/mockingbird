@@ -72,10 +72,10 @@ export function FontList(props: {
           {files?.length === 0 && (
             <SelectItem
               value={LIBRARY}
-              hint="Fonts added to the library show up here."
+              hint="Fonts added to Files show up here."
               className="mb-1 border-b pb-2"
             >
-              Open the library
+              Open Files
             </SelectItem>
           )}
           {names.map((name) => (

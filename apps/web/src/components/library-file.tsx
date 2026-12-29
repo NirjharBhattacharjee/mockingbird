@@ -1,6 +1,6 @@
 import type { LibraryFile, LibraryItem } from "@mockingbird/wire";
 import { Ellipsis, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { NameDialog } from "./name-dialog";
 import { Button } from "./ui/button";
@@ -26,6 +26,8 @@ export type ChangeFile = (
 export function FileActions(props: { item: LibraryItem; change: ChangeFile; className?: string }) {
   const { item, change } = props;
   const [open, setOpen] = useState<"rename" | "remove">();
+  /** Asked for in the menu, and opened once that has shut and its button has the keyboard, which the dialog gives back. */
+  const next = useRef<"rename" | "remove">(undefined);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState<string>();
   const file = { kind: item.kind, name: item.name };
@@ -47,12 +49,26 @@ export function FileActions(props: { item: LibraryItem; change: ChangeFile; clas
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setOpen("rename")}>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={() => {
+            setOpen(next.current);
+            next.current = undefined;
+          }}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              next.current = "rename";
+            }}
+          >
             <Pencil /> Rename
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setOpen("remove")}>
-            <Trash2 /> Remove from the library
+          <DropdownMenuItem
+            onSelect={() => {
+              next.current = "remove";
+            }}
+          >
+            <Trash2 /> Remove
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

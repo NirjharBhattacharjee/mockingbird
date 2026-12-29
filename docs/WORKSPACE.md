@@ -29,10 +29,10 @@ comments beside its code.
   then a page for each part of a grade. Every tab has the clips in the same
   place, and opening a grading page brings the preview up beside it.
 - **The timeline.** The clips, texts, overlays, sound and captions, each on its
-  row: add from the library, trim, split, reorder, delete.
-- **The library.** Each project's footage, pictures, music, fonts and finished
-  videos. The open project's is the Files tab. Any other project's opens from
-  the list, over the page.
+  row: add from Files, trim, split, reorder, delete.
+- **Files.** Each project's footage, pictures, music, fonts and finished
+  videos, as a tree. The open project's is the Files tab. Any other project's
+  opens from the list, over the page.
 - **Agents.** The agent CLIs on this computer, and what they used.
 - **Side chats.** More conversations in a project, each with its own copy of
   the edit, answering while the open thread's agent works. All of them are in
@@ -168,7 +168,7 @@ answering (#1077).
   hidden, it would still drive the player's picture.
 - The video pauses when it goes out of sight: another tab picked, the side panel
   shut, or the conversation shown in a narrow window. Play in the dock brings
-  the Video tab back.
+  the Video tab back. A sound playing in Files pauses the same way.
 - A restarted engine has a new token, so an old page must be opened again from
   the printed link.
 

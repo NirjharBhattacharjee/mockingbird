@@ -41,7 +41,7 @@ export function Lut(props: {
         set={g.lut !== ""}
         disabled={props.disabled}
         options={[
-          { value: "", name: names.length ? "None" : "None in the library" },
+          { value: "", name: names.length ? "None" : "None yet" },
           ...names.map((n) => ({ value: n, name: n })),
         ]}
         onPick={(lut) => {

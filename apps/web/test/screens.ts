@@ -51,9 +51,16 @@ const chat = async (page: Page) => {
     await page.until(`document.querySelector("#side-chat").innerText.includes("${done}")`);
   }
 };
+/** The first of the project's files picked, with its preview. */
+const file = async (page: Page) => {
+  await side("Files", "[data-file]")(page);
+  await page.eval(`document.querySelector("#review-panel [data-file]").click()`);
+  await page.until(`document.querySelector('[aria-label="Picked file"] button')`);
+};
 const files = async (page: Page) => {
   await showOnly(page, "Podcast episode 12");
   await press("Files of Podcast episode 12")(page);
+  await page.until(`${DIALOG}?.innerText.includes("Footage")`);
 };
 
 export type Screen = {
@@ -74,7 +81,8 @@ const DESK: Screen[] = [
   { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
   { name: "match", at: "#t2", go: dock("Match", "[aria-label=Match]") },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
-  { name: "files", at: "#t2", go: side("Files", "button") },
+  { name: "files", at: "#t2", go: side("Files", "img") },
+  { name: "a file picked", at: "#t2", go: file },
   { name: "files of another project", at: "#t2", go: dialog(files) },
   { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
   { name: "side chat", at: "#t2", go: chat },
@@ -132,7 +140,8 @@ const PHONE: Screen[] = [
   { name: "list", at: "#t2", go: press("Show projects") },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
-  { name: "files", at: "#t2", go: side("Files", "button") },
+  { name: "files", at: "#t2", go: side("Files", "img") },
+  { name: "a file picked", at: "#t2", go: file },
   { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
   { name: "side chat", at: "#t2", go: chat },
   { name: "colour", at: "#t2", go: side("Colour", '[aria-label="Clips"]') },

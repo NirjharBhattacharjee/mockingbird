@@ -49,6 +49,6 @@ export function SurfaceBody(props: {
         />
       );
     case "library":
-      return <LibraryView key={project.id} project={project} />;
+      return <LibraryView key={project.id} project={project} showing={props.showing} />;
   }
 }
