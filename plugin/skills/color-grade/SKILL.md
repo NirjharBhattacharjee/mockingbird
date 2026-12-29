@@ -89,19 +89,18 @@ together {"orange":0.82}; shirt apart`. The engine's own reading, when it's
 sure, is one more. An agent with that shirt at 0.46 went by it, and left half
 of the cast in. No two alike? Name more, never a number between two.
 
-Surer still is the same thing in the next shot of that room, if that shot is
-right: send the difference. Things near white show as little as half of a cast.
-Dark things (under 0.25) and two-colour squares don't count.
+Surer still is the same thing in the next shot of that room, if that's right:
+send the difference. Leave out what has a doubt, or a luma under 0.25.
 
 **Where a reading and your eyes disagree, settle it.** An agent called a
-picture fine, "a blue backdrop", when the grey shirt it had named read a full
-stop blue. Check the crop, then measure a second thing, or the same in the
-next shot.
+picture fine, "a blue backdrop", when its grey shirt read a full stop blue.
+Check the crop, then measure a second thing, or the same in the next shot.
 
 | What you have | Most likely | Say |
 |---|---|---|
 | Things you're sure of read off the same way, and nothing there colours the light | the camera | `cast` |
 | The same, with a lamp, neon, a coloured wall or a sun at the horizon lighting them | the light | `light: "keep"` |
+| Things read opposite ways, such as a shirt orange and a wall blue | two lights: a lamp, and a window | `light: "keep"` |
 | Coloured light, but the next shot in the same room reads otherwise | the camera, in the odd one | `cast` on that one |
 | It looks tinted, and the things in it read neutral | the place: sand, leaves, paint | nothing |
 | Nothing to name and no neighbour | your eyes and the engine's reading are all there is | that reading as `cast` if both see the same cast; if not, nothing, and flag it |
@@ -109,12 +108,12 @@ next shot.
 One thing alone, or the engine's reading of the light, can be half a stop off:
 under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
 
-**Exposure has a reading too**: how many stops darker or lighter than most clips
-each shot came. Half of all clips are within 0.4. Past 0.8 darker or 0.6
-lighter, look for what explains it: a night, a dark wall, a deep sky, snow,
-fog, a screen. Nothing does? The camera did it. Send the whole number: by eye,
-agents put back half. The same thing in the same light in the next shot is
-surer. White in shade is dark, and right. What burnt out doesn't come back.
+**Exposure has a reading too**: how many stops darker or lighter than most
+clips each shot came. Past 0.8 darker or 0.6 lighter, look for what explains
+it: a night, a dark wall, a deep sky, snow, fog, a screen. Nothing does? The
+camera did it. Send the whole number: by eye, agents put back half. The same
+thing in the same light in the next shot is surer. White in shade is dark, and
+right. What burnt out doesn't come back.
 
 ### Step 5: decide
 
@@ -131,9 +130,11 @@ One call for all the places, saved as one edit:
 
 - **Every clip goes in a place, the right ones too**, with nothing else said.
   One left out stays as it came and stands out beside the rest.
-- **Say what the camera's picture reads.** `cast` takes out that and no more,
-  and a new one replaces the last. The film's own warmth goes on top, about
-  0.1 of orange in `natural` and 0.3 in `warm`: that isn't a miss.
+- **Say all of what the camera's picture reads.** `cast` takes out that and no
+  more, fading toward white as the camera's did. A new one replaces the last.
+  Beside its old self a right picture looks too cold or too warm: don't trim
+  the number, measure the thing again. The film's own warmth goes on top, 0.1
+  of orange in `natural` and 0.3 in `warm`: that isn't a miss.
 - Open the `sheets`, and read `doubts` and `apart`, the clips that read
   unlike the first of their place. If one is still tinted, or still darker
   than its neighbours, send its place again.
@@ -241,10 +242,10 @@ and finishing, and fits the rest again: other changes by hand are lost.
 Nothing guesses which camera made a log clip, and a very flat Rec.709 picture
 measures the same as dark log. Ask the user which camera and profile if the
 file doesn't say (nobody to ask? it's `rec709`, and lit like any other shot),
-and set the `grade`'s `input`: `slog3` (Sony S-Log3,
-S-Gamut3.Cine), `vlog` (Panasonic), `clog3` (Canon Log 3), `logc3` (ARRI
-LogC3, EI 800), `applelog` (iPhone Apple Log). Anything else is `rec709`. A
-phone's HDR is brought to SDR first, so grade the picture you're shown.
+and set the `grade`'s `input`: `slog3` (Sony S-Log3, S-Gamut3.Cine), `vlog`
+(Panasonic), `clog3` (Canon Log 3), `logc3` (ARRI LogC3, EI 800), `applelog`
+(iPhone Apple Log). Anything else is `rec709`. A phone's HDR is brought to SDR
+first, so grade the picture you're shown.
 
 ## 6. Across the cuts
 
