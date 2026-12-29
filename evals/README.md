@@ -178,6 +178,11 @@ bright by 0.7 to 1.5) and 20 left alone, half neutral and half in coloured
 light or at night. The held four have half as many of each. A project can
 hold two stretches of one video, one of them with a fault.
 
+Only a clip with little near white is made too dark: under 0.85 of full light
+at its 95th percentile, and under a hundredth of it burnt. Undoing the
+shoulder on a brighter one turns tints nobody can see into a cast nobody
+planted. The others get a cast or too much light.
+
 The display curve and a camera's soft shoulder are undone, each channel gets
 more or less light, and the shoulder and the curve go back on. The shoulder
 is a model: no camera's own is known. Every clip is encoded the same way, in

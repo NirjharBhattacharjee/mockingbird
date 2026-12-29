@@ -38,7 +38,12 @@ export async function engineAt(checkout: string): Promise<Engine> {
 /** The settings that change a grey's colour as a camera's balance does. The film's tint of shadows and highlights isn't one: it's its look. */
 const BALANCE =
   /^(input|exposure|temperature|tint|(lift|gamma|gain|offset)[RGBM]|cdl\w+|curve[RGB])$/;
-/** Display greys no fault bends into the shoulder. */
+/**
+ * Display greys that stay in the middle tones: the biggest cast puts their
+ * brightest channel at 0.63, under the 0.65 where a grade's `rolloff` starts to
+ * fade its balance. Only a clip made too bright takes them over it, and a cast
+ * isn't what that's scored on.
+ */
 const GREYS = [0.25, 0.35, 0.45];
 const tints = (e: Effect) => ["grade", "color", "lut"].includes(e.name);
 

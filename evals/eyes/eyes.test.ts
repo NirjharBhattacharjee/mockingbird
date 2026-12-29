@@ -23,6 +23,28 @@ test("no fault leaves every value as it was, and a fault moves a grey by just it
   expect(0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2]).toBeCloseTo(1, 9);
 });
 
+test("no cast takes the greys it's read on to where a grade's rolloff starts", () => {
+  for (const warm of [-1.5, 0, 1.5])
+    for (const green of [-0.5, 0, 0.5])
+      expect(Math.max(...planted([0.45, 0.45, 0.45], { warm, green, exposure: 0 }))).toBeLessThan(
+        0.65,
+      );
+});
+
+test("a clip with white parts is never made too dark", () => {
+  const { run } = projects(VIDEOS);
+  for (const [i, c] of run.flatMap((p) => p.clips).entries()) c.bright = i % 2 === 0;
+  for (const seed of [1, 2, 3]) {
+    const all = plant(run, "run", seed).flatMap((p) => p.clips);
+    expect(all.filter((c) => c.fault.exposure < 0).map((c) => !!c.bright)).toEqual(
+      Array(6).fill(false),
+    );
+    expect(all.filter(faulty).length).toBe(28);
+  }
+  for (const c of run.flatMap((p) => p.clips)) c.bright = true;
+  expect(() => plant(run, "run", 1)).toThrow("without white parts");
+});
+
 test("a fault clips softly, as a camera does", () => {
   // A burnt window keeps nearly white under a cast; more light burns what was only bright.
   const [r, , b] = planted([1, 1, 1], { ...NONE, warm: 1 });

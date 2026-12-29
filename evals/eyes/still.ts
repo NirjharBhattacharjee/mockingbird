@@ -1,6 +1,8 @@
 import { toSdrFor } from "../../apps/daemon/src/inspect/hdr.ts";
 import { is601 } from "../../apps/daemon/src/inspect/matrix.ts";
 import { probe, SQUARE } from "../../apps/daemon/src/inspect/probe.ts";
+import type { V3 } from "../../packages/grade/src/inputs.ts";
+import { quantiles } from "../../packages/grade/src/stats.ts";
 import { LONG } from "../blind/index.ts";
 import { ffmpeg } from "../blind/versions.ts";
 
@@ -21,6 +23,26 @@ export async function cutsInside(clip: string): Promise<boolean> {
     ...["-f", "null", "-"],
   ]);
   return new TextDecoder().decode(found).includes("lavfi.scd.time");
+}
+
+/**
+ * Whether a clip's middle, before any fault, is too bright to be made too
+ * dark: a twentieth of it is near white, or a hundredth burnt. Undoing the
+ * shoulder there turns tints nobody can see into a cast nobody planted.
+ */
+export async function isBright(clip: string): Promise<boolean> {
+  const rgb = await whole(clip, 320, 180);
+  const lumas: number[] = [];
+  let burnt = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    const [r, g, b] = [rgb[i], rgb[i + 1], rgb[i + 2]] as unknown as V3;
+    // The paper round it.
+    if (r === 0x7c && g === 0x7c && b === 0x7c) continue;
+    lumas.push((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
+    if (Math.max(r, g, b) >= 250) burnt++;
+  }
+  const [top = 1] = quantiles(lumas, [0.95]);
+  return top >= 0.85 || burnt > lumas.length / 100;
 }
 
 /** The middle of a fetched clip in its own shape, on mid-grey where it doesn't fill its place. */

@@ -13,6 +13,8 @@ export type Slot = {
   id: string;
   from: string;
   label: "neutral" | "coloured";
+  /** It has white or burnt parts, so it's never made too dark (`isBright`). */
+  bright?: boolean;
   /** The video it and the clip next to it are both from. */
   pair?: string;
 };
@@ -133,7 +135,16 @@ export function plant(some: Project<Slot>[], set: SetName, seed: number): Projec
     if (!next) throw new Error("Too few neutral clips to plant every fault in.");
     chosen[next.i]?.push(open[next.i]?.pop() as Slot);
   }
-  const given = new Map(shuffled(chosen.flat(), seed).map((c, i) => [c, faults[i]]));
+  // Those that can take it are made too dark first, then the rest get what's left.
+  const all = shuffled(chosen.flat(), seed);
+  const dark = all.filter((c) => !c.bright).slice(0, under);
+  if (dark.length < under) throw new Error(`Too few clips without white parts to darken ${under}.`);
+  const rest = all.filter((c) => !dark.includes(c));
+  const lights = faults.filter((f) => f.exposure >= 0);
+  const given = new Map([
+    ...dark.map((c, i) => [c, faults.filter((f) => f.exposure < 0)[i]] as const),
+    ...rest.map((c, i) => [c, lights[i]] as const),
+  ]);
   return some.map(({ name, clips }) => ({
     name,
     clips: clips.map((c) => ({ ...c, fault: given.get(c) ?? NONE })),

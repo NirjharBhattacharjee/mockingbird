@@ -20,7 +20,7 @@ import { ffmpeg } from "../blind/versions.ts";
 import { cube, type Fault, NONE } from "./fault.ts";
 import { clipFile, readLabels } from "./labels.ts";
 import { faulty as hasFault, type Project, plant, projects, type SetName } from "./plan.ts";
-import { startOf } from "./still.ts";
+import { isBright, startOf } from "./still.ts";
 
 /** The longer side of a clip, at most. */
 const SIDE = 1920;
@@ -116,8 +116,9 @@ export async function make(
   set: SetName,
   seed: number,
 ) {
-  const all = plant(projects(await readLabels(labels))[set], set, seed);
-  await build(folder, all, arms, set, seed);
+  const some = projects(await readLabels(labels))[set];
+  for (const c of some.flatMap((p) => p.clips)) c.bright = await isBright(clipFile(c.from));
+  await build(folder, plant(some, set, seed), arms, set, seed);
 }
 
 /** The clips, projects and briefs of `all` in `folder`, one lot an arm, and the key beside it. */

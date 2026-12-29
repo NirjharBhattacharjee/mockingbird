@@ -70,38 +70,48 @@ async function plain(arm: Key["arms"][number], p: Project, secret: string) {
   return effectsIn(at, p, secret);
 }
 
-async function read(arm: Key["arms"][number], key: Key, secret: string): Promise<Arm> {
+/** `jobs`' answers in their order, three at a time: each runs an engine and a few ffmpegs. */
+async function three<T>(jobs: (() => Promise<T>)[]): Promise<T[]> {
+  const out: T[] = [];
+  let next = 0;
+  const work = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      out[i] = await (jobs[i] as () => Promise<T>)();
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  return out;
+}
+
+type One = { rows: Row[]; used: Arm["used"][number] };
+async function read(arm: Key["arms"][number], p: Project, secret: string): Promise<One> {
   const e = await engineAt(arm.engine);
+  const at = join(arm.folder, p.name);
+  const [now, clean] = [await effectsIn(at, p, secret), await plain(arm, p, secret)];
+  const light = async (kind: string, id: string, effects: Effects) =>
+    medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
   const rows: Row[] = [];
-  const used: Arm["used"] = [];
-  for (const p of key.projects) {
-    const at = join(arm.folder, p.name);
-    const [now, clean] = [await effectsIn(at, p, secret), await plain(arm, p, secret)];
-    const light = async (kind: string, id: string, effects: { name: string }[]) =>
-      medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
-    const ones = p.clips.map(async ({ id, from, label, pair, fault }): Promise<Row> => {
-      const effects = now.get(id) ?? [];
-      const { other, ...cast } = castLeft(e, effects, fault);
-      const [is, should] = await Promise.all([
-        light("faulty", id, effects),
-        light(fault.exposure ? "faulty" : "clean", id, clean.get(id) ?? []),
-      ]);
-      return {
-        ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },
-        ...{ ...(pair ? { pair } : {}), ...(now.has(id) ? {} : { gone: true }) },
-        light: is - should,
-      };
-    });
-    rows.push(...(await Promise.all(ones)));
-    const made = calls(at);
-    const sum = (k: "pictures" | "things" | "doubts" | "white") =>
-      made.reduce((n, c) => n + c[k], 0);
-    used.push({
-      ...{ project: p.name, calls: made.length, pictures: sum("pictures") },
-      ...{ things: sum("things"), doubts: sum("doubts"), white: sum("white") },
+  for (const { id, from, label, pair, fault } of p.clips) {
+    const effects = now.get(id) ?? [];
+    const { other, ...cast } = castLeft(e, effects, fault);
+    const [is, should] = await Promise.all([
+      light("faulty", id, effects),
+      light(fault.exposure ? "faulty" : "clean", id, clean.get(id) ?? []),
+    ]);
+    rows.push({
+      ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },
+      ...{ ...(pair ? { pair } : {}), ...(now.has(id) ? {} : { gone: true }) },
+      light: is - should,
     });
   }
-  return { name: arm.name, rows, used };
+  const made = calls(at);
+  const sum = (k: "pictures" | "things" | "doubts" | "white") => made.reduce((n, c) => n + c[k], 0);
+  const used = {
+    ...{ project: p.name, calls: made.length, pictures: sum("pictures") },
+    ...{ things: sum("things"), doubts: sum("doubts"), white: sum("white") },
+  };
+  return { rows, used };
 }
 
 /** The judges' votes in `folder`'s sheets, the camera's picture left in. */
@@ -124,8 +134,12 @@ async function votesIn(folder: string): Promise<Vote[]> {
 export async function scored(folder: string): Promise<string> {
   const key = await readKey(folder);
   const secret = keyFolder(folder);
-  const arms: Arm[] = [];
-  for (const a of key.arms) arms.push(await read(a, key, secret));
+  const every = key.arms.flatMap((a) => key.projects.map((p) => () => read(a, p, secret)));
+  const ones = await three(every);
+  const arms = key.arms.map(({ name }, i): Arm => {
+    const mine = ones.slice(i * key.projects.length, (i + 1) * key.projects.length);
+    return { name, rows: mine.flatMap((o) => o.rows), used: mine.map((o) => o.used) };
+  });
   await Bun.write(join(secret, "score.json"), JSON.stringify(arms, null, 2));
   const out = arms.map(table);
   const [was, now] = arms;
