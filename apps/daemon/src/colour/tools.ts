@@ -7,14 +7,12 @@ import {
   type MatchMode,
 } from "@mockingbird/grade";
 import { FILM_LIGHTS } from "@mockingbird/grade/film";
-import { userLuts } from "../guide.ts";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { requireFile } from "../runtime.ts";
 import { INPUT } from "./colour.schema.ts";
-import { exportGrade, haldFile, importFile } from "./files.ts";
+import { lutJob } from "./files.ts";
 import { type Ask, FILMS } from "./grade.ts";
-import { listLuts } from "./library.ts";
 import { type MatchRequest, matchFiles, type Source } from "./match.ts";
 import { gradeFile, gradeProject, type Order } from "./project.ts";
 import { metricWords } from "./report.ts";
@@ -141,53 +139,19 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
       description:
         "The LUT library and colour files. `list`: the library's names (a grade's `lut` takes one). `import {path, name?}`: a .cube (Resolve's 1D shaper and DOMAIN_MIN/MAX too), .3dl or Hald CLUT image (.png, .tif) is saved to the library as a 33-point .cube, replacing one of that name; a CDL (.cdl, .cc, .ccc, or an .edl's *ASC_SOP and *ASC_SAT lines) comes back as `cdl*` settings for each correction by its id, to put in a clip's `grade`. `export {grade, path, format}`: `cube` is the grade's colour part (not its finishing) at `size` points, `cdl` its CDL, refused with the reason when the grade sets more than slope, offset, power and saturation unless `force`. `hald {path, level?}`: an identity Hald CLUT image, for the user to grade in another app (Photoshop, Lightroom, a phone) and `import` back.",
       inputSchema: INPUT.color_lut,
-      run: async (a) => {
-        const needPath = () => {
-          if (typeof a.path !== "string" || !a.path) throw new Error(`${a.op} needs a \`path\`.`);
-          return resolve(a.path);
-        };
-        switch (a.op) {
-          case "list":
-            return json({ luts: listLuts(), folder: userLuts() });
-          case "import": {
-            const r = await importFile(
-              requireFile(needPath(), "File"),
-              a.name === undefined ? undefined : String(a.name),
-            );
-            return json(
-              r.kind === "lut"
-                ? { ...r, use: `{name: "grade", lut: "${r.name}"}, with lutMix to take some back` }
-                : {
-                    ...r,
-                    use: "each one's settings in a clip's grade effect: edit {op:'set', id, effects:[..., {name:'grade', ...settings}]}",
-                  },
-            );
-          }
-          case "export": {
-            if (a.format !== "cube" && a.format !== "cdl")
-              throw new Error("export needs `format`: cube or cdl.");
-            if (a.grade === undefined) throw new Error("export needs the `grade` to write.");
-            const done = exportGrade(gradeArg(a.grade, "grade"), needPath(), a.format, {
-              size: Math.round(within(a.size, 2, 65, "size", 33)),
-              force: a.force === true,
-            });
-            return json({
-              wrote: done.path,
-              ...(done.left.length ? { left_out: done.left } : {}),
-            });
-          }
-          case "hald": {
-            const level = Math.round(within(a.level, 2, 12, "level", 8));
-            return json({
-              wrote: haldFile(needPath(), level),
-              level,
-              how: "Grade this image in another app with the look you want, save it as a PNG at the same size with no scaling or compression artefacts, then `import` it.",
-            });
-          }
-          default:
-            throw new Error("op must be list, import, export or hald.");
-        }
-      },
+      run: async (a) =>
+        json(
+          await lutJob({
+            op: String(a.op),
+            path: typeof a.path === "string" ? a.path : "",
+            name: a.name === undefined ? undefined : String(a.name),
+            grade: a.grade === undefined ? undefined : () => gradeArg(a.grade, "grade"),
+            format: a.format,
+            size: () => Math.round(within(a.size, 2, 65, "size", 33)),
+            force: a.force === true,
+            level: () => Math.round(within(a.level, 2, 12, "level", 8)),
+          }),
+        ),
     },
   ];
 }
