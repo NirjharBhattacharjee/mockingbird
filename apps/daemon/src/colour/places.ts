@@ -79,7 +79,10 @@ export function orderOf(a: Args, films: readonly string[] = FILMS, at = ""): Ord
   const part = (k: string, min: number, max: number) =>
     a[k] === undefined ? undefined : within(a[k], min, max, `${at}${k}`);
   const cast = a.cast === undefined ? undefined : castOf(a.cast, `${at}cast`);
-  const other = ["light", "white"].filter((k) => a[k] != null);
+  // `keep` beside it agrees: what the cast doesn't name is the light's own.
+  const other = ["light", "white"].filter(
+    (k) => a[k] != null && !(k === "light" && a[k] === "keep"),
+  );
   if (cast && other.length)
     throw new Error(`${at}cast says all there is to say of the light: leave out ${list(other)}.`);
   const exposure = part("exposure", -5, 5);

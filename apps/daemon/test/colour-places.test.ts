@@ -50,6 +50,8 @@ test("a cast is temperature and tint as far as they go, and the fit's for the re
     return [camera?.temperature, camera?.tint, light];
   };
   const rest = (warm: number, green: number) => ({ cast: { warm, green } });
+  // What the camera did is said, so to keep the light is to say it again.
+  expect(orderOf({ cast: { blue: 0.7 }, light: "keep" })).toEqual(orderOf({ cast: { blue: 0.7 } }));
   expect(of({ blue: 0.7 })).toEqual([70, 0, rest(0, 0)]);
   expect(of({ orange: 0.4, green: 0.2 })).toEqual([-40, 40, rest(0, 0)]);
   expect(of({ orange: 2.5, magenta: 1.5 })).toEqual([-100, -100, rest(1.5, -1)]);
@@ -195,7 +197,7 @@ test("each thing that can't be said is refused, and says why", async () => {
   await bad({ ...c1, cast: { warm: 1 } }, "`magenta`, not `warm`");
   for (const odd of [null, 0.7, ["blue"], "blue"])
     await bad({ ...c1, cast: odd }, "{} says it had the light right");
-  await bad({ ...c1, cast, light: "keep" }, "leave out `light`");
+  await bad({ ...c1, cast, light: "white" }, "leave out `light`");
   await bad({ ...c1, cast, white: { x: 0.5, y: 0.5 } }, "leave out `white`");
   // A file in no project has them in `base`.
   const alone = { project: undefined, clip: { path: file } };
