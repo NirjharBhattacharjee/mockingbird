@@ -96,6 +96,16 @@ export async function seeAll(
 }
 
 /**
+ * The light a shot is graded for: what the call says, or else what was said
+ * before. A cast somebody gave stays whole under `auto` and `keep`: the part
+ * of it in the clip's own temperature and tint does, so the rest has to.
+ */
+function lightFor(ask?: FilmLight, was?: FilmLight): FilmLight {
+  const rest = typeof was === "object" && "cast" in was && (was.cast.warm || was.cast.green);
+  return (rest && (ask === "auto" || ask === "keep") ? was : ask) ?? was ?? "auto";
+}
+
+/**
  * Grades `seen`, a take at a time, in the order the takes first appear. In
  * one `place`, somebody who sees them says they share a room, a light and a
  * camera, so they share a grade whatever file they're from and however they
@@ -109,7 +119,7 @@ export async function gradeAll(seen: Seen[], ask: Ask, place = false): Promise<S
     return {
       film: ask.film ?? was?.film ?? "natural",
       strength: ask.strength ?? was?.strength ?? 1,
-      light: spot ?? ask.light ?? was?.light ?? "auto",
+      light: spot ?? lightFor(ask.light, was?.light),
       from: correction(base),
     };
   };

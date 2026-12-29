@@ -66,7 +66,8 @@ Three kinds of evidence, each for what it can show:
    orange or blue, and half a stop of green or magenta, go in the clip's own
    `temperature` and `tint`, which work in scene light. The rest, up to 3 and
    1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
-   stops of warmth and of green. The film's own warmth still goes on top.
+   stops of warmth and of green. A later `light` of `auto` or `keep` leaves
+   it there. The film's own warmth still goes on top.
 
    Both `cast` and `exposure` set the clip's `rolloff` to 1, unless it has one
    already, so what they take out fades toward white as the camera's own curve

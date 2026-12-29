@@ -174,9 +174,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     await grade({ ...c1, cast, strength: 0.5, film: "warm" });
     // The film's own warmth is half as strong.
     expect(warm()).toBeWithin(2, 2.16);
-    await grade({ ...c1, light: "keep" });
-    expect(of(file, "c1")).toMatchObject({ temperature: 100 });
-    expect(warm()).toBeCloseTo(1, 2);
+    // Nor does a word about the light bring back the part of it that temperature can't hold.
+    for (const light of ["keep", "auto"]) {
+      await grade({ ...c1, light });
+      expect(warm()).toBeWithin(2, 2.16);
+    }
     await grade({ ...c1, cast: {}, film: "off" });
     expect(warm()).toBe(0);
     expect(of(file, "c1")).not.toHaveProperty("rolloff");
