@@ -504,22 +504,25 @@ export const saveGrade = (page: Page) =>
 /** A page expression, true when the Colour tab has nothing unsaved or saving and the agent isn't working. */
 export const SETTLED = `!/Saving|Unsaved|agent is working/.test(document.querySelector("#dock [role=status]")?.textContent ?? "")`;
 
-/** Opens the dock if it's shut (Cmd or Ctrl+J) and picks `name` from its menu (#663): Video, Colour, Review, Library, or a side chat by its name. */
+/**
+ * Opens the dock if it's shut (Cmd or Ctrl+J) and picks a tab in it: "Video" (or "Timeline") for
+ * the timeline, "Colour" for the grading page used last, or a page by its name. "Review" and
+ * "Library" are the side panel's: the dock goes to its timeline and they open there.
+ */
 export async function dockShows(page: Page, name: string) {
+  const beside = name === "Review" || name === "Library";
+  const tab =
+    name === "Colour"
+      ? `document.querySelector('#dock [data-view="' + (sessionStorage.getItem("mockingbird:colour-view") ?? "basic") + '"]')`
+      : `[...document.querySelectorAll('#dock [data-view]')].find((t) => t.firstChild.textContent === ${JSON.stringify(beside || name === "Video" ? "Timeline" : name)})`;
+  await page.until(`document.querySelector("#dock")`);
   await page.eval(
     `void (document.querySelector('#dock[data-open="true"]') || document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "j", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) })))`,
   );
-  await page.until(`document.querySelector("#dock-menu")`);
-  // The menu opens from the keyboard as from a press; a scripted click doesn't open it.
-  await page.eval(
-    `document.querySelector("#dock-menu").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
-  );
-  const item = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent.trim() === ${JSON.stringify(name)})`;
-  await page.until(item);
-  await page.eval(`${item}.click()`);
-  await page.until(
-    `document.querySelector("#dock-menu")?.textContent.trim() === ${JSON.stringify(name)}`,
-  );
+  await page.until(tab);
+  await page.eval(`${tab}.click()`);
+  await page.until(`${tab}.getAttribute("aria-selected") === "true"`);
+  if (beside) await sideShows(page, name);
 }
 
 /** Picks the side panel's tab `name`, opening it from the picker if it isn't open. */

@@ -1,6 +1,7 @@
-import { type Bar, GRADE_DEFAULTS, type Grade, type Timeline } from "@mockingbird/wire";
+import { type Bar, GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { clipAt } from "./clip-at";
 import type { Editor } from "./editor";
 import { changed, gradeOp, same } from "./grade";
 import { typing } from "./keys";
@@ -31,6 +32,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const KEY = "mockingbird:grade:";
 const EMPTY: Drafts = {};
+const NO_CLIPS: Bar[] = [];
 
 export const session = (): Storage | undefined => {
   try {
@@ -223,66 +225,68 @@ if (typeof addEventListener === "function") {
 }
 
 /**
- * The Colour tab's grade of `clip`: the draft over the saved grade. Moves
+ * The grade of the clip under the playhead, `clip`: the draft over the saved grade. Moves
  * show at once and wait for `save`, which sends one hand edit with one
  * `grade` op per clip of the video with a draft: one version. A save that
  * lands takes a draft away only if nothing moved since (`settle`).
  */
-export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
-  const { hand, thread } = e;
-  const { drafts, saved: savedTime } = useDrafts(thread.id);
-  const saved = clip.grade ?? GRADE_DEFAULTS;
-  const keyOf = (c: Bar) => clipKey(tl.name, c.id, c.label);
-  const key = keyOf(clip);
-  const mine = drafts[key];
+export function useGrading(e: Editor | undefined) {
+  const { hand, tl } = e ?? {};
+  const thread = e?.thread.id ?? "";
+  const clips = tl?.clips ?? NO_CLIPS;
+  // No clip before the video has loaded, or on a video with none: nothing can be moved or saved.
+  const clip = clipAt(clips, e?.time ?? 0);
+  const { drafts, saved: savedTime } = useDrafts(thread);
+  const saved = clip?.grade ?? GRADE_DEFAULTS;
+  const keyOf = (c: Bar) => clipKey(tl?.name ?? "", c.id, c.label);
+  const mine = clip && drafts[keyOf(clip)];
   // The same object until the draft or the saved grade changes: the player's view follows it.
   const g = useMemo(() => (mine ? full(mine.g) : saved), [mine, saved]);
-  const off = thread.running || thread.waiting;
+  const off = !clip || !!e?.thread.running || !!e?.thread.waiting;
   const of = (c: Bar) => drafts[keyOf(c)];
-  const unsaved = tl.clips.filter((c) => of(c));
-  const conflicts = hand.busy
+  const unsaved = clips.filter((c) => of(c));
+  const conflicts = hand?.busy
     ? []
     : unsaved.filter((c) => settle(of(c) as Draft, c.grade ?? GRADE_DEFAULTS) === "conflict");
 
   // What the server has now settles each draft: a save that landed takes it away, or moves it
   // on from what was saved when it moved since. Not while a save is out.
   useEffect(() => {
-    if (hand.busy) return;
+    if (!tl || hand?.busy) return;
     for (const c of tl.clips) {
       const k = clipKey(tl.name, c.id, c.label);
-      const d = draftsOf(thread.id)[k];
+      const d = draftsOf(thread)[k];
       const s = d && settle(d, c.grade ?? GRADE_DEFAULTS);
-      if (s === "clear") setDraft(thread.id, k, undefined);
-      if (s === "rebase" && d?.sent) setDraft(thread.id, k, { g: d.g, base: d.sent });
+      if (s === "clear") setDraft(thread, k, undefined);
+      if (s === "rebase" && d?.sent) setDraft(thread, k, { g: d.g, base: d.sent });
     }
-  }, [tl, hand.busy, thread.id]);
+  }, [tl, hand?.busy, thread]);
 
   /** Sets clip `c`'s grade to `next`, read fresh so moves faster than a render all count. */
   const put = (c: Bar, next: (now: Grade) => Grade) => {
     const k = keyOf(c);
-    const d = draftsOf(thread.id)[k];
+    const d = draftsOf(thread)[k];
     const was = c.grade ?? GRADE_DEFAULTS;
-    setDraft(thread.id, k, moved(d, was, next(d ? full(d.g) : was)));
+    setDraft(thread, k, moved(d, was, next(d ? full(d.g) : was)));
   };
   const live = (p: Partial<Grade>) => {
-    if (!off) put(clip, (now) => ({ ...now, ...p }));
+    if (clip && !off) put(clip, (now) => ({ ...now, ...p }));
   };
-  const canSave = !hand.off && unsaved.length > 0 && conflicts.length === 0;
+  const canSave = !!hand && !hand.off && unsaved.length > 0 && conflicts.length === 0;
   const save = () => {
-    if (!canSave) return;
+    if (!canSave || !hand || !tl) return;
     const by = newSave();
     for (const c of unsaved) {
       const d = of(c) as Draft;
       const { landed: _, ...rest } = d;
-      setDraft(thread.id, keyOf(c), { ...rest, sent: d.g, by });
+      setDraft(thread, keyOf(c), { ...rest, sent: d.g, by });
     }
     // This save's own answer, kept even if Colour is closed before it comes (#675).
-    const id = thread.id;
     whenAnswered(
       (ok) => {
-        if (!ok) return unsend(id, by);
-        land(id, by);
-        markSaved(id);
+        if (!ok) return unsend(thread, by);
+        land(thread, by);
+        markSaved(thread);
       },
       () =>
         hand.edit(
@@ -310,6 +314,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   }, []);
 
   return {
+    clip,
     g,
     saved,
     off,
@@ -318,15 +323,15 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
     canSave,
     savedTime,
     /** The clips' numbers with a grade not saved, and their ids. */
-    unsaved: unsaved.map((c) => tl.clips.indexOf(c) + 1),
+    unsaved: unsaved.map((c) => clips.indexOf(c) + 1),
     unsavedIds: new Set(unsaved.map((c) => c.id)),
-    conflicts: conflicts.map((c) => tl.clips.indexOf(c) + 1),
+    conflicts: conflicts.map((c) => clips.indexOf(c) + 1),
     /** Back to what's saved, on every clip. */
     discard: () => {
-      for (const c of unsaved) setDraft(thread.id, keyOf(c), undefined);
+      for (const c of unsaved) setDraft(thread, keyOf(c), undefined);
     },
     everyClip: () => {
-      if (!off) for (const c of tl.clips) put(c, () => g);
+      if (!off) for (const c of clips) put(c, () => g);
     },
     /** A clip with a draft changed under it (the agent, or going back to a version): keep the draft over it, or take the agent's. */
     resolve: (keepMine: boolean) => {
@@ -334,7 +339,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
         const k = keyOf(c);
         const d = of(c) as Draft;
         setDraft(
-          thread.id,
+          thread,
           k,
           keepMine ? { g: d.g, base: changed(c.grade ?? GRADE_DEFAULTS) } : undefined,
         );

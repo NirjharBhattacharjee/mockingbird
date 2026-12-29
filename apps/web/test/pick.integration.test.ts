@@ -9,7 +9,8 @@ import { servePage, shot } from "./serve.ts";
  * selected, an overlay being resized, the dark theme and phone width.
  */
 
-const PANEL = `document.querySelector('#review-panel')`;
+/** The side panel and the dock, whose timeline this is. */
+const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 /** What the side panel shows, the picked tab only, as a person sees it. */
 const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
@@ -302,7 +303,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     ).toBe("VIDEO");
 
     // Their row on the timeline selects them, and then they're there to take hold of.
-    await page.click("All rows", "#review-panel button");
     await page.eval(`${bar("Captions", "Captions on")}.click()`);
     await page.until(q('section[aria-label="Captions"]'));
     expect(await panelText(page)).toContain("drag them up or down in the picture");

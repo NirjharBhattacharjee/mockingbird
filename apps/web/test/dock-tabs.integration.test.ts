@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { launch, Page } from "./browser.ts";
+import { dockShows, type launch, type Page, sideShows } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
- * The timeline and the versions in the dock (#541, #542), shown there as the
- * Video and Review tabs (#663), in the pinned headless Chrome on the in-page
- * fake server: Ctrl+scroll zooms the timeline, the keys step and
- * split, the wipe's handle follows a drag and the arrow keys. With
- * MOCKINGBIRD_SHOTS set to a folder, it saves each tab's page.
+ * The dock's one row of tabs, the timeline and the grading pages, in the
+ * pinned headless Chrome on the in-page fake server: the row fits at its
+ * narrowest, the arrows go through the tabs, a grading page brings up the
+ * player, Ctrl+scroll zooms the timeline, and the keys step and split. And the
+ * side panel's versions: the wipe's handle follows a drag and the arrow keys.
+ * With MOCKINGBIRD_SHOTS set to a folder, it saves each tab's page.
  */
 
 const centre = (page: Page, expression: string) =>
@@ -26,7 +27,7 @@ const clips = (page: Page) =>
     `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length`,
   );
 
-describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Review tabs", () => {
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
@@ -40,15 +41,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
 
   // The page before is closed, so a save it still has pending can't write over the next one's.
   let last: Page | undefined;
-  /** The fake's second thread with the dock open on `tab`. */
-  const open = async (tab: string) => {
+  /** The fake's second thread, with `layout` as what was saved of it. */
+  const open = async (layout: object = {}, size = { width: 1440, height: 900 }) => {
     await last?.close();
     const page = await chrome.open("about:blank");
     last = page;
-    await page.view({ width: 1440, height: 900 });
+    await page.view(size);
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    const saved = JSON.stringify({ layout: { dock: true, tab } });
+    const saved = JSON.stringify({ layout });
     await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
@@ -61,8 +62,197 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     await page.shot(join(dir, name));
   };
 
+  const TAB = `document.querySelector('#dock [role="tab"][aria-selected="true"]')`;
+  const tab = (page: Page) => page.eval<string>(`${TAB}?.dataset.view ?? ""`);
+  const side = (page: Page) =>
+    page.eval<string>(
+      `document.querySelector('#side-tabs [aria-selected="true"]')?.textContent.trim() ?? ""`,
+    );
+  /** What in the dock's row is cut off, past its edges or over something beside it. */
+  const cramped = (page: Page) =>
+    page.eval<string[]>(`(() => {
+      const row = document.querySelector("#dock-panel > header");
+      const edge = row.getBoundingClientRect();
+      const name = (b) => b.getAttribute("aria-label") || b.textContent;
+      const all = [...row.querySelectorAll("button, [role=status]")]
+        .map((b) => ({ b, r: b.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 2);
+      return [
+        ...(row.scrollWidth > row.clientWidth ? ["the row scrolls"] : []),
+        ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1)).map(({ b }) => name(b)),
+        ...all.filter(({ r }) => all.some((o) => o.r !== r && o.r.left < r.right - 0.5 && r.left < o.r.right - 0.5 && o.r.top < r.bottom - 0.5 && r.top < o.r.bottom - 0.5)).map(({ b }) => name(b) + " overlaps"),
+      ];
+    })()`);
+  /** Moves Exposure up a step on Basic, as the keyboard does. */
+  const grade = async (page: Page) => {
+    await dockShows(page, "Basic");
+    const exposure = `document.querySelector('#dock [role="slider"][aria-label="Exposure"]')`;
+    await page.until(exposure);
+    await page.eval(`${exposure}.focus()`);
+    for (const type of ["keydown", "keyup"]) {
+      await page.eval(
+        `${exposure}.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, key: "ArrowRight", shiftKey: true }))`,
+      );
+    }
+    await page.until(`document.querySelector("#dock-actions").textContent.includes("Unsaved")`);
+  };
+
+  test("the arrows go through all six tabs, and a dot marks each page the grade sets something on", async () => {
+    const page = await open();
+    await page.until(TAB);
+    expect(await tab(page)).toBe("timeline");
+    await page.eval(`${TAB}.focus()`);
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      await keydown(page, "document.activeElement", `{ key: "ArrowRight" }`);
+      await page.until(`document.activeElement === ${TAB}`);
+      seen.push(await tab(page));
+    }
+    expect(seen).toEqual(["basic", "wheels", "curves", "finish", "match", "timeline"]);
+    await keydown(page, "document.activeElement", `{ key: "ArrowLeft" }`);
+    await page.until(`${TAB}.dataset.view === "match"`);
+    // One list of tabs, and one stop for Tab in it.
+    expect(
+      await page.eval<number[]>(
+        `[document.querySelectorAll('#dock [role="tablist"]').length, document.querySelectorAll('#dock [role="tab"][tabindex="0"]').length]`,
+      ),
+    ).toEqual([1, 1]);
+
+    const dots = `[...document.querySelectorAll("#dock [data-view]")].filter((t) => t.querySelector("[data-dot]")).map((t) => t.dataset.view)`;
+    await grade(page);
+    expect(await page.eval<string[]>(dots)).toContain("basic");
+    // Still marked, and still to be saved, from the timeline.
+    await dockShows(page, "Timeline");
+    expect(await page.eval<string[]>(dots)).toContain("basic");
+    const row = `document.querySelector("#dock-panel > header").innerText`;
+    for (const said of ["Unsaved on clip 1", "Discard", "Save grade"]) {
+      expect(await page.eval<string>(row)).toContain(said);
+    }
+    await shot(page, "timeline-unsaved.png");
+    await page.click("Discard", "#dock-panel > header button");
+    await page.until(`!${row}.includes("Save grade")`);
+  }, 60_000);
+
+  // A 1024 px window with the list open, at its first width and at its widest.
+  test.each([
+    [736, 288],
+    [544, 480],
+  ])(
+    "at %i px wide the row cuts nothing off, whatever Save grade says",
+    async (width, list) => {
+      const page = await open({ side: list }, { width: 1024, height: 800 });
+      await page.until(TAB);
+      expect(await page.eval<number>(`document.querySelector("#dock").offsetWidth`)).toBe(width);
+      const found: Record<string, string[]> = {};
+      const look = async (name: string) => {
+        await Bun.sleep(200);
+        found[name] = await cramped(page);
+        await shot(page, `row-${width}-${name.replaceAll(" ", "-")}.png`);
+      };
+      await look("timeline");
+      await dockShows(page, "Finish");
+      await look("a page");
+      await grade(page);
+      await look("unsaved");
+      await dockShows(page, "Timeline");
+      await look("unsaved on the timeline");
+      await dockShows(page, "Basic");
+      await page.eval("window.holdEdit = true");
+      await page.eval(
+        `[...document.querySelectorAll("#dock button")].find((b) => b.textContent.includes("Save grade")).click()`,
+      );
+      await page.until(`document.querySelector("#dock-actions").textContent.includes("Saving")`);
+      await look("saving");
+      await page.eval("delete window.holdEdit");
+      await page.until(`document.querySelector("#dock-actions").textContent.includes("Keep")`);
+      await look("saved");
+      // Every tab and button is there to press.
+      expect(await page.eval<number>(`document.querySelectorAll("#dock [role=tab]").length`)).toBe(
+        6,
+      );
+      // The agent changes the clip under a grade not saved yet: the question goes on a line of its own.
+      await grade(page);
+      await page.eval(`(() => {
+      const k = Object.keys(sessionStorage).find((k) => k.startsWith("mockingbird:grade:"));
+      const all = JSON.parse(sessionStorage.getItem(k));
+      for (const d of Object.values(all)) d.base = { contrast: 1.5 };
+      sessionStorage.setItem(k, JSON.stringify(all));
+      window.stale = true;
+      location.reload();
+    })()`);
+      await page.until(`!window.stale && document.querySelector("#dock [data-asks]")`);
+      await look("asked");
+      const asked = await page.eval<string>(
+        `document.querySelector("#dock [data-asks]").innerText`,
+      );
+      for (const said of ["changed while yours was unsaved", "Keep mine", "Use the agent's"]) {
+        expect(asked).toContain(said);
+      }
+      expect(found).toEqual(Object.fromEntries(Object.keys(found).map((k) => [k, []])));
+    },
+    60_000,
+  );
+
+  test("a grading page, its clips and play bring up the player and leave the keyboard alone; the timeline's clips don't", async () => {
+    const page = await open();
+    await page.until(TAB);
+    await sideShows(page, "Review");
+    // A clip on the timeline: Review stays.
+    const clip = (n: number) =>
+      `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]')[${n}]`;
+    await page.until(clip(1));
+    await page.eval(`${clip(1)}.click()`);
+    await page.until(`${clip(1)}.getAttribute("aria-pressed") === "true"`);
+    expect(await side(page)).toBe("Review");
+    // A grading tab: Video, with the keyboard still on the grading tab.
+    const wheels = `document.querySelector('#dock [data-view="wheels"]')`;
+    await page.eval(`${wheels}.focus(); ${wheels}.click()`);
+    await page.until(`document.querySelector("#dock [data-wheel]")`);
+    expect(await side(page)).toBe("Video");
+    expect(await page.eval<boolean>(`document.activeElement === ${wheels}`)).toBe(true);
+    // The clip under the player is the one marked, by its name and its outline.
+    expect(await page.eval<string>(`${clip(1)}.getAttribute("aria-label")`)).toStartWith("Clip 2,");
+    expect(await page.eval<string>(`${clip(1)}.getAttribute("aria-current")`)).toBe("true");
+    // A clip there: the side panel opens on Video even from hidden.
+    await sideShows(page, "Review");
+    await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
+    await page.until(`!document.querySelector("#review-panel").offsetWidth`);
+    await page.eval(`${clip(2)}.focus(); ${clip(2)}.click()`);
+    await page.until(`${clip(2)}.getAttribute("aria-current") === "true"`);
+    await page.until(`document.querySelector("#review-panel video")?.offsetWidth > 0`);
+    expect(await page.eval<boolean>(`document.activeElement === ${clip(2)}`)).toBe(true);
+    // S cuts nothing on a grading page, and a clip can't be dragged to a new place there.
+    const before = await clips(page);
+    await keydown(page, clip(2), `{ key: "s" }`);
+    await Bun.sleep(300);
+    expect(await clips(page)).toBe(before);
+    expect(await page.eval<boolean>(`${clip(2)}.classList.contains("cursor-grab")`)).toBe(false);
+  }, 60_000);
+
+  test("play works with the Video tab closed: it opens and plays from where the playhead was", async () => {
+    const page = await open();
+    await page.until(`document.querySelector("#review-panel video")?.readyState >= 1`);
+    await page.eval(
+      `window.plays = []; HTMLMediaElement.prototype.play = function () { window.plays.push(this.currentTime); return Promise.resolve(); }; 0`,
+    );
+    await page.eval(`document.querySelector('#side-tabs [aria-label="Close Video"]').click()`);
+    await page.until(`!document.querySelector("video")`);
+    // A second in: the fake's render is two seconds of the 96 s timeline.
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = document.querySelector("#dock [data-ruler]").getBoundingClientRect(); return { x: r.left + r.width / 96, y: r.top + 5 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    const play = `document.querySelector('#dock button[aria-label="Play"]')`;
+    await page.eval(`${play}.focus(); ${play}.click()`);
+    await page.until(`window.plays.length === 1`);
+    expect(await side(page)).toBe("Video");
+    expect(await page.eval<number>("window.plays[0]")).toBeCloseTo(1, 1);
+    expect(await page.eval<boolean>(`document.activeElement === ${play}`)).toBe(true);
+  }, 30_000);
+
   test("the timeline zooms about the pointer, steps by frame and splits at the player", async () => {
-    const page = await open("timeline");
+    const page = await open();
     const row = `document.querySelector('#dock-panel [data-row="Clips"]')`;
     await page.until(row);
     const zoom = () =>
@@ -122,18 +312,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     await page.until(
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 2}`,
     );
-    for (let i = 0; i < 20; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
-    await keydown(page, `document.querySelector("#dock-panel [data-rows]")`, `{ key: "s" }`);
-    await page.until(
-      `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 3}`,
-    );
   }, 30_000);
 
   test("a change's before and after wipe with the handle, and with the arrow keys", async () => {
-    const page = await open("review");
+    const page = await open({ dock: false });
+    await sideShows(page, "Review");
     // A row of What changed opens to its wipe (#666).
     const row = (n: number) =>
-      `document.querySelectorAll('#dock-panel [aria-label="What changed"] > li')[${n}]`;
+      `document.querySelectorAll('#review-panel [aria-label="What changed"] > li')[${n}]`;
     await page.until(row(0));
     await page.eval(`${row(0)}.querySelector("button").click()`);
     const handle = `${row(0)}.querySelector('[role="slider"]')`;

@@ -105,7 +105,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
         const row = ${q('[data-row="Clips"]')}.getBoundingClientRect();
         return ((el.getBoundingClientRect().right - row.left) / row.width) * 96;
       })()`);
-    const playhead = q('[data-row="Clips"] > span:last-child');
+    const playhead = q("[data-playhead]");
     const shown = async () => {
       const [h, v] = [await box(page, playhead), await box(page, SCROLLER)];
       return h.left >= v.left && h.right <= v.right;

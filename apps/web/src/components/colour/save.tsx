@@ -1,12 +1,11 @@
-import { LoaderCircle } from "lucide-react";
-import { use, useState } from "react";
-import { createPortal } from "react-dom";
+import { LoaderCircle, Undo2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import type { Editor } from "@/lib/editor";
 import type { useGrading } from "@/lib/grade-draft";
 import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
 import { ago } from "@/lib/video";
-import { Actions } from "../shell/actions";
 import { Button } from "../ui/button";
 import { Ask } from "../video/versions";
 
@@ -15,20 +14,30 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const clips = (ns: number[]) =>
   `clip${ns.length > 1 ? "s" : ""} ${ns.length > 1 ? `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}` : ns[0]}`;
 
+/** An icon in the dock's row, no taller than the row where a finger is what presses it. */
+export const ICON = "size-7 text-muted-foreground pointer-coarse:size-9";
+/** A button with words there. */
+const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2";
+
 /**
- * The Colour tab's Save grade (#661): what's unsaved, saving or saved, the
- * buttons to save (Cmd/Ctrl+S) or discard it, the question when the agent
- * changed a clip under a grade not saved yet, and, once saved in a thread
- * whose edit isn't the video's yet, a way to keep it in the video. It's
- * drawn in the dock's header row (`#dock-actions`), or in the tab's own row in the side panel.
+ * Save grade (#661): what's unsaved, saving or saved, the buttons to save
+ * (Cmd/Ctrl+S) or discard it, the question when the agent changed a clip
+ * under a grade not saved yet, and, once saved in a thread whose edit isn't
+ * the video's yet, a way to keep it in the video. In the dock's row (`dock`)
+ * the note is cut short where there's no room for it, and words go from the
+ * buttons; the agent's question goes on a line of its own under the row.
  */
-export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }) {
-  const { e, s } = props;
+export function SaveGrade(props: {
+  e: Editor;
+  s: ReturnType<typeof useGrading>;
+  dock?: boolean;
+  /** The grading page's own buttons, after the note. */
+  children?: ReactNode;
+}) {
+  const { e, s, dock } = props;
   const w = useWorkspace();
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
-  // It sits in the dock's header, where there's room; in the tab's own row without one.
-  const to = use(Actions);
   const { hand, thread, video } = e;
   const text = s.off
     ? "The agent is working. You can grade once it's done."
@@ -47,50 +56,89 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
     e.state.reload();
   };
 
-  const bar = (
+  const small = dock ? SMALL : undefined;
+  const asks = s.conflicts.length > 0 && !s.off;
+  const note = text && (
     <>
-      {text && (
-        <span
-          role="status"
-          className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
-        >
-          {hand.busy && !s.off && <LoaderCircle className="size-3.5 animate-spin" aria-hidden />}
-          {text}
-        </span>
+      {hand.busy && !s.off && (
+        <LoaderCircle
+          className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+          aria-hidden
+        />
       )}
-      {s.conflicts.length > 0 && !s.off && (
-        <>
-          <Button size="sm" onClick={() => s.resolve(true)}>
+      <span
+        role="status"
+        title={dock ? text : undefined}
+        className={cn(
+          "text-(length:--text-secondary) text-muted-foreground",
+          dock && "mr-1 min-w-0 truncate",
+          dock && !asks && "@max-2xl/dock:sr-only",
+        )}
+      >
+        {text}
+      </span>
+    </>
+  );
+
+  return (
+    <>
+      {asks ? (
+        <div
+          data-asks
+          className={
+            dock
+              ? "contents @max-6xl/dock:order-last @max-6xl/dock:flex @max-6xl/dock:h-10 @max-6xl/dock:basis-full @max-6xl/dock:items-center @max-6xl/dock:justify-end @max-6xl/dock:gap-1"
+              : "contents"
+          }
+        >
+          {note}
+          <Button size="sm" className={small} onClick={() => s.resolve(true)}>
             Keep mine
           </Button>
-          <Button variant="outline" size="sm" onClick={() => s.resolve(false)}>
+          <Button variant="outline" size="sm" className={small} onClick={() => s.resolve(false)}>
             Use the agent's
           </Button>
-        </>
+        </div>
+      ) : (
+        note
       )}
+      {props.children}
       {!s.unsaved.length && !hand.busy && s.savedTime && video.canKeep && (
         <Button
           variant="outline"
           size="sm"
+          className={small}
           disabled={thread.running}
           onClick={() => setKeeping(true)}
         >
-          Keep it in the video
+          <span>
+            Keep<span className="@max-2xl/dock:sr-only"> it in the video</span>
+          </span>
         </Button>
       )}
-      {s.unsaved.length > 0 && (
+      {s.unsaved.length > 0 && !(dock && asks) && (
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground"
+          className={cn("text-muted-foreground", small)}
           disabled={s.off || hand.busy}
+          title="Discard what isn't saved"
           onClick={s.discard}
         >
-          Discard
+          <Undo2 className="hidden @max-2xl/dock:block" aria-hidden />
+          <span className="@max-2xl/dock:sr-only">Discard</span>
         </Button>
       )}
-      <Button size="sm" disabled={!s.canSave} title="Save grade (⌘S or Ctrl+S)" onClick={s.save}>
-        Save grade
+      <Button
+        size="sm"
+        className={small}
+        disabled={!s.canSave}
+        title="Save grade (⌘S or Ctrl+S)"
+        onClick={s.save}
+      >
+        <span>
+          Save<span className="@max-4xl/dock:sr-only"> grade</span>
+        </span>
       </Button>
       <Ask
         thread={thread.id}
@@ -102,5 +150,4 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
       />
     </>
   );
-  return to ? createPortal(bar, to) : bar;
 }

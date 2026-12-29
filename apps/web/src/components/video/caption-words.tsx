@@ -78,7 +78,7 @@ export function CaptionWords(props: {
   return (
     <section
       aria-label="Captions"
-      className="grid gap-2 rounded-lg border bg-card p-3 text-card-foreground"
+      className="grid gap-2 rounded-lg border bg-card p-3 text-card-foreground in-[.dock]:rounded-none in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:p-0"
     >
       <h3 className="flex text-sm font-medium">
         <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">

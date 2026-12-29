@@ -19,6 +19,8 @@ export function Field(props: {
   lines?: boolean;
   /** A number, such as seconds, a tenth at a time by its arrows. */
   number?: boolean;
+  /** What the number is of, shown when it's pointed at. */
+  hint?: string;
   /** The least and most the arrows go to; from 0 up without it. */
   range?: readonly [number, number];
   disabled: boolean;
@@ -43,6 +45,11 @@ export function Field(props: {
     "data-hand": props.name ?? props.label,
     className: cn(
       props.number && "w-24 tabular-nums",
+      // In the dock's one line: as wide as what's in it, and a box only while it's pointed at or used.
+      "in-[.dock]:h-7 in-[.dock]:min-h-7 in-[.dock]:px-1.5 in-[.dock]:text-(length:--text-panel) in-[.dock]:shadow-none",
+      props.number &&
+        "in-[.dock]:field-sizing-content in-[.dock]:w-auto in-[.dock]:min-w-8 in-[.dock]:border-transparent! in-[.dock]:bg-transparent in-[.dock]:hover:border-input!",
+      props.lines && "in-[.dock]:w-64",
       props.lines ? "max-lg:min-h-10 pointer-coarse:min-h-10" : TOUCH,
     ),
     disabled: props.disabled,
@@ -51,8 +58,17 @@ export function Field(props: {
     onBlur: commit,
   };
   return (
-    <div className={cn("grid gap-1", !props.number && "min-w-0")}>
-      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+    <div
+      title={props.hint}
+      className={cn(
+        "grid gap-1 in-[.dock]:flex in-[.dock]:items-center",
+        !props.number && "min-w-0",
+      )}
+    >
+      <Label
+        htmlFor={id}
+        className="shrink-0 text-xs font-normal text-muted-foreground in-[.dock]:text-(length:--text-panel)"
+      >
         {props.label}
       </Label>
       {props.lines ? (

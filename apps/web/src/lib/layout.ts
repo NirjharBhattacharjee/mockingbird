@@ -14,8 +14,8 @@ import { type Surfaces, surface, surfacesOf, toggleDock } from "./surfaces";
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
 export const REVIEW = { initial: 0.42, min: 360, max: 0.7 };
-/** `colour` is the Colour tab's default: its Basic controls and clips need about 450 px to show whole. */
-export const DOCK = { initial: 320, colour: 460, min: 180, max: 0.7 };
+/** `initial` holds the header, the clips and a grading page's six rows, with nothing to scroll. */
+export const DOCK = { initial: 372, min: 180, max: 0.7 };
 /**
  * The least the conversation keeps beside the video panel and above the dock (#570): the
  * edges' limits are set together, so neither can squeeze it, or its message box, to nothing.
@@ -45,7 +45,7 @@ export function dockBounds(h: number): [number, number] {
 /** How far an arrow key moves a focused edge. */
 export const STEP = 16;
 
-/** The side panel's tabs and the dock's one thing are in `lib/surfaces.ts`. */
+/** The side panel's tabs and what the dock shows are in `lib/surfaces.ts`. */
 export type Layout = Surfaces & {
   side: number;
   /** The sidebar is folded to a rail. */
@@ -54,7 +54,7 @@ export type Layout = Surfaces & {
   review: number;
   /** The side panel fills the window, in the conversation's place. */
   big: boolean;
-  /** The height the dock was dragged to; none until it is, which each tab reads as its default. */
+  /** The height the dock was dragged to; none until it is. */
   dockHeight?: number;
 };
 
@@ -64,10 +64,10 @@ export const INITIAL: Layout = {
   review: REVIEW.initial,
   panel: true,
   big: false,
-  dock: false,
+  dock: true,
   tabs: [surface("video"), surface("review")],
   picked: "video",
-  docked: surface("colour"),
+  docked: "timeline",
   dockHeight: undefined,
 };
 
@@ -103,7 +103,7 @@ export function layoutOf(saved: unknown): Layout {
 export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   const old = get("layout");
   const legacy = { ...(old && typeof old === "object" ? old : {}) } as Record<string, unknown>;
-  if (legacy.dockHeight === DOCK.initial) delete legacy.dockHeight;
+  if (legacy.dockHeight === 320) delete legacy.dockHeight;
   const fields = [...Object.keys(INITIAL), "tab"].map((k) => [k, get(`layout.${k}`)] as const);
   return layoutOf({
     ...legacy,
@@ -121,6 +121,13 @@ export function saveLayout(was: Layout, next: Layout): void {
 /** The page's panel sizes and what's open, kept between visits. */
 export function useLayout() {
   const [layout, setLayout] = useState(savedLayout);
+  // What an older dock showed goes back to the side panel once: read again next time, it would
+  // bring back a tab closed since.
+  const first = useRef(layout);
+  useEffect(() => {
+    if (typeof getPref("layout.docked") !== "object") return;
+    for (const k of ["tabs", "picked", "docked"] as const) setPref(`layout.${k}`, first.current[k]);
+  }, []);
   const set = useCallback((to: Partial<Layout> | ((l: Layout) => Partial<Layout>)) => {
     setLayout((l) => {
       const next = { ...l, ...(typeof to === "function" ? to(l) : to) };
@@ -170,37 +177,25 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
 }
 
 /**
- * The dock's height for its open tab. One height is kept for every tab, but
- * until the dock is dragged the Colour tab opens taller, so its controls
- * aren't cut off.
- */
-export const dockHeightOf = (l: Layout) =>
-  colourTall(l) ? `min(${DOCK.colour}px, 52vh)` : `${l.dockHeight ?? DOCK.initial}px`;
-
-/**
- * The Colour tab is open and the dock was never dragged, so it takes its own height (at most
- * about half a short window). A drag to any height, 320 px too, is kept as it is (#558).
- */
-export const colourTall = (l: Layout) => l.docked.kind === "colour" && l.dockHeight === undefined;
-
-/**
  * When `state` changes and the keyboard has been dropped on the page (the control that had it was
  * folded away with its panel), moves it to the control `find` gives, the one that undoes the change.
- * A change made while the keyboard is elsewhere leaves it there.
+ * A change made while the keyboard is elsewhere, or nowhere, leaves it there.
  */
 export function useRefocus(state: unknown, find: () => HTMLElement | null) {
   const was = useRef(state);
+  // Read as the change is drawn, before what had the keyboard is taken off the page.
+  const had = useRef(false);
+  if (was.current !== state) had.current = document.activeElement !== document.body;
   useLayoutEffect(() => {
     if (was.current === state) return;
     was.current = state;
-    if (document.activeElement === document.body) find()?.focus();
+    if (had.current && document.activeElement === document.body) find()?.focus();
   }, [state, find]);
 }
 
 /**
  * Marks `el` with `data-folding` for as long as it takes to fold or unfold
- * (the list to its rail, the dock shut, or the dock taking a tab's height),
- * whenever `state` changes, so only that eases. A drag, an arrow key or a
+ * (the list to its rail, or the dock shut), whenever `state` changes, so only that eases. A drag, an arrow key or a
  * reset moves an edge at once.
  */
 export function useFolding(el: RefObject<HTMLElement | null>, state: unknown) {

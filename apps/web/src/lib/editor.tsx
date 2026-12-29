@@ -34,6 +34,8 @@ export type Editor = {
   tl?: Timeline;
   hand: Hand;
   seek: (seconds: number) => void;
+  /** Plays, or pauses what's playing. With the Video tab shut, it plays once that opens. */
+  play: () => void;
   played: (seconds: number) => void;
   seeked: (v: HTMLVideoElement) => void;
   /** A render is ready to play; `same` when it's of the video the last one was of. */
@@ -89,6 +91,14 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     if (player.current) player.current.currentTime = seconds;
     setTime(seconds);
   };
+  /** Play was pressed with no player on the page. */
+  const wanted = useRef(false);
+  const play = () => {
+    const v = player.current;
+    if (!v) wanted.current = !!shown && !wanted.current;
+    else if (v.paused) v.play().catch(() => {});
+    else v.pause();
+  };
   const played = (seconds: number) => {
     sent.current = undefined;
     setTime(seconds);
@@ -110,10 +120,16 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   // A new render of the same video opens where the last one was, so a change made there is seen
   // there, and so does one clicked on the timeline before it could play. Any other opens at its start.
   // `sent` and not `time`, which a click made just now may not be in yet.
+  /** The video the last render was of, also after the player went with its tab and came back. */
+  const of = useRef<string>(undefined);
   const loaded = (same: boolean) => {
-    const to = sent.current ?? (same ? time : undefined);
+    const again = same || (!!shown?.video && shown.video === of.current);
+    of.current = shown?.video;
+    const to = sent.current ?? (again ? time : undefined);
     if (to === undefined) played(player.current?.currentTime ?? 0);
     else seek(to);
+    if (wanted.current) player.current?.play().catch(() => {});
+    wanted.current = false;
   };
   const tl = timelineOf(video, shown, chosen);
   // The library adds footage to the video showing here.
@@ -182,6 +198,7 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
           tl,
           hand,
           seek,
+          play,
           played,
           seeked,
           loaded,

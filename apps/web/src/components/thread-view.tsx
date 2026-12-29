@@ -1,6 +1,6 @@
 import type { Item, Project, Thread } from "@mockingbird/wire";
 import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
-import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { type Draft, EMPTY, storeDraft, storedDraft, withExample } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
@@ -13,6 +13,7 @@ import {
   reviewWidth,
   type SetLayout,
 } from "@/lib/layout";
+import { closeTab } from "@/lib/surfaces";
 import { narrowAsks } from "@/lib/use-chats";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,13 @@ export function ThreadView(props: {
   /** At 1024 px and wider: the panels resize and the dock opens. */
   wide: boolean;
 }) {
-  const { project, thread, layout, setLayout, wide } = props;
+  const { project, thread, setLayout, wide } = props;
+  // Colour is a side panel tab only where there's no dock for it. One left from a narrow window is
+  // out of sight here, and there again when the window is narrow.
+  const layout = useMemo(
+    () => (wide ? { ...props.layout, ...closeTab(props.layout, "colour") } : props.layout),
+    [wide, props.layout],
+  );
   const w = useWorkspace();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   // What was being written before a reload comes back (#422).
@@ -233,7 +240,6 @@ export function ThreadView(props: {
                 <Dock
                   layout={layout}
                   set={setLayout}
-                  project={project}
                   state={video}
                   className="col-span-full row-start-3 data-[open=true]:border-t"
                 />

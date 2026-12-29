@@ -12,9 +12,9 @@ import { servePage } from "./serve.ts";
 const ROW = q('[data-row="Clips"]');
 /** The fake's video is 96 s long. */
 const LENGTH = 96;
-/** Where the player is, in seconds, read off the red marker on the clips' row. */
+/** Where the player is, in seconds, read off the red marker. */
 const playhead = (page: Page) =>
-  page.eval<number>(`parseFloat(${ROW}.lastElementChild.style.left) / 100 * ${LENGTH}`);
+  page.eval<number>(`parseFloat(${q("[data-playhead]")}.style.left) / 100 * ${LENGTH}`);
 const clips = (page: Page) => page.eval<number>(`${ROW}.querySelectorAll("[data-bar]").length`);
 /** A key pressed wherever the keyboard's focus is. False when the page took it. */
 const keydown = (page: Page, key: string) =>
@@ -79,7 +79,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline's keys", () 
     const next = (Math.round(at * 60) + 1) / 60;
     expect(await keydown(page, "ArrowRight")).toBe(false);
     await page.until(
-      `Math.abs(parseFloat(${ROW}.lastElementChild.style.left) / 100 * ${LENGTH} - ${next}) < 0.001`,
+      `Math.abs(parseFloat(${q("[data-playhead]")}.style.left) / 100 * ${LENGTH} - ${next}) < 0.001`,
     );
     // Space plays, and the player stays where it is: the clip isn't pressed again.
     expect(await keydown(page, " ")).toBe(false);

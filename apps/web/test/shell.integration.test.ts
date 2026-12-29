@@ -7,7 +7,7 @@ import { servePage } from "./serve.ts";
 /**
  * The shell (#534), in the pinned headless Chrome on the in-page fake server
  * (`?fake`): each edge dragged, nudged with the arrows and put back with a
- * double click, the list folded to a rail, what the dock shows, and all of it
+ * double click, the list folded to a rail, the dock's tabs, and all of it
  * kept over a reload. Below 1024 px none of it is there. With
  * MOCKINGBIRD_SHOTS set to a folder, it saves the page with the list folded
  * and the dock open.
@@ -115,30 +115,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.eval(`${PANEL}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
     expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
 
-    // The dock: 320 px, 180 px to 70% of the window, less what the conversation keeps above it
-    // (240 px and its 56 px header of the 900 px main area). Its edge grows it upwards. Review,
-    // as Colour opens taller.
-    await dockShows(page, "Review");
+    // The dock: 372 px on every tab, 180 px to 70% of the window, less what the conversation keeps
+    // above it (240 px and its 56 px header of the 900 px main area). Its edge grows it upwards.
     await page.until(DOCK);
-    await page.until(`document.querySelector("#dock").offsetHeight === 320`);
+    await page.until(`document.querySelector("#dock").offsetHeight === 372`);
+    await dockShows(page, "Colour");
+    expect(await height(page, "#dock")).toBe(372);
     await drag(page, DOCK, 0, -100);
-    expect(await height(page, "#dock")).toBe(420);
+    expect(await height(page, "#dock")).toBe(472);
     await drag(page, DOCK, 0, -1000);
     expect(await height(page, "#dock")).toBe(604);
     await drag(page, DOCK, 0, 1000);
     expect(await height(page, "#dock")).toBe(180);
     await page.eval(`${DOCK}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
-    expect(await height(page, "#dock")).toBe(320);
+    expect(await height(page, "#dock")).toBe(372);
   }, 30_000);
 
-  test("the list folds to a rail, the dock takes what it shows from the side panel, and a reload keeps it all", async () => {
+  test("the list folds to a rail, the dock's tabs leave the side panel's alone, and a reload keeps it all", async () => {
     const page = await open();
     const tabs = () =>
       page.eval<string[]>(
         `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`,
       );
-    const inDock = (selector: string) =>
-      page.eval<boolean>(`!!document.querySelector('#dock-panel ${selector}')`);
+    const inDock = () =>
+      page.eval<string>(
+        `document.querySelector('#dock [role="tab"][aria-selected="true"]').firstChild.textContent`,
+      );
 
     // Cmd+B and the button fold and unfold it.
     await chord(page, "b");
@@ -149,15 +151,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.click("", '[aria-label="Fold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
-    // The side panel opens on Video and Review. Video in the dock: the player and the timeline
-    // go there, and Video leaves the side panel, which shows Review. The dock opened on Colour,
-    // which Video sends to the side panel as a tab.
+    // The dock is open on the timeline, and the player is in the side panel.
     expect(await tabs()).toEqual(["Video", "Review"]);
-    await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
-    await dockShows(page, "Video");
+    expect(await inDock()).toBe("Timeline");
     await page.until(`document.querySelector('#dock-panel [data-row="Clips"]')`);
-    expect(await inDock("video")).toBe(true);
-    expect(await tabs()).toEqual(["Review", "Colour"]);
+    expect(await page.eval<number>(`document.querySelectorAll("#review-panel video").length`)).toBe(
+      1,
+    );
     expect(await page.eval<number>(`document.querySelectorAll("video").length`)).toBe(1);
 
     const shots = process.env.MOCKINGBIRD_SHOTS;
@@ -166,29 +166,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
       await page.shot(join(shots, "shell-rail-dock.png"));
     }
 
-    // Colour in the dock in its place: an empty state, and Video back in the side panel as a
-    // tab. The dock stays on Colour.
-    await dockShows(page, "Colour");
-    expect(await inDock("h3")).toBe(true);
-    expect(await tabs()).toEqual(["Review", "Video"]);
-    await sideShows(page, "Video");
-    await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
-    expect(await page.eval<string>(`document.querySelector("#dock-menu").textContent.trim()`)).toBe(
-      "Colour",
-    );
+    // A grading page in the timeline's place takes nothing from the side panel.
+    await dockShows(page, "Finish");
+    expect(await tabs()).toEqual(["Video", "Review"]);
+    await sideShows(page, "Review");
+    expect(await inDock()).toBe("Finish");
     if (shots) await page.shot(join(shots, "shell-colour.png"));
 
-    // After a reload: still folded, the dock open on Colour, the tabs and the list's width kept.
+    // After a reload: still folded, the dock open on Finish, the tabs and the list's width kept.
     await page.click("", '[aria-label="Unfold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 288`);
     await drag(page, LIST, 50);
     await page.click("", '[aria-label="Fold the list"]');
     await reload(page);
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
-    expect(await page.eval<string>(`document.querySelector("#dock-menu").textContent.trim()`)).toBe(
-      "Colour",
-    );
-    expect(await tabs()).toEqual(["Review", "Video"]);
+    await page.until(`document.querySelector("#dock [role=tab]")`);
+    expect(await inDock()).toBe("Finish");
+    expect(await tabs()).toEqual(["Video", "Review"]);
     await chord(page, "b");
     await page.until(`document.querySelector("#sidebar").offsetWidth === 338`);
     await chord(page, "j");
@@ -221,8 +215,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await on()).toBe("Unfold the list");
     await chord(page, "b");
 
-    await chord(page, "j");
-    await page.until(`document.querySelector('[aria-label="Close the dock"]')`);
     await press("Close the dock");
     expect(await on()).toBe("Dock");
     // A fold from somewhere else leaves the keyboard where it is.

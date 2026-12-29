@@ -203,7 +203,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Colour from clip to clip"
     await pick(1);
     await page.eval(`document.querySelector('[aria-label="Which video"]').click()`);
     await page.click("Second", '[role="option"]');
-    await page.until(`document.querySelectorAll('[aria-label="Clips"] li').length === 1`);
+    await page.until(`document.querySelectorAll('[aria-label="Clips"] button').length === 1`);
     await page.until(`document.querySelector('${STILL}')`, 20_000);
     await shot("other-video");
     expect(await page.eval<boolean>(`!!document.querySelector("[data-graded-frame]")`)).toBe(true);

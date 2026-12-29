@@ -57,17 +57,32 @@ const marked = (set: Partial<Grade>, v: View) =>
   v !== "match" &&
   [...GROUPS[v], ...(v === "basic" ? (["input"] as const) : [])].some((k) => k in set);
 
-/** The views as tabs, moved through with the arrows, with a dot on each page the grade sets something on. */
-export function ViewTabs(props: { view: View; set: (v: View) => void; g: Grade }) {
-  const { view } = props;
+export type Tab = "timeline" | View;
+
+/**
+ * The views as tabs, moved through with the arrows, with a dot on each page the grade sets
+ * something on. In the dock they share its one row with the timeline, which comes first.
+ */
+export function ViewTabs<T extends Tab>(props: {
+  view: T;
+  set: (v: T) => void;
+  g: Grade;
+  dock?: boolean;
+}) {
+  const { view, dock } = props;
   const set = changed(props.g);
+  const tabs = (dock ? ["timeline", ...VIEWS] : VIEWS) as readonly string[] as readonly T[];
   return (
     <div
       role="tablist"
-      aria-label="Colour controls"
-      className="flex flex-wrap rounded-md bg-muted p-0.5"
+      aria-label={dock ? "Dock" : "Colour controls"}
+      className={
+        dock
+          ? "flex shrink-0 items-center gap-0.5 @max-4xl/dock:gap-0"
+          : "flex flex-wrap rounded-md bg-muted p-0.5"
+      }
     >
-      {VIEWS.map((v) => (
+      {tabs.map((v) => (
         <button
           key={v}
           type="button"
@@ -77,7 +92,7 @@ export function ViewTabs(props: { view: View; set: (v: View) => void; g: Grade }
           onKeyDown={(ev) => {
             const by = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
             if (!by) return;
-            const next = VIEWS[(VIEWS.indexOf(v) + by + VIEWS.length) % VIEWS.length] as View;
+            const next = tabs[(tabs.indexOf(v) + by + tabs.length) % tabs.length] as T;
             props.set(next);
             (
               ev.currentTarget.parentElement?.querySelector(
@@ -88,19 +103,33 @@ export function ViewTabs(props: { view: View; set: (v: View) => void; g: Grade }
           data-view={v}
           tabIndex={view === v ? 0 : -1}
           className={cn(
-            "h-7 rounded-sm px-2 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
-            view === v && "bg-background text-foreground shadow-sm",
+            "h-7 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
+            dock
+              ? "relative rounded-md px-2.5 hover:text-foreground @max-4xl/dock:px-2 @max-2xl/dock:px-1.5"
+              : "rounded-sm px-2",
+            view === v &&
+              (dock ? "bg-muted text-foreground" : "bg-background text-foreground shadow-sm"),
+            // The line between the timeline and the grading pages, in the space this leaves for it.
+            v === "timeline" &&
+              "mr-4 after:pointer-events-none after:absolute after:inset-y-1.5 after:-right-2.25 after:w-px after:bg-border @max-2xl/dock:mr-2 @max-2xl/dock:after:-right-1",
           )}
         >
-          {VIEW_NAMES[v]}
-          {marked(set, v) && (
-            <span
-              data-dot
-              className="ml-1 inline-block size-1.5 rounded-full bg-primary align-middle"
-              aria-hidden
-            />
+          {v === "timeline" ? "Timeline" : VIEW_NAMES[v as View]}
+          {v !== "timeline" && marked(set, v as View) && (
+            <>
+              <span
+                data-dot
+                className={cn(
+                  "rounded-full bg-primary",
+                  dock
+                    ? "absolute top-1 right-1 size-1.25"
+                    : "ml-1 inline-block size-1.5 align-middle",
+                )}
+                aria-hidden
+              />
+              <span className="sr-only">, set</span>
+            </>
           )}
-          {marked(set, v) && <span className="sr-only">, set</span>}
         </button>
       ))}
     </div>

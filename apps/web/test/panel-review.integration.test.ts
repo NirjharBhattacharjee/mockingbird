@@ -42,57 +42,48 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
 
   // The page before is closed, so a save it still has pending can't write over the next one's.
   let last: Page | undefined;
-  /** The fake's second thread, with the dock open on Review at its default height, or shut with Review picked in the side panel. */
-  const open = async (dock = true): Promise<Page> => {
+  /** The fake's second thread with Review's History in the side panel, the dock open under it. */
+  const open = async (): Promise<Page> => {
     await last?.close();
     const page = await chrome.open("about:blank");
     last = page;
     await page.view({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    const saved = JSON.stringify({ layout: { dock, tab: "review" } });
-    await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
-    await page.eval("window.stale = true; location.reload()");
+    // Nothing kept from the test before: the pages share one browser's storage.
+    await page.eval("localStorage.clear(); window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
-    const where = dock ? "#dock-panel" : "#review-panel";
-    await page.until(`document.querySelector('${where} [aria-label="What changed"] > li')`);
-    if (!dock) await sideShows(page, "Review");
+    await page.until(`document.querySelector('#review-panel [aria-label="What changed"] > li')`);
+    await sideShows(page, "Review");
     // The chips are History's (#666).
-    await page.click("History", `${where} button`);
+    await page.click("History", "#review-panel button");
     return page;
   };
 
-  test("the newest version is marked, and the Keep banner shows without scrolling the dock", async () => {
+  test("the newest version is marked, and the Keep banner shows without scrolling", async () => {
     const page = await open();
-    expect(await page.eval<string>(`document.querySelector("#dock-panel").innerText`)).toContain(
+    expect(await page.eval<string>(`document.querySelector("#review-panel").innerText`)).toContain(
       "Latest",
     );
     const fits = await page.eval<boolean>(`(() => {
-      const dock = document.querySelector("#dock-panel").getBoundingClientRect();
-      const keep = [...document.querySelectorAll("#dock-panel button")].find((b) => b.innerText === "Keep this version");
-      return !!keep && keep.getBoundingClientRect().bottom <= dock.bottom;
+      const panel = document.querySelector("#review-panel").getBoundingClientRect();
+      const keep = [...document.querySelectorAll("#review-panel button")].find((b) => b.innerText === "Keep this version");
+      return !!keep && keep.getBoundingClientRect().bottom <= panel.bottom;
     })()`);
     expect(fits).toBe(true);
   }, 30_000);
 
-  test.each([
-    ["in the dock", true, "#dock-panel"],
-    ["in the side panel", false, "#review-panel"],
-  ])(
-    "the chips' text reads at 4.5:1 in every theme, %s",
-    async (_, dock, where) => {
-      const page = await open(dock);
-      // Kept, the newest version is the one in the video too, so both chips show.
-      await page.click("Keep this version", `${where} button`);
-      await page.click("Keep it", '[role="dialog"] button');
-      await page.until(`document.querySelector("${where}").innerText.includes("In the video")`);
-      for (const theme of ["latte", "frappe", "macchiato", "mocha"]) {
-        await page.eval(`document.documentElement.dataset.theme = "${theme}"`);
-        const ratios = await page.eval<number[]>(CHIPS);
-        expect(ratios.length).toBeGreaterThanOrEqual(2);
-        for (const r of ratios) expect([theme, r >= 4.5]).toEqual([theme, true]);
-      }
-    },
-    30_000,
-  );
+  test("the chips' text reads at 4.5:1 in every theme", async () => {
+    const page = await open();
+    // Kept, the newest version is the one in the video too, so both chips show.
+    await page.click("Keep this version", "#review-panel button");
+    await page.click("Keep it", '[role="dialog"] button');
+    await page.until(`document.querySelector("#review-panel").innerText.includes("In the video")`);
+    for (const theme of ["latte", "frappe", "macchiato", "mocha"]) {
+      await page.eval(`document.documentElement.dataset.theme = "${theme}"`);
+      const ratios = await page.eval<number[]>(CHIPS);
+      expect(ratios.length).toBeGreaterThanOrEqual(2);
+      for (const r of ratios) expect([theme, r >= 4.5]).toEqual([theme, true]);
+    }
+  }, 30_000);
 });

@@ -12,7 +12,8 @@ import { servePage } from "./serve.ts";
  * mid-drag.
  */
 
-const PANEL = `document.querySelector('#review-panel')`;
+/** The side panel and the dock, whose timeline this is. */
+const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
 const clips = (page: Page) =>
@@ -67,7 +68,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on timeline and 
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     await page.until(q('[data-row="Clips"] button'));
-    await page.click("All rows", "#review-panel button");
     await page.until(q('[data-row="Sound"]'));
     return page;
   };
@@ -147,8 +147,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on timeline and 
     ]);
     expect(await page.eval<boolean>(`!${q("[data-slot]")}`)).toBe(true);
 
-    // Back to the front, from the timeline with its rows shut.
-    await page.click("Fewer rows", "#review-panel button");
+    // Back to the front.
     const moved = await middle(page, bar("Clips", "Opening line"), "Clips");
     const lead = await middle(page, bar("Clips", "Why Lisbon"), "Clips");
     await drag(page, moved, lead.x - 10 - moved.x);

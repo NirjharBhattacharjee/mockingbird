@@ -1,21 +1,23 @@
 import { CircleAlert, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useEditor } from "@/lib/editor";
+import { useWide } from "@/lib/layout";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Player } from "./player";
-import { TimelineView } from "./timeline";
+import { TimelineView, Trouble } from "./timeline";
 import { MISSING } from "./versions";
 
 /**
- * The Video tab (#663): what the thread rendered and its timeline, stacked,
- * or side by side where it's wide, as in the dock. What each version changed
- * is the Review tab's.
+ * The Video tab (#663): what the thread rendered, and in a window too narrow
+ * for a dock its timeline under it. What each version changed is the Review
+ * tab's.
  */
 export function VideoPanel(props: { state: VideoState; className?: string }) {
   const { error, video } = props.state;
   const editor = useEditor();
+  const wide = useWide();
   const loading = !editor && !error;
   // Mounted empty and filled after, so a screen reader hears it: one that comes with its
   // words already in it may not be read (#558).
@@ -31,15 +33,12 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
       )}
     >
       {/* One column as wide as the panel: an auto column grows to its widest child, such as the empty player, whose ratio makes its least width 427 px (#402). */}
-      <div className="grid grid-cols-1 gap-6 p-4 md:p-5 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:items-start">
+      <div className="grid grid-cols-1 gap-6 p-4 md:p-5">
         <p role="status" className="sr-only">
           {said}
         </p>
         {error && (
-          <div
-            role="alert"
-            className="col-span-full flex items-center gap-2 text-sm text-muted-foreground"
-          >
+          <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
             <p className="min-w-0 flex-1">
               {video ? `Couldn't update the video. ${error}` : error}
@@ -50,11 +49,11 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
           </div>
         )}
         {!editor ? (
-          loading && <Loading />
+          loading && <Loading wide={wide} />
         ) : (
           <>
             <EditorPlayer />
-            <EditorTimeline />
+            {wide ? <EditorTrouble /> : <EditorTimeline />}
           </>
         )}
       </div>
@@ -84,19 +83,12 @@ function EditorPlayer() {
   );
 }
 
-/** The open thread's timeline, in the panel or in the dock. */
-export function EditorTimeline() {
+/** The open thread's timeline: under the player in a narrow window, and in the dock at 1024 px and wider. */
+export function EditorTimeline(props: { dock?: boolean; onPlay?: () => void }) {
   const e = useEditor();
   if (!e) return null;
   // Not an empty timeline to fill: the thread's files are gone (#568).
-  if (e.video.missing && e.video.timelines.length === 0) {
-    return (
-      <p role="alert" className="flex items-start gap-2 text-sm">
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-        {MISSING}
-      </p>
-    );
-  }
+  if (e.video.missing && e.video.timelines.length === 0) return <Gone dock={props.dock} />;
   return (
     <TimelineView
       thread={e.thread}
@@ -106,12 +98,30 @@ export function EditorTimeline() {
       onSeek={e.seek}
       hand={e.hand}
       player={e.player}
+      dock={props.dock}
+      onPlay={e.shown && (props.onPlay ?? e.play)}
     />
   );
 }
 
-/** The player and the timeline's shapes, shimmering, while the video loads. */
-function Loading() {
+function Gone(props: { dock?: boolean }) {
+  return (
+    <p role="alert" className={cn("flex items-start gap-2 text-sm", props.dock && "p-4")}>
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+      {MISSING}
+    </p>
+  );
+}
+
+/** What's wrong with the video's files, by the player where the timeline is in the dock. */
+function EditorTrouble() {
+  const e = useEditor();
+  // With no timeline at all, the dock says it: one place, so it isn't read out twice.
+  return e && e.video.timelines.length > 0 ? <Trouble video={e.video} tl={e.tl} /> : null;
+}
+
+/** The player's shape, and the timeline's where it's under it, shimmering, while the video loads. */
+function Loading(props: { wide: boolean }) {
   return (
     <div aria-hidden className="grid gap-4">
       <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
@@ -120,14 +130,16 @@ function Loading() {
         <div className="skeleton ml-auto h-8 w-28 rounded-md" />
         <div className="skeleton h-8 w-32 rounded-md" />
       </div>
-      <div className="grid gap-2 pt-2">
-        <div className="skeleton h-3.5 w-20 rounded-full" />
-        <div className="flex h-12 gap-1">
-          {[18, 28, 8, 24, 16].map((w) => (
-            <div key={w} className="skeleton h-full rounded-md" style={{ flexGrow: w }} />
-          ))}
+      {!props.wide && (
+        <div className="grid gap-2 pt-2">
+          <div className="skeleton h-3.5 w-20 rounded-full" />
+          <div className="flex h-12 gap-1">
+            {[18, 28, 8, 24, 16].map((w) => (
+              <div key={w} className="skeleton h-full rounded-md" style={{ flexGrow: w }} />
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

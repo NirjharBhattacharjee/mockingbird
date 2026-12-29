@@ -35,12 +35,15 @@ export type TimelineKeys = {
   /** Where the player is, in seconds. */
   time: number;
   player?: RefObject<HTMLVideoElement | null>;
+  /** Plays, or pauses what's playing. */
+  onPlay: () => void;
   onSeek: (seconds: number) => void;
   /** The agent is working, so nothing can be changed by hand. */
   working: boolean;
   /** A change by hand is being saved, and the timeline here is the one from before it. */
   saving: boolean;
-  onOps: (ops: HandOp[]) => void;
+  /** Makes a change; missing where S splits nothing, as on a grading page. */
+  onOps?: (ops: HandOp[]) => void;
   /** A line to tell the person, or nothing to clear it. */
   say: (text?: string) => void;
   /** The timeline: its keys do nothing while it's out of sight, such as in a tab not picked. */
@@ -71,21 +74,19 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Tab") tabbed.current = true;
-      const { tl, time, player, onSeek, working, saving, onOps, say, root } = now.current;
+      const { tl, time, player, onPlay, onSeek, working, saving, onOps, say, root } = now.current;
       if (root?.current && root.current.checkVisibility?.() === false) return;
       if (!tl || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       if (typing(e.target) || overlayOpen()) return;
       const own = e.target instanceof Element && e.target.closest(OWN);
       const mine = !own || (!!own.closest(TIMELINE) && !tabbed.current);
       if (e.key === " " && mine) {
-        const v = player?.current;
-        if (v?.paused) v.play().catch(() => {});
-        else v?.pause();
+        onPlay();
       } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && mine) {
         player?.current?.pause();
         const to = frameOn(time, tl.fps, e.key === "ArrowRight" ? 1 : -1);
         onSeek(Math.min(Math.max(to, 0), tl.length));
-      } else if (e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
+      } else if (onOps && e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
         if (working) say(busy);
         else if (!saving) {
           const clip = clipAt(tl.clips, time);
