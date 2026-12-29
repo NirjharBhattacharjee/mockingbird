@@ -101,13 +101,20 @@ export type Keep = { leave?: string[] };
 /**
  * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted
  * (#1070, #1095): the biggest few files by their path in the thread, and how many `more` there
- * are. `page` is the graphic that needs the file to be drawn again.
+ * are. `page` is the graphic that needs the file to be drawn again. For a delete, the finished
+ * videos the project hasn't got are among them.
  */
 export type Stays = {
   files: { name: string; bytes: number; page?: string }[];
   more?: number;
   /** For a delete: videos a keep left out, by name, which go with the thread (#1186). */
   left?: string[];
+  /** For a delete: its edit isn't in the project (#1362). */
+  unkept?: true;
+  /** For a delete: some of it couldn't be checked, so more may be lost than this says. */
+  unsure?: true;
+  /** For a delete: all of it was checked, and only its conversation, versions and previews would be lost. */
+  safe?: true;
 };
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */

@@ -158,6 +158,12 @@ answering (#1077).
   in the same words, and a video in no project is edited as ever (#1361).
 - Full renders are the user's and are never removed. Only files `render`
   named as drafts are.
+- "Delete all" in the settled threads takes only those with nothing to lose. The
+  engine says which (`safe`, `apps/daemon/src/workspace/stays.ts`): no edit the
+  project hasn't got, no finished video or big file that's only there, and all of
+  it could be checked. It asks again just before each goes (#1362).
+- A project is taken off the list, with its threads, only when its folder was
+  deleted or moved. A folder that may be on a drive that's out stays (#1362).
 - An upload can be the only copy of a video's footage, so the clean-up keeps
   one it can't check. It doesn't read a copy of a project, or a file outside
   every project and thread.

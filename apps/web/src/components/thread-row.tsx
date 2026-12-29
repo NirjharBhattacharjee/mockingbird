@@ -34,7 +34,9 @@ export type Ask =
   /** `left` are the videos an earlier keep left out (#1186), by name. */
   | { kind: "settle"; thread: Thread; left?: string[] }
   | { kind: "renameProject"; project: Project }
-  | { kind: "archive"; project: Project };
+  | { kind: "archive"; project: Project }
+  | { kind: "deleteSettled"; threads: Thread[] }
+  | { kind: "removeProject"; project: Project };
 
 /** A project's name, with what tells it from another of the same name. A long name is cut before that is. */
 export function ProjectName({ name, hint }: { name: string; hint?: string }) {

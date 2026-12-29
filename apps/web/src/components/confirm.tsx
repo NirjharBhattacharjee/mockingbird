@@ -31,7 +31,8 @@ export function Confirm({
   more?: ReactNode;
   /** Holds the action back until something it says is known. */
   wait?: boolean;
-  action: string;
+  /** Left out when there's nothing to do but close it. */
+  action?: string;
   danger?: boolean;
   /** Does it, and returns why it couldn't, if it couldn't. */
   onConfirm: () => Promise<string | undefined>;
@@ -63,22 +64,24 @@ export function Confirm({
         <div className="flex justify-end gap-2">
           <DialogClose asChild>
             <Button variant="ghost" disabled={busy}>
-              Cancel
+              {action ? "Cancel" : "Close"}
             </Button>
           </DialogClose>
-          <Button
-            variant={danger ? "destructive" : "default"}
-            disabled={busy || wait}
-            onClick={async () => {
-              setBusy(true);
-              const no = await onConfirm();
-              setBusy(false);
-              if (no) setWhy(no);
-              else onOpenChange(false);
-            }}
-          >
-            {action}
-          </Button>
+          {action && (
+            <Button
+              variant={danger ? "destructive" : "default"}
+              disabled={busy || wait}
+              onClick={async () => {
+                setBusy(true);
+                const no = await onConfirm();
+                setBusy(false);
+                if (no) setWhy(no);
+                else onOpenChange(false);
+              }}
+            >
+              {action}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

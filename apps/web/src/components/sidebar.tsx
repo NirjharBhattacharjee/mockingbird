@@ -9,7 +9,9 @@ import { usePicked } from "@/lib/use-picked";
 import { AgentsView } from "./agents";
 import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
+import { DeleteSettled } from "./delete-settled";
 import { NameDialog } from "./name-dialog";
+import { RemoveProject } from "./remove-project";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
 import { FOLD, Rail } from "./sidebar-rail";
@@ -267,6 +269,14 @@ export function Sidebar({
         Its messages, its versions and its renders are deleted for good, and so is its edit if it
         was never kept. The project's own edit and its files stay.
       </Confirm>
+      <DeleteSettled
+        threads={ask?.kind === "deleteSettled" ? ask.threads : undefined}
+        onClose={() => close(false)}
+      />
+      <RemoveProject
+        project={ask?.kind === "removeProject" ? ask.project : undefined}
+        onClose={() => close(false)}
+      />
     </div>
   );
 }

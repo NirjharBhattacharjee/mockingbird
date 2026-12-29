@@ -80,8 +80,11 @@ function sources(dir: string): Set<string>[] {
 }
 const played = (dir: string, path: string) => sources(dir).some((s) => s.has(path));
 
-/** The finished renders under `dir`, newest first; `name` is from `dir`, with `/` between folders. */
-export function renders(dir: string): Found[] {
+/**
+ * The finished renders under `dir`, newest first; `name` is from `dir`, with `/` between folders.
+ * `unread` hears when a folder or a file couldn't be read, so there may be more.
+ */
+export function renders(dir: string, unread?: () => void): Found[] {
   const out: Found[] = [];
   const plain = sources(dir);
   const walk = (rel: string) => {
@@ -108,6 +111,7 @@ export function renders(dir: string): Found[] {
     walk("");
   } catch {
     // A thread whose folder is gone, or a folder that can't be read, shows what was found so far.
+    unread?.();
   }
   out.sort((a, b) => b.at - a.at);
   seen.delete(dir);
