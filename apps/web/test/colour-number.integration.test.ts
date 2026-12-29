@@ -141,4 +141,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     await Bun.sleep(300);
     expect(await ops(page)).toEqual([]);
   }, 30_000);
+
+  test("a number has no box until it's hovered or focused, and fits the longest value", async () => {
+    const page = await open("t2");
+    const look = () =>
+      page.eval<{ ring: boolean; border: string; colour: string }>(`(() => {
+        const s = getComputedStyle(${EXPOSURE});
+        return { ring: /[1-9]\\d*px/.test(s.boxShadow), border: s.borderTopWidth, colour: s.color };
+      })()`);
+    const rest = await look();
+    expect(rest).toMatchObject({ ring: false, border: "0px" });
+    await typeIn(page, "0.3");
+    await Bun.sleep(300);
+    expect((await look()).ring).toBe(true);
+    await page.key("Enter");
+    await Bun.sleep(300);
+    // Let go, the box goes, and the changed number is brighter than it was.
+    const set = await look();
+    expect(set.ring).toBe(false);
+    expect(set.colour).not.toBe(rest.colour);
+    // The longest there are: a spread's five places, and the offset wheel's sign and four.
+    for (const longest of ["0.00825", "-0.4995"]) {
+      await typeIn(page, longest);
+      expect(await page.eval(`${EXPOSURE}.scrollWidth <= ${EXPOSURE}.clientWidth`)).toBe(true);
+    }
+  }, 30_000);
+
+  test("Shot in is picked from a list, and None clears the look", async () => {
+    const page = await open("t2");
+    const picked = (name: string) =>
+      page.until(
+        `document.querySelector('#dock-panel [aria-label="Look"] [aria-pressed="true"]')?.textContent === "${name}"`,
+      );
+    await picked("None");
+    await page.eval(`(() => {
+      const s = document.querySelector('#dock-panel select[aria-label="Shot in"]');
+      s.value = "slog3";
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await page.click("Warm film", "#dock-panel button");
+    await picked("Warm film");
+    await page.click("None", "#dock-panel button");
+    await picked("None");
+    await saveGrade(page);
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect(await ops(page)).toEqual([{ op: "grade", id: "c1", grade: { input: "slog3" } }]);
+  }, 30_000);
 });

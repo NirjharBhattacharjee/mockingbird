@@ -4,11 +4,21 @@ import { decimal } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 
 /**
+ * A value still at its default, or a choice not picked: as dim as the theme can go and still be
+ * read (4.5:1), which on Latte is much less than on a dark one.
+ */
+export const DIM =
+  "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_85%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))]";
+
+/**
  * A number to type. What's typed shows as it is until Enter or leaving the
  * field keeps it, and Escape puts back what was there. The arrows step what's
  * in the field (Shift by ten steps, Alt by a tenth) and keep it the same way,
  * so a run of presses is one change. What's typed outside the range is held
- * to it, and what isn't a number is refused with a sentence.
+ * to it, and what isn't a number is refused with a sentence. Its box shows only
+ * under the pointer or while it's typed in, and hangs past its column by its
+ * padding, so the digits end where the column does. It's a ring: index.css gives every border
+ * its colour, which a class can't take off.
  */
 export function NumberField(props: {
   label: string;
@@ -77,7 +87,7 @@ export function NumberField(props: {
           }
         }}
         className={cn(
-          "h-8 w-14 rounded-sm border border-transparent bg-transparent px-1 text-right font-mono text-(length:--text-secondary) tabular-nums outline-none transition-colors duration-(--dur-1) hover:border-border focus:border-ring focus:bg-background disabled:opacity-50 aria-invalid:border-destructive",
+          "-mr-1.25 h-7 w-16 rounded-sm bg-transparent px-1.25 text-right ring-inset text-(length:--text-secondary) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive max-lg:h-8 pointer-coarse:h-8",
           props.className,
         )}
       />

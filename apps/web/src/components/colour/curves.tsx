@@ -2,11 +2,13 @@ import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingb
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
 import { cn } from "@/lib/utils";
-import { SECTIONS } from "./easy";
+import { Choices } from "./choice";
+import { DIM } from "./number";
 import { SECONDARY } from "./secondary";
+import { Section } from "./section";
 
-/** The curve's height; it is as wide as its column. */
-const HEIGHT = 200;
+/** The curve's height, which leaves a 28 px line under it; it is as wide as its column. */
+const HEIGHT = 164;
 /**
  * One curve an editor edits. A `flat` curve is a line across the middle until it's moved (y 0.5
  * changes nothing), and a `wrap` one comes back to where it began, as hue does. `strip` is a
@@ -26,6 +28,12 @@ const CHANNELS: Channel[] = [
   { k: "curveG", name: "Green", colour: "#5be37d" },
   { k: "curveB", name: "Blue", colour: "#6aa2ff" },
 ];
+/** What a hue curve is called on the page. Its own name is in its tooltip and said after. */
+const SHORT: Partial<Record<GradeCurve, string>> = {
+  hueHue: "Hue",
+  hueSat: "Saturation",
+  hueLuma: "Brightness",
+};
 const HIT = 0.05;
 
 /**
@@ -39,7 +47,7 @@ export function Curves(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className={SECTIONS}>
+    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-2">
       <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
       <CurveEditor {...props} label="Secondary curve" heading="By hue" channels={SECONDARY} />
     </div>
@@ -177,31 +185,31 @@ export function CurveEditor(props: {
   };
 
   return (
-    <section className="grid min-w-0 content-start gap-1.5" aria-label={props.heading}>
-      <h4 className="text-(length:--text-label) font-medium text-muted-foreground">
-        {props.heading}
-      </h4>
-      <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
-        {channels.map((c) => (
-          <button
-            key={c.k}
-            type="button"
-            aria-pressed={ch === c.k}
-            onClick={() => {
-              setCh(c.k);
-              setSel(0);
-            }}
-            className={cn(
-              "flex h-6 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
-              ch === c.k && "bg-accent text-foreground",
-            )}
-          >
-            <span className="size-1.5 rounded-full" style={{ background: c.colour }} aria-hidden />
-            {c.name}
-            {props.g[c.k] !== "" && <span className="sr-only"> (changed)</span>}
-          </button>
-        ))}
-      </div>
+    <Section
+      name={props.heading}
+      actions={
+        <Choices
+          label={props.label}
+          value={ch}
+          onPick={(k) => {
+            setCh(k);
+            setSel(0);
+          }}
+          options={channels.map((c) => {
+            const name = SHORT[c.k] ?? c.name;
+            const said = [name !== c.name && c.name, props.g[c.k] !== "" && "changed"];
+            return {
+              value: c.k,
+              name,
+              title: `${c.name} curve`,
+              said: said.flatMap((w) => (w ? `, ${w}` : [])).join(""),
+              // Luma's own near white is for the dark graph: here it's the theme's text colour.
+              dot: c.flat ? undefined : c.k === "curve" ? "var(--foreground)" : c.colour,
+            };
+          })}
+        />
+      }
+    >
       <div
         className={cn("relative w-full", props.disabled && "pointer-events-none opacity-50")}
         style={{ height: HEIGHT }}
@@ -262,10 +270,14 @@ export function CurveEditor(props: {
             aria-hidden
           />
         ))}
+        {here.strip && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 rounded-b-md"
+            style={{ background: here.strip }}
+            aria-hidden
+          />
+        )}
       </div>
-      {here.strip && (
-        <div className="h-1.5 w-full rounded-full" style={{ background: here.strip }} aria-hidden />
-      )}
       <CurveText
         key={ch}
         value={props.g[ch]}
@@ -277,7 +289,7 @@ export function CurveEditor(props: {
           props.onCommit();
         }}
       />
-    </section>
+    </Section>
   );
 }
 
@@ -298,19 +310,30 @@ function CurveText(props: {
     if (!err && text.trim() !== props.value) props.onCommit(text.trim());
   };
   return (
-    <div className="grid gap-0.5">
+    <div className="relative">
       <input
         aria-label={props.label}
         aria-invalid={!!why}
         placeholder={props.placeholder}
+        title="The curve's points, to type: x/y pairs from 0 to 1"
         disabled={props.disabled}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={keep}
         onKeyDown={(e) => e.key === "Enter" && keep()}
-        className="h-8 w-full rounded-sm border border-input bg-background px-1.5 font-mono text-(length:--text-label) tabular-nums outline-none focus:border-ring aria-invalid:border-destructive"
+        className={cn(
+          "-mx-1.25 block h-7 w-[calc(100%+0.625rem)] rounded-sm bg-transparent px-1.25 ring-inset text-(length:--text-label) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) placeholder:text-current hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive",
+          text === "" && DIM,
+        )}
       />
-      {why && <span className="text-(length:--text-label) text-destructive">{why}</span>}
+      {why && (
+        <span
+          role="alert"
+          className="absolute bottom-full left-0 z-10 mb-1 w-max max-w-full rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
+        >
+          {why}
+        </span>
+      )}
     </div>
   );
 }

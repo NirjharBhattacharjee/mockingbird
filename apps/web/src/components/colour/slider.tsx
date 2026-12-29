@@ -2,13 +2,14 @@ import type { Range } from "@mockingbird/wire";
 import { type CSSProperties, type KeyboardEvent, useRef } from "react";
 import { rounded } from "@/lib/grade";
 import { cn } from "@/lib/utils";
-import { NumberField } from "./number";
+import { DIM, NumberField } from "./number";
 
 /**
  * A grading slider. It follows the pointer 1:1 and snaps to its default
  * near it (Shift drags finely, without the snap), a double click resets it,
  * the arrows nudge it (Shift by ten steps, Alt by a tenth), and its number
- * can be typed. `onLive` is every move, `onCommit` the settled value.
+ * can be typed. Its dot and number are dim until it's changed. `onLive` is
+ * every move, `onCommit` the settled value.
  */
 export function Slider(props: {
   label: string;
@@ -16,7 +17,7 @@ export function Slider(props: {
   value: number;
   onLive: (v: number) => void;
   onCommit: (v: number) => void;
-  /** A background for the track, such as blue to orange for temperature. */
+  /** A background for the track, such as blue to orange for temperature: it isn't filled. */
   track?: string;
   disabled?: boolean;
   /** Hides the label, for a slider whose name is said beside it. */
@@ -48,6 +49,7 @@ export function Slider(props: {
     return Math.abs(v - range.default) < span * 0.025 ? range.default : v;
   };
   const pct = (v: number) => ((v - min) / span) * 100;
+  const set = value !== range.default;
   const from = pct(range.default);
   const to = pct(value);
 
@@ -72,17 +74,17 @@ export function Slider(props: {
   return (
     <div
       className={cn(
-        "grid items-center gap-2",
+        "grid items-center",
         // Bare, in a wheel's column: the number goes under the track when the column is narrow,
         // so the track keeps room to drag.
         props.bare
           ? "grid-cols-1 justify-items-center gap-1 @[9rem]:grid-cols-[1fr_auto] @[9rem]:justify-items-stretch @[9rem]:gap-2"
-          : "grid-cols-[5.5rem_1fr_auto]",
+          : "h-8 grid-cols-[4.75rem_minmax(0,1fr)_auto] gap-2.5",
       )}
     >
       <span
         className={cn(
-          "truncate text-(length:--text-label) font-medium text-muted-foreground",
+          "truncate text-(length:--text-secondary) text-muted-foreground",
           props.bare && "sr-only",
         )}
       >
@@ -133,20 +135,23 @@ export function Slider(props: {
         }}
       >
         <span
-          className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted"
-          style={props.track ? { background: props.track, opacity: 0.85 } : undefined}
+          className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border"
+          style={props.track ? { background: props.track } : undefined}
         />
-        <span className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary left-(--from) right-[calc(100%-var(--to))]" />
+        {!props.track && (
+          <span className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary left-(--from) right-[calc(100%-var(--to))]" />
+        )}
+        {/* The dot, with a gap round it in the pane's own colour. */}
         <span
-          className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-muted-foreground/60"
-          style={{ left: `${from}%` }}
-          aria-hidden
-        />
-        <span
-          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-background shadow-sm transition-transform duration-(--dur-1) group-active:scale-110"
+          className={cn(
+            "absolute top-1/2 size-4 -translate-1/2 rounded-full bg-background p-0.5 transition-transform duration-(--dur-1) group-active:scale-110 in-[#dock]:bg-sidebar",
+            set ? "text-foreground" : DIM,
+          )}
           style={{ left: `${to}%` }}
           aria-hidden
-        />
+        >
+          <span className="block size-full rounded-full bg-current" />
+        </span>
       </div>
       <NumberField
         label={`${name}, as a number`}
@@ -155,6 +160,7 @@ export function Slider(props: {
         max={max}
         step={step}
         disabled={props.disabled}
+        className={set ? undefined : DIM}
         onCommit={(v) => {
           live(v);
           props.onCommit(fix(v));

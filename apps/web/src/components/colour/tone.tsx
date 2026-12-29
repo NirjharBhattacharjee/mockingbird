@@ -17,7 +17,7 @@ export function Sliders(props: {
   disabled?: boolean;
 }) {
   return (
-    <section className="grid min-w-0 content-start gap-0.5" aria-label={props.label}>
+    <section className="grid min-w-0 content-start" aria-label={props.label}>
       {props.rows.map(([k, label, track]) => (
         <Slider
           key={k}
@@ -42,5 +42,5 @@ export const TONE: readonly Row[] = [
   ["whites", "Whites"],
   ["shadows", "Shadows"],
   ["blacks", "Blacks"],
-  ["vibrance", "Vibrance", "linear-gradient(90deg,#8a8a8a,#e8e8e8 40%,#ff5d7a 70%,#ffd24b)"],
+  ["vibrance", "Vibrance"],
 ];

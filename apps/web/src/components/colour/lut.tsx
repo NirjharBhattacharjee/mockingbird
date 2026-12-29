@@ -1,10 +1,12 @@
 import { GRADE_ABOUT, GRADE_RANGES, type Grade } from "@mockingbird/wire";
-import { NumberField } from "./number";
+import { cn } from "@/lib/utils";
+import { Dropdown } from "./choice";
+import { DIM, NumberField } from "./number";
 
 /**
  * A LUT from the library: the ones imported, and the ones a match made. One the clip has that
  * the list doesn't (the list is still on its way, or it was removed) stays in it, so the clip's
- * grade is never shown as another.
+ * grade is never shown as another. How much of it is beside it once there is one.
  */
 export function Lut(props: {
   g: Grade;
@@ -17,42 +19,51 @@ export function Lut(props: {
   const range = GRADE_RANGES.lutMix;
   const names = g.lut && !props.luts.includes(g.lut) ? [g.lut, ...props.luts] : props.luts;
   return (
-    <label className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2">
+    <div
+      className={cn(
+        "grid h-8 items-center gap-2.5",
+        g.lut === ""
+          ? "grid-cols-[4.75rem_minmax(0,1fr)]"
+          : "grid-cols-[4.75rem_minmax(0,1fr)_auto]",
+      )}
+    >
       <span
-        className="truncate text-(length:--text-label) font-medium text-muted-foreground"
+        className="truncate text-(length:--text-secondary) text-muted-foreground"
         title={GRADE_ABOUT.lut}
       >
         LUT
       </span>
-      <select
-        aria-label="LUT"
+      <Dropdown
+        label="LUT"
         value={g.lut}
+        set={g.lut !== ""}
         disabled={props.disabled}
-        onChange={(e) => {
-          props.onLive({ lut: e.target.value });
-          props.onCommit();
-        }}
-        className="h-8 min-w-0 rounded-md border border-input bg-background px-1.5 text-(length:--text-secondary) outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-      >
-        <option value="">{names.length ? "None" : "None in the library"}</option>
-        {names.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-      <NumberField
-        label="LUT mix"
-        value={g.lutMix}
-        min={range.min}
-        max={range.max}
-        step={(range.max - range.min) / 100}
-        disabled={props.disabled || g.lut === ""}
-        onCommit={(v) => {
-          props.onLive({ lutMix: v });
+        options={[
+          { value: "", name: names.length ? "None" : "None in the library" },
+          ...names.map((n) => ({ value: n, name: n })),
+        ]}
+        onPick={(lut) => {
+          props.onLive({ lut });
           props.onCommit();
         }}
       />
-    </label>
+      {g.lut !== "" && (
+        <span title={`LUT mix, ${GRADE_ABOUT.lutMix}`}>
+          <NumberField
+            label="LUT mix"
+            value={g.lutMix}
+            min={range.min}
+            max={range.max}
+            step={(range.max - range.min) / 100}
+            disabled={props.disabled}
+            className={g.lutMix === range.default ? DIM : undefined}
+            onCommit={(v) => {
+              props.onLive({ lutMix: v });
+              props.onCommit();
+            }}
+          />
+        </span>
+      )}
+    </div>
   );
 }

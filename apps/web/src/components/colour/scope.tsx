@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawScope, type Scope as Kind, RGB, SCOPES, targets } from "@/lib/scopes";
-import { cn } from "@/lib/utils";
+import { Choices } from "./choice";
+import { Section } from "./section";
 
 const NAMES: Record<Kind, string> = {
   waveform: "Wave",
@@ -15,8 +16,8 @@ const LONG: Record<Kind, string> = {
   vectorscope: "Vectorscope",
   levels: "Levels",
 };
-const W = 248;
-const H = 168;
+const W = 262;
+const H = 192;
 
 /** The pixels of the picture at `src`, read at 256 px across: plenty for a scope, and quick. */
 async function pixels(src: string) {
@@ -97,18 +98,20 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
 }
 
 /**
- * The scopes, drawn from the picture the player shows (`src`), with a picker for which. `one`
- * when the tab shows its own picture above them: one scope, so the column still fits the dock.
+ * The scopes, drawn from the picture the player shows (`src`), with a picker for which. Wide,
+ * one, as tall as the page beside it. Narrow, a second beside or under it, but for `one`: the
+ * tab shows its own picture above them.
  */
 export function Scopes(props: { src?: string; one?: boolean }) {
   const [kind, setKind] = useState<Kind>("waveform");
   const [more, setMore] = useState<Kind>("vectorscope");
   return (
-    // Narrow, side by side as wide as there's room for; wide, a column of two beside the page.
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 @4xl/colour:w-52 @4xl/colour:grid-cols-1">
-      <ScopeView src={props.src} kind={kind} onKind={setKind} label="First scope" />
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 @4xl/colour:w-[262px] @4xl/colour:grid-cols-1">
+      <ScopeView src={props.src} kind={kind} onKind={setKind} name="Scope" />
       {!props.one && (
-        <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
+        <div className="@4xl/colour:hidden">
+          <ScopeView src={props.src} kind={more} onKind={setMore} name="Second scope" />
+        </div>
       )}
     </div>
   );
@@ -127,7 +130,7 @@ function useTheme() {
   return theme;
 }
 
-function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void; label: string }) {
+function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void; name: string }) {
   const { src, kind } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -139,7 +142,8 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     if (!cv || !c) return;
     cv.width = W;
     cv.height = H;
-    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
+    const viewer = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
+    c.fillStyle = viewer;
     c.fillRect(0, 0, W, H);
     if (!src) return graticule(c, kind);
     void pixels(src)
@@ -148,6 +152,11 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
         const out = c.createImageData(W, H);
         drawScope(kind, px, out, shades(cv));
         c.putImageData(out, 0, 0);
+        // Its black is the viewer's, as the curves' is.
+        c.globalCompositeOperation = "lighten";
+        c.fillStyle = viewer;
+        c.fillRect(0, 0, W, H);
+        c.globalCompositeOperation = "source-over";
         graticule(c, kind);
       })
       .catch(() => {});
@@ -156,31 +165,24 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     };
   }, [src, kind, theme]);
   return (
-    <figure className="grid min-w-0 gap-1">
-      <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
-        {SCOPES.map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={kind === k}
-            title={LONG[k]}
-            onClick={() => props.onKind(k)}
-            className={cn(
-              "h-5 rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:text-foreground",
-              kind === k && "bg-accent text-foreground",
-            )}
-          >
-            {NAMES[k]}
-          </button>
-        ))}
-      </div>
+    <Section
+      name={props.name}
+      actions={
+        <Choices
+          label={props.name}
+          value={kind}
+          onPick={props.onKind}
+          options={SCOPES.map((k) => ({ value: k, name: NAMES[k], title: LONG[k] }))}
+        />
+      }
+    >
       <canvas
         ref={canvas}
         role="img"
         aria-label={`${LONG[kind]} of the picture in the player`}
         data-scope={kind}
-        className="aspect-[248/168] w-full rounded-md bg-(--viewer) ring-1 ring-border"
+        className="block aspect-[262/192] w-full rounded-md bg-(--viewer)"
       />
-    </figure>
+    </Section>
   );
 }
