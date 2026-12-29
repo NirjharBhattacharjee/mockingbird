@@ -18,6 +18,14 @@ const range = (k: keyof typeof MATCH_RANGES, what: string) => ({
   description: `${MATCH_RANGES[k].min} to ${MATCH_RANGES[k].max} (default ${MATCH_RANGES[k].default}): ${what}`,
 });
 
+const stops = (maximum: number) => ({ type: "number", minimum: 0, maximum });
+/** What a call says of its `clips`, and each of `places` of its own. */
+const cast = {
+  type: "object",
+  properties: { orange: stops(3), blue: stops(3), green: stops(1.5), magenta: stops(1.5) },
+};
+const exposure = { type: "number", minimum: -5, maximum: 5 };
+
 export const INPUT = {
   color_grade: {
     type: "object",
@@ -62,6 +70,36 @@ export const INPUT = {
         maximum: 1,
         description:
           "0 to 1 (default: what the clip was graded at before, or 1): how much of the grade",
+      },
+      cast: {
+        ...cast,
+        description:
+          "For `clips`: what the camera put in that shouldn't be there, in stops, such as {blue: 0.7}. Of the camera's picture, so twice is the same as once. All of it goes at any `strength`, and later grades hold to it. {}: the camera had it right",
+      },
+      exposure: {
+        ...exposure,
+        description:
+          "For `clips`: stops of light for a shot made too dark (1) or too bright (-1). Replaces the clip's own `exposure`; 0 clears it",
+      },
+      places: {
+        type: "array",
+        minItems: 1,
+        maxItems: 40,
+        description:
+          "Instead of the rest: groups of clips, each in one room, one light and one camera setting, graded as one whatever files they're from. A second camera is a second place. A grade made by hand and a screen stay as they are, even named",
+        items: {
+          type: "object",
+          properties: {
+            clips: { type: "array", items: { type: "string" }, description: "Their ids" },
+            film: { type: "string", enum: [...FILM_MOODS, "off"] },
+            strength: { type: "number", minimum: 0, maximum: 1 },
+            light: { type: "string", enum: [...FILM_LIGHTS] },
+            cast,
+            exposure,
+            relight: { type: "number", minimum: 0, maximum: 2.5 },
+          },
+          required: ["clips"],
+        },
       },
       relight: {
         type: "number",

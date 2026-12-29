@@ -1,4 +1,3 @@
-import { availableParallelism } from "node:os";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import { type PageFont, type PageScene, pageClock } from "./clock.ts";
@@ -7,17 +6,24 @@ import type { Cue } from "./index.ts";
 import { jpegs } from "./jpegs.ts";
 import { type CutText, offFrameWarning } from "./off-frame.ts";
 import { removeFile } from "./remove.ts";
-import { capture, onClock, openTab, type Tab } from "./tab.ts";
-
-/**
- * Tabs capturing at once, one per core up to 8. 150 frames of a title over a
- * 1080x1920 video on an 8-core M3: 1 tab 6.4 s, 2 tabs 3.2 s, 4 tabs 2.1 s,
- * 6 tabs 1.7 s, 8 tabs 1.6 s, 12 tabs 1.7 s.
- */
-const TABS = Math.min(8, availableParallelism());
+import { capture, cleanUp, onClock, openTab, type Tab } from "./tab.ts";
+import { tabsFor } from "./tabs.ts";
 
 const STILL =
   "the page never moved: every frame is the same, and its script never set mockingbird.draw. If it's meant to move, set draw as the page loads, or before mockingbird.ready is done.";
+
+/**
+ * A few threads for each ffmpeg. Left alone it starts one per core and more, each holding pictures of
+ * its own: 0.9 GB more for 4K over a video on 8 cores, and no faster, as Chrome draws slower than that (#1357).
+ */
+const threads = (n: number) => ["-threads", `${n}`];
+
+/**
+ * How many frames a tab draws between clean-ups. Left alone, Chrome keeps what each frame is done with,
+ * the video's picture most of all, for minutes: over a video at 1080p each of eight tabs went from
+ * 110 MB to 290 in a minute's draw, and on (#1357). One takes a few milliseconds.
+ */
+const CLEAN = 30;
 
 type RenderOptions = {
   chrome: string;
@@ -43,7 +49,10 @@ type RenderOptions = {
   cues?: Cue[];
   /** Fonts the page can use by name, besides the system's. */
   fonts?: PageFont[];
+  /** Tabs capturing at once; without it, as many as fit in `memory`. */
   tabs?: number;
+  /** The bytes the whole draw is planned to stay under: Chrome and ffmpeg together (#1357). */
+  memory?: number;
   /** `drawVideo` is whether the page itself asked for the video, not the kit in case there is one. */
   onLoad?: (page: { audio: unknown; drawVideo: boolean }) => void;
   /**
@@ -104,7 +113,8 @@ async function render(
     audio = false,
     cues = [],
     fonts = [],
-    tabs: tabCount = TABS,
+    tabs: asked,
+    memory,
     onLoad = () => {},
     onWarning = () => {},
     onFonts = () => {},
@@ -119,6 +129,8 @@ async function render(
   // What the page is laid over; with alpha, that's done later.
   const base = alpha ? undefined : video;
   if (start && base) throw new Error("start is for a page on its own, not over a video");
+  const load = { width, height, video: !!video, alpha, gpu: gpu === "webgpu" };
+  const tabCount = asked ?? tabsFor(load, memory);
   if (!(Number.isInteger(tabCount) && tabCount >= 1)) {
     throw new Error(`tabs must be a whole number, 1 or more; got ${tabCount}`);
   }
@@ -151,18 +163,18 @@ async function render(
   try {
     chrome = await launchChrome(chromePath, { gpu, folders });
     const browser = chrome;
-    const tabs = await Promise.all(
-      Array.from({ length: Math.min(tabCount, count) }, () => openTab(browser, page, scene, clock)),
-    );
-    // It remembers earlier frames, so one tab draws and captures them all, in order (#975).
-    if (tabs[0]?.everyFrame === true)
-      for (const { targetId } of tabs.splice(1))
-        await browser.send("Target.closeTarget", { targetId });
+    const open = () => openTab(browser, page, scene, clock);
+    // One tab first, as only a loaded page says it draws on the GPU, where each takes far more memory
+    // (#1357), or that it remembers earlier frames, so one tab draws and captures them all, in order (#975).
+    const one = await open();
+    const fit = one.gpu && !asked ? tabsFor({ ...load, gpu: true }, memory) : tabCount;
+    const others = one.everyFrame === true ? 0 : Math.min(fit, count) - 1;
+    const tabs = [one, ...(await Promise.all(Array.from({ length: others }, open)))];
     // Every tab sees every frame, so one looks for text the frame cuts (#1124), unless each draws only its own.
-    if (tabs[0]?.everyFrame !== false)
+    if (one.everyFrame !== false)
       for (const tab of tabs.slice(1)) await onClock(browser, tab, "lookAway()", 0, fps);
-    onLoad({ audio: tabs[0]?.audio ?? undefined, drawVideo: tabs[0]?.drawVideo === true });
-    const drawsVideo = !!video && !!tabs[0]?.drawVideo;
+    onLoad({ audio: one.audio ?? undefined, drawVideo: one.drawVideo === true });
+    const drawsVideo = !!video && !!one.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
     if (drawsVideo && video) {
       const skip = Math.round(videoFrom * fps);
@@ -172,9 +184,9 @@ async function render(
       const jpeg = "out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p|yuvj422p|yuvj444p";
       decoder = Bun.spawn(
         [
-          ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-an"],
+          ...["ffmpeg", "-nostdin", "-loglevel", "error", ...threads(2), "-i", video, "-an"],
           ...["-vf", `${pre}fps=${fps},${cut}scale=${width}:${height}:${jpeg}`],
-          ...["-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-"],
+          ...["-f", "image2pipe", "-c:v", "mjpeg", ...threads(2), "-q:v", "2", "-"],
         ],
         { stdout: "pipe", stderr: "pipe" },
       );
@@ -182,7 +194,7 @@ async function render(
     }
     // One graph for all frames, RGB or RGBA: rebuilding it on a switch gave black frames (#492).
     const png = ["-reinit_filter", "0", "-f", "image2pipe", "-framerate", `${fps}`, "-c:v", "png"];
-    const inputs = [...(base ? ["-i", base] : []), ...png, "-i", "-"];
+    const inputs = [...(base ? [...threads(2), "-i", base] : []), ...threads(4), ...png, "-i", "-"];
     // The page over the video, or over black, so a half-transparent pixel blends as it shows.
     // The video's last frame stays when its sound or the page outlasts it (#886).
     const under =
@@ -197,8 +209,8 @@ async function render(
       : `${under};[${base ? 1 : 0}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[page];` +
         `[under][page]overlay=format=auto:shortest=1,${bt709}[v]`;
     const codec = alpha
-      ? ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]
-      : ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p"];
+      ? ["prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", ...threads(6)]
+      : ["libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", ...threads(4)];
     // Cut to the page's length, not to the shorter of picture and sound (#886).
     // `-aac_coder fast` at 192k avoids twoloop AAC peak overshoot on limited transients.
     const sound =
@@ -220,8 +232,7 @@ async function render(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...inputs],
         ...["-filter_complex", graph, "-map", "[v]", ...sound],
-        ...codec,
-        ...["-movflags", "+faststart", out],
+        ...["-c:v", ...codec, "-movflags", "+faststart", out],
       ],
       { stdin: "pipe", stderr: "pipe" },
     );
@@ -267,8 +278,9 @@ async function render(
         stepped[k] = i;
         return capture(browser, tab, i, fps);
       });
+      // The tab's next frame waits for a clean-up, this one doesn't.
       queues[k] = shot.then(
-        () => {},
+        () => ((Math.floor(n / tabs.length) + 1) % CLEAN ? undefined : cleanUp(browser, tab)),
         () => {},
       );
       shot.catch(() => {}); // reported where it's awaited, in order

@@ -61,10 +61,12 @@ describe("Chrome", () => {
     writeFileSync(pin.program, "");
     const old = join(home, "bin", "chrome-headless-shell-1.0.0.0");
     mkdirSync(old);
+    const half = `${old}.zip.0123456789ab.part`; // a download that was stopped (#1359)
+    writeFileSync(half, "");
     const { get, calls } = serving("");
     expect(await pullChrome({ home, fetch: get, log: () => {}, fonts: [] })).toBe(0);
     expect(calls).toEqual([]);
-    expect(existsSync(old)).toBe(false);
+    expect([old, half].filter(existsSync)).toEqual([]);
     expect(existsSync(pin.program)).toBe(true);
   });
 

@@ -1,11 +1,12 @@
 import type {
   CanUseTool,
   OnElicitation,
-  Query,
+  Options,
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { NOTE, orAgain } from "./claude-lost.ts";
+import { claudeProcess, type Running } from "./claude-process.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -161,7 +162,7 @@ export function claude(
     start: (start) => {
       let session = start.resume;
       let asked = 0;
-      let running: { query: Query; seen: Seen } | undefined;
+      let running: { query: Running; seen: Seen } | undefined;
       /** A stop that came while the turn was still starting, before there was anything to stop. */
       let stopAsked = false;
       const waiting = new Map<string, (a: Answer) => void>();
@@ -257,41 +258,48 @@ export function claude(
             return a.allow ? { action: "accept", content: {} } : { action: "decline" };
           };
 
-          const request: Parameters<StartQuery>[0] = {
-            prompt: prompt(),
-            options: {
-              cwd: start.dir,
-              resume: session,
-              model: start.model,
-              effort: start.effort,
-              pathToClaudeCodeExecutable: program,
-              includePartialMessages: true,
-              // Edits inside the thread's folder go ahead: every one is a version the user can go back from.
-              permissionMode: "acceptEdits",
-              canUseTool,
-              onElicitation,
-              mcpServers: start.servers,
-              // A whole server's tools are left out by its name alone. Leaving them out, not only
-              // refusing them, matters: the user's settings may allow them, and then nobody is asked.
-              disallowedTools: names.map((name) => `mcp__plugin_${name}_${name}`),
-              ...(start.instructions && {
-                systemPrompt: {
-                  type: "preset" as const,
-                  preset: "claude_code" as const,
-                  append: start.instructions,
-                },
-              }),
+          const options: Options = {
+            cwd: start.dir,
+            resume: session,
+            model: start.model,
+            effort: start.effort,
+            pathToClaudeCodeExecutable: program,
+            includePartialMessages: true,
+            // Edits inside the thread's folder go ahead: every one is a version the user can go back from.
+            permissionMode: "acceptEdits",
+            canUseTool,
+            onElicitation,
+            mcpServers: start.servers,
+            // A whole server's tools are left out by its name alone. Leaving them out, not only
+            // refusing them, matters: the user's settings may allow them, and then nobody is asked.
+            disallowedTools: names.map((name) => `mcp__plugin_${name}_${name}`),
+            // And their engine isn't started at all: it would sit beside the workspace's own for
+            // the whole turn (#1358). The rest of the plugin, its skills included, stays.
+            settings: {
+              deniedMcpServers: names.map((name) => ({ serverName: `plugin:${name}:${name}` })),
             },
+            ...(start.instructions && {
+              systemPrompt: {
+                type: "preset" as const,
+                preset: "claude_code" as const,
+                append: start.instructions,
+              },
+            }),
           };
-          let query = startQuery(request);
+          const begin = () => {
+            const run = claudeProcess();
+            const mine = { ...options, spawnClaudeCodeProcess: run.start };
+            return run.explained(startQuery({ prompt: prompt(), options: mine }));
+          };
+          let query = begin();
           running = { query, seen: state };
           if (stopAsked) s.stop();
 
           const again = () => {
             if (state.stopped) return;
             out.push(NOTE);
-            request.options = { ...request.options, resume: undefined };
-            query = startQuery({ ...request, prompt: prompt() });
+            options.resume = undefined;
+            query = begin();
             running = { query, seen: state };
             return query;
           };

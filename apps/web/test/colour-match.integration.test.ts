@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { dockShows, type launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { dockShows, type launch, type Page, SETTLED, saveGrade, sideShows } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -111,9 +111,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await view(page, "Basic");
     await nudge(page, "Highlights");
     expect(await ops(page)).toEqual([]);
+    // The player shows it graded; the pane has no picture of its own.
     expect(
-      await page.eval<boolean>(`document.querySelector('img[data-wipe-side="after"]') !== null`),
-    ).toBe(true);
+      await page.eval<number[]>(
+        `['img[data-graded="after"]', "#dock-panel [data-wipe], #dock-panel video"].map((s) => document.querySelectorAll(s).length)`,
+      ),
+    ).toEqual([1, 0]);
     if (shots) await page.shot(join(shots, "colour-after.png"));
 
     await saveGrade(page);
@@ -176,6 +179,103 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     ).toBe(true);
   }, 30_000);
 
+  test("Finish shows the settings of the effect picked, by its row or its slider", async () => {
+    const page = await open("t2");
+    await view(page, "Finish");
+    const shown = () =>
+      page.eval<{ picked: string[]; name: string; rows: string[]; said: string }>(`(() => {
+        const [all, one] = document.querySelectorAll("#dock-panel section");
+        return {
+          picked: [...all.querySelectorAll('[aria-pressed="true"]')].map((b) => b.ariaLabel),
+          name: one.ariaLabel,
+          rows: [...one.querySelectorAll('[role="slider"]')].map((b) => b.ariaLabel),
+          said: one.querySelector("p")?.textContent ?? "",
+        };
+      })()`);
+    // Nothing is used yet, so it opens on Grain.
+    expect(await shown()).toEqual({
+      picked: ["Grain settings"],
+      name: "Grain",
+      rows: ["Grain size", "Grain colour"],
+      said: "",
+    });
+    await nudge(page, "Vignette amount", "ArrowLeft");
+    await page.until(`document.querySelector('#dock-panel section[aria-label="Vignette"]')`);
+    expect((await shown()).rows.length).toBe(5);
+    // Tabbing past the effect after it, to the first of its own settings, leaves it picked.
+    for (let i = 0; i < 5; i++) await page.key("Tab");
+    expect(await page.eval<string>("document.activeElement.ariaLabel")).toBe(
+      (await shown()).rows[0] as string,
+    );
+    expect((await shown()).picked).toEqual(["Vignette settings"]);
+    // No column is taller than its six rows.
+    const tall = `Math.max(...[...document.querySelectorAll("#dock-panel section")].map((s) => s.lastElementChild.scrollHeight))`;
+    expect(await page.eval<number>(tall)).toBeLessThanOrEqual(192);
+    // A press on an effect's name.
+    const row = await centre(page, '[aria-label="Sharpen settings"]');
+    await page.mouse("down", row.x - row.w / 2 + 30, row.y);
+    await page.mouse("up", row.x - row.w / 2 + 30, row.y);
+    await page.until(`document.querySelector('#dock-panel section[aria-label="Sharpen"]')`);
+    expect(await shown()).toEqual({
+      picked: ["Sharpen settings"],
+      name: "Sharpen",
+      rows: [],
+      said: "Nothing else to set.",
+    });
+    // It opens again on the first effect the grade uses.
+    await view(page, "Basic");
+    await view(page, "Finish");
+    expect((await shown()).picked).toEqual(["Vignette settings"]);
+  }, 60_000);
+
+  test("Match is as tall with a match and its long notes as without", async () => {
+    const page = await open("t2");
+    await view(page, "Match");
+    const tall = () =>
+      page.eval<number>(
+        `document.querySelector('#dock-panel section[aria-label="Make this clip look like"]').scrollHeight`,
+      );
+    const empty = await tall();
+    expect(empty).toBeLessThanOrEqual(218);
+    for (const name of ["a.mov", "b.mov", "c.mov", "d.mov", "e.mov"]) {
+      await drop(page, name, "video/quicktime");
+      await page.until(
+        `document.querySelector('[aria-pressed="true"][aria-label="Reference ${name}"]')`,
+      );
+    }
+    // Six and the Add card, which stays: the pictures scroll sideways, to the one just dropped,
+    // and it's still whole when the row's width changes.
+    const whole = `(() => {
+      const row = document.querySelector('[aria-label="References"]').parentElement;
+      const on = row.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      const add = document.querySelector('[aria-label="Choose a reference picture or video"]').parentElement;
+      return row.scrollLeft > 0 && on.left >= box.left && on.right <= box.right - 1 &&
+        add.getBoundingClientRect().right < box.left;
+    })()`;
+    expect(await page.eval<boolean>(whole)).toBe(true);
+    for (const width of [1440, 1700, 1600]) {
+      await page.view({ width, height: 1000, dark: true });
+      await page.until(`innerWidth === ${width} && ${whole}`);
+    }
+    await page.click("Match", "#dock-panel section[aria-label=Match] button");
+    await page.until(`document.querySelector('[aria-label="What the match found"]')`);
+    expect(await tall()).toBe(empty);
+    // The line ends above Strength, and its notes open over the pictures.
+    expect(
+      await page.eval<boolean>(
+        `document.querySelector('[aria-label="What the match found"]').getBoundingClientRect().bottom <= document.querySelector('#dock-panel section[aria-label=Match] [role=slider]').getBoundingClientRect().top`,
+      ),
+    ).toBe(true);
+    const notes = await centre(page, "#dock-panel details summary");
+    await page.mouse("down", notes.x, notes.y);
+    await page.mouse("up", notes.x, notes.y);
+    await page.until(`document.querySelector("#dock-panel details[open] p")?.checkVisibility()`);
+    expect(await tall()).toBe(empty);
+    await page.key("Escape");
+    await page.until(`!document.querySelector("#dock-panel details[open]")`);
+  }, 60_000);
+
   test("every new control changes the grade the page sends", async () => {
     const page = await open("t2");
     await quiet(page);
@@ -194,19 +294,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(2)).highlights).toBeLessThan(0);
     await quiet(page);
 
-    await view(page, "Wheels");
-    // Every number is under Numbers.
-    await page.click("Numbers", "#dock-panel summary");
+    await view(page, "Hex");
     const at = await centre(page, '[data-wheel="shadows"]');
     await page.mouse("move", at.x, at.y);
     await page.mouse("down", at.x, at.y);
-    await page.mouse("move", at.x + at.w / 4, at.y);
-    await page.mouse("up", at.x + at.w / 4, at.y);
+    await page.mouse("move", at.x, at.y - at.w / 4);
+    await page.mouse("up", at.x, at.y - at.w / 4);
     const zone = await sent(3);
-    // Half way to the rim on the right is a positive Oklab a, and no b.
+    // Up is red, which is a positive Oklab a and some b.
     expect(zone.shadowA).toBeGreaterThan(0.02);
-    expect(zone.shadowB ?? 0).toBeCloseTo(0, 2);
+    expect(zone.shadowB).toBeGreaterThan(0);
     await quiet(page);
+    // Every number is in the hexagons' place.
+    await page.click("Show", "#dock-panel [role=tabpanel] button");
     await typed(page, "Highlights blue to yellow", "0.05");
     expect((await sent(4)).highB).toBe(0.05);
     await quiet(page);
@@ -238,9 +338,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect(wrap[0]?.split("/")[1]).toBe(wrap[1]?.split("/")[1] ?? "x");
     await quiet(page);
 
-    // The CDL's numbers are under Numbers on Wheels, left open from before.
-    await view(page, "Wheels");
-    await page.until(`document.querySelector("#dock-panel details[open]")`);
+    // The CDL's numbers are with the hexagons', left showing from before.
+    await view(page, "Hex");
+    await page.until(`document.querySelector('#dock-panel [aria-label="CDL"]')`);
     await typed(page, "CDL slope red", "1.2");
     expect((await sent(8)).cdlSlopeR).toBe(1.2);
     await quiet(page);
@@ -260,8 +360,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(11)).lut).toBe("moody-teal");
     if (shots) {
       await page.until(`document.querySelector('[data-view="finish"]')`);
-      await view(page, "Wheels");
-      await page.shot(join(shots, "colour-wheels.png"));
+      await view(page, "Hex");
+      await page.shot(join(shots, "colour-hex.png"));
       await view(page, "Curves");
       await page.shot(join(shots, "colour-curves.png"));
     }
@@ -269,7 +369,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
 
   test("the wipe's split moves with the pointer and the keys, between the graded still and the clip as shot", async () => {
     const page = await open("t2");
-    await page.click("Wipe", "#dock-panel button");
+    // The wipe is on the side panel's Colour tab, below 1024 px.
+    await page.view({ width: 1000, height: 1000, dark: true });
+    await page.click("Tabs", "header button");
+    await sideShows(page, "Colour");
+    await page.click("Wipe", "#review-panel button");
     await page.until(`document.querySelector("[data-wipe]")`);
     await page.until(
       `document.querySelector('img[data-wipe-side="before"]') && document.querySelector('img[data-wipe-side="after"]')`,

@@ -82,6 +82,34 @@ export async function readWavFile(path: string): Promise<PcmAudio> {
   return decodeWav(new Uint8Array(await Bun.file(path).arrayBuffer()));
 }
 
+/**
+ * What a WAV's `fmt ` chunk says, read without its sound; undefined when the chunk isn't whole or
+ * isn't among the first few, for `readWavFile` to say what's wrong with it.
+ */
+export async function wavFormat(
+  path: string,
+): Promise<{ sampleRate: number; mono16: boolean } | undefined> {
+  const file = Bun.file(path);
+  // Recorders put notes and padding first, but not many: a damaged file can look like millions.
+  for (let offset = 12, chunk = 0; chunk < 64; chunk++) {
+    const bytes = await file.slice(offset, offset + 24).arrayBuffer();
+    if (bytes.byteLength < 24) return undefined;
+    const view = new DataView(bytes);
+    const size = view.getUint32(4, true);
+    if (fourCC(view, 0) === "fmt ") {
+      return {
+        sampleRate: view.getUint32(12, true),
+        mono16:
+          view.getUint16(8, true) === 1 &&
+          view.getUint16(10, true) === 1 &&
+          view.getUint16(22, true) === 16,
+      };
+    }
+    offset += 8 + size + (size % 2);
+  }
+  return undefined;
+}
+
 export function toFloat32(samples: Int16Array): Float32Array {
   const out = new Float32Array(samples.length);
   for (let i = 0; i < samples.length; i++) out[i] = (samples[i] ?? 0) / 32768;

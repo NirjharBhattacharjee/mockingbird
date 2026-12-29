@@ -44,7 +44,14 @@ Three kinds of evidence, each for what it can show:
    keyframes is missed, and so can be a slow dissolve inside a long clip. A
    flash isn't reported: the same picture is back within a quarter of a second.
 2. **Share.** Cuts from one take, in the same light (`sameLight`), get one
-   curve and one balance, so a jump cut doesn't show.
+   curve and one balance, so a jump cut doesn't show. In one of `places`,
+   somebody who sees the clips says they're one room, one light and one camera
+   setting, and that decides: they share whatever file they're from and
+   however they read. A reading moves with what's in view, and 12 of 20 pairs
+   of stretches of one video fail `sameLight`. The reply's `apart` lists the
+   clips that fail it. Clips that differ in `input`, exposure, temperature,
+   tint or what was said of them are still fitted apart. A second camera in
+   the room is a second place, with a `cast` of its own.
 3. **Light** (`whiteBalance`). The light is where the warmth and green of the
    brightest pixels gather. A clear sky doesn't count, because taking its
    blue out turns it grey. `auto` takes out half of the likeliest cast, no
@@ -53,6 +60,21 @@ Three kinds of evidence, each for what it can show:
    white. The mark in `fitted` keeps what they said, with the film and the
    strength, so the next grade of that clip holds to it until somebody says
    something else. A spot is kept as its colour.
+
+   `cast` is what the camera put in, in stops: all of it goes, at any
+   `strength`, and nothing the engine reads is added to it. The first stop of
+   orange or blue, and half a stop of green or magenta, go in the clip's own
+   `temperature` and `tint`, which work in scene light. The rest, up to 3 and
+   1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
+   stops of warmth and of green. A later `light` of `auto` or `keep` leaves
+   it there. The film's own warmth still goes on top.
+
+   Both `cast` and `exposure` set the clip's `rolloff` to 1, unless it has one
+   already, so what they take out fades toward white as the camera's own curve
+   faded it ([below](#a-cameras-roll-off)).
+   The part of a big cast that's in the fit's gains doesn't fade, and what a
+   cast burnt out in one channel has no colour to bring back, so a white beach
+   2 stops too blue still comes out yellow.
 4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
    curve through many points runs on each channel and turned a red chair
    green. Blacks go down and never up. A dim picture's middle gets some
@@ -69,7 +91,77 @@ Three kinds of evidence, each for what it can show:
 Steps 4 and 5 run six times in a loop through the same pixel maths the
 render uses. `temperature`, `tint` and `exposure` stay as the clip has them,
 and the fit's own balance goes in `gainR/G/B`. So grading a graded clip gives
-the same grade.
+the same grade. Only `cast` and `exposure` replace them, and both say how the
+clip should be against the camera's picture, so the same call twice changes
+nothing.
+
+A call that names `clips` grades them whatever they are. `places` doesn't: a
+call that puts a whole video in places leaves a grade made by hand, a screen,
+a slide and a blended insert as they are, and lists them. `in_no_place` names
+the clips it left out that nothing has graded, which stand out beside the
+rest. All the places are saved as one edit. Nothing marks a clip as part of a
+place, so a later call without `places` shares by file and light again.
+
+**How bright a picture is as its camera made it.** `stopsOff` reads it against
+79 of the blind comparison's clips, those that aren't log or a drawing: the
+mean of how far its luma's 50th, 75th and 95th percentiles are from their
+medians, 0.43, 0.61 and 0.835, in stops. They're counted where light adds up,
+behind the camera's roll-off or a log input's display curve, so an `exposure`
+that's sent moves the reading by as much. Half of the clips read within 0.4.
+The same clips made too dark or too light, with a camera's soft shoulder:
+
+| Clips | Read more than 0.9 darker | More than 0.8 lighter | Of those, right within half a stop when all of it is sent back |
+|---|---|---|---|
+| as they came | 13% | 8% | |
+| 1 to 2 stops too dark | 78% | | 67% |
+| 0.7 to 1.5 stops too light | | 62% | 83% |
+
+Read off the levels as shown instead it finds about as many, but falls 0.3 of a
+stop short on the light ones, where this falls 0.1.
+
+A model fitted to more percentiles and the burnt share did no better on clips
+it hadn't seen. The good clips that read far off are a night, a dark wall, a
+deep sky or a screen, so it takes somebody who sees the picture: past those
+limits a doubt says by how much, what can be why and what `exposure` would put
+it back, and `exposure: 0` says it's right. Past 3 stops it gives no number.
+Half of the 24 clips with a face have it at a luma of 0.34 to 0.50. A flat, dull
+picture can be haze or too little light as well as log, and its doubt says so.
+
+### A camera's roll-off
+
+A camera's curve flattens what's near white, and a cast with it. On 38
+surfaces of 12 clips no one graded, each lit from a mid tone up to near white,
+this much of the mid tone's warmth or blue was left, by the level of the
+brightest channel:
+
+| Brightest channel | 0.73 | 0.78 | 0.83 | 0.88 | 0.92 | 0.96 | 0.98 |
+|---|---|---|---|---|---|---|---|
+| Left, the middle surface | 94% | 88% | 78% | 74% | 60% | 49% | 44% |
+| Left through `rolloff` | 96% | 88% | 79% | 68% | 57% | 49% | 44% |
+
+Cameras differ: the middle half of the surfaces ran from 51% to 88% at 0.88.
+Even so, a roll-off fitted without a clip fits that clip better than none on
+10 of the 12. A cast taken out by the same number of stops at every level
+turned white letters cream, a white door pale blue and clouds yellow, and
+agents who had measured the cast right then sent less of it. With `rolloff` a
+white at 0.85 comes out neutral from a camera 0.8 stops too blue; without it,
+0.3 stops orange. `color_read` takes its readings back through the same curve,
+so a white thing's can be given to `cast` as it is.
+
+A white the camera burnt has no cast left at all, so `rolloff` alone still
+turned clouds cream. A colour whose least channel is over 0.8 is a white, all
+of one at 1, and as far as a cast's going takes it past neutral, it comes
+back. Casts of 0.5 to 0.9 stops of warmth and 0.3 of green were planted in 76
+of the comparison's clips and taken out again by the same number. This is how
+far off the clip's own warmth a pixel then was, in stops, by its least channel:
+
+| Least channel | 0.4 to 0.65 | 0.75 to 0.85 | 0.85 to 0.93 | 0.93 to 0.98 | over 0.98 |
+|---|---|---|---|---|---|
+| `rolloff` alone | 0.01 | 0.05 | 0.10 | 0.11 | 0.07 |
+| with whites held | 0.01 | 0.05 | 0.05 | 0.03 | 0.01 |
+
+What's near white came out nearer to the clip it came from on 52 of the 76,
+and further on none.
 
 ## 3. The bench
 
@@ -174,7 +266,8 @@ phone video of trees that was harsh before it was graded.
 ## 4. What the numbers can't see
 
 - **Whether an orange picture is a lamp or a mistake.** The reply's `doubts`
-  says so, and the agent has to look.
+  says so, and the agent has to look. The same goes for a dark one: a night, or
+  a day shot too dark, which `exposure` puts right.
 - **Small smears.** A hue edge along hair, or a sky in two blues, passes
   every check. The playbook has the agent look at full-size stills.
 - **Taste.** The judges rank ordinary footage. A deliberate silent-film or

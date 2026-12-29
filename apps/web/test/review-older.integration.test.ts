@@ -9,6 +9,7 @@ import {
   launch,
   removeDir,
   sideShows,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 
@@ -43,9 +44,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         await page.click("New project");
         await page.type('[role="dialog"] input', "Older film");
         await page.click("Create", '[role="dialog"] button');
-        await page.until(
-          `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
-        );
+        await startChanges(page);
 
         // More versions than a page holds.
         const threads = join(root, "home", "threads");
@@ -61,12 +60,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         const all = versions(dir, 1000).length;
         const items = `${versionsIn("document.querySelector('#review-panel')")}`;
         await page.eval("window.old = true; location.reload()");
+        await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+        await startChanges(page);
         await page.until(`!window.old && ${items} > 0`);
         await page.click("History", "#review-panel button");
         await page.until(`${allText("document.body")}.includes("The newest 30 of")`);
         expect(await body()).toContain(`The newest 30 of ${all} versions.`);
         expect(await page.eval<number>(items)).toBe(30);
-        await sideShows(page, "Review");
+        await sideShows(page, "Changes");
         const older = `[...document.querySelectorAll("#review-panel button")].find((b) => b.innerText === "Show older")`;
         await page.eval(`${older}.focus(), ${older}.click()`);
         await page.until(`${items} === ${all}`);
@@ -86,6 +87,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
           saveVersion(dir, "Same title");
         }
         await page.eval("window.old = true; location.reload()");
+        await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+        await startChanges(page);
         await page.until(`!window.old && ${items} > 0`);
         await page.click("History", "#review-panel button");
         await page.until(`${items} >= 90`, 20_000);

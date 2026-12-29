@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, type launch, sideShows } from "./browser.ts";
+import { allText, type launch, sideShows, startChanges } from "./browser.ts";
 import { fill, history, PANEL, panelText, pick, q, rows, saved, versions } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
@@ -29,7 +29,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.view({ width: 1440, height: 900 });
       await page.goto(`http://127.0.0.1:${server.port}/?fake${query}#t2`);
       await page.until(`document.documentElement.dataset.ready === "true"`);
-      await page.until(`${q('[aria-label="What to show"]')}`);
+      await startChanges(page);
       return page;
     };
 
@@ -52,7 +52,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         page.eval(
           `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${key}" }))`,
         );
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await page.eval(`${tabs}[0].focus()`);
       for (const [key, name] of [
         ["ArrowRight", "History"],
@@ -112,7 +112,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const row = (words: string) => `${list}.find((li) => li.innerText.includes("${words}"))`;
       const line = (words: string) => `${row(words)}.querySelector("button[aria-expanded]")`;
       const slider = `${row("Clip 5")}.querySelector('[role="slider"]')`;
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await page.until(`${row("Clip 1")}?.querySelector('[role="slider"]')`);
       await page.eval(`${line("Clip 1")}.click(), ${line("Clip 5")}.click()`);
       await page.until(slider);
@@ -126,7 +126,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
       await fill(page, "Ends at", "51");
       await saved(page, start);
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await page.until(`${list}.length === 8`);
       expect(await page.eval<string>(`${line("Clip 1")}.ariaExpanded`)).toBe("false");
       expect(await page.eval<string>(`${line("Clip 5")}.ariaExpanded`)).toBe("true");

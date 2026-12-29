@@ -113,6 +113,30 @@ sh("on Linux an old Bun is passed over for the pinned one, in the shim too", () 
   expect(shim).toContain(`export PATH='${join(r.mb, "bin", "bun-1.4.2")}':"$PATH"`);
 });
 
+sh("older Buns go after an update, but for the one before and anything else (#1359)", () => {
+  const p = pretend("Linux");
+  const bin = join(p.mb, "bin");
+  for (const name of ["bun-1.2.0", "bun-1.3.0", "bun-1.4.0", "bun-1.5.0", "bun-mine"]) {
+    mkdirSync(join(bin, name), { recursive: true });
+    writeFileSync(join(bin, name, "bun"), "");
+  }
+  writeFileSync(join(bin, "bun-1.2.0", "notes.txt"), "theirs");
+  // Windows', in a home both use: not the one before here.
+  mkdirSync(join(bin, "bun-1.4.1"));
+  writeFileSync(join(bin, "bun-1.4.1", "bun.exe"), "");
+  const r = Bun.spawnSync(["bash", p.script], { cwd: p.home, env: p.env });
+  expect(r.exitCode).toBe(0);
+  expect(
+    readdirSync(bin)
+      .filter((n) => n.startsWith("bun-"))
+      .sort(),
+  ).toEqual(
+    // 1.4.2 is this release's, 1.4.0 the one before, 1.5.0 a newer install's.
+    ["bun-1.2.0", "bun-1.4.0", "bun-1.4.1", "bun-1.4.2", "bun-1.5.0", "bun-mine"],
+  );
+  expect(readdirSync(join(bin, "bun-1.2.0"))).toEqual(["notes.txt"]);
+});
+
 sh("a Bun that prints no version isn't called just older, and musl is told the version", () => {
   expect(install("Darwin", { bunVersion: "" }).out).toContain("is older, or doesn't run");
   const sh = readFileSync(join(SCRIPTS, "install.sh"), "utf8");

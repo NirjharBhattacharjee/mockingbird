@@ -9,7 +9,7 @@ import { Tag, Wipe } from "./compare";
 import { TOUCH } from "./field";
 
 /**
- * The Review tab's rows (#666): pictures first, then the words. A row of What
+ * The Changes tab's rows (#666): pictures first, then the words. A row of What
  * changed is one change; a row of History is a version, or its neighbours of
  * the same name folded into one. Each opens to its larger pictures.
  */

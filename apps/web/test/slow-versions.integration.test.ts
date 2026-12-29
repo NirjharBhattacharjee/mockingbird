@@ -55,7 +55,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("versions that couldn't be
       await page.click("Send");
       const alert = `${PANEL}.querySelector('[role="alert"]')`;
       await page.until(`${alert}?.innerText.includes(${JSON.stringify(SAID)})`);
-      expect(await page.eval(`${PANEL}.innerText`)).toContain("Nothing is on the timeline yet.");
+      expect(await page.eval(`document.querySelector("#dock").innerText`)).toContain(
+        "Nothing is on the timeline yet.",
+      );
       await page.until("window.went > 0 && window.asked > window.went");
       // Not for ever: a git that hangs each time would hold the server each time.
       await Bun.sleep(1500);

@@ -8,6 +8,7 @@ import { keeping } from "./keep.ts";
 import { hashName } from "./made.ts";
 import { clone, linkTo, modeOf, openOwn, staged } from "./own.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
+import { removeAll } from "./remove.ts";
 import { askOnce } from "./steps.ts";
 import { threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
@@ -65,7 +66,7 @@ export async function readyToKeep(dir: string, leave = new Set<string>()): Promi
     for (const [was, copy] of staged) if (copies.includes(copy)) staged.delete(was);
     if (!folder) return;
     live.delete(folder);
-    rmSync(folder, { recursive: true, force: true });
+    removeAll(folder);
   };
   try {
     const wanted: string[] = [];
@@ -78,7 +79,7 @@ export async function readyToKeep(dir: string, leave = new Set<string>()): Promi
     const all = join(gitFolder(main), "mockingbird-keeping");
     mkdirSync(all, { recursive: true });
     for (const name of readdirSync(all)) {
-      if (!live.has(join(all, name))) rmSync(join(all, name), { recursive: true, force: true });
+      if (!live.has(join(all, name))) removeAll(join(all, name));
     }
     folder = join(all, `${process.pid}-${count++}`);
     live.add(folder);

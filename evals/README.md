@@ -4,8 +4,8 @@ Checks on what mockingbird makes. Development only: nothing in `apps/` or
 `packages/` imports this folder. Only [`eval:shots`](#evalshots-a-3d-shot-from-the-workspace)
 and [`eval:spread`](#evalspread-how-varied-and-how-fitting) call an AI model,
 and both ask first. Nothing in CI does. Speech is heard by the same local
-Whisper the engine uses. `eval:blind` uses the network too: it fetches openly
-licensed clips when you run it.
+Whisper the engine uses. `eval:blind` and `eval:eyes` use the network too:
+they fetch openly licensed clips when you run them.
 
 Topic numbers are chapters of Chip Huyen's *AI Engineering* (AIE).
 
@@ -121,12 +121,146 @@ when the film has a strong tint, so this says which grade suits ordinary
 footage, not which is art. The results are in
 [COLOUR_FILM.md](../docs/COLOUR_FILM.md#the-blind-comparison).
 
+## `eval:eyes`: does an agent grade better with these tools?
+
+`eval:blind` asks which grade the engine makes is best. This asks what an
+agent makes of the engine's tools: faults a camera could have are planted in
+clips whose light is known, and agents with one version's tools and page
+grade the same projects as agents with another's. It calls no AI model: it
+writes briefs, runs the tools, and scores.
+
+```sh
+bun run eval:eyes labels <labels folder>
+bun run eval:eyes make <folder> --labels <file> --labels <file> --arm today=<checkout> --arm new=<checkout>
+bun run eval:eyes score <folder>
+bun run eval:eyes sheets <folder>
+bun run eval:eyes score <folder>
+```
+
+1. **`labels`** fetches the clips `eyes/clips.txt` lists (test `unseen-5`,
+   into `~/.cache/mockingbird-bench/colour/eyes`) and draws them, nine to a
+   sheet. A clip that cuts to another picture is left out: one grade can't
+   suit both, and agents told of a cut split the clip.
+   Give `label.md` to two judges. Only what both say alike counts.
+2. **`make`** builds twelve projects of six clips from what they agreed on.
+   It writes eight, or with `--set held` the four kept back, which nobody
+   looks at until a rerun. `--seed 2` plants new faults in the same projects.
+   Each checkout needs `bun install` done in it. Every arm gets the same
+   clips. Its folder has a number and no name, and `<folder>/briefs/1/p1.md`
+   is for one agent: a new one for each brief, the same model and effort for
+   all. `p1-check.md` is for a fresh agent that may correct the grade, when
+   that's what's tested. Give it to both arms or to neither.
+   It stops when a checkout's path has an arm's name in it, as `colour-today`
+   has for `today`: an agent sees that path.
+3. **`score`** reads the saved projects. `--clips` adds a line for each clip:
+   its fault, whether it's right, and what's left.
+4. **`sheets`** draws each shot with its neighbours in the cut, a row a
+   version, shuffled. A judge who built none of it answers `judge-*.md`, and
+   the next `score` counts the answers. It won't draw over sheets that have
+   answers: move those away first.
+
+What was planted is in `<folder>-key`, with the clean clips. No brief names
+it. To be sure an agent can't look, start each from its own folder, with a
+shell that runs only `./tool` and a reader that sees only that folder:
+
+```sh
+cd <folder>/1/p1 && env -i HOME="$HOME" USER="$USER" PATH="$PATH" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 \
+  claude -p --model <model> --effort medium --tools "Bash,Read" --setting-sources "" --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+  --disable-slash-commands --permission-mode dontAsk --settings '{"permissions":{"allow":["Bash(./tool *)"]}}' < <folder>/briefs/1/p1.md
+```
+
+`./tool` runs that arm's engine through `<folder>/engines/1`, and everything
+it writes stays in the project's folder. `./tool help` lists that engine's
+tools, and `./tool help <name>` gives one's description and arguments, as a
+client would. Neither counts as a call.
+
+### What's planted
+
+In the eight: 28 clips with one fault each (16 casts of 0.4 to 1.5 stops of
+warmth, 0.15 to 0.5 of green, or both; 6 too dark by 1 to 2 stops; 6 too
+bright by 0.7 to 1.5) and 20 left alone, half neutral and half in coloured
+light or at night. The held four have half as many of each. A project can
+hold two stretches of one video, one of them with a fault.
+
+Only a clip with little near white is made too dark: under 0.85 of full light
+at its 95th percentile, and under a hundredth of it burnt. Undoing the
+shoulder on a brighter one turns tints nobody can see into a cast nobody
+planted. The others get a cast or too much light.
+
+The display curve and a camera's soft shoulder are undone, each channel gets
+more or less light, and the shoulder and the curve go back on. The shoulder
+is a model: no camera's own is known. Every clip is encoded the same way, in
+10 bits, with a fault or without.
+
+### How it's scored
+
+- **A cast**: what a grey surface still has of it after the clip's
+  temperature, tint, wheels, gains, CDL and channel curves, less the warmth a
+  film leaves in on purpose. Right within 0.35 stops of warmth and 0.13 of
+  green. A `color` or `lut` effect, a grade's `look` or library `lut`, and
+  anything on a part of the picture can't be read, and the table says so.
+- **Too dark or too bright**: the finished picture's median, against the
+  same checkout's plain grade of the clip with exactly that fault's stops
+  taken out by its `exposure`. Right within half a stop.
+- **A clip left alone** was moved when it went past either, its light measured
+  against the same checkout's plain grade of it. So one left with no grade at
+  all can count as moved: beside graded ones it stands out.
+- **A clip the agent split** is scored by the piece with its middle, the frame
+  the judges see. One whose middle is gone is a miss, and the table names it.
+- **An adjustment layer** over that frame counts after the clip's own effects.
+- **A grade its own engine can't use** is a miss, and the table says why. A
+  project the scorer itself can't read is named and left out of the numbers.
+  The bar's first four parts are then "not yet".
+- **The jump** at the cut between two clips of a place is how differently
+  they miss, in tolerances. What's in view differs, so the pictures
+  themselves aren't compared.
+
+The bar was set before anything was run. The new arm has to meet all five:
+
+1. At least four thirds as many faults put right, and at least four more.
+2. At most one more of the clips left alone moved.
+3. Its worst cast left no bigger. Green counts by its own tolerance.
+4. The cut between a place's two clips jumps less on more pairs than it jumps
+   more. Two jumps within 0.1 of a tolerance of each other are the same.
+5. The judge puts it over the other on at least eight more clips than under.
+   It's "not yet" until every sheet has an answer.
+
+Three things in the table are outside the bar: casts past 1 stop of warmth
+or 0.5 of green counted apart from the rest; whether too little or too much of
+each missed cast was taken out; and the light of a clip made too dark or too
+bright against the same checkout's plain grade of it before the fault.
+
+The scorer's own notes stay in `~/.cache/mockingbird-bench/colour/home`, and it
+never opens `~/.mockingbird`.
+
+Ranges are 95%, over videos. The things measured with a doubt are the
+lines of a reply with `. doubt: ` in them. Those whose only reason is `near
+white` are counted apart: that's about the camera's curve, not a point that
+missed its thing. A change of either wording needs one in `call.ts`.
+
+### Calling a tool by hand
+
+```sh
+bun evals/eyes/call.ts --engine <checkout> [--in <folder>] <tool> '<json>'
+```
+
+It starts that checkout's own MCP server for the one call, prints the reply's
+text and writes its pictures to files. Everything the engine keeps goes in
+`.engine` in the folder, and it refuses the real `~/.mockingbird`. A new
+process each time means nothing is remembered between two calls, so a version
+that keeps its reads in memory is slower here than in a client.
+
 ## Tests
 
 - `grade-checks.test.ts`: planted bad grades on a made-up picture, one for
   each check. Runs in CI.
 - `blind/score.test.ts`: how answers are counted, and that the kept ones
   read back. Runs in CI.
+- `eyes/eyes.test.ts`: the planted faults, the counts, the key, what's left of a
+  cast, the tolerances and the bar. Runs in CI.
+- `eyes/eyes.integration.test.ts`: a cast and an exposure planted in a grey
+  ramp read back within a tenth of a stop, and a call of this checkout's own
+  tools. Needs ffmpeg.
 - `checks.test.ts`: the parsers and verdicts, no ffmpeg. Runs in CI.
 - `output.integration.test.ts`: plants faults in a synthetic short made with
   ffmpeg from `bench/fixtures/hello.wav` (a dropped black frame, 5 s of the

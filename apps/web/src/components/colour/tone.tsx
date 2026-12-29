@@ -7,9 +7,6 @@ export type Row = readonly [key: GradeNumber, label: string, track?: string];
 
 /** A column of sliders, each with what its setting does in its tooltip. */
 export function Sliders(props: {
-  label: string;
-  /** Said before each slider's own name, to tell it from others of the same. */
-  prefix?: string;
   rows: readonly Row[];
   g: Grade;
   onLive: (p: Partial<Grade>) => void;
@@ -17,12 +14,11 @@ export function Sliders(props: {
   disabled?: boolean;
 }) {
   return (
-    <section className="grid min-w-0 content-start gap-0.5" aria-label={props.label}>
+    <div className="grid min-w-0 content-start">
       {props.rows.map(([k, label, track]) => (
         <Slider
           key={k}
           label={label}
-          name={props.prefix ? `${props.prefix} ${label.toLowerCase()}` : label}
           about={GRADE_ABOUT[k]}
           range={GRADE_RANGES[k]}
           value={props.g[k]}
@@ -32,7 +28,7 @@ export function Sliders(props: {
           onCommit={props.onCommit}
         />
       ))}
-    </section>
+    </div>
   );
 }
 
@@ -42,5 +38,5 @@ export const TONE: readonly Row[] = [
   ["whites", "Whites"],
   ["shadows", "Shadows"],
   ["blacks", "Blacks"],
-  ["vibrance", "Vibrance", "linear-gradient(90deg,#8a8a8a,#e8e8e8 40%,#ff5d7a 70%,#ffd24b)"],
+  ["vibrance", "Vibrance"],
 ];

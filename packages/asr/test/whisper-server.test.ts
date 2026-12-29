@@ -362,7 +362,7 @@ exit 3
 
   // Outside a call the child isn't killed, and it holds stderr open for as long as it lives.
   for (const [how, end, said] of [
-    ["is killed", "kill -9 $$", "exited with SIGKILL: no model"],
+    ["is killed", "kill -9 $$", "the computer ran short of memory"],
     ["exits", "exit 3", "exited with 3: no model"],
   ] as const) {
     test(`a wrapper that ${how} and leaves its child running doesn't hold up the error`, async () => {
@@ -382,6 +382,54 @@ exit 3
         if (pid > 0) Bun.spawnSync(["kill", "-9", String(pid)]);
       }
     }, 15_000);
+  }
+
+  // The port is answered here, and drops what it's asked: all that ends is the program (#1357).
+  const exec = 'echo "no idea" >&2; echo $$ > "$0.pid"; exec sleep 60';
+  const wrap = 'sleep 60 & echo $! > "$0.pid"; wait $!; exit $?';
+  const ran = "the speech engine stopped, most likely because the computer ran short of memory";
+  for (const [how, run, end, said] of [
+    ["is killed", exec, (pid) => process.kill(pid, "SIGKILL"), ran],
+    ["is killed in its wrapper", wrap, (pid) => process.kill(pid, "SIGKILL"), ran],
+    ["ends", exec, (pid) => process.kill(pid, "SIGTERM"), "exited with SIGTERM: no idea"],
+    ["is still there", exec, () => {}],
+    ["is stopped here", exec, (_, stop) => void stop()],
+  ] as [string, string, (pid: number, stop: () => Promise<void>) => void, string?][]) {
+    test(`a request says why it failed when the server ${how}`, async () => {
+      const { binary } = fakeServer("true");
+      const script = readFileSync(binary, "utf8");
+      writeFileSync(
+        binary,
+        script.replace("exit 3", () => run),
+      );
+      let asked = () => {};
+      const port = Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: {
+          data(socket, data) {
+            if (data.toString("latin1").startsWith("GET /health"))
+              return void socket.end("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
+            asked();
+            socket.terminate();
+          },
+        },
+      });
+      const server = await startWhisperServer({ binary, modelPath: "/m.bin", port: port.port });
+      try {
+        const until = Date.now() + 4000;
+        const started = () => Bun.file(`${binary}.pid`).size > 0;
+        while (!started() && Date.now() < until) await Bun.sleep(10);
+        asked = () => end(Number(readFileSync(`${binary}.pid`, "utf8")), server.stop);
+        const audio = { sampleRate: 16_000, samples: new Int16Array(1600) };
+        const why = await server.engine.transcribe(audio).then(String, (e: Error) => e.message);
+        if (said) expect(why).toContain(said);
+        else expect(why).not.toMatch(/memory|exited|object/);
+      } finally {
+        port.stop(true);
+        await server.stop();
+      }
+    });
   }
 
   test("stop() ends a wrapper's child as well, in a call", async () => {

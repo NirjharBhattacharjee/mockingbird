@@ -261,7 +261,7 @@ function keepNow(dir: string, title: string, leave: Set<string>): string {
   };
   const wait = waiting(dir);
   const now = unsavedFiles(dir);
-  const dirty = !!now?.length || wait.length > 0;
+  const dirty = now.length > 0 || wait.length > 0;
   if (!take(dirty, wait, now).own.size && (!dirty || leave.size)) {
     throw new Told("This thread has no edit of its own to keep.");
   }

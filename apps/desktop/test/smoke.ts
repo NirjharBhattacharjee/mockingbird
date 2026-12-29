@@ -119,6 +119,8 @@ child.on("exit", (code) => {
       out.includes("FRAME HAS NO BRIDGE") &&
       (!real || (out.includes("LIBRARY DROP") && out.includes("MESSAGE DROP"))) &&
       (!installed || out.includes("SANDBOX ON")) &&
+      out.includes("PAGE CAME BACK") &&
+      out.includes("ENGINE STARTED AGAIN") &&
       out.includes("ENGINE GONE");
   console.log(ok ? "smoke: pass" : `smoke: FAIL (exit code ${code})`);
   process.exit(ok ? 0 : 1);

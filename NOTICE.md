@@ -1,7 +1,7 @@
 # Third-party notices
 
 The third-party things in this repository are each below: three.js, the
-Catppuccin palette, the shadcn/ui components, the YuNet face model and the
+Catppuccin palette, the shadcn/ui components, the agents' logos, the YuNet face model and the
 film and NASA frames in two pictures in the docs. Some of
 `packages/grade` is also ported from color-grade-ai. `mockingbird models pull`,
 `models pull chrome` and `models pull modnet` download the fonts, programs and
@@ -98,6 +98,22 @@ The components in [`apps/web/src/components/ui/`](apps/web/src/components/ui/)
 started as copies of [shadcn/ui](https://github.com/shadcn-ui/ui)'s, MIT
 licence (Copyright © 2023 shadcn). The licence's text is the one under
 color-grade-ai below.
+
+## Agent logos
+
+The workspace marks each agent with its maker's own logo, in
+[`apps/web/src/assets/agents/`](apps/web/src/assets/agents/). The files are as
+published, fetched on 29 December 2026 and never edited; a test checks each
+against its sha256. They are trademarks of their owners, aren't under this
+repository's MIT licence, and only say which agent is which: none of their
+owners made, sponsors or endorses mockingbird.
+
+| Logo | Owner | From |
+|---|---|---|
+| Claude | Anthropic | the [press kit](https://www.anthropic.com/press-kit), "Claude Spark - Clay.svg" |
+| Gemini | Google | the [Gemini web app](https://gemini.google.com/app)'s own [sparkle](https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg) |
+| OpenCode | Anomaly | [opencode.ai/brand](https://opencode.ai/brand), the transparent logo for light and for dark |
+| Codex | OpenAI | [openai.com/brand](https://openai.com/brand/), the Blossom in black and in white |
 
 ## three.js
 

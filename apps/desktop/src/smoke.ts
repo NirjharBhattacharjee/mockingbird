@@ -17,6 +17,53 @@ function alive(pid: number): boolean {
   }
 }
 
+let killed: number | undefined;
+/** Whether the smoke run ended this engine itself, to see it started again. */
+export const stoppedBySmoke = (engine: Engine) => killed !== undefined && engine.pid === killed;
+
+/**
+ * The page comes back after its process is ended, and after the engine is (#1358), signed in to
+ * the engine that runs then. Throws with what went wrong.
+ */
+async function checkRecovery(win: BrowserWindow, engine: () => Engine) {
+  const web = win.webContents;
+  const READY = 'document.documentElement.dataset.ready === "true" && !window.__before';
+  let heard = "nothing";
+  web.on("render-process-gone", (_e, { reason }) => {
+    heard = reason;
+  });
+  /** Does `end` to the page there now, and waits for the next one to be ready. */
+  const another = async (what: string, end: () => void) => {
+    await web.executeJavaScript("window.__before = true");
+    // Asked of a page that has gone, a script may never answer: wait for the next page first.
+    const loaded = new Promise((r) => web.once("did-finish-load", () => r(true)));
+    end();
+    if (!(await Promise.race([loaded, sleep(WAIT_MS)]))) {
+      const state = `heard ${heard}, crashed ${web.isCrashed()}, loading ${web.isLoading()}`;
+      throw new Error(`no page after ${what} (${state})`);
+    }
+    const deadline = Date.now() + WAIT_MS;
+    while (!(await web.executeJavaScript(READY).catch(() => false))) {
+      if (Date.now() > deadline) throw new Error(`the page isn't ready after ${what}`);
+      await sleep(100);
+    }
+  };
+  // Killed, as the system does when memory runs out. One that crashes itself can be held by the
+  // system's crash reporter, and Electron isn't told: over a minute on Ubuntu, sandbox on.
+  await another("its process ended", () => process.kill(web.getOSProcessId(), "SIGKILL"));
+  console.log("PAGE CAME BACK");
+  const { pid } = engine();
+  if (pid === undefined) throw new Error("the engine has no pid");
+  await another("the engine stopped", () => {
+    killed = pid;
+    process.kill(pid, "SIGKILL");
+  });
+  if (engine().pid === pid || new URL(web.getURL()).origin !== new URL(engine().url).origin) {
+    throw new Error("the page isn't the new engine's");
+  }
+  console.log("ENGINE STARTED AGAIN");
+}
+
 async function finish(engine: Engine, code: number): Promise<never> {
   await engine.stop();
   if (engine.pid !== undefined && alive(engine.pid)) {
@@ -54,11 +101,12 @@ const FULL_SCREEN = `(async () => {
 /** Waits for the page's ready signal, checks the desktop bridge, saves a screenshot, and exits. */
 export async function smoke(
   win: BrowserWindow,
-  engine: Engine,
+  now: () => Engine,
   screenshot?: string,
   picks?: Picks,
 ): Promise<never> {
   const web = win.webContents;
+  const engine = now();
   const peek = (js: string) => web.executeJavaScript(js).catch((e: Error) => `error: ${e.message}`);
   const deadline = Date.now() + WAIT_MS;
   while (Date.now() < deadline) {
@@ -113,7 +161,13 @@ export async function smoke(
           console.log(`NO SCREENSHOT ${(e as Error).message}`);
         }
       }
-      return finish(engine, 0);
+      try {
+        await checkRecovery(win, now);
+      } catch (e) {
+        process.stderr.write(`recovery: ${(e as Error).message}\n${now().tail()}\n`);
+        return finish(now(), 1);
+      }
+      return finish(now(), 0);
     }
     await sleep(250);
   }

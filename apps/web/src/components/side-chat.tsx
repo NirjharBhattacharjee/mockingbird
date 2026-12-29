@@ -1,5 +1,5 @@
 import type { Project, Thread } from "@mockingbird/wire";
-import { LoaderCircle, MessagesSquare } from "lucide-react";
+import { MessagesSquare } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
 import { useDraft, withExample } from "@/lib/drafts";
 import { useItems } from "@/lib/use-items";
@@ -21,7 +21,7 @@ export function chatName(t: Thread | undefined, threads: Thread[]) {
     .filter((x) => x.side && UNNAMED.test(x.title))
     .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id));
   const n = t ? empty.findIndex((x) => x.id === t.id) : -1;
-  return n > 0 ? `Side chat ${n + 1}` : "Side chat";
+  return n > 0 ? `New chat ${n + 1}` : "New chat";
 }
 
 /** A mark that something waits on you, for a tab or a button that holds it. */
@@ -34,25 +34,13 @@ export const NeedsYou = ({ className = "ml-1.5 inline-block" }: { className?: st
 
 /**
  * One of the project's side chats (#540, #664), a thread of its own that
- * works while the open thread's agent does. A tab is opened on one only once
- * the server lists it, and closed when it's deleted.
+ * works while the open thread's agent does. Which one shows is the Side chat
+ * tab's (shell/chat-tab.tsx), keyed by the chat.
  */
-export function SideChat(props: { project: Project; thread: string }) {
-  const side = props.project.threads.find((t) => t.id === props.thread && t.side);
-  if (!side) {
-    return (
-      <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the side chat
-      </p>
-    );
-  }
-  return <Chat key={side.id} thread={side} project={props.project} />;
-}
-
-function Chat({ thread, project }: { thread: Thread; project: Project }) {
+export function SideChat({ thread, project }: { thread: Thread; project: Project }) {
   const w = useWorkspace();
   const items = useItems(w.t, thread.id);
-  // Kept by thread outside this view, so a move to the dock, a reload or a failed send doesn't lose it.
+  // Kept by thread outside this view, so another chat picked, a reload or a failed send doesn't lose it.
   const [draft, setDraft] = useDraft(thread.id);
   return (
     <section

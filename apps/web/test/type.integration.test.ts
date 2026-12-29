@@ -26,23 +26,19 @@ const MEASURE = `(() => {
   const css = (el) => getComputedStyle(el);
   const px = (v) => Number.parseFloat(v);
   const label = document.querySelector('#dock-panel [class*="--text-label"]');
-  // The dock's tab's scrolling body, and the dock's header row with its menu.
-  const panel = document.querySelector("#dock-panel > div");
-  const row = document.querySelector("#dock-menu").parentElement;
+  // The grading page's scrolling body, and the dock's one row.
+  const panel = document.querySelector("#dock-panel .overflow-y-auto");
+  const row = document.querySelector("#dock-panel > header");
   const seen = (el) => el.offsetHeight > 0;
   const names = [...document.querySelectorAll('section[aria-label="Look"] [role="toolbar"] button > span:last-child')].filter(seen);
-  // The dock's menu, its other buttons and the Colour tab's toolbar.
-  const controls = [
-    ...row.querySelectorAll(":scope > button, #dock-actions button"),
-    ...panel.querySelector('[role="tablist"]').parentElement.querySelectorAll(":scope > button, :scope > span > button"),
-  ].filter(seen);
+  const controls = [...row.querySelectorAll("button")].filter(seen);
   return {
     label: { size: px(css(label).fontSize), transform: css(label).textTransform },
     upper: [...document.querySelectorAll("body *")]
       .filter((el) => seen(el) && css(el).textTransform === "uppercase")
       .map((el) => el.textContent.trim()),
     xs: px(css(document.querySelector(".text-xs")).fontSize),
-    pad: px(css(panel).paddingTop),
+    pad: px(css(panel).paddingLeft),
     scrollbar: { width: css(panel).scrollbarWidth, colour: css(panel).scrollbarColor },
     controls: controls.map((el) => Math.round(el.getBoundingClientRect().height)),
     cut: {
@@ -82,7 +78,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("type and padding", () => 
     ["latte", false],
     ["mocha", true],
   ] as const) {
-    test(`in ${theme}, labels are 12 px in sentence case, panels 16 px in, dock controls 32 to 34 px, scrollbars thin`, async () => {
+    test(`in ${theme}, labels are 12 px in sentence case, panels 16 px in, the dock's row 44 px with 28 px controls, scrollbars thin`, async () => {
       const page = await open(1440, 900, dark);
       await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
       await page.until(`!document.querySelector("#dock [role=status]")`);
@@ -96,10 +92,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("type and padding", () => 
       expect(m.scrollbar.width).toBe("thin");
       expect(m.scrollbar.colour).not.toBe("auto");
       expect(m.controls.length).toBeGreaterThan(4);
-      for (const h of m.controls) expect(h).toBeWithin(32, 35);
-      expect(m.row.wraps).toBe(false);
-      // Every look's name shows in full.
-      expect(m.cut.names).toBe(5);
+      for (const h of m.controls) expect(h).toBe(28);
+      expect(m.row).toEqual({ wraps: false, height: 44 });
+      // Every look's name shows in full, and None's.
+      expect(m.cut.names).toBe(6);
       expect(m.cut.clipped).toEqual([]);
     }, 30_000);
   }

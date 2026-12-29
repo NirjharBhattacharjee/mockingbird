@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { launch } from "./browser.ts";
+import { type launch, newThreadIn } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -190,17 +190,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
           for (const name of names) if (!(await reachable(name))) hidden.push(name);
         };
         await page.click("Tabs", "header button");
-        await page.click("Review", "#side-tabs button");
+        await page.click("Changes", "#side-tabs button");
         await page.until(`document.body.innerText.includes("What changed")`);
-        await check(
-          "Conversation",
-          "Tabs",
-          "Video",
-          "Review",
-          "What changed",
-          "History",
-          "Dismiss",
-        );
+        await check("Conversation", "Tabs", "Video", "Files", "What changed", "History", "Dismiss");
         if (role === "alert") await shot(page, `3-notice-${width}`);
         await page.click("Conversation", "header button");
         const end = `document.querySelector("main textarea").closest("form, div:has(button)").getBoundingClientRect().bottom`;
@@ -221,7 +213,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
         throw new Error("That couldn't be saved.");
       };
     })()`);
-      await page.click("", 'button[aria-label="New thread in Podcast episode 12"]');
+      await newThreadIn(page, "Podcast episode 12");
       expect(await covered("alert")).toEqual([]);
       await page.click("", '[role="alert"] button[aria-label="Dismiss"]');
 

@@ -45,6 +45,8 @@ type Entry = {
   /** Checks all its settings at once, instead of one by one; why they're wrong, or undefined. */
   check?: (given: Record<string, unknown>) => string | undefined;
   build: (p: Record<string, number>, strings: Record<string, string>, ctx: Ctx) => string;
+  /** What it keeps in memory at once, in bytes, for one that keeps many pictures: render refuses it past what there's room for (#1356). */
+  holds?: (ctx: Ctx) => number;
   /** For a picture effect that changes the sound too (reverse). */
   sound?: (p: Record<string, number>) => string;
 };
@@ -214,16 +216,20 @@ export const EFFECTS: Record<string, Entry> = {
   interpolate: {
     kind: "video",
     about:
-      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s",
+      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it takes a computer with 16 GB or more, and it's refused where there isn't the memory",
     params: {},
     // Placed by render before the frame rate is set, not in the effect chain.
     build: () => "",
+    holds: ({ width, height }) => width * height * 300,
   },
   reverse: {
     kind: "video",
-    about: "Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory",
+    about:
+      "Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory, and one longer than there's room for is refused. With 16 GB that's about 50 s at 1080p and 8 at 4K",
     params: {},
     build: () => "reverse",
+    // Every frame it plays, whole: 1.5 bytes a pixel, and the rows ffmpeg pads.
+    holds: ({ width, height, fps, length }) => width * height * 1.6 * fps * length,
     sound: () => "areverse",
   },
   gain: {

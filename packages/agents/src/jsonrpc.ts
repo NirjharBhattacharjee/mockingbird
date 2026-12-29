@@ -48,7 +48,7 @@ const MAX_LINE = 64 * 1024 * 1024;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const POSIX = process.platform !== "win32";
+export const POSIX = process.platform !== "win32";
 
 /**
  * Ends what's left of `pid`'s process group (#959) once the watcher's stdin
@@ -57,23 +57,36 @@ const POSIX = process.platform !== "win32";
  * and SIGKILL four seconds on. It's a shell in a group of its own. Windows
  * needs none: Bun starts programs there in a job that ends with this one.
  */
-function watch(pid: number) {
+export function watch(pid: number) {
   if (!POSIX) return;
   const group = 'read -r _; sleep 2; kill -s TERM -- "-$1" && sleep 4 && kill -s KILL -- "-$1"';
   try {
-    return Bun.spawn(["/bin/sh", "-c", group, "sh", String(pid)], {
+    const shell = Bun.spawn(["/bin/sh", "-c", group, "sh", String(pid)], {
       stdin: "pipe",
       stdout: "ignore",
       stderr: "ignore",
       detached: true,
     });
+    return {
+      /** Ends the group now, in the steps above. */
+      end: () => void shell.stdin.end(),
+      /** The program itself has ended: ends what it left running, if anything. */
+      over() {
+        try {
+          process.kill(-pid, 0);
+          shell.stdin.end(); // it left something running
+        } catch {
+          shell.kill(9); // nothing is left, and the pid can be another program's from now on
+        }
+      },
+    };
   } catch {
     // No room for one more process: only the program itself is ended.
   }
 }
 
 /** Kills the program now, and on Windows what it started too: there's no group there for `watch`. */
-function kill(proc: Bun.Subprocess) {
+export function kill(proc: Pick<Bun.Subprocess, "pid" | "exitCode" | "kill">) {
   if (POSIX || proc.exitCode !== null) return proc.kill(9);
   try {
     Bun.spawn(["taskkill", "/pid", String(proc.pid), "/T", "/F"], {
@@ -173,12 +186,7 @@ export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
   })().catch(() => {});
 
   const exited = proc.exited.then(async () => {
-    try {
-      if (watcher) process.kill(-proc.pid, 0);
-      watcher?.stdin.end(); // it left something running
-    } catch {
-      watcher?.kill(9); // nothing is left, and the pid can be another program's from now on
-    }
+    watcher?.over();
     // Its last lines may still be on their way. A program it started can hold the pipe open, so not for long.
     await Promise.race([reading, Bun.sleep(200)]);
     gone = true;
@@ -203,7 +211,7 @@ export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
       } catch {
         // Already closed.
       }
-      watcher?.stdin.end();
+      watcher?.end();
       // Closing its input lets it save what it has and leave. One still there two seconds on is killed.
       setTimeout(() => kill(proc), 2000).unref();
     },

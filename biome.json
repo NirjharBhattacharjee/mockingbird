@@ -7,7 +7,8 @@
       "!plugin/skills/motion-graphics/kit.js",
       "!plugin/skills/motion-graphics/styles.js",
       "!plugin/skills/motion-graphics/vendor",
-      "!plugin/skills/motion-graphics/styles/index.ts"
+      "!plugin/skills/motion-graphics/styles/index.ts",
+      "!**/src/assets/agents"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

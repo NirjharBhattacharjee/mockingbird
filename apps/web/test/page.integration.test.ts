@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { GIT_WORDS, launch, type Page } from "./browser.ts";
+import { GIT_WORDS, launch, type Page, showOnly } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -216,15 +216,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
 
   /** Picks `item` from the menu behind the button labelled `label`, opened with a real press. */
   const menu = async (page: Page, label: string, item: string) => {
+    await menuItem(page, label, item);
+    await page.until(`document.querySelector('[role="dialog"]')`);
+  };
+  /** The same, without waiting for a dialog; with no label, from the menu that's open. */
+  const menuItem = async (page: Page, label: string | undefined, item: string) => {
+    if (label) await press(page, label);
+    const found = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes(${JSON.stringify(item)}))`;
+    await page.until(found);
+    await page.eval(`${found}.click()`);
+  };
+  const press = async (page: Page, label: string) => {
+    await page.until(`document.querySelector('button[aria-label=${JSON.stringify(label)}]')`);
     const at = await page.eval<{ x: number; y: number }>(
       `(() => { const r = document.querySelector('button[aria-label=${JSON.stringify(label)}]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
     await page.mouse("down", at.x, at.y);
     await page.mouse("up", at.x, at.y);
-    const found = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes(${JSON.stringify(item)}))`;
-    await page.until(found);
-    await page.eval(`${found}.click()`);
-    await page.until(`document.querySelector('[role="dialog"]')`);
   };
   const dialog = (page: Page) =>
     page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
@@ -276,6 +284,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
 
   test("a project is renamed, archived after saying what that does, and brought back (#410)", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t6");
+    await showOnly(page, "Podcast episode 12");
     await menu(page, "More for Podcast episode 12", "Rename project");
     await page.eval(`document.querySelector('[role="dialog"] input').select()`);
     await page.text("Episode 12");
@@ -306,10 +315,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     // Its open thread closed with it.
     await page.until(`document.querySelector("h1").innerText === "mockingbird"`);
 
-    await page.click("Archived projects (1)");
-    await page.click("", 'button[aria-label="Bring back Episode 12"]');
-    await page.until(`document.querySelector('section[aria-label="Episode 12"]')`);
-    expect(await nav(page)).not.toContain("Archived projects");
+    await page.until(`!document.querySelector("#sidebar").innerText.includes("Episode 12")`);
+
+    await menuItem(page, "Showing Lisbon interview", "Archived projects (1)");
+    await menuItem(page, undefined, "Bring back Episode 12");
+    // It's back among the others, with its threads.
+    await page.until(`document.querySelector('button[aria-label="Showing all projects"]')`);
+    expect(await nav(page)).toMatch(/Trim the intro[\s\S]*Episode 12/);
   }, 30_000);
 
   test("every project's settled threads are in one entry, and a thread is deleted after a confirm (#410, #537)", async () => {
@@ -336,14 +348,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     await page.until(`document.querySelector("h1").innerText === "mockingbird"`);
     await page.until(`!document.querySelector("nav").innerText.includes("Colour pass")`);
 
-    // A settled one is found under its project's name there, and can be deleted from there too.
+    // A settled one is there with its project's name, and can be deleted from there too.
     await page.click("", 'button[aria-label="Settled threads: 2"]');
     await page.until(`document.querySelector('[aria-label="Settled threads"]')`);
     const list = await page.eval<string>(
       `document.querySelector('[aria-label="Settled threads"]').innerText`,
     );
     expect(list).toMatch(
-      /Lisbon interview[\s\S]*First rough cut[\s\S]*Podcast episode 12[\s\S]*Cold open/,
+      /First rough cut\s+Lisbon interview[\s\S]*Cold open, first try\s+Podcast episode 12/,
     );
     await shot(page, "settled");
     await page.click("", 'button[aria-label="Delete First rough cut"]');

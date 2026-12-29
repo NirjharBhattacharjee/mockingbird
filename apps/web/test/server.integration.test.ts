@@ -3,7 +3,17 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent, AgentEvent, Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, GIT_WORDS, launch, type Page, removeDir, versionsIn } from "./browser.ts";
+import {
+  buildPage,
+  GIT_WORDS,
+  launch,
+  newThreadIn,
+  openIn,
+  type Page,
+  removeDir,
+  startChanges,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * The built page against the real workspace server and the scripted agent:
@@ -85,6 +95,7 @@ async function byHand(page: Page) {
   const clip = q('[data-row="Clips"] button');
   await page.until(clip);
   expect(await page.eval<string>(`${clip}.getAttribute("aria-label")`)).toEndWith("0:00 to 0:04");
+  await startChanges(page);
   const before = await page.eval<number>(saved);
   await page.click("All rows", "#review-panel button");
   await page.eval(`${clip}.click()`);
@@ -400,15 +411,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.type('[role="dialog"] input', "Engine stops");
           await page.click("Create", '[role="dialog"] button');
           // The conversation used last opens first, so wait for the new project's own (#410).
-          await page.until(
-            `document.querySelector('section[aria-label="Engine stops"] [aria-current="page"]') && document.querySelector("#message")`,
-          );
+          await page.until(`${openIn("Engine stops")} && document.querySelector("#message")`);
           await page.type("#message", "Trim the start");
           expect(await page.eval(status)).toBe("");
 
           await first.stop();
           await page.until(`${status}.startsWith("mockingbird isn't running.")`);
-          for (const label of ["Send", "New project", "New thread in"]) {
+          for (const label of ["Send", "New project", "New thread"]) {
             expect({ label, off: await off(label) }).toEqual({ label, off: true });
           }
           // What was typed stays, and Enter doesn't try to send it.
@@ -472,13 +481,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.type('[role="dialog"] input', "Dropped");
           await page.click("Create", '[role="dialog"] button');
           // The thread used last opens first, so wait for the new project's own.
-          await page.until(
-            `document.querySelector('section[aria-label="Dropped"] [aria-current="page"]') && ${title} === "New thread 1"`,
-          );
+          await page.until(`${openIn("Dropped")} && ${title} === "New thread 1"`);
           const one = await page.eval<string>("location.hash");
-          await page.eval(
-            `document.querySelector('button[aria-label="New thread in Dropped"]').click()`,
-          );
+          await newThreadIn(page, "Dropped");
           await page.until(`${title} === "New thread 2"`);
 
           // The connection drops, and the first thread is opened before it's back.

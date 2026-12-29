@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { renameOver } from "@mockingbird/timeline";
+import { clearBeside, removeTree } from "@mockingbird/video";
 import { type Host, makeMotion } from "../motion/run.ts";
 import { level, speechGain } from "./loudness.ts";
 import { mixGraph, onTime, soundFiles } from "./mix.ts";
@@ -16,6 +17,7 @@ export const motionHost: Host = {
     const sounds = await onTime(given);
     // A folder of its own beside the target: the same disk, so the move is a rename,
     // and a name no one else's file can have.
+    await clearBeside(dirname(target));
     const work = mkdtempSync(join(dirname(target), ".mockingbird-mix-"));
     try {
       const mixing = join(work, "mix.mkv");
@@ -44,7 +46,7 @@ export const motionHost: Host = {
       await level(mixing, levelled);
       renameOver(levelled, target);
     } finally {
-      rmSync(work, { recursive: true, force: true });
+      await removeTree(work);
     }
   },
 };

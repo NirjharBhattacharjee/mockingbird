@@ -5,7 +5,9 @@ import { fake } from "../src/dev/fake.ts";
 import {
   addingTo,
   dropped,
+  follow,
   GROUPS,
+  groupsOf,
   importOf,
   length,
   outcome,
@@ -34,7 +36,7 @@ test("only a file that didn't simply come in gets a sentence", () => {
     ]),
   ).toEqual({
     refused: ["mockingbird can't use notes.txt."],
-    already: ["logo.png was already in the library."],
+    already: ["logo.png was already in Files."],
   });
   expect(outcome([])).toEqual({ refused: [], already: [] });
 });
@@ -89,6 +91,35 @@ test("the groups are footage, pictures, music and fonts, each with a line for wh
   const groups = Object.values(GROUPS);
   expect(groups.map((g) => g.title)).toEqual(["Footage", "Pictures", "Music", "Fonts"]);
   for (const g of groups) expect(g.empty).toMatch(/ go(es)? here\.$/);
+});
+
+test("a search finds files by name in any case and spelling of an accent, and drops empty groups", async () => {
+  const l = await fake({ delay: 1 }).library("p1");
+  const names = (q: string) => groupsOf(l, q).map((g) => [g.key, ...g.files.map((f) => f.name)]);
+  expect(groupsOf(l, " ").length).toBe(5);
+  expect(names("PIANO")).toEqual([["music", "soft piano.mp3"]]);
+  expect(names("undefined")).toEqual([]);
+  // A finished video by the thread it's from.
+  expect(names("instagram")).toEqual([["finished", "Interview"]]);
+  const cafe = l.items.find((i) => i.kind === "pictures");
+  if (cafe) cafe.name = "cafe\u0301.png"; // as a Mac's disk writes it
+  expect(names("caf\u00e9").length).toBe(1);
+});
+
+test("the picked file is followed through a rename, let go when removed here, and gone otherwise", async () => {
+  const l = await fake({ delay: 1 }).library("p1");
+  const before = groupsOf(l).flatMap((g) => g.files.map((f) => f.key));
+  const key = "pictures/logo.png";
+  expect(follow(undefined, l)).toBeUndefined();
+  expect(follow({ key, gone: true }, l)).toEqual({ key });
+  const logo = l.items.find((i) => i.name === "logo.png");
+  if (logo) logo.name = "mark.png";
+  // Another file came in meanwhile, and the server kept the ending.
+  l.items.unshift({ kind: "pictures", name: "beach.png", bytes: 1, at: 1, url: "" });
+  expect(follow({ key }, l, { key, to: "mark", before })).toEqual({ key: "pictures/mark.png" });
+  expect(follow({ key }, l, { key, before })).toBeUndefined();
+  expect(follow({ key }, l)).toEqual({ key, gone: true });
+  expect(follow({ key }, l, { key: "music/x.mp3", before })).toEqual({ key, gone: true });
 });
 
 test("the fake library takes files in by kind, refuses by name, and tells the page", async () => {

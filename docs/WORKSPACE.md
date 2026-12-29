@@ -16,20 +16,28 @@ comments beside its code.
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use, and its versions in a hidden folder.
 - **Threads.** A conversation with an agent about a video, on its own copy of
-  the edit, so two never overwrite each other.
+  the edit, so two never overwrite each other. Every project's are in one list,
+  each naming its project, with the ones that wait for the user on top.
 - **Versions.** Every save is a version: the user sees before and after as
   stills, can go back to any one, and can keep a thread's as the video's
   current one.
-- **The preview.** The thread's video, where a caption, text or b-roll can be
+- **The side panel.** Four tabs beside the conversation, always there: Video,
+  Files, Side chat and Changes.
+- **The preview.** In Video: the thread's video, where a caption, text or b-roll can be
   selected in the picture and changed there.
-- **The timeline.** A strip under the preview that opens into a full view:
-  add from the library, trim, split, reorder, delete.
-- **The library.** Each project's footage, pictures, music, fonts and finished
-  videos.
+- **The bottom pane.** One row of tabs under the conversation: the timeline,
+  then a page for each part of a grade. Every tab has the clips in the same
+  place, and opening a grading page brings the preview up beside it.
+- **The timeline.** The clips, texts, overlays, sound and captions, each on its
+  row: add from Files, trim, split, reorder, delete.
+- **Files.** Each project's footage, pictures, music, fonts and finished
+  videos, as a tree. The open project's is the Files tab. Any other project's
+  opens from the list, over the page.
 - **Agents.** The agent CLIs on this computer, and what they used.
 - **Side chats.** More conversations in a project, each with its own copy of
-  the edit, answering while the open thread's agent works.
-- **The Colour tab.** The open clip's grade by hand, with a match to a
+  the edit, answering while the open thread's agent works. All of them are in
+  the Side chat tab, one at a time, picked from the menu its name opens.
+- **The grading pages.** The open clip's grade by hand, with a match to a
   reference ([COLOUR.md §11](./COLOUR.md#11-the-colour-tab)).
 
 ## 2. Rules the workspace is built inside
@@ -39,7 +47,7 @@ and carry the same weight.
 
 1. **No git words in the UI.** No commit, branch, merge, SHA or worktree in
    anything a user reads. The words are version, thread, go back, keep, so
-   Review isn't called Diff.
+   the tab with what an edit changed is Changes, not Diff.
 2. **Pictures before words.** A change is shown as stills first. The
    sentence describing it comes second.
 3. **One UI.** The workspace is a web app the engine serves. The desktop app
@@ -148,7 +156,19 @@ answering (#1077).
   every project and thread.
 - The page never applies a change before the server says yes, and it can't
   approve a look. The button for the full video is the user's yes to it.
-- There's no dock below 1024 px.
+- There's no dock (the bottom pane) below 1024 px. There the timeline is under
+  the player, and Colour is a fifth tab in the side panel. In a window that's
+  widened with Colour picked, Video shows.
+- In code and in saved settings the Files tab is `library` and Changes is
+  `review`, the names they had. `surfaces.ts` reads every shape the settings
+  have had, and `layout.tabs` is only read, so a window with an older page
+  still finds its own.
+- The player is in the Video tab, so that tab is always on the page. The others
+  are put on it when they're first picked, then stay, hidden. Colour doesn't:
+  hidden, it would still drive the player's picture.
+- The video pauses when it goes out of sight: another tab picked, the side panel
+  shut, or the conversation shown in a narrow window. Play in the dock brings
+  the Video tab back. A sound playing in Files pauses the same way.
 - A restarted engine has a new token, so an old page must be opened again from
   the printed link.
 

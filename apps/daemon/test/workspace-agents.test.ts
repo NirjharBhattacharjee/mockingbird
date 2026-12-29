@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Agent, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
@@ -24,7 +32,14 @@ const PATH = process.env.PATH;
 let bin: string;
 beforeEach(() => {
   bin = temp();
-  process.env.PATH = bin;
+  // git too, which making a project runs. By itself: beside it there can be a real claude, but on
+  // Windows, where a link needs a permission, git has a folder of its own.
+  const git = Bun.which("git") ?? "";
+  if (process.platform === "win32") process.env.PATH = `${bin};${dirname(git)}`;
+  else {
+    symlinkSync(git, join(bin, "git"));
+    process.env.PATH = bin;
+  }
 });
 afterEach(async () => {
   process.env.PATH = PATH;

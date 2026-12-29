@@ -141,4 +141,95 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     await Bun.sleep(300);
     expect(await ops(page)).toEqual([]);
   }, 30_000);
+
+  test("a number has no box until it's hovered or focused, and fits the longest value", async () => {
+    const page = await open("t2");
+    const look = () =>
+      page.eval<{ ring: boolean; border: string; colour: string }>(`(() => {
+        const s = getComputedStyle(${EXPOSURE});
+        return { ring: /[1-9]\\d*px/.test(s.boxShadow), border: s.borderTopWidth, colour: s.color };
+      })()`);
+    const rest = await look();
+    expect(rest).toMatchObject({ ring: false, border: "0px" });
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const b = ${EXPOSURE}.getBoundingClientRect(); return { x: b.right - 12, y: b.top + 12 }; })()`,
+    );
+    await page.mouse("move", at.x, at.y);
+    await Bun.sleep(300);
+    // A computer with no mouse, such as CI's Linux, has no hover styles.
+    const mouse = await page.eval<boolean>(`matchMedia("(hover: hover)").matches`);
+    expect((await look()).ring).toBe(mouse);
+    await page.mouse("move", at.x, at.y - 300);
+    await typeIn(page, "0.3");
+    await Bun.sleep(300);
+    expect((await look()).ring).toBe(true);
+    await page.key("Enter");
+    await Bun.sleep(300);
+    // Let go, the box goes, and the changed number is brighter than it was.
+    const set = await look();
+    expect(set.ring).toBe(false);
+    expect(set.colour).not.toBe(rest.colour);
+    // The longest there are: a spread's five places, and the offset wheel's sign and four.
+    for (const longest of ["0.00825", "-0.4995"]) {
+      await typeIn(page, longest);
+      expect(await page.eval(`${EXPOSURE}.scrollWidth <= ${EXPOSURE}.clientWidth`)).toBe(true);
+    }
+  }, 30_000);
+
+  test("the arrows go along a row of choices, and a control that shuts takes no more keys", async () => {
+    const page = await open("t2");
+    const focused = () => page.eval<string>("document.activeElement.textContent");
+    await page.click("Curves", '#dock-panel [role="tab"]');
+    await page.click("Red", "#dock-panel [aria-label=Curve] button");
+    await page.eval(`document.querySelector('[aria-label="Curve"] [tabindex="0"]').focus()`);
+    expect(await focused()).toBe("Red");
+    await key(page, "ArrowRight");
+    expect(await focused()).toBe("Green");
+    // It's one stop for Tab.
+    await page.key("Tab");
+    expect(await page.eval<string>("document.activeElement.tagName")).toBe("CANVAS");
+
+    // What isn't a curve says so, until Escape puts back what was there.
+    const text = `input[aria-label="Red curve points"]`;
+    await page.type(text, "abc");
+    await page.key("Enter");
+    await page.until(`document.querySelector('#dock-panel [role="alert"]')`);
+    await page.eval(`document.querySelector('${text}').focus()`);
+    await key(page, "Escape");
+    await page.until(`!document.querySelector('#dock-panel [role="alert"]')`);
+    expect(await page.eval<string>(`document.querySelector('${text}').value`)).toBe("");
+
+    await page.click("Basic", '#dock-panel [role="tab"]');
+    await page.type("#message", "Make it warmer");
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Send").click()`,
+    );
+    await page.eval(`${SLIDER}.focus()`);
+    await page.until(`${SLIDER}.getAttribute("aria-disabled") === "true"`);
+    expect(await page.eval<boolean>(`document.activeElement === ${SLIDER}`)).toBe(true);
+    await key(page, "ArrowRight");
+    await Bun.sleep(200);
+    expect(await page.eval<string>(`${SLIDER}.getAttribute("aria-valuenow")`)).toBe("0");
+  }, 30_000);
+
+  test("Shot in is picked from a list, and None clears the look", async () => {
+    const page = await open("t2");
+    const picked = (name: string) =>
+      page.until(
+        `document.querySelector('#dock-panel [aria-label="Look"] [aria-pressed="true"]')?.textContent === "${name}"`,
+      );
+    await picked("None");
+    await page.eval(`(() => {
+      const s = document.querySelector('#dock-panel select[aria-label="Shot in"]');
+      s.value = "slog3";
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await page.click("Warm film", "#dock-panel button");
+    await picked("Warm film");
+    await page.click("None", "#dock-panel button");
+    await picked("None");
+    await saveGrade(page);
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect(await ops(page)).toEqual([{ op: "grade", id: "c1", grade: { input: "slog3" } }]);
+  }, 30_000);
 });

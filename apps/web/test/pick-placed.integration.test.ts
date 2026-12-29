@@ -14,7 +14,8 @@ import { buildPage, launch, removeDir } from "./browser.ts";
 const root = mkdtempSync(join(tmpdir(), "web-placed-"));
 afterAll(() => removeDir(root));
 
-const PANEL = `document.querySelector('#review-panel')`;
+/** The side panel and the dock, whose timeline this is. */
+const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const TITLE = `${PANEL}.querySelector('[data-mark="text"]')`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a placed text (integration)", () => {

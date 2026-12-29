@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { limitSentence } from "@/lib/usage";
 import { cn } from "@/lib/utils";
+import { AgentLogo } from "./agent-logo";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { ModelSection, ProjectSection, UsageSection } from "./usage";
@@ -163,7 +164,9 @@ function Agent({ agent: a }: { agent: AgentStatus }) {
   return (
     <li className="rounded-lg border bg-card px-3 py-2.5 text-sm" data-agent={a.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-medium">{a.name}</span>
+        <span className="flex items-center gap-2 font-medium">
+          <AgentLogo id={a.id} /> {a.name}
+        </span>
         {a.ready ? (
           <span className="flex items-center gap-1">
             <CircleCheck className="size-4 text-success" aria-hidden /> Installed

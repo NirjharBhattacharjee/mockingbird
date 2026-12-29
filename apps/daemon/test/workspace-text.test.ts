@@ -56,7 +56,7 @@ test("an x outside the picture, a size past four and a missing font are each ref
     ],
     [
       { font: "No Such Font" },
-      "That font isn't one the video can use, so nothing was changed. Pick one from the list, or bring it into the library.",
+      "That font isn't one the video can use, so nothing was changed. Pick one from the list, or add it to Files.",
     ],
   ];
   for (const [op, error] of cases) {

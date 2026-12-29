@@ -1,10 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { allText, type Page, versionsIn } from "./browser.ts";
+import { allText, type Page, startChanges, versionsIn } from "./browser.ts";
 
 /**
- * The video panel's parts, as the page's browser tests of changes by hand
- * find and drive them. With MOCKINGBIRD_SHOTS set to a folder, `shot` saves
+ * The video's parts, as the page's browser tests of changes by hand find and
+ * drive them. With MOCKINGBIRD_SHOTS set to a folder, `shot` saves
  * a screenshot there.
  */
 
@@ -15,11 +15,15 @@ export const shot = async (page: Page, name: string) => {
   await page.shot(join(shots, `${name}.png`));
 };
 
-export const PANEL = `document.querySelector('#review-panel')`;
+/** What holds the side panel, with the player and the versions, and the dock, with the timeline. */
+export const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 export const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
 export const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 export const panelText = (page: Page) => page.eval<string>(allText(PANEL));
-export const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
+export const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 /** The clips' names, in the order they play. */
 export const clips = (page: Page) =>
   page.eval<string[]>(
@@ -34,10 +38,10 @@ export const hand = (name: string) => q(`[data-hand="${name}"]`);
 export const focused = (page: Page) =>
   page.eval<string>(`document.activeElement?.dataset.hand ?? ""`);
 
-/** Opens the rows and waits for them. */
+/** Waits for the timeline's rows, opening them where they aren't always: in the narrow side panel. */
 export async function rows(page: Page) {
   await page.until(q('[data-row="Clips"] button'));
-  await page.click("All rows", "#review-panel button");
+  await page.eval(`${q('[data-rows][aria-expanded="false"]')}?.click()`);
   await page.until(q('[data-row="Captions"]'));
 }
 
@@ -57,7 +61,7 @@ export async function press(page: Page, name: string) {
 export async function fill(page: Page, name: string, value: string) {
   await page.until(`${hand(name)} && !${hand(name)}.disabled`);
   await page.eval(`${hand(name)}.select()`);
-  await page.type(`#review-panel [data-hand="${name}"]`, value);
+  await page.type(`[data-hand="${name}"]`, value);
   await page.eval(
     `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );
@@ -67,14 +71,16 @@ export async function fill(page: Page, name: string, value: string) {
 export const saved = (page: Page, before: number) =>
   page.until(`${versionsIn(PANEL)} === ${before + 1}`);
 
-/** Shows the Review tab's History (#666), whether or not the tab is the one in sight. */
-export const history = (page: Page) =>
-  page.eval(
+/** Shows the Changes tab's History (#666), whether or not the tab is the one in sight. */
+export const history = async (page: Page) => {
+  await startChanges(page);
+  await page.eval(
     `[...document.querySelectorAll("#review-panel button")].find((b) => b.textContent === "History").click()`,
   );
+};
 
 /** Opens the conversation called `title` from the sidebar. */
 export const go = (page: Page, title: string) =>
   page.eval(
-    `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+    `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span > span")?.innerText === ${JSON.stringify(title)}).click()`,
   );

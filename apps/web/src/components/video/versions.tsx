@@ -1,6 +1,15 @@
 import type { Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { CircleCheck, History } from "lucide-react";
-import { type KeyboardEvent, memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/lib/context";
 import { useRefocus } from "@/lib/layout";
 import { useNow } from "@/lib/use-now";
@@ -25,7 +34,7 @@ export const MISSING =
 /** What the keep dialog says of the project's other videos (#987). */
 const OTHERS = "Videos this thread didn't change stay as they are.";
 
-/** What Review says of the videos this thread kept once that the project has another edit of now, or none (#1048). */
+/** What Changes says of the videos this thread kept once that the project has another edit of now, or none (#1048). */
 function leaves({ left = [], gone = [] }: ThreadVideo) {
   const all = (names: string[]) =>
     new Intl.ListFormat("en").format(names.map((name) => name || "the files outside any video"));
@@ -42,7 +51,7 @@ const VIEWS = ["changes", "history"] as const;
 type View = (typeof VIEWS)[number];
 
 /**
- * The Review tab (#666): What changed, a row for each thing keeping would change in the video,
+ * The Changes tab (#666): What changed, a row for each thing keeping would change in the video,
  * and History, the versions with neighbours of one name folded, each with a way back. Keep this
  * version sits under both. It doesn't read the editor, so the player's time passing doesn't
  * draw it again.
@@ -101,9 +110,12 @@ export const Versions = memo(function Versions(props: {
   const kept = useRef(false);
   const from = useRef<number>(undefined);
   const list = useRef<HTMLDivElement>(null);
-  useRefocus(!!video.canKeep, () =>
-    kept.current && !video.canKeep ? document.getElementById(`${id}-${view}`) : null,
-  );
+  // Not useRefocus: nothing has the keyboard while it's being kept, with the question shut.
+  useLayoutEffect(() => {
+    if (video.canKeep || !kept.current) return;
+    kept.current = false;
+    if (document.activeElement === document.body) document.getElementById(`${id}-${view}`)?.focus();
+  }, [video.canKeep, id, view]);
   // The first of the rows that came, or the last when they only lengthened its fold.
   useRefocus(more, () =>
     from.current === undefined
@@ -130,7 +142,7 @@ export const Versions = memo(function Versions(props: {
     // How many versions there are, folded or not, for the page's tests to count.
     // As tall as the tab at least, so the Keep bar is at its foot.
     <div className="flex min-h-full flex-col gap-3" data-versions={video.versions.length}>
-      <h2 className="sr-only">Review</h2>
+      <h2 className="sr-only">Changes</h2>
       <div className="flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="What to show" className="flex rounded-lg bg-muted p-0.5">
           {VIEWS.map((v) => (
