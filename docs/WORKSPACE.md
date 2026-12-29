@@ -16,7 +16,8 @@ comments beside its code.
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use, and its versions in a hidden folder.
 - **Threads.** A conversation with an agent about a video, on its own copy of
-  the edit, so two never overwrite each other.
+  the edit, so two never overwrite each other. Every project's are in one list,
+  each naming its project, with the ones that wait for the user on top.
 - **Versions.** Every save is a version: the user sees before and after as
   stills, can go back to any one, and can keep a thread's as the video's
   current one.

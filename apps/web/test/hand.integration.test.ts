@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch, type Page, versionsIn } from "./browser.ts";
+import { allText, GIT_WORDS, type launch, newThreadIn, type Page, versionsIn } from "./browser.ts";
 import {
   BAR,
   bar,
@@ -488,12 +488,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
 
   test("footage goes on an empty timeline from the library, and a clip clicked opens the rows (#407)", async () => {
     const page = await open({ width: 1440, height: 900 }, "");
-    await page.until(
-      `document.querySelector('nav button[aria-label="New thread in Lisbon interview"]')`,
-    );
-    await page.eval(
-      `document.querySelector('nav button[aria-label="New thread in Lisbon interview"]').click()`,
-    );
+    await newThreadIn(page, "Lisbon interview");
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
     await page.click("Add from the library", "#review-panel button");

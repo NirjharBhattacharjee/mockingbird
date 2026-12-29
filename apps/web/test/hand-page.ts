@@ -76,5 +76,5 @@ export const history = (page: Page) =>
 /** Opens the conversation called `title` from the sidebar. */
 export const go = (page: Page, title: string) =>
   page.eval(
-    `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+    `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span > span")?.innerText === ${JSON.stringify(title)}).click()`,
   );

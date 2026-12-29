@@ -459,6 +459,39 @@ export async function launch(): Promise<{
   return { open, close };
 }
 
+/**
+ * Opens the menu behind the button `button` picks and picks the item whose name or words include
+ * `item`, as the keyboard does: a scripted click opens no menu.
+ */
+export async function pickIn(page: Page, button: string, item: string) {
+  const on = `document.querySelector(${JSON.stringify(button)})`;
+  await page.until(`${on} && !${on}.disabled`);
+  await page.eval(
+    `${on}.focus(), ${on}.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
+  );
+  const found = `[...document.querySelectorAll('[role^="menuitem"]')].find((m) => (m.ariaLabel ?? m.textContent).includes(${JSON.stringify(item)}))`;
+  await page.until(found);
+  await page.eval(`${found}.click()`);
+  await page.until(`!document.querySelector('[role="menu"]')`);
+}
+
+/** Starts a thread in the project called `name`: at once when it's the one showing, else from the menu that asks which. */
+export async function newThreadIn(page: Page, name: string) {
+  const label = JSON.stringify(`New thread in ${name}`);
+  const one = `#sidebar button[aria-label=${label}]`;
+  if (await page.eval<boolean>(`!!document.querySelector(${JSON.stringify(one)})`))
+    return page.click("", one);
+  await pickIn(page, "#sidebar [data-new-thread]", `New thread in ${name}`);
+}
+
+/** Shows one project alone, or every one with "All projects". */
+export const showOnly = (page: Page, name: string) =>
+  pickIn(page, '#sidebar button[aria-label^="Showing "]', name);
+
+/** The open thread's row in the list, when it's in the project called `name`. */
+export const openIn = (name: string) =>
+  `document.querySelector("#sidebar [aria-current=page]")?.innerText.includes(${JSON.stringify(name)})`;
+
 /** Text a user could read that names a git idea. */
 export const GIT_WORDS = /\b(commit|branch|merge|sha|worktree|repository)\b/i;
 

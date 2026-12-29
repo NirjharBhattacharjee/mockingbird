@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { GIT_WORDS, type launch, type Page } from "./browser.ts";
+import { GIT_WORDS, type launch, type Page, showOnly } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -67,6 +67,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
   const library = async (page: Page, name: string, phone = false) => {
     if (phone)
       await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
+    await showOnly(page, name);
     // Focused first, as a click or the keyboard leaves it, so closing can put focus back.
     const button = `document.querySelector('nav button[aria-label="Library of ${name}"]')`;
     await page.eval(`${button}.focus(), ${button}.click()`);

@@ -6,7 +6,7 @@
  * this is the file reading and ffmpeg.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { GRADE_DEFAULTS, type Grade, LUT_NAME } from "@mockingbird/grade";
 import { cube, parseCube } from "@mockingbird/grade/bake";
 import {
@@ -27,7 +27,8 @@ import { spawn } from "@mockingbird/motion/children";
 import { LOOKS, userLuts } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
 import { png } from "../png.ts";
-import { lutPath, saveLut } from "./library.ts";
+import { requireFile } from "../runtime.ts";
+import { listLuts, lutPath, saveLut } from "./library.ts";
 
 const run = async (args: string[], what: string) => {
   const proc = spawn(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...args], {
@@ -189,4 +190,58 @@ export function haldFile(path: string, level = 8): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, rgbPng(haldIdentity(level), level ** 3));
   return path;
+}
+
+/** What `color_lut` was asked for. An argument that can be wrong is only looked at by the `op` that needs it. */
+export type LutJob = {
+  op: string;
+  path: string;
+  name?: string;
+  grade?: () => Grade;
+  format: unknown;
+  size: () => number;
+  force: boolean;
+  level: () => number;
+};
+
+/** `color_lut`'s four jobs, and what each replies. */
+export async function lutJob(job: LutJob): Promise<object> {
+  const { op, format } = job;
+  const needPath = () => {
+    if (!job.path) throw new Error(`${op} needs a \`path\`.`);
+    return resolve(job.path);
+  };
+  switch (op) {
+    case "list":
+      return { luts: listLuts(), folder: userLuts() };
+    case "import": {
+      const r = await importFile(requireFile(needPath(), "File"), job.name);
+      return r.kind === "lut"
+        ? { ...r, use: `{name: "grade", lut: "${r.name}"}, with lutMix to take some back` }
+        : {
+            ...r,
+            use: "each one's settings in a clip's grade effect: edit {op:'set', id, effects:[..., {name:'grade', ...settings}]}",
+          };
+    }
+    case "export": {
+      if (format !== "cube" && format !== "cdl")
+        throw new Error("export needs `format`: cube or cdl.");
+      if (!job.grade) throw new Error("export needs the `grade` to write.");
+      const done = exportGrade(job.grade(), needPath(), format, {
+        size: job.size(),
+        force: job.force,
+      });
+      return { wrote: done.path, ...(done.left.length ? { left_out: done.left } : {}) };
+    }
+    case "hald": {
+      const level = job.level();
+      return {
+        wrote: haldFile(needPath(), level),
+        level,
+        how: "Grade this image in another app with the look you want, save it as a PNG at the same size with no scaling or compression artefacts, then `import` it.",
+      };
+    }
+    default:
+      throw new Error("op must be list, import, export or hald.");
+  }
 }

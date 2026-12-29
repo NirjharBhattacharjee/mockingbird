@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { launch } from "./browser.ts";
+import { type launch, showOnly } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -27,9 +27,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library's rows (integ
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
-    await page.eval(
-      `document.querySelector('nav button[aria-label="Library of Lisbon interview"]').click()`,
-    );
+    await showOnly(page, "Lisbon interview");
+    await page.click("", 'nav button[aria-label="Library of Lisbon interview"]');
     await page.until(`${LIB}?.querySelector("[data-group]")`);
     await page.eval(`(() => {
       const files = new DataTransfer();
