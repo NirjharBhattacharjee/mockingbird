@@ -142,17 +142,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       expect(await gradeSaved()).toEqual({ name: "grade", input: "slog3", look: "warm-film" });
       await shot("colour-engine-3-look.png");
 
-      // The gain wheel dragged towards red, then saved.
-      await page.click("Wheels", '#dock-panel [role="tab"]');
+      // Gain's puck dragged up, to red, then saved.
+      await page.click("Hex", '#dock-panel [role="tab"]');
       await page.until(`document.querySelector('[data-wheel="gain"]')`);
       const at = await centre(page, '[data-wheel="gain"]');
       await page.mouse("move", at.x, at.y);
       await page.mouse("down", at.x, at.y);
-      for (const dx of [10, 20, 30, 40]) await page.mouse("move", at.x + dx, at.y);
-      await page.mouse("up", at.x + 40, at.y);
+      for (const dy of [10, 20, 30, 40]) await page.mouse("move", at.x, at.y - dy);
+      await page.mouse("up", at.x, at.y - 40);
       await saveGrade(page);
       await page.until(IDLE, 20_000);
-      await page.until(`!!document.querySelector('[aria-label="Gain red"]')`);
       const wheel = await gradeSaved();
       expect(wheel.gainR).toBeGreaterThan(1);
       expect(wheel.look).toBe("warm-film");
@@ -161,10 +160,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       // After a reload the grade comes back in `Bar.grade`, from the engine's project file.
       await page.eval("window.old = true; location.reload()");
       await page.until(`!window.old && document.querySelector("#dock-panel [role=tab]")`, 20_000);
-      await page.click("Wheels", '#dock-panel [role="tab"]');
-      await page.until(`document.querySelector('[aria-label="Gain red"]')`);
+      await page.click("Hex", '#dock-panel [role="tab"]');
       await page.until(
-        `document.querySelector('[aria-label="Gain red"]').value === "${wheel.gainR}"`,
+        `document.querySelector('[data-wheel="gain"]')?.getAttribute("aria-valuetext").startsWith("R ${wheel.gainR},")`,
       );
       const thumb = await page.eval<string>(
         `document.querySelector("#dock-panel [aria-label='Clips'] [data-bar]").style.backgroundImage`,

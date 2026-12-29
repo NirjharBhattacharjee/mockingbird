@@ -1,11 +1,31 @@
-import { GRADE_RANGES, type Grade } from "@mockingbird/wire";
-import { type KeyboardEvent, useEffect, useRef } from "react";
-import { puckOf, puckToRgb, round, type WheelName, wheelAt } from "@/lib/grade";
+import type { Grade } from "@mockingbird/wire";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type Point,
+  puckOf,
+  WHEELS,
+  type WheelName,
+  wheelAt,
+  ZONE_WHEELS,
+  zoneAt,
+  zonePuck,
+} from "@/lib/grade";
+import {
+  asked,
+  CELL,
+  CENTRES,
+  createHive,
+  DRAWN,
+  EDGE,
+  HEIGHT,
+  SIDE,
+  shown,
+  WIDE,
+  WIDTH,
+} from "@/lib/hive";
+import { type Palette, painter, paletteAt } from "@/lib/hive-paint";
 import { cn } from "@/lib/utils";
-import { Slider } from "./slider";
 
-/** The most a wheel is across, and what its disc is painted at; narrower, it shrinks to its column. */
-export const SIZE = 124;
 export const NAMES: Record<WheelName, string> = {
   lift: "Lift",
   gamma: "Gamma",
@@ -13,205 +33,325 @@ export const NAMES: Record<WheelName, string> = {
   offset: "Offset",
 };
 
-/** The hue wheel itself, drawn once: each point is the colour its puck would push towards. */
-function paintWheel(canvas: HTMLCanvasElement) {
-  const px = SIZE * devicePixelRatio;
-  canvas.width = canvas.height = px;
-  const c = canvas.getContext("2d");
-  if (!c) return;
-  const img = c.createImageData(px, px);
-  const r0 = px / 2;
-  for (let y = 0; y < px; y++) {
-    for (let x = 0; x < px; x++) {
-      const dx = (x - r0) / r0;
-      const dy = (r0 - y) / r0;
-      const d = Math.hypot(dx, dy);
-      if (d > 1) continue;
-      const [r, g, b] = puckToRgb(dx, dy);
-      const i = (y * px + x) * 4;
-      const k = 0.62 * Math.min(1, d) ** 0.8;
-      img.data[i] = (0.36 + r * k) * 255;
-      img.data[i + 1] = (0.36 + g * k) * 255;
-      img.data[i + 2] = (0.36 + b * k) * 255;
-      // A soft rim rather than a jagged one.
-      img.data[i + 3] = Math.min(1, (1 - d) * r0) * 255;
-    }
-  }
-  c.putImageData(img, 0, 0);
-}
+/** The seven hexagons, in the honeycomb's order: what each is called and the settings its puck moves. */
+const HEXAGONS: {
+  id: string;
+  name: string;
+  puck: (g: Grade) => Point;
+  at: (x: number, y: number, g: Grade) => Partial<Grade>;
+  /** Said to a screen reader: the settings in words. */
+  said: (g: Grade) => string;
+}[] = [
+  ...WHEELS.map((w) => ({
+    id: w,
+    name: NAMES[w],
+    puck: (g: Grade) => puckOf(g, w),
+    at: (x: number, y: number, g: Grade) => wheelAt(w, x, y, g),
+    said: (g: Grade) => (["R", "G", "B"] as const).map((c) => `${c} ${g[`${w}${c}`]}`).join(", "),
+  })),
+  ...ZONE_WHEELS.map((w) => ({
+    id: w.name.toLowerCase(),
+    name: w.name,
+    puck: (g: Grade) => zonePuck(g, w),
+    at: (x: number, y: number) => zoneAt(w, x, y),
+    said: (g: Grade) => `a ${g[w.a]}, b ${g[w.b]}`,
+  })),
+];
+
+/** The system's crosshair, as thin and as small as the puck's. */
+const CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13'><path d='M6.5 1v11M1 6.5h11' stroke='#0b0b10' stroke-opacity='.7' stroke-width='2.4'/><path d='M6.5 1.5v10M1.5 6.5h10' stroke='#fff'/></svg>",
+)}") 6 6, crosshair`;
+
+const CORNERS = [30, 90, 150, 210, 270, 330].map((d) => (d * Math.PI) / 180);
+/** A hexagon's corners `r` from the middle of a box, as `at` writes each. */
+const corners = (at: (x: number, y: number) => string, r = 1) =>
+  CORNERS.map((a) => at(Math.cos(a) * r, Math.sin(a) * r)).join(",");
+/** What can be pressed of a hexagon's box: its pixels, so a press in the gap between two does nothing. */
+const PRESSED = `polygon(${corners(
+  (x, y) => `${50 + (x * 100 * SIDE) / WIDE}% ${50 + y * 50}%`,
+  DRAWN,
+)})`;
+/** Its focus ring, in the gap round it. */
+const RING = corners((x, y) => `${(x * SIDE).toFixed(2)},${(y * SIDE).toFixed(2)}`);
+
+/** Its width with nothing round it, at full size, and the most it's drawn at in a page of one column. */
+const FULL = 4 * WIDE;
+const MOST = 400;
+/** The line the top row's names are on (`Section` has the same), and the bottom row's under it. */
+const LINE = 26;
 
 /**
- * A colour wheel's disc and puck, for any pair of settings: drag the puck (Shift for fine),
- * double-click to centre it, or use the arrows (Shift by ten steps, Alt by a tenth). `x` and `y`
- * are where it sits, the rim at 1, and `onMove` is told where it's put, kept inside the disc.
+ * How many of the screen's pixels one of the honeycomb's takes, in a box `width` across. Whole
+ * ones, so every pixel is as sharp and as big as the next.
  */
-export function Puck(props: {
-  label: string;
-  /** What the page's tests and styles call it. */
-  name: string;
-  x: number;
-  y: number;
-  /** Said to a screen reader: the settings in words. */
-  said: string;
-  paint: (canvas: HTMLCanvasElement) => void;
-  onMove: (x: number, y: number) => void;
-  onReset: () => void;
+const cellIn = (width: number) =>
+  Math.max(1, Math.floor(((Math.min(width, MOST) + 0.01) * devicePixelRatio * CELL) / FULL));
+
+/**
+ * The seven colour controls of the Hex page as one honeycomb, drawn on one canvas (`lib/hive.ts`):
+ * Lift, Gamma, Gain and Offset, with Shadows, Midtones and Highlights nested under them. In each,
+ * drag the puck towards a colour to add it (Shift for fine), double-click to centre it, or use
+ * the arrows (Shift by ten steps, Alt by a tenth). Red is at the top, as on the vectorscope.
+ */
+export function Honeycomb(props: {
+  g: Grade;
+  onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
 }) {
-  const { x, y } = props;
+  const { g, disabled } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const comb = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number; px: number; py: number; fine: boolean } | null>(null);
-  const { paint } = props;
+  const [hive] = useState(createHive);
+  const [fit, setFit] = useState({ cell: CELL * devicePixelRatio, ratio: devicePixelRatio });
+  const size = useRef(fit);
+  size.current = fit;
+  const wake = useRef(() => {});
+  /** The puck being dragged: where it and the pointer were when the drag, or its fine part, began. */
+  const drag = useRef<{ x: number; y: number; from: Point; fine: boolean } | null>(null);
+  const scale = fit.cell / fit.ratio / CELL;
+
+  // Draws while something moves, sixty times a second whatever the screen does, and then stops.
   useEffect(() => {
-    if (canvas.current) paint(canvas.current);
-  }, [paint]);
-  const to = (a: number, b: number) => {
-    const d = Math.hypot(a, b);
-    if (d > 1) props.onMove(a / d, b / d);
-    else props.onMove(a, b);
+    const cv = canvas.current;
+    if (!cv) return;
+    const paint = painter(cv);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    let palette: Palette | undefined;
+    let asleep = true;
+    let frame = 0;
+    let last = 0;
+    const draw = (now: number) => {
+      if (now - last < 12) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      last = now;
+      palette ??= paletteAt(cv);
+      asleep = !hive.step(now, calm.matches);
+      paint(hive, palette, size.current.cell, size.current.ratio);
+      if (!asleep) frame = requestAnimationFrame(draw);
+    };
+    wake.current = () => {
+      if (!asleep) return;
+      asleep = false;
+      frame = requestAnimationFrame(draw);
+    };
+    const themed = () => {
+      palette = undefined;
+      wake.current();
+    };
+    // The second is the end of a theme's fade, when the ground behind it has its new colour.
+    const seen = new MutationObserver(themed);
+    seen.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-theming"],
+    });
+    dark.addEventListener("change", themed);
+    return () => {
+      cancelAnimationFrame(frame);
+      seen.disconnect();
+      dark.removeEventListener("change", themed);
+      wake.current = () => {};
+    };
+  }, [hive]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const [cell, ratio] = [cellIn(el.clientWidth), devicePixelRatio];
+      setFit((was) => (was.cell === cell && was.ratio === ratio ? was : { cell, ratio }));
+    };
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    // Another screen, or the page zoomed: as wide as before, with other pixels.
+    addEventListener("resize", measure);
+    return () => {
+      seen.disconnect();
+      removeEventListener("resize", measure);
+    };
+  }, []);
+
+  // What the grade says is what shows, but for the one being dragged, which is with the pointer.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new size is drawn again too.
+  useEffect(() => {
+    HEXAGONS.forEach((h, k) => {
+      if (k !== hive.held()) hive.pucks[k] = shown(k, h.puck(g));
+    });
+    wake.current();
+  }, [hive, g, fit]);
+
+  const at = (e: { clientX: number; clientY: number }): Point => {
+    const b = comb.current?.getBoundingClientRect();
+    return b ? [(e.clientX - b.left) / scale, (e.clientY - b.top) / scale] : [0, 0];
   };
-  const fromPointer = (cx: number, cy: number, fine: boolean) => {
-    const box = canvas.current?.getBoundingClientRect();
-    if (!box) return;
-    const r = box.width / 2;
+  /** Puts hexagon `k`'s puck where it's asked for, held to the hexagon, and sends its settings. */
+  const put = (k: number, to: Point) => {
+    const h = HEXAGONS[k];
+    if (!h) return;
+    const puck = asked(k, to);
+    hive.pucks[k] = shown(k, puck);
+    props.onLive(h.at(...puck, g));
+    wake.current();
+  };
+  const follow = (k: number, e: PointerEvent) => {
     const d = drag.current;
-    if (fine && d) to(d.px + (cx - d.x) / r / 10, d.py - (cy - d.y) / r / 10);
-    else to((cx - box.left - r) / r, (box.top + r - cy) / r);
+    if (!d) return;
+    const [x, y] = at(e);
+    if (d.fine) {
+      const [u, v] = d.from;
+      return put(k, [u + (x - d.x) / SIDE / 10, v - (y - d.y) / SIDE / 10]);
+    }
+    const [cx, cy] = CENTRES[k] as Point;
+    const to: Point = [(x - cx) / SIDE, (cy - y) / SIDE];
+    // Near enough to the middle is the middle.
+    put(k, Math.hypot(...to) < 0.05 ? [0, 0] : to);
   };
-  const key = (e: KeyboardEvent) => {
-    const by = 0.02 * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
-    const moves: Record<string, [number, number]> = {
+  const start = (k: number, e: PointerEvent) => {
+    const [x, y] = at(e);
+    drag.current = { x, y, from: hive.pucks[k] as Point, fine: e.shiftKey };
+  };
+  const reset = (k: number) => {
+    hive.burst(k, performance.now());
+    put(k, [0, 0]);
+  };
+  const key = (k: number, e: KeyboardEvent) => {
+    const by = 0.02 * EDGE * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+    const moves: Record<string, Point> = {
       ArrowRight: [by, 0],
       ArrowLeft: [-by, 0],
       ArrowUp: [0, by],
       ArrowDown: [0, -by],
     };
     const m = moves[e.key];
-    if (m) to(x + m[0], y + m[1]);
-    else if (e.key === "Delete" || e.key === "Backspace") props.onReset();
+    const [u, v] = shown(k, (HEXAGONS[k] as (typeof HEXAGONS)[number]).puck(g));
+    if (m) put(k, [u + m[0], v + m[1]]);
+    else if (e.key === "Delete" || e.key === "Backspace") reset(k);
     else return;
     e.preventDefault();
   };
-  const moved = Math.hypot(x, y) > 0.001;
+
+  // The box the canvas fills, a glow's width wider than the honeycomb on every side.
+  const top = Math.round(LINE - ((CENTRES[0] as Point)[1] - SIDE) * scale);
+  const end = top + ((CENTRES[6] as Point)[1] + SIDE) * scale;
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset's own box can't be sized like this.
     <div
-      role="slider"
-      tabIndex={props.disabled ? -1 : 0}
-      aria-label={props.label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(Math.hypot(x, y) * 100)}
-      aria-valuetext={props.said}
-      aria-disabled={props.disabled}
-      title={`${props.label}: drag the dot, Shift for fine, double-click to centre`}
-      data-wheel={props.name}
-      className={cn(
-        "relative aspect-square w-full cursor-crosshair touch-none rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
-        props.disabled && "pointer-events-none opacity-50",
-      )}
-      style={{ maxWidth: SIZE }}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
-        if (!e.shiftKey) fromPointer(e.clientX, e.clientY, false);
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d) return;
-        if (e.shiftKey !== d.fine) {
-          drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
-        } else fromPointer(e.clientX, e.clientY, e.shiftKey);
-      }}
-      // Let go, or taken away: the system cancels a touch without a pointerup (#956).
-      onLostPointerCapture={() => {
-        if (!drag.current) return;
-        drag.current = null;
-        props.onCommit();
-      }}
-      onDoubleClick={() => {
-        props.onReset();
-        props.onCommit();
-      }}
-      onKeyDown={key}
-      onKeyUp={(e) => {
-        if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
-      }}
+      ref={box}
+      role="group"
+      aria-label="Colour"
+      className="relative min-w-0"
+      style={{ height: Math.round(end) + 14 }}
     >
-      {/* Out of the flow: its pixels are twice its size, which would widen the column. */}
-      <canvas ref={canvas} className="absolute inset-0 size-full rounded-full" aria-hidden />
-      {/* The crosshair at the centre, and a ring for half way. */}
-      <span
-        className="pointer-events-none absolute inset-[25%] rounded-full border border-white/15"
-        aria-hidden
-      />
-      <span
-        className="pointer-events-none absolute top-1/2 left-1/2 h-px w-3 -translate-1/2 bg-white/40"
-        aria-hidden
-      />
-      <span
-        className="pointer-events-none absolute top-1/2 left-1/2 h-3 w-px -translate-1/2 bg-white/40"
-        aria-hidden
-      />
-      <span
-        className={cn(
-          "pointer-events-none absolute size-3.5 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.5)]",
-          moved ? "bg-white/30" : "bg-transparent",
-        )}
-        style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%` }}
-        aria-hidden
-      />
-    </div>
-  );
-}
-
-/**
- * One of the four colour wheels. Drag the puck to push the picture's colour
- * that way. The master slider sets the three channels together; each one's
- * number is under Numbers (`numbers.tsx`).
- */
-export function Wheel(props: {
-  name: WheelName;
-  g: Grade;
-  onLive: (p: Partial<Grade>) => void;
-  onCommit: () => void;
-  disabled?: boolean;
-}) {
-  const { name, g } = props;
-  const [x, y] = puckOf(g, name);
-  // Centred, the colour goes and a brightness move on all three channels stays.
-  const reset = () => props.onLive(wheelAt(name, 0, 0, g));
-  const said = (["R", "G", "B"] as const).map((c) => `${c} ${g[`${name}${c}`]}`).join(", ");
-
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-1.5">
-      <span className="text-(length:--text-label) font-medium text-muted-foreground">
-        {NAMES[name]}
-      </span>
-      <Puck
-        label={`${NAMES[name]} wheel`}
-        name={name}
-        x={x}
-        y={y}
-        said={said}
-        paint={paintWheel}
-        onMove={(a, b) => props.onLive(wheelAt(name, a, b, g))}
-        onReset={reset}
-        onCommit={props.onCommit}
-        disabled={props.disabled}
-      />
-      <div className="@container w-full">
-        <Slider
-          bare
-          label={`${NAMES[name]} master`}
-          range={GRADE_RANGES[`${name}M`]}
-          value={g[`${name}M`]}
-          disabled={props.disabled}
-          onLive={(v) => props.onLive({ [`${name}M`]: round(`${name}M`, v) } as Partial<Grade>)}
-          onCommit={props.onCommit}
-        />
+      <div
+        ref={comb}
+        className={cn("absolute left-1/2 -translate-x-1/2", disabled && "opacity-50")}
+        style={{ top, width: WIDTH * scale, height: HEIGHT * scale }}
+        onPointerMove={(e) => {
+          if (disabled) return;
+          hive.over(...at(e));
+          wake.current();
+        }}
+        onPointerLeave={() => {
+          hive.leave();
+          wake.current();
+        }}
+      >
+        <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
+        {HEXAGONS.map((h, k) => {
+          const [cx, cy] = CENTRES[k] as Point;
+          const [x, y] = h.puck(g);
+          const far = Math.min(100, Math.round(Math.hypot(x, y) * 100));
+          return (
+            <div key={h.id} className="contents">
+              <div
+                role="slider"
+                tabIndex={disabled ? -1 : 0}
+                aria-label={`${h.name} colour`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={far}
+                aria-valuetext={h.said(g)}
+                aria-disabled={disabled}
+                title={`${h.name} colour: drag towards a colour, Shift for fine, double-click to centre`}
+                data-wheel={h.id}
+                className={cn(
+                  "peer absolute -translate-1/2 touch-none outline-none",
+                  disabled && "pointer-events-none",
+                )}
+                style={{
+                  left: cx * scale,
+                  top: cy * scale,
+                  width: WIDE * scale,
+                  height: 2 * SIDE * scale,
+                  clipPath: PRESSED,
+                  cursor: CURSOR,
+                }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  e.currentTarget.style.cursor = "none";
+                  hive.grab(k, ...at(e));
+                  start(k, e);
+                  if (!e.shiftKey) follow(k, e);
+                  wake.current();
+                }}
+                onPointerMove={(e) => {
+                  const d = drag.current;
+                  if (!d || disabled) return;
+                  if (e.shiftKey !== d.fine) start(k, e);
+                  else follow(k, e);
+                }}
+                // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+                onLostPointerCapture={(e) => {
+                  e.currentTarget.style.cursor = CURSOR;
+                  if (!drag.current) return;
+                  drag.current = null;
+                  hive.drop(performance.now());
+                  wake.current();
+                  props.onCommit();
+                }}
+                onDoubleClick={() => {
+                  reset(k);
+                  props.onCommit();
+                }}
+                onKeyDown={(e) => key(k, e)}
+                onKeyUp={(e) => {
+                  if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
+                }}
+              />
+              <svg
+                viewBox={`${-WIDE / 2} ${-SIDE} ${WIDE} ${2 * SIDE}`}
+                className="pointer-events-none absolute -translate-1/2 overflow-visible fill-none stroke-2 stroke-ring opacity-0 peer-focus-visible:opacity-100"
+                style={{
+                  left: cx * scale,
+                  top: cy * scale,
+                  width: WIDE * scale,
+                  height: 2 * SIDE * scale,
+                }}
+                aria-hidden
+              >
+                <polygon points={RING} vectorEffect="non-scaling-stroke" />
+              </svg>
+              <span
+                className={cn(
+                  "pointer-events-none absolute -translate-x-1/2 font-medium text-(length:--text-label) transition-colors duration-(--dur-1) peer-focus:text-foreground",
+                  far ? "text-foreground" : "text-muted-foreground",
+                  k > 3 && "leading-none",
+                )}
+                style={{ left: cx * scale, top: (k > 3 ? end + 2 : 0) - top }}
+                aria-hidden
+              >
+                {h.name}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

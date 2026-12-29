@@ -150,12 +150,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
     expect(Number(contrast.left)).toBeGreaterThan(1.8);
     expect(contrast.after).toBe(contrast.left);
 
-    await view(page, "Wheels");
+    await view(page, "Hex");
     const gain = `document.querySelector('[data-wheel="gain"]')`;
-    const wheel = await cancel(
-      gain,
-      `document.querySelector('input[aria-label="Gain red"]')?.value ?? ${gain}.closest("[role=slider]")?.getAttribute("aria-valuetext")`,
-    );
+    const wheel = await cancel(gain, `${gain}.getAttribute("aria-valuetext")`);
+    expect(wheel.left).not.toBe("R 1, G 1, B 1");
     expect(wheel.after).toBe(wheel.left);
 
     await view(page, "Curves");
