@@ -110,7 +110,8 @@ option, its range and its default, and that list is the one to go by
 - **Progress.** A call with a `progressToken` gets `notifications/progress`.
   `render` counts from 0 to 1, and `transcribe` in seconds of sound heard. A
   call that waits for another video on the computer to finish says so, with no
-  `total`, at once and every 30 seconds ([Render pipeline](./RENDER.md)).
+  `total`, at once and every 30 seconds, and says when it starts
+  ([Render pipeline](./RENDER.md)).
 - **`status`** says what's wrong in three fields: `transcriptionModelError`,
   `chromeMissing` and `whisperServerError`. `whisperServerPending` means
   whisper-server was only slow to answer; `mockingbird doctor` waits longer.

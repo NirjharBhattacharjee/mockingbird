@@ -128,11 +128,14 @@ test("a draft waiting for another video says so until it's under way (#1360)", a
   making.start("t1", "/nowhere", video);
   await until(() => started.length === 1);
   const about = { type: "render", thread: "t1", video: "Film" } as const;
-  started[0]?.waiting?.();
-  started[0]?.waiting?.(); // the engine says it again every half a minute
+  started[0]?.waiting?.(true);
+  started[0]?.waiting?.(true); // the engine says it again every half a minute
   expect(said).toEqual([about, { ...about, waiting: true }]);
   // A page opened now is told too.
   expect(making.rendering("t1")).toEqual({ video: "Film", waiting: true });
+  // Before its first fraction, which can be a minute later: a 4K source is made small first.
+  started[0]?.waiting?.(false);
+  expect(said.slice(2)).toEqual([about]);
   started[0]?.progress(0.1);
   expect(said.at(-1)).toEqual({ ...about, fraction: 0.1 });
   expect(making.rendering("t1")).toEqual({ video: "Film", fraction: 0.1 });

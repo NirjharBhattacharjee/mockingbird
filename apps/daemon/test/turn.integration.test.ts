@@ -120,8 +120,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         send({ id, method: "tools/call", params });
         return id;
       };
+      const answered = (id: number) => said.some((m) => m.id === id);
       const reply = async (id: number, ms = 100_000) => {
-        await until(() => said.some((m) => m.id === id), ms);
+        await until(() => answered(id), ms);
         const result = said.find((m) => m.id === id)?.result;
         const text = result?.content[0]?.text ?? "";
         if (!result || result.isError) throw new Error(text || "no result");
@@ -131,7 +132,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         said.flatMap((m) => (m.method === "notifications/progress" && m.params ? [m.params] : []));
       const waits = () => progress().some((p) => p.message === WAITING);
       const works = () => progress().some((p) => p.total && p.progress > 0);
-      return { proc, send, call, reply, progress, waits, works };
+      return { proc, send, call, answered, reply, progress, waits, works };
     };
     async function until(check: () => boolean, ms = 30_000) {
       const end = Date.now() + ms;
@@ -140,9 +141,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         await Bun.sleep(10);
       }
     }
-    /** Programs that have `name`, one of the files, open: `ps` has their whole command line. */
+    /** Whether an ffmpeg has `name`, one of the files, open: `ps` has its whole command line. */
     const using = (name: string) =>
-      Bun.spawnSync(["pgrep", "-f", file(name)])
+      Bun.spawnSync(["pgrep", "-f", `ffmpeg .*${file(name)}`])
         .stdout.toString()
         .trim() !== "";
     /** A draft, so it's encoded. */
@@ -158,15 +159,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       const second = b.call("render", cut("two.mp4", 5));
       await until(b.waits);
       expect(b.works()).toBe(false);
-      let ended = false;
-      const done = a.reply(first).then(() => {
-        ended = true;
-      });
-      while (!ended) {
-        expect(using("two.mp4") && !ended).toBe(false);
-        await Bun.sleep(20);
-      }
-      await done;
+      // The first can still have its answer to give once its place is free, so what's looked at is
+      // whether both are at work: when the second's is there, the first's has gone.
+      await until(() => {
+        if (using("two.mp4")) expect(using("one.mp4")).toBe(false);
+        return b.answered(second);
+      }, 100_000);
+      expect(await a.reply(first)).toContain("one-");
       expect(await b.reply(second)).toContain("two-");
       const at = b.progress().map((p) => p.progress);
       expect(at).toEqual([...new Set(at)].sort((x, y) => x - y));
@@ -186,6 +185,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         if (performance.now() - asked > 20_000) throw new Error("timed out");
         if (!gone && !using("one.mp4")) gone = performance.now() - asked;
         if (!began && using("two.mp4")) began = performance.now() - asked;
+        await Bun.sleep(10);
       }
       console.log(
         `cancelled: gone ${gone.toFixed(0)} ms after, the next began ${began.toFixed(0)}`,

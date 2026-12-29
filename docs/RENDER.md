@@ -89,7 +89,7 @@ and now 3 of 54.
 
 **Heavy jobs take turns (#1360).** A render, a page drawn in Chrome and speech being heard each
 take a place (`src/turn.ts`), and every engine on the computer shares the places: one with 16 GB or
-less, two with 24, three with 32, four from 40. A job that finds none free waits, however long the
+less, two with 24, three with 32, four from 36. A job that finds none free waits, however long the
 others take, and says so in its call's progress. A place is a lock on a small file in
 `~/.mockingbird/turns/`, so the system frees it however its engine ends, and a cancelled job gives
 its up once its programs are gone. A question to the user is asked before a place is taken. Where

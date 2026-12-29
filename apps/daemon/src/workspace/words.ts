@@ -51,14 +51,12 @@ export function captionWords(ctx: Context, ask: AskEngine) {
     const engine = ctx.servers.mockingbird;
     if (!engine) throw new Refuse(500, UNHEARD);
     try {
-      const text = await ask({
-        engine,
-        dir: t.dir,
-        name: "transcribe",
-        args: { project: file, words: true },
-      });
+      const args = { project: file, words: true };
+      // No limit on hearing them, which can take minutes: only on the wait for its turn (#1360).
+      const text = await ask({ engine, dir: t.dir, name: "transcribe", args, waitMs: 30_000 });
       return { words: parseWords(text) };
     } catch (error) {
+      if (error instanceof Refuse) throw error;
       console.error(`mockingbird: a video's words weren't read: ${(error as Error).message}`);
       throw new Refuse(502, UNHEARD);
     }

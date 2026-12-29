@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import type { ToolServer } from "@mockingbird/agents";
 import { killTree } from "@mockingbird/motion/children";
-import { WAITING } from "../turn.ts";
+import { BUSY, WAITING } from "../turn.ts";
+import { Refuse } from "./refuse.ts";
 
 /**
  * One call of an engine tool, made the way an agent makes it: over MCP on a
@@ -30,8 +31,11 @@ export function callTool(o: {
   name: string;
   args: Record<string, unknown>;
   env?: Record<string, string>;
-  /** Hears how far along it is, 0 to 1, under its own token, and when it waits for its turn (#1360). */
-  progress?: { token: string; on(fraction: number): void; waiting?(): void };
+  /**
+   * Hears how far along it is, 0 to 1, under its own token. `waiting` hears, whenever the engine
+   * says anything of it, whether it still waits for its turn (#1360).
+   */
+  progress?: { token: string; on(fraction: number): void; waiting?(is: boolean): void };
 }): Call {
   const posix = process.platform !== "win32";
   const child = spawn(o.engine.command, o.engine.args ?? [], {
@@ -61,7 +65,7 @@ export function callTool(o: {
       if (m.method === "notifications/progress") {
         if (!o.progress || m.params?.progressToken !== o.progress.token) return;
         const { progress: at, total, message } = m.params;
-        if (message === WAITING) o.progress.waiting?.();
+        o.progress.waiting?.(message === WAITING);
         if (typeof at === "number" && typeof total === "number" && total > 0) {
           o.progress.on(at / total);
         }
@@ -140,6 +144,8 @@ export type AskEngine = (o: {
   args: Record<string, unknown>;
   /** Stops a call still unanswered after this long. Without it a call may run for ever. */
   limitMs?: number;
+  /** The longest it waits for its turn (#1360): half of `limitMs` and 30 s at most, if not said. */
+  waitMs?: number;
 }) => Promise<string>;
 
 /**
@@ -147,38 +153,46 @@ export type AskEngine = (o: {
  * still on its way and waits for it, so none outlives the server. A page that
  * goes away leaves its call to finish, up to its `limitMs`.
  */
-export function engineCalls(): { ask: AskEngine; close(): Promise<void> } {
+export function engineCalls(start = callTool): { ask: AskEngine; close(): Promise<void> } {
   const open = new Set<Call>();
   let closed = false;
   return {
-    ask: async ({ limitMs, ...o }) => {
+    ask: async ({ limitMs, waitMs = limitMs && Math.min(30_000, limitMs / 2), ...o }) => {
       if (closed) throw new Error(ENDED);
       let late = false;
       let timer: Timer | undefined;
-      const stopIn = (ms: number) => {
+      let ends = performance.now();
+      /** Gives the call `ms` more. */
+      const allow = (ms: number) => {
+        ends += ms;
         clearTimeout(timer);
         timer = setTimeout(() => {
           late = true;
           void call.stop();
-        }, ms);
+        }, ends - performance.now());
       };
       // The page waits for this one, so it doesn't wait long for its turn (#1360): that's no
       // time run out, which is remembered, so the next ask tries again. Nor does what it waits
       // come out of its own time, or a slow picture would be taken for one that's too slow.
-      const wait = limitMs && Math.min(30_000, limitMs / 2);
-      const call = callTool({
+      const call = start({
         ...o,
-        ...(wait && {
-          env: { MOCKINGBIRD_TURN_WAIT_MS: String(wait) },
-          progress: { token: "ask", on: () => {}, waiting: () => stopIn(wait + limitMs) },
+        ...(waitMs && {
+          env: { MOCKINGBIRD_TURN_WAIT_MS: String(waitMs) },
+          progress: {
+            token: "ask",
+            on: () => {},
+            waiting: (is) => is && limitMs && allow(waitMs),
+          },
         }),
       });
       open.add(call);
-      if (limitMs !== undefined) stopIn(limitMs);
+      if (limitMs !== undefined) allow(limitMs);
       try {
         return await call.done;
       } catch (error) {
-        throw late ? new Error(TOO_LONG) : error;
+        if (late) throw new Error(TOO_LONG);
+        // Said as it is: nothing is wrong with what the user asked for, and they can ask again.
+        throw (error as Error).message === BUSY ? new Refuse(503, BUSY) : error;
       } finally {
         clearTimeout(timer);
         await call.stop();

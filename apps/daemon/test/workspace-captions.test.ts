@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { edit, load, wordList } from "@mockingbird/timeline";
 import type { CaptionWords } from "@mockingbird/wire";
+import { BUSY } from "../src/turn.ts";
 import { type AskEngine, ENDED, engineCalls } from "../src/workspace/engine.ts";
+import { Refuse } from "../src/workspace/refuse.ts";
 import { parseWords } from "../src/workspace/words.ts";
 import { CLIP, cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
@@ -83,6 +85,23 @@ test("an engine that can't hear the words is said in plain words", async () => {
   expect(got.status).toBe(502);
   expect(got.json.error).toContain("The words couldn't be read.");
   expect(got.json.error).not.toMatch(NOT_PLAIN);
+});
+
+test("words that wait too long for their turn say why, and so does a fix (#1360)", async () => {
+  const asked: Parameters<AskEngine>[0][] = [];
+  const ask: AskEngine = async (o) => {
+    asked.push(o);
+    throw new Refuse(503, BUSY);
+  };
+  const s = await setup({ first: CAPTIONED, ask });
+  const res = await fetch(`${s.base}/api/threads/${s.thread}/captions?video=Film`, {
+    headers: { authorization: `Bearer ${s.r.token}` },
+  });
+  expect([res.status, await res.json()]).toEqual([503, { error: BUSY }]);
+  // Hearing them has no limit, only the wait.
+  expect([asked[0]?.waitMs, asked[0]?.limitMs]).toEqual([30_000, undefined]);
+  const fixed = await s.hand([{ op: "fix_word", clip: "c1", at: 0.7, word: "Gemini" }]);
+  expect(fixed).toEqual({ status: 503, json: { error: BUSY } });
 });
 
 test("a word fixed by hand is the engine's edit, saved as a version and drafted", async () => {

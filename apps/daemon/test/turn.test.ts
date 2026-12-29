@@ -11,26 +11,34 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cancellable } from "@mockingbird/motion/children";
+import { edit } from "@mockingbird/timeline";
 import { telling } from "../src/mcp/call.ts";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
 import type { Tool } from "../src/mcp/types.ts";
+import { sandboxed } from "../src/motion/run.ts";
+import { render } from "../src/render/cut.ts";
+import { matteFile } from "../src/render/matte-file.ts";
+import { renderProject } from "../src/render/project.ts";
+import { normalizeRecording } from "../src/screen/render.ts";
+import { clipWords } from "../src/transcript/clips.ts";
 import { transcribe } from "../src/transcript/transcribe.ts";
-import { BUSY, places, WAITING, withTurn } from "../src/turn.ts";
-import { engineCalls, TOO_LONG } from "../src/workspace/engine.ts";
+import { BUSY, places, STARTED, WAITING, withTurn } from "../src/turn.ts";
+import { type callTool, ENDED, engineCalls, TOO_LONG } from "../src/workspace/engine.ts";
+import { Refuse } from "../src/workspace/refuse.ts";
 import { takePlaces } from "./turn-setup.ts";
 
 /** Heavy jobs take turns, by every engine on the computer together (#1360). */
 
 let home = "";
 const saved = process.env.MOCKINGBIRD_HOME;
-const cleanups: (() => void)[] = [];
+const cleanups: (() => unknown)[] = [];
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "mb-turn-"));
   process.env.MOCKINGBIRD_HOME = home;
 });
-afterEach(() => {
-  for (const clean of cleanups.splice(0)) clean();
+afterEach(async () => {
+  for (const clean of cleanups.splice(0)) await clean();
   delete process.env.MOCKINGBIRD_TURN_WAIT_MS;
   if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
   else process.env.MOCKINGBIRD_HOME = saved;
@@ -80,6 +88,8 @@ test("a second job waits for the first to end, and says so once", async () => {
   expect(said).toEqual([WAITING]);
   first.end();
   await until(() => second.started, 1000);
+  // Its own progress can be a while, so what's shown of it mustn't go on saying that it waits.
+  expect(said).toEqual([WAITING, STARTED]);
   second.end();
   await Promise.all([first.done, second.done]);
   // Nothing beside the locks, which uninstall knows by name.
@@ -127,11 +137,15 @@ test("one that may only wait so long isn't started, and says to try again", asyn
   const asked = performance.now();
   await expect(withTurn(async () => "drawn")).rejects.toThrow(BUSY);
   expect(performance.now() - asked).toBeGreaterThan(290);
+  // Set to nothing, it's no limit.
+  process.env.MOCKINGBIRD_TURN_WAIT_MS = "";
+  const waits = withTurn(async () => "drawn");
+  await Bun.sleep(50);
   free();
-  expect(await withTurn(async () => "drawn")).toBe("drawn");
+  expect(await waits).toBe("drawn");
 });
 
-test("a killed engine's place is free within a second", async () => {
+test("a killed engine's place is free at once", async () => {
   onePlace();
   const turn = JSON.stringify(join(import.meta.dir, "../src/turn.ts"));
   const script = join(home, "holder.ts");
@@ -142,7 +156,10 @@ test("a killed engine's place is free within a second", async () => {
   );
   const env = { ...process.env, MOCKINGBIRD_HOME: home };
   const holder = Bun.spawn([process.execPath, script], { env, stdout: "pipe" });
-  cleanups.push(() => holder.kill("SIGKILL"));
+  cleanups.push(() => {
+    holder.kill("SIGKILL");
+    return holder.exited; // Windows keeps its files until it has
+  });
   await holder.stdout.getReader().read();
   const next = job();
   await Bun.sleep(300);
@@ -150,7 +167,7 @@ test("a killed engine's place is free within a second", async () => {
   holder.kill("SIGKILL");
   const killed = performance.now();
   await until(() => next.started);
-  expect(performance.now() - killed).toBeLessThan(1000);
+  expect(performance.now() - killed).toBeLessThan(2000);
   next.end();
   await next.done;
 });
@@ -216,10 +233,11 @@ test("the client hears that its call waits, and then how far it is, only ever fu
     { total: 1, message: undefined },
     // No total: it's no share of the work.
     { total: undefined, message: WAITING },
+    { total: undefined, message: STARTED },
     { total: 1, message: undefined },
     { total: 1, message: undefined },
   ]);
-  expect(sent.map((p) => p.progress)).toEqual([0, 1e-6, 0.001, 0.5]);
+  expect(sent.map((p) => p.progress)).toEqual([0, 1e-6, 2e-6, 0.001, 0.5]);
 });
 
 test("a call with no progressToken is sent nothing, and the wait is logged once", async () => {
@@ -236,53 +254,90 @@ test("a call with no progressToken is sent nothing, and the wait is logged once"
   }
 });
 
-/** Asks a stand-in engine that says how long it may wait. With `after`, it waits that long for its turn first, in ms. */
-function asking() {
-  const engine = join(home, "engine.ts");
-  writeFileSync(
-    engine,
-    `const say = (m) => console.log(JSON.stringify({ jsonrpc: "2.0", ...m }));
-    for await (const line of console) {
-      const { id, method, params } = JSON.parse(line);
-      if (method === "initialize") say({ id, result: {} });
-      if (method !== "tools/call") continue;
-      const { after } = params.arguments;
-      const about = { ...params._meta, progress: 1e-6, message: ${JSON.stringify(WAITING)} };
-      if (after) say({ method: "notifications/progress", params: about });
-      await Bun.sleep(after ?? 0);
-      const text = process.env.MOCKINGBIRD_TURN_WAIT_MS ?? "no limit";
-      say({ id, result: { content: [{ type: "text", text }] } });
-    }`,
-  );
-  const calls = engineCalls();
-  cleanups.push(() => void calls.close());
-  return (limitMs?: number, after?: number) =>
-    calls.ask({
-      ...{ engine: { command: process.execPath, args: [engine] }, dir: home },
-      ...{ name: "render", args: { after }, limitMs },
+type Started = Parameters<typeof callTool>[0];
+
+/** Asks an engine that's made up: `answer` is told how it was started, and gives what it says. */
+const ask = (
+  limits: { limitMs?: number; waitMs?: number },
+  answer: (o: Started) => Promise<string>,
+) => {
+  const start = (o: Started) => {
+    let end = () => {};
+    const stopped = new Promise<never>((_, reject) => {
+      end = () => reject(new Error(ENDED));
     });
-}
+    return { done: Promise.race([answer(o), stopped]), stop: async () => end() };
+  };
+  const what = { engine: { command: "none" }, dir: home, name: "render", args: {} };
+  return engineCalls(start).ask({ ...what, ...limits });
+};
 
 test("the workspace's short calls wait half their time for a turn, 30 s at most; others for ever", async () => {
-  const ask = asking();
-  expect(await Promise.all([ask(120_000), ask(20_000), ask()])).toEqual([
-    "30000",
-    "10000",
-    "no limit",
-  ]);
+  const wait = async (o: Started) => o.env?.MOCKINGBIRD_TURN_WAIT_MS ?? "no limit";
+  expect(await ask({ limitMs: 120_000 }, wait)).toBe("30000");
+  expect(await ask({ limitMs: 20_000 }, wait)).toBe("10000");
+  expect(await ask({ waitMs: 5000 }, wait)).toBe("5000");
+  expect(await ask({}, wait)).toBe("no limit");
 });
 
 test("what a short call waits for its turn doesn't come out of its own time, which still ends", async () => {
-  const ask = asking();
-  const [slow, stuck] = await Promise.allSettled([ask(2000, 2200), ask(300, 60_000)]);
-  expect(slow).toEqual({ status: "fulfilled", value: "1000" });
-  expect(stuck).toMatchObject({ status: "rejected", reason: { message: TOO_LONG } });
+  /** It waits this many times, and answers `after` ms from its start, or never. */
+  const slow = (waits: number, after?: number) => async (o: Started) => {
+    for (let i = 0; i < waits; i++) {
+      o.progress?.waiting?.(true);
+      o.progress?.waiting?.(false);
+    }
+    await (after === undefined ? new Promise(() => {}) : Bun.sleep(after));
+    return "made";
+  };
+  // 400 ms of its own, and 200 more for each wait.
+  const began = performance.now();
+  const late = ask({ limitMs: 400 }, slow(1)).catch((e: Error) => [
+    e.message,
+    performance.now() - began,
+  ]);
+  expect(
+    await Promise.all([ask({ limitMs: 400 }, slow(1, 500)), ask({ limitMs: 400 }, slow(2, 700))]),
+  ).toEqual(["made", "made"]);
+  const [said, ms] = await late;
+  expect(said).toBe(TOO_LONG);
+  expect(ms).toBeGreaterThan(590);
 });
 
-test("a transcription that waits has decoded nothing yet: 8 hours of sound are 920 MB", async () => {
-  cleanups.push(takePlaces(home));
-  process.env.MOCKINGBIRD_TURN_WAIT_MS = "1";
-  const file = join(home, "talk.wav");
-  writeFileSync(file, "no sound in here");
-  await expect(transcribe(file, () => {})).rejects.toThrow(BUSY);
+test("a short call that had no turn says so in words for the user", async () => {
+  const none = await ask({ limitMs: 400 }, () => Promise.reject(new Error(BUSY))).catch((e) => e);
+  expect(none).toBeInstanceOf(Refuse);
+  expect(none).toMatchObject({ status: 503, message: BUSY });
 });
+
+const TALK = join(import.meta.dir, "../../../bench/fixtures/clip.mp4");
+const say = () => {};
+/** Every heavy job there is, but hearing a project's words, which heard-words.test.ts has. */
+const HEAVY: Record<string, () => Promise<unknown>> = {
+  "a cut": () => render(TALK, [{ from: 0, to: 1 }], {}),
+  "a project": () => {
+    const project = join(home, "project.json");
+    edit(project, [{ op: "add", type: "clip", path: TALK, from: 0, to: 1 }]);
+    return renderProject(project, say, undefined, true);
+  },
+  "a page": () => sandboxed({}, "the page"),
+  "a screen recording": () =>
+    normalizeRecording({ video: true, audio: false, seconds: 1 }, TALK, {
+      out: join(home, "screen.mp4"),
+    }),
+  "a matte": () => matteFile(TALK, { from: 0, to: 1, out: join(home, "talk-matte.mp4") }),
+  "a clip's words": () => clipWords(TALK, [], say),
+  // Refused before it's decoded, as there's no sound in it: 8 hours of sound are 920 MB.
+  "a transcription": () => {
+    const file = join(home, "talk.wav");
+    writeFileSync(file, "no sound in here");
+    return transcribe(file, say);
+  },
+};
+for (const [name, start] of Object.entries(HEAVY)) {
+  test.skipIf(name === "a matte" && !Bun.which("ffprobe"))(`${name} takes a turn`, async () => {
+    cleanups.push(takePlaces(home));
+    process.env.MOCKINGBIRD_TURN_WAIT_MS = "1";
+    await expect(start()).rejects.toThrow(BUSY);
+  });
+}

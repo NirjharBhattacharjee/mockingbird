@@ -7,7 +7,9 @@ import { mcpTools } from "../src/mcp/tools.ts";
 import { asrChoice } from "../src/runtime.ts";
 import { withStore } from "../src/transcript/dictionary.ts";
 import { heardFile } from "../src/transcript/words.ts";
+import { BUSY } from "../src/turn.ts";
 import { parseWords } from "../src/workspace/words.ts";
+import { takePlaces } from "./turn-setup.ts";
 
 /**
  * What every tool makes of a project's words: phrases from the dictionary (#885), and a word of
@@ -93,6 +95,19 @@ test("captions, the word list and the transcript all have the phrase (#885)", as
   );
   // The words kept are the ones heard, so an entry taken out again leaves no trace.
   expect(readFileSync(raw, "utf8")).toBe(before);
+});
+
+test("words already kept wait for no other video, and ones still to hear do (#1360)", async () => {
+  const free = takePlaces(process.env.MOCKINGBIRD_HOME as string);
+  process.env.MOCKINGBIRD_TURN_WAIT_MS = "1";
+  try {
+    expect(await words(talk("we open it").make())).toEqual(["we", "open", "it"]);
+    const half = talk("we open it", "en", { covered: [{ from: 0, to: 10 }] }).make();
+    await expect(words(half)).rejects.toThrow(BUSY);
+  } finally {
+    delete process.env.MOCKINGBIRD_TURN_WAIT_MS;
+    free();
+  }
 });
 
 test("a phrase lights as one, on a cue that shows no more words than asked (#885)", async () => {

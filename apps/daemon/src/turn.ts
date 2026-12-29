@@ -22,6 +22,8 @@ export const places = (total = totalmem()) =>
 
 /** What a job that waits says. The workspace's server knows it by these words. */
 export const WAITING = "Waiting for another video on this computer to finish";
+/** What it says once it has its turn: its own progress can be a while. */
+export const STARTED = "Started";
 /** Why a job that may only wait so long wasn't started. */
 export const BUSY =
   "Another video is being made on this computer, so this wasn't started. Try again when it's done.";
@@ -75,7 +77,11 @@ function checkLocks(dir: string) {
   try {
     lock(own).close();
   } finally {
-    rmSync(own, { force: true });
+    try {
+      rmSync(own, { force: true });
+    } catch {
+      // Windows can hold a file for a moment after it's closed. It's empty, and uninstall knows it.
+    }
   }
 }
 
@@ -86,7 +92,7 @@ function checkLocks(dir: string) {
  */
 async function take(): Promise<Database | undefined> {
   // Set by the workspace for its own short calls, whose page wouldn't wait.
-  const limit = Number(process.env.MOCKINGBIRD_TURN_WAIT_MS ?? Number.POSITIVE_INFINITY);
+  const limit = Number(process.env.MOCKINGBIRD_TURN_WAIT_MS || Number.POSITIVE_INFINITY);
   const signal = callSignal();
   const began = performance.now();
   let said: number | undefined;
@@ -98,7 +104,9 @@ async function take(): Promise<Database | undefined> {
       // Always from the first, so engines that count differently still share the low ones.
       for (let n = 0; n < places(); n++) {
         const got = free(join(dir, `turn-${n}.lock`));
-        if (got) return got;
+        if (!got) continue;
+        if (said !== undefined) tell(STARTED, false);
+        return got;
       }
       if (said === undefined) checkLocks(dir);
     } catch (error) {

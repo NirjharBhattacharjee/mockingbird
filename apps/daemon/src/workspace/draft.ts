@@ -24,7 +24,7 @@ export type Draft = { done: Promise<void>; stop(): void | Promise<void> };
 /**
  * Starts a draft of the project in `file`, in the thread's folder `dir`, or
  * with `full` the full video (#427). `progress` hears how far along it is, 0 to 1, and
- * `waiting` that it hasn't started: another heavy job on the computer has its turn (#1360).
+ * `waiting` whether it still waits: another heavy job on the computer has its turn (#1360).
  */
 export type StartDraft = (o: {
   engine: ToolServer;
@@ -32,7 +32,7 @@ export type StartDraft = (o: {
   file: string;
   full?: boolean;
   progress(fraction: number): void;
-  waiting?(): void;
+  waiting?(is: boolean): void;
 }) => Draft;
 
 const DIED = "The preview stopped before it was finished. Try it again.";
@@ -198,7 +198,6 @@ export function drafts(
       ctx.publish(thread, {
         ...{ type: "render", thread, video: video.name, ...whole },
         ...(mine.queued && !m.done && { queued: true }),
-        ...(mine.waiting && !m.done && { waiting: true }),
         ...m,
       });
     // The one before is gone, with what it left, before this one's engine starts.
@@ -212,16 +211,16 @@ export function drafts(
       const fraction = Math.min(1, Math.max(0, f));
       if (!current() || !(fraction > (mine.fraction ?? -1))) return;
       mine.fraction = fraction;
-      if (Date.now() - sent < EVERY && !mine.waiting) return;
-      delete mine.waiting;
+      if (Date.now() - sent < EVERY) return;
       sent = Date.now();
       say({ fraction });
     };
-    const waiting = () => {
+    const waiting = (is: boolean) => {
       // Told once: the engine says it again every half a minute.
-      if (!current() || mine.waiting) return;
-      mine.waiting = true;
-      say({});
+      if (!current() || is === !!mine.waiting) return;
+      if (is) mine.waiting = true;
+      else delete mine.waiting;
+      ctx.publish(thread, { type: "render", thread, ...said(mine) });
     };
     void gone
       .then(() => {
