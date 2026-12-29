@@ -111,9 +111,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await view(page, "Basic");
     await nudge(page, "Highlights");
     expect(await ops(page)).toEqual([]);
+    // The player shows it graded; the pane has no picture of its own.
     expect(
-      await page.eval<boolean>(`document.querySelector('img[data-wipe-side="after"]') !== null`),
-    ).toBe(true);
+      await page.eval<number[]>(
+        `['img[data-graded="after"]', "#dock-panel [data-wipe], #dock-panel video"].map((s) => document.querySelectorAll(s).length)`,
+      ),
+    ).toEqual([1, 0]);
     if (shots) await page.shot(join(shots, "colour-after.png"));
 
     await saveGrade(page);

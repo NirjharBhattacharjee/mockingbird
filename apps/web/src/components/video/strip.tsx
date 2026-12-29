@@ -112,17 +112,24 @@ export function Strip(props: {
       <div className="relative grid gap-2" style={{ width: `${zoom * 100}%` }}>
         <div className={cn(ROW, "-mb-2")}>
           <span className={cn(LABEL, "flex")}>
-            <button
-              type="button"
-              aria-label={playing ? "Pause" : "Play"}
-              title={`${playing ? "Pause" : "Play"} (Space)`}
-              disabled={!props.onPlay}
-              onClick={props.onPlay}
-              className="-ml-1 flex h-6 items-center gap-1.5 rounded-sm px-1 text-(length:--text-secondary) text-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:text-muted-foreground max-lg:h-10 pointer-coarse:h-10 [&_svg]:size-3 [&_svg]:fill-current"
+            {/* The button is under its icon and the time, so its name isn't a new one each tenth. */}
+            <span
+              className={cn(
+                "relative -ml-1 flex h-6 items-center gap-1.5 px-1 text-(length:--text-secondary) tabular-nums max-lg:h-10 pointer-coarse:h-10 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
+                props.onPlay ? "text-foreground" : "text-muted-foreground",
+              )}
             >
+              <button
+                type="button"
+                aria-label={playing ? "Pause" : "Play"}
+                title={`${playing ? "Pause" : "Play"} (Space)`}
+                disabled={!props.onPlay}
+                onClick={props.onPlay}
+                className="absolute inset-0 rounded-sm outline-none enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              />
               {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-              {tenths(time)}
-            </button>
+              <span>{tenths(time)}</span>
+            </span>
           </span>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the arrows step the player from the keyboard. */}
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above. */}

@@ -170,7 +170,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.click("Match", "#dock-panel section[aria-label=Match] button");
         await page.until(`document.querySelector('[aria-label="What the match found"]')`, 20_000);
         expect(asked.length).toBe(1);
-        await page.until(`document.querySelector('img[data-wipe-side="after"]')`, 20_000);
+        await page.until(`document.querySelector('img[data-graded="after"]')`, 20_000);
         await Bun.sleep(1500);
         await shot("match-3-matched.png");
 

@@ -135,8 +135,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(
       `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
     );
-    await page.eval(`document.querySelector('#dock [aria-label="More"]').focus()`);
-    await press(page, `{ key: "Enter" }`);
+    // As the keyboard opens it: a scripted click doesn't.
+    await page.eval(
+      `document.querySelector('#dock [aria-label="More"]').dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
+    );
     await page.click("Reset the whole grade", '[role="menuitem"]');
     await save(page);
     await page.until(`window.fakeGradeOps.length === 3`);
