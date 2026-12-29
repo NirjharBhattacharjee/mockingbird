@@ -1292,6 +1292,34 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
     "name": "color_read",
   },
   {
+    "description": "What the user has said about colour and grades they liked, kept on this computer for every later video. \`color_read\` and \`color_grade\` show them when they're about a whole project. With nothing given, lists every note. \`said\` keeps a fact: something the user said, or said yes to, that stays true in another video, such as "my phone goes blue indoors". Not for what's true of this video only, or what an agent measured or worked out. \`said\` with \`project\` and \`clip\` keeps a grade the user liked: its film, finishing and look, never what was done about the camera or the light. \`remove\` forgets one. mockingbird shows the user the exact words and asks before it keeps them, if their app can; if it can't, the note is marked unconfirmed. At most 12 facts.",
+    "inputSchema": {
+      "properties": {
+        "clip": {
+          "description": "With \`said\` and \`project\`: the id of the clip or insert whose grade the user liked, as it's graded now",
+          "type": "string",
+        },
+        "project": {
+          "description": "The project file \`clip\` is in, and only with \`clip\`: a note is for every video, never for one project",
+          "type": "string",
+        },
+        "remove": {
+          "description": "The number of a note to forget, on its own. The user isn't asked",
+          "minimum": 1,
+          "type": "integer",
+        },
+        "said": {
+          "description": "The user's own words, 1 to 160 characters, kept as one line. They're read in every later video, so they make sense without this one",
+          "maxLength": 160,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "color_notes",
+  },
+  {
     "description": "Measure a file's sound, since you can't listen to it: integrated loudness (aim for -14 LUFS), loudness range, true and sample peak (clipping), and noise floor. With speech: how much of it is speech, and how far under the voice the sound between phrases sits (music under speech: 18 to 24 dB under) and how much of the 1 to 4 kHz speech band it fills. The beat (tempo and where beats fall, to cut on) when there's a steady one: measure the music file itself, since speech over it hides the beat; and the sections where the energy changes for a while. \`from\`/\`to\` (seconds) measure one stretch; times come back from the start of the file.",
     "inputSchema": {
       "properties": {
@@ -2440,6 +2468,38 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
       "content": [
         {
           "text": "No project at /nonexistent/p.json; make one with \`edit\`.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {},
+    "name": "color_notes",
+    "reply": {
+      "content": [
+        {
+          "text": "There are no colour notes yet.",
+          "type": "text",
+        },
+      ],
+    },
+  },
+  {
+    "args": {
+      "path": "/nonexistent/x.mp4",
+      "paths": [
+        "/nonexistent/a.mp4",
+        "/nonexistent/b.mp4",
+      ],
+      "project": "/nonexistent/p.json",
+    },
+    "name": "color_notes",
+    "reply": {
+      "content": [
+        {
+          "text": "A note is for every video, so \`project\` is only to find a liked \`clip\`. Leave it out.",
           "type": "text",
         },
       ],

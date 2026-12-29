@@ -9,6 +9,7 @@ import {
   readFileSync,
   readlinkSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -268,6 +269,35 @@ describe("clonePristine", () => {
 });
 
 describe("uninstall stops before losing anything", () => {
+  test("the colour notes are copied out beside the dictionary's words, and stay if they can't be", async () => {
+    const noted = (answer?: (q: string) => string) => {
+      const m = installed({ answer });
+      const store = openStore(join(m.mb, "data.db"));
+      store.keepColourNote({ said: "blue indoors", confirmed: true });
+      store.close();
+      return m;
+    };
+    const m = noted();
+    expect(await uninstall([], m.deps)).toBe(0);
+    expect(existsSync(m.mb)).toBe(false);
+    expect(readFileSync(join(m.home, "mockingbird-dictionary.txt"), "utf8")).toContain("cat puck");
+    expect(readFileSync(join(m.home, "mockingbird-color-notes.txt"), "utf8")).toMatch(
+      /^1 \d{4}-\d\d-\d\d the user said: "blue indoors"\n$/,
+    );
+    // The folder is gone by the time the question is answered, so nothing can be written there.
+    const full = noted();
+    full.deps.home = join(full.home, "home");
+    symlinkSync(full.home, full.deps.home, "junction");
+    const { ask } = full.deps;
+    full.deps.ask = (q) => {
+      if (q.includes("colour notes")) unlinkSync(full.deps.home as string);
+      return ask(q);
+    };
+    expect(await uninstall([], full.deps)).toBe(1);
+    expect(full.logged.at(-1)).toContain("colour notes couldn't be copied out, so nothing was");
+    expect(existsSync(join(full.mb, "data.db"))).toBe(true);
+  });
+
   test("a dictionary that can't be read stops it before anything goes", async () => {
     const m = installed();
     writeFileSync(join(m.mb, "data.db"), "not a database");

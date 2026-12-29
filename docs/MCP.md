@@ -10,7 +10,7 @@ its own model, and renders it here.
 ## Where your text goes
 
 mockingbird itself still calls no model in the cloud, and `mockingbird mcp` opens no port. The
-server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, an elicitation question when an edit approves or skips a look or a final render needs the user's yes, and `notifications/cancelled`, which stops a call: a cancelled `render`, `motion`, `transcribe`, `scenes`, `pauses`, `frames`, `audio_stats`, `sync`, `track`, `scopes`, `color_match` or `color_lut` has its ffmpeg, Chrome and whisper-server killed and its VAD scan stopped, cleans up as on any failure and gets no reply; SIGTERM cancels every call the same way before the server exits, which is how the workspace stops it; a server killed outright (SIGKILL) has its programs killed too, by a small shell beside each one; a client that only closes stdin still gets its answers), and it runs only while
+server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, an elicitation question when an edit approves or skips a look or a final render needs the user's yes, or `color_notes` is to keep a note, and `notifications/cancelled`, which stops a call: a cancelled `render`, `motion`, `transcribe`, `scenes`, `pauses`, `frames`, `audio_stats`, `sync`, `track`, `scopes`, `color_match` or `color_lut` has its ffmpeg, Chrome and whisper-server killed and its VAD scan stopped, cleans up as on any failure and gets no reply; SIGTERM cancels every call the same way before the server exits, which is how the workspace stops it; a server killed outright (SIGKILL) has its programs killed too, by a small shell beside each one; a client that only closes stdin still gets its answers), and it runs only while
 the client has it open. **What a tool returns goes wherever that client sends
 it.** If the client is a cloud model, the transcript goes to that model's
 provider, the same as if you'd pasted it into a chat. A client backed by a
@@ -88,6 +88,7 @@ option, its range and its default, and that list is the one to go by
 | `scopes` | What a colourist reads off the scopes, as numbers. See [Effects](#effects) |
 | `effects` | The effects a clip can take, with their settings. See [Effects](#effects) |
 | `color_read` | Shows a project's footage and measures it, and changes nothing. See [Reading a project's colour](#reading-a-projects-colour) |
+| `color_notes` | What the user has said about colour and grades they liked, kept for every later video. See [Colour notes](#colour-notes) |
 | `color_grade` | Grades a project's footage in one call. `cast` and `exposure` put right what the camera did to the clips named, and `places` grades each room and light as one. See [COLOUR_FILM.md](./COLOUR_FILM.md) |
 | `color_match` | Gives a clip the look of a reference. See [COLOUR_MATCH.md](./COLOUR_MATCH.md) |
 | `color_lut` | The LUT library, and the files colourists swap. See [COLOUR.md §10](./COLOUR.md#10-the-lut-library-and-interchange-files) |
@@ -350,6 +351,12 @@ and a crop of each comes back with it outlined, to see that it's the thing meant
 A clip isn't shown if it's a motion page, is keyed or blended over the cut, or
 can't be read; the reply says which and why.
 
+### Colour notes
+
+`color_notes` keeps what the user says about colour for every later video, in `data.db` ([DATABASE.md](./DATABASE.md#4-colour_note)). With nothing given it lists the notes. `said` keeps a fact, in 1 to 160 characters, 12 at most. `said` with `project` and `clip` keeps a grade they liked: its film, finishing and look, never the camera's part, the light or a measurement. `remove` forgets one by its number. **The user is asked first**, through their app, with the exact words. A no or a cancelled question keeps nothing, and a no also forgets the same words if an agent had kept them unconfirmed. With an app that can't ask, or `MOCKINGBIRD_LOOK_CONFIRM=off`, the note is kept as `an agent wrote down, unconfirmed`, and the agent is told to give the user its words and number. Confirmed words ask nothing again, unless the liked grade has changed.
+
+**They're read** in `color_read` of a whole project, after the mood, and first in `color_grade` of one, as `colour_notes`: every fact, the newest three liked grades, and how many older ones there are. A call with `clips`, `things`, `places` or `white` doesn't have them. If `data.db` can't be read, one line says so and the rest is as usual.
+
 ### HDR sources
 
 Phones record HDR by default: an iPhone writes HEVC, 10-bit, BT.2020, with
@@ -488,5 +495,5 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
 ## Without MCP
 
 An agent with a shell can run `mockingbird transcribe <file>` (with
-`--words`, `--from` and `--to`, the same as the tool) and `mockingbird
-dictionary`. The rest of the tools are MCP only for now.
+`--words`, `--from` and `--to`, the same as the tool), `mockingbird
+dictionary` and `mockingbird color-notes`. The rest of the tools are MCP only for now.

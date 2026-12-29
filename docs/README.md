@@ -104,7 +104,8 @@ It lists what it will remove, with sizes, and asks first. From
 `~/.mockingbird` it removes only what mockingbird can download or make again:
 the models it picked itself, Chrome and Bun, the cache, the fonts it fetched,
 the logs, and `data.db` once your dictionary is copied to
-`~/mockingbird-dictionary.txt`. Your own work is listed and stays where it is:
+`~/mockingbird-dictionary.txt` and your colour notes to
+`~/mockingbird-color-notes.txt`. Your own work is listed and stays where it is:
 conversations, threads and their renders, uploads, your own fonts and LUTs,
 recordings, and every speech model you added, one from `models pull <name>`
 too. A model counts as mockingbird's by what's in the file, not by its name.
@@ -155,6 +156,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird record <file>` | Records the microphone until Enter or Ctrl-C (or `--for <seconds>`), for a voiceover your agent builds a video around. `.wav` is 48 kHz mono, `.m4a` AAC. It says how long the take is and its loudest peak in dBFS, and exits 1 if that's under −80, a take so quiet it's almost certainly no sound at all (often the mic permission), though it can be a real, very quiet recording. `--devices` lists the inputs, `--device` picks one. |
 | `mockingbird transcribe <file>` | Prints a file's speech as `[mm:ss]` lines. `--words` gives each word's start and end, `--from`/`--to` (seconds) one stretch, `--model`/`--language` the model and language for this file. |
 | `mockingbird dictionary` | Lists the words it spells a particular way. `add "Nirjhar Bhattacharjee"`, `add "cat puck => Catppuccin"` (what it hears => what to write), `remove <term>`. |
+| `mockingbird color-notes` | Lists what you've told agents about colour, and grades you liked. `add "My phone goes blue indoors"`, `remove <number>`. |
 | `mockingbird setup` | Installs what's missing (ffmpeg, whisper-cpp, the models, and tesseract for `screen_privacy` if you say yes), then adds mockingbird to your coding agents. Asks before each step; `--yes` doesn't. |
 | `mockingbird doctor` | Checks every part, names what's broken and how to fix it, and lists which agents have mockingbird. `--json` for agents. |
 | `mockingbird models` | Lists the Whisper models you have. `models use <file>` picks one, `--language <code>` for one language only, `--default` goes back. |
@@ -265,7 +267,7 @@ graphics, storage); see [AGENTS.md](../AGENTS.md).
 - **[SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)** — threat model, data
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
-- **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
+- **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary, settings and colour notes.
 - **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
   (projects, threads, versions), its rules and its traps.
 
