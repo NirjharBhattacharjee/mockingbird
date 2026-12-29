@@ -79,10 +79,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
       "all",
       [
         ...[{ path: room }, { path: blue }, { path: room, effects: own }, { path: screen }],
-        ...[
-          { path: room, from: 1, to: 2 },
-          { path: room, effects: own },
-        ],
+        ...[{ path: room, from: 1, to: 2 }, { path: room, effects: own }, { path: room }],
       ],
       { inserts },
     );
@@ -98,7 +95,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     expect(r.saved).toBe(file);
     expect(walk(join(dir, "all"))).toHaveLength(n + 1);
     expect(r.scenes.map((s: { pairs: string }) => s.pairs)).toEqual(["1: c5 c1", "2: c2"]);
-    // c6 is in no place, so it isn't spoken of.
+    // c6 and c7 are in no place. One has a grade, and the other would stand out.
+    expect(r.in_no_place).toStartWith("c7: never graded");
     expect(r.left_alone).toEqual({
       c3: expect.stringContaining("a grade of its own"),
       c4: expect.stringContaining("a screen"),
@@ -108,6 +106,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     expect([effects(file, "c4"), effects(file, "b1")]).toEqual([undefined, undefined] as never);
     expect(of(file, "c2")).toMatchObject({ temperature: 70, exposure: 0.3 });
     checkEffects(effects(file, "c2"), "effects");
+    const rest = await grade({ project: file, places: [{ clips: ["c7"] }] });
+    // All but the screen have a grade by now.
+    expect(rest.in_no_place).toStartWith("c4: never graded");
     // Named in the call's own `clips`, the one by hand is graded after all.
     await grade({ project: file, clips: ["c3"], exposure: 0.2 });
     expect(of(file, "c3")).toMatchObject({ exposure: 0.2 });

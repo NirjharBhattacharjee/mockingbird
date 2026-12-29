@@ -91,9 +91,16 @@ nothing.
 
 A call that names `clips` grades them whatever they are. `places` doesn't: a
 call that puts a whole video in places leaves a grade made by hand, a screen,
-a slide and a blended insert as they are, and lists them. All the places are
-saved as one edit. Nothing marks a clip as part of a place, so a later call
-without `places` shares by file and light again.
+a slide and a blended insert as they are, and lists them. `in_no_place` names
+the clips it left out that nothing has graded, which stand out beside the
+rest. All the places are saved as one edit. Nothing marks a clip as part of a
+place, so a later call without `places` shares by file and light again.
+
+How bright a picture is as its camera made it: of 79 of the blind
+comparison's clips, half have a middle luma of 0.34 to 0.50 and light tones
+(the 95th percentile) of 0.74 to 0.91, and half of the 24 with a face have it
+at 0.34 to 0.50. So the doubt about dark faces names `exposure` as well when
+the light tones came in under 0.7.
 
 ## 3. The bench
 

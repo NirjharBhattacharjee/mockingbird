@@ -150,6 +150,19 @@ test("a dark picture names both answers, until its exposure is said", async () =
   expect(await doubts(0)).toBe("");
 });
 
+test("dark faces in a shot that came in dark name its exposure, and in a bright one don't", async () => {
+  const doubt = async (up: number) => {
+    const [scene] = (await place([clip("c1", "a", { up })])) as [Scene];
+    const skin = { rgb: [0.3, 0.3, 0.3] as V3, hue: 45, chroma: 0.05, luma: 0.29, face: 0.2 };
+    const after = { ...scene.after, skin, q: scene.after.q.with(5, 0.8) };
+    const said = sceneWords({ ...scene, after }, {}).doubts ?? [];
+    return said.find((d) => d.startsWith("The faces are dark (luma 0.29)")) as string;
+  };
+  expect(await doubt(-1.4)).toContain("a stop more of `exposure` takes the faces to about 0.39");
+  expect(await doubt(0)).toContain("`relight`");
+  expect(await doubt(0)).not.toContain("`exposure`");
+});
+
 test("each thing that can't be said is refused, and says why", async () => {
   const run = colourTools.find((t) => t.name === "color_grade")?.run;
   const dir = mkdtempSync(join(tmpdir(), "mb-places-"));

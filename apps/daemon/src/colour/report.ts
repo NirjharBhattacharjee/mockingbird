@@ -181,10 +181,14 @@ function doubtsOf(
     out.push(
       `The faces came in burnt (luma ${came.skin.luma.toFixed(2)}): what's white in them has no colour left to bring back.`,
     );
-  if (face && relight === undefined && face.luma < 0.3 && (after.q[5] as number) > 0.6)
+  if (face && relight === undefined && face.luma < 0.3 && lit > 0.6) {
+    // Three in four clips as cameras made them have light tones of 0.74 or more.
+    const dim = (came.q[5] as number) < 0.7;
+    const more = `The shot came in dark too, its light tones at ${(came.q[5] as number).toFixed(2)}: a stop more of \`exposure\`${alone ? " in `base`" : ""} takes the faces to about ${(face.luma * 2 ** (1 / 2.4)).toFixed(2)}. `;
     out.push(
-      `The faces are dark (luma ${face.luma.toFixed(2)}) in a bright picture. If they're in shade, \`relight\` 1 to 1.5 on these clips puts a soft window of light on them. If it's dark skin in good light, it's right as it is.`,
+      `The faces are dark (luma ${face.luma.toFixed(2)}) in a bright picture. ${dim ? more : ""}If they're in shade, \`relight\` 1 to 1.5 on these clips puts a soft window of light on them. If it's dark skin in good light, it's right as it is.`,
     );
+  }
   if (face && (face.hue < 32 || face.hue > 66 || face.chroma > 0.1))
     out.push(
       `The faces are still ${face.hue < 32 ? "pink or red" : face.hue > 66 ? "yellow or green" : "strongly coloured"} (hue ${face.hue.toFixed(0)}°, chroma ${face.chroma.toFixed(3)}; finished films sit at 41 to 58 and 0.03 to 0.09). A coloured light on them is fine; anything else isn't: look at a full-size still.`,

@@ -5,7 +5,7 @@
  */
 import { dirname } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
-import { FILM_MOODS, type Film } from "@mockingbird/grade/film";
+import { FILM_MOODS, type Film, saidOf } from "@mockingbird/grade/film";
 import { callSignal } from "@mockingbird/motion/children";
 import { load, type Project } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
@@ -167,6 +167,10 @@ export async function gradeProject(
   const dir = dirname(file);
   const { shots, items, left } = await footageIn(project, dir, named, !!relight);
   const inPlace = places && placed(project, places, shots, left);
+  // One forgotten stands out beside the rest once they're graded.
+  const bare = inPlace
+    ? shots.filter((s) => !saidOf(s.base) && !inPlace.some((p) => p.id === s.id))
+    : [];
   const lost = (id: string, why: string) => {
     left[id] = why;
   };
@@ -231,9 +235,13 @@ export async function gradeProject(
       : {}),
     ...(fitted.size || places ? { scenes: words } : {}),
     ...(Object.keys(apart).length ? { apart, apart_means: APART } : {}),
+    ...(bare.length ? { in_no_place: bareWords(bare.map((s) => s.id)) } : {}),
     ...others(),
   };
 }
+
+const bareWords = (ids: string[]) =>
+  `${ids.slice(0, 12).join(", ")}${ids.length > 12 ? ` and ${ids.length - 12} more` : ""}: never graded, so they stay as they came beside the rest`;
 
 /**
  * The shots of `places`, in the order they name them, each read as its place
