@@ -2,6 +2,7 @@ import { READY, type State } from "@mockingbird/wire";
 import { CircleAlert, Info, LoaderCircle, Unplug, X } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
+import { Needs } from "./components/needs";
 import { Splitter } from "./components/shell/splitter";
 import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
@@ -306,6 +307,7 @@ export function App({ transport: t }: { transport: Transport }) {
               {link === "down" ? DOWN : EXPIRED}
             </p>
           )}
+          <Needs />
           {error && link === "up" && (
             <div
               role="alert"

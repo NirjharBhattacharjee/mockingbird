@@ -69,6 +69,13 @@ const files = async (page: Page) => {
   await page.until(`${DIALOG}?.innerText.includes("Footage")`);
 };
 
+const install = async (page: Page) => {
+  await page.click("Install them");
+  await page.until(
+    `document.querySelector("[data-needs]").innerText.startsWith("Apple's installer is open")`,
+  );
+};
+
 export type Screen = {
   name: string;
   /** What comes after `?fake` in its address. */
@@ -79,6 +86,9 @@ export type Screen = {
 };
 const DESK: Screen[] = [
   { name: "welcome", at: "" },
+  { name: "tools missing", at: "&needs=tools#t2" },
+  { name: "installer open", at: "&needs=tools#t2", go: install },
+  { name: "git missing", at: "&needs=none#t2" },
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
@@ -143,6 +153,8 @@ const DESK: Screen[] = [
 ];
 const PHONE: Screen[] = [
   { name: "welcome", at: "" },
+  { name: "tools missing", at: "&needs=tools#t2" },
+  { name: "git missing", at: "&needs=none#t2" },
   { name: "conversation", at: "#t1" },
   { name: "list", at: "#t2", go: press("Show projects") },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },

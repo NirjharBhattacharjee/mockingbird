@@ -7,6 +7,7 @@ import { conversation, type Draft, looking } from "./fake-conversation";
 import { agentGrades } from "./fake-grade";
 import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
+import { NEEDS } from "./fake-needs";
 import { fakeVideo } from "./fake-video";
 
 /**
@@ -34,9 +35,9 @@ const AGENTS: AgentInfo[] = [
   },
 ];
 
-/** `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
+/** `needs` is a reason in `NEEDS`, for the bar that says what this computer is missing. `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
 export function fake(
-  o: { delay?: number; hold?: () => boolean; save?: () => number } = {},
+  o: { delay?: number; hold?: () => boolean; save?: () => number; needs?: string } = {},
 ): Transport {
   const delay = o.delay ?? 40;
   const now = Date.now();
@@ -113,6 +114,7 @@ export function fake(
         threads: [...p.threads].sort((a, b) => b.updatedAt - a.updatedAt),
       })),
       agents: AGENTS,
+      ...(o.needs && { needs: NEEDS[o.needs] }),
     });
   const find = (id: string) => {
     for (const p of projects) for (const t of p.threads) if (t.id === id) return t;
@@ -166,6 +168,7 @@ export function fake(
 
   return {
     state: async () => snapshot(),
+    installTools: async () => {},
     newProject: async (p) => {
       // Not p1 or t1: the projects and threads above have those.
       // As the server does, a folder that's already open is gone to, and said so (#410).

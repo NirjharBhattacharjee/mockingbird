@@ -25,7 +25,9 @@ window.addEventListener("dragover", (e) => {
   e.dataTransfer.dropEffect = "none";
 });
 
-const transport = new URLSearchParams(location.search).has("fake") ? fake({ hold, save }) : http();
+const asked = new URLSearchParams(location.search);
+const needs = asked.get("needs") ?? undefined;
+const transport = asked.has("fake") ? fake({ hold, save, needs }) : http();
 const root = document.getElementById("root");
 // Then the engine's settings, which win: the layout is read once, as the page is first drawn.
 loadPrefs(transport).then(() => {
