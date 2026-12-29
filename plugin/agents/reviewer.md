@@ -75,7 +75,19 @@ does not make a landscape demo a vertical social short.
      where the app's buttons go. The face or the subject fills the frame and
      isn't cut off by the crop, and no zoom is so tight it's blurry. B-roll
      fills the frame and matches what's being said.
-5. **Colour.** mockingbird's `scopes` once per shot, with `every: 0.2` for a
+5. **Colour.** Your eyes are the fresh ones here, so use them before any
+   number, and before you read how a shot was graded. Go through full-size
+   stills in cut order, one a shot, with the brief's mood in mind. Write down
+   each shot whose colour or brightness looks wrong, or that stands out from
+   the one beside it. Coloured light (a lamp, a low sun, neon) and a night
+   that's dark aren't faults.
+   Then, with a project file, `color_read` measures it: name a white, grey or
+   otherwise known thing in each shot you wrote down and in its neighbour
+   (`things`, at a point in the still `color_read` shows), and look at the
+   crops to see the point hit. One in each place you thought was fine is
+   worth it too, since eyes get used to a cast. Report where the
+   number and your eyes disagree, with both.
+   Then `scopes` once per shot, with `every: 0.2` for a
    shot under 3 s so it reads more than one or two frames. A shot runs from
    one cut to the next: the cuts `scenes` finds, plus the edit's own clip
    boundaries, since `scenes` misses a jump cut within one camera shot.
@@ -106,10 +118,11 @@ does not make a landscape demo a vertical social short.
      purpose: skip saturation and clipping for those shots.
 
    Report the numbers and the clips. The fix is in **color-grade**:
-   `color_grade` on those clips again with what you see in them (`light`,
-   `white`, `relight`), `color_match` to bring one to its neighbour or to a
-   reference, or one setting by hand, such as `exposure` 0.3 on clip 2. A
-   look or more saturation over a wrong grade moves the right shots too.
+   `color_grade` on those clips again with what you see in them (`cast`,
+   `exposure`, `light`, `relight`), such as `exposure` 0.5 on clip 2, or
+   `color_match` to bring one to a reference. For a `cast`, give what the
+   thing reads in the camera's picture. A look or more saturation over a
+   wrong grade moves the right shots too.
 6. **Ending.** The last still and the last words. A word cut in half fails.
    Report an unfinished sentence, or an ending on a frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read
