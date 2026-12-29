@@ -66,6 +66,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     await drawn(page);
   };
 
+  const press = async (page: Page, key: string, more = "") => {
+    await page.eval(
+      `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${key}"${more} }))`,
+    );
+    await drawn(page);
+  };
+  /** Pointer events by hand, for Shift and for a second finger. */
+  const point = (page: Page, name: string, type: string, x: number, y: number, more = "") =>
+    page.eval(
+      `${hex(name)}.dispatchEvent(new PointerEvent("${type}", { bubbles: true, pointerId: 1, button: 0, buttons: 1, clientX: ${x}, clientY: ${y}${more} }))`,
+    );
+  const type = async (page: Page, label: string, value: string) => {
+    const field = `[aria-label="${label}"]`;
+    await page.eval(`document.querySelector(${JSON.stringify(field)}).select()`);
+    await page.type(field, value);
+    await page.key("Enter");
+    await drawn(page);
+  };
+
   test("a drag adds the colour it's dragged to, stops at the side, and moves no other", async () => {
     const page = await open();
     // Up is red, down to the left is green, and to the right of that is blue.
@@ -85,6 +104,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     expect(rgb(await said(page, "gain"))[0]).toBeGreaterThanOrEqual(rgb(top)[0]);
     expect(await page.eval<string>(`${hex("gain")}.getAttribute("aria-valuenow")`)).toBe("100");
     expect(await said(page, "gamma")).toBe("R 1, G 1, B 1");
+    // To the right is a flat side, nearer than the corner above.
+    await drag(page, "gain", 2.5, 0);
+    expect(await page.eval<string>(`${hex("gain")}.getAttribute("aria-valuenow")`)).toBe("87");
     // The zones': up is Oklab's red, which is a and some b.
     await drag(page, "shadows", 0, 0.6);
     const [a, b] = rgb(await said(page, "shadows"));
@@ -116,13 +138,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     expect(await page.eval<string>(cursor)).toContain("svg");
   }, 60_000);
 
-  test("Shift drags a tenth as far, a double-click centres it and keeps its brightness", async () => {
+  test("Shift drags a tenth as far, and let go it carries on from there", async () => {
     const page = await open();
     const b = await box(page, "gain");
     const shift = (type: string, x: number, y: number) =>
-      page.eval(
-        `${hex("gain")}.dispatchEvent(new PointerEvent("${type}", { bubbles: true, pointerId: 1, button: 0, buttons: 1, shiftKey: true, clientX: ${x}, clientY: ${y} }))`,
-      );
+      point(page, "gain", type, x, y, ", shiftKey: true");
     // A real press first, for a pointer the page can hold; Shift from there on.
     await page.mouse("move", b.x, b.y - 20);
     await page.mouse("down", b.x, b.y - 20);
@@ -133,13 +153,48 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     await drawn(page);
     const to = rgb(await said(page, "gain"))[0] - 1;
     expect(to / from).toBeCloseTo(1.1, 1);
-    await page.mouse("up", b.x, b.y - 20);
-
-    await page.eval(
-      `${hex("gain")}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: ${b.x}, clientY: ${b.y} }))`,
-    );
+    // Shift let go, the pointer is 20 px from the puck, which doesn't jump to it.
+    await point(page, "gain", "pointermove", b.x, b.y - 40);
+    await point(page, "gain", "pointermove", b.x, b.y - 41);
     await drawn(page);
-    expect(await said(page, "gain")).toBe("R 1, G 1, B 1");
+    const on = rgb(await said(page, "gain"))[0] - 1;
+    expect(on / from).toBeGreaterThan(to / from);
+    expect(on / from).toBeLessThan(1.25);
+    // A second finger, on another hexagon, moves neither.
+    const other = await box(page, "lift");
+    await point(page, "lift", "pointerdown", other.x, other.y - 20, ", pointerId: 7");
+    await point(page, "lift", "pointermove", other.x, other.y - 30, ", pointerId: 7");
+    await drawn(page);
+    expect(await said(page, "lift")).toBe("R 0, G 0, B 0");
+    expect(rgb(await said(page, "gain"))[0] - 1).toBeCloseTo(on, 6);
+    await page.mouse("up", b.x, b.y - 20);
+  }, 60_000);
+
+  test("a drag and a double-click keep how bright it is, right up at the end of its range", async () => {
+    const page = await open();
+    await page.click("Show", "#dock-panel button");
+    for (const c of ["red", "green", "blue"]) await type(page, `Lift ${c}`, "0.9");
+    await page.click("Back to hexagons", "#dock-panel button");
+    await page.until(hex("lift"));
+    // Round the edge, where one of the three is always cut off at the end, and to the middle.
+    const b = await box(page, "lift");
+    await page.mouse("down", b.x, b.y - b.r * 0.8);
+    for (let n = 1; n <= 12; n++) {
+      const a = (n / 12) * 2 * Math.PI;
+      await page.mouse("move", b.x + Math.sin(a) * b.r * 0.8, b.y - Math.cos(a) * b.r * 0.8);
+    }
+    await page.mouse("move", b.x, b.y);
+    await page.mouse("up", b.x, b.y);
+    await drawn(page);
+    expect(await said(page, "lift")).toBe("R 0.9, G 0.9, B 0.9");
+    // Two presses near the top, and what the browser makes of them.
+    for (let n = 0; n < 2; n++) {
+      await page.mouse("down", b.x, b.y - b.r * 0.8);
+      await page.mouse("up", b.x, b.y - b.r * 0.8);
+    }
+    await page.eval(`${hex("lift")}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    await drawn(page);
+    expect(await said(page, "lift")).toBe("R 0.9, G 0.9, B 0.9");
   }, 60_000);
 
   test("the keyboard reaches each one, moves it, and shows a ring in its shape", async () => {
@@ -158,37 +213,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     const [r, g, blue] = rgb(await said(page, "gamma"));
     expect(blue).toBeGreaterThan(r);
     expect(g).toBeLessThan(r);
-    const press = async (key: string, more = "") => {
-      await page.eval(
-        `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${key}"${more} }))`,
-      );
-      await drawn(page);
-    };
-    const step = blue - 1;
-    await press("Delete");
+    await press(page, "Delete");
     expect(await said(page, "gamma")).toBe("R 1, G 1, B 1");
-    await press("ArrowRight", ", shiftKey: true");
-    expect((rgb(await said(page, "gamma"))[2] - 1) / step).toBeCloseTo(10, -1);
+    // Ten steps to the right: 0.2 of the way, a fifth of the range's own quarter, split by hue.
+    await press(page, "ArrowRight", ", shiftKey: true");
+    const far = rgb(await said(page, "gamma"))[2] - 1;
+    expect(far).toBeGreaterThan(8 * (blue - 1));
+    expect(far).toBeLessThan(12 * (blue - 1));
+    // The finest step is less than the numbers are rounded to, and still moves one.
+    await press(page, "Delete");
+    let was = 1;
+    for (let n = 0; n < 5; n++) {
+      await press(page, "ArrowUp", ", altKey: true");
+      const [red, green] = rgb(await said(page, "gamma"));
+      expect(red - green).toBeGreaterThan(was - 1);
+      was = 1 + red - green;
+    }
+    expect(was).toBeLessThan(1.02);
     for (let n = 1; n < 6; n++) await page.key("Tab");
     expect(await on()).toBe("highlights");
   }, 60_000);
 
   test("a saved puck past the side opens with its own numbers, and nothing's unsaved", async () => {
     const page = await open();
-    const type = async (label: string, value: string) => {
-      const field = `[aria-label="${label}"]`;
-      await page.eval(`document.querySelector(${JSON.stringify(field)}).select()`);
-      await page.type(field, value);
-      await page.key("Enter");
-      await drawn(page);
-    };
     await page.click("Show", "#dock-panel button");
     // The keyboard goes with the button, there and back.
     const held = () => page.eval<string>("document.activeElement.textContent.trim()");
     expect(await held()).toBe("Back to hexagons");
     // The corner of the zone's square, which no hexagon reaches.
-    await type("Shadows green to red", "0.1");
-    await type("Shadows blue to yellow", "-0.1");
+    await type(page, "Shadows green to red", "0.1");
+    await type(page, "Shadows blue to yellow", "-0.1");
     await shot(page, "hexagons-numbers");
     await page.click("Save grade", "#dock button");
     await page.until("window.fakeGradeOps.length === 1");
@@ -205,16 +259,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     const b = await box(page, "shadows");
     await page.mouse("move", b.x, b.y);
     await Bun.sleep(300);
-    expect(await said(page, "shadows")).toBe("a 0.1, b -0.1");
+    expect(await said(page, "shadows")).toBe("green to red 0.1, blue to yellow -0.1");
     expect(await page.eval<string>(`document.querySelector("#dock").textContent`)).not.toContain(
       "Unsaved",
     );
-    // A nudge starts from where it shows, on the side.
+    // A nudge starts from the numbers, not from the side, where it shows.
     await page.eval(`${hex("shadows")}.focus()`);
     await page.key("ArrowLeft");
     await drawn(page);
     const [a, blue] = rgb(await said(page, "shadows"));
-    expect(Math.hypot(a, blue)).toBeLessThan(0.1);
+    expect(Math.hypot(a - 0.1, blue + 0.1)).toBeGreaterThan(0.0005);
+    expect(Math.hypot(a - 0.1, blue + 0.1)).toBeLessThan(0.004);
   }, 60_000);
 
   test("at rest it asks for no frames, and a new theme is painted without a touch", async () => {
@@ -266,5 +321,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     await drag(page, "gain", 0, 0.6);
     expect(await said(page, "gain")).toBe(was);
     expect(await page.eval<number>(`${hex("gain")}.tabIndex`)).toBe(-1);
+  }, 60_000);
+
+  test("the agent starting in the middle of a drag ends it there, and the keys do nothing after", async () => {
+    const page = await open();
+    const b = await box(page, "gain");
+    await page.type("#message", "Make it warmer");
+    await page.eval(`${hex("gain")}.focus()`);
+    await page.mouse("move", b.x, b.y);
+    await page.mouse("down", b.x, b.y);
+    await page.mouse("move", b.x, b.y - 20);
+    await drawn(page);
+    const held = await said(page, "gain");
+    expect(held).not.toBe("R 1, G 1, B 1");
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Send").click()`,
+    );
+    await page.until(`${hex("gain")}.getAttribute("aria-disabled") === "true"`);
+    await page.mouse("move", b.x, b.y - 40);
+    await page.mouse("up", b.x, b.y - 40);
+    await press(page, "ArrowRight");
+    await press(page, "Delete");
+    expect(await said(page, "gain")).toBe(held);
+    // Nothing is left held, so it goes to rest.
+    await page.mouse("move", 600, 200);
+    await Bun.sleep(2_500);
+    const before = await page.eval<number>("window.frames_");
+    await Bun.sleep(600);
+    expect((await page.eval<number>("window.frames_")) - before).toBeLessThan(3);
   }, 60_000);
 });

@@ -46,10 +46,10 @@ export const EDGE = 0.93;
 export const hexAt = (x: number, y: number) =>
   CENTRES.findIndex(([a, b]) => reach((x - a) / SIDE, (b - y) / SIDE) <= DRAWN);
 
-/** A place inside the hexagon as it is, one outside it brought straight in to the edge. */
-function held([x, y]: Point): Point {
+/** A place inside the hexagon as it is, one past `most` of the way out brought straight in to there. */
+function held([x, y]: Point, most = 1): Point {
   const m = reach(x, y);
-  return m > 1 ? [x / m, y / m] : [x, y];
+  return m > most ? [(x / m) * most, (y / m) * most] : [x, y];
 }
 
 const spun = ([x, y]: Point, degrees: number): Point => {
@@ -64,15 +64,27 @@ const RED = 29.23;
 /** How far hexagon `k` is turned from its puck. The puck of the first four has red at the right; the zones' is Oklab a and b. */
 const turnOf = (k: number) => (k < 4 ? 90 : 90 - RED);
 
+/** A puck turned to have red at the top, with one from past the edge left out there. */
+export function turned(k: number, puck: Point): Point {
+  const [u, v] = spun(puck, turnOf(k));
+  return [u * EDGE, v * EDGE];
+}
+
 /** Where hexagon `k` shows a puck: red at the top, and one from past the edge at the edge. */
 export function shown(k: number, puck: Point): Point {
   const [u, v] = held(spun(puck, turnOf(k)));
   return [u * EDGE, v * EDGE];
 }
 
-/** The puck that's asked for by dragging hexagon `k`'s to (u, v), held to the hexagon. */
-export const asked = (k: number, [u, v]: Point): Point =>
-  spun(held([u / EDGE, v / EDGE]), -turnOf(k));
+/** How far out (u, v) is, 1 at the edge a puck stops at. */
+export const outAt = ([u, v]: Point) => reach(u / EDGE, v / EDGE);
+
+/**
+ * The puck that's asked for by moving hexagon `k`'s to (u, v), held to the hexagon. A grade can
+ * have one from past the edge; moved a little from there, it's held to `most` instead.
+ */
+export const asked = (k: number, [u, v]: Point, most = 1): Point =>
+  spun(held([u / EDGE, v / EDGE], most), -turnOf(k));
 
 /** Red, yellow, green, cyan, blue and magenta, from the top round to the left, on a dark ground and on a light one. */
 const CORNERS: Record<"dark" | "light", Rgb[]> = {

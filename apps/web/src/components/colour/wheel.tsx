@@ -18,8 +18,10 @@ import {
   DRAWN,
   EDGE,
   HEIGHT,
+  outAt,
   SIDE,
   shown,
+  turned,
   WIDE,
   WIDTH,
 } from "@/lib/hive";
@@ -38,6 +40,7 @@ const HEXAGONS: {
   id: string;
   name: string;
   puck: (g: Grade) => Point;
+  /** `g` is only read for the brightness it keeps. */
   at: (x: number, y: number, g: Grade) => Partial<Grade>;
   /** Said to a screen reader: the settings in words. */
   said: (g: Grade) => string;
@@ -54,14 +57,15 @@ const HEXAGONS: {
     name: w.name,
     puck: (g: Grade) => zonePuck(g, w),
     at: (x: number, y: number) => zoneAt(w, x, y),
-    said: (g: Grade) => `a ${g[w.a]}, b ${g[w.b]}`,
+    said: (g: Grade) => `green to red ${g[w.a]}, blue to yellow ${g[w.b]}`,
   })),
 ];
 
-/** The system's crosshair, as thin and as small as the puck's. */
-const CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13'><path d='M6.5 1v11M1 6.5h11' stroke='#0b0b10' stroke-opacity='.7' stroke-width='2.4'/><path d='M6.5 1.5v10M1.5 6.5h10' stroke='#fff'/></svg>",
-)}") 6 6, crosshair`;
+/** The mouse's crosshair, as thin and as small as the puck's, and in its colours. */
+const cursor = (line: string, edge: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13'><path d='M6.5 1v11M1 6.5h11' stroke='${edge}' stroke-opacity='.7' stroke-width='2.4'/><path d='M6.5 1.5v10M1.5 6.5h10' stroke='${line}'/></svg>`,
+  )}") 6 6, crosshair`;
 
 const CORNERS = [30, 90, 150, 210, 270, 330].map((d) => (d * Math.PI) / 180);
 /** A hexagon's corners `r` from the middle of a box, as `at` writes each. */
@@ -105,12 +109,28 @@ export function Honeycomb(props: {
   const comb = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hive] = useState(createHive);
-  const [fit, setFit] = useState({ cell: CELL * devicePixelRatio, ratio: devicePixelRatio });
+  const [fit, setFit] = useState({ cell: cellIn(FULL), ratio: devicePixelRatio });
   const size = useRef(fit);
   size.current = fit;
   const wake = useRef(() => {});
-  /** The puck being dragged: where it and the pointer were when the drag, or its fine part, began. */
-  const drag = useRef<{ x: number; y: number; from: Point; fine: boolean } | null>(null);
+  /**
+   * The puck being dragged, and by which finger. `from` is where it was, and (x, y) where the
+   * pointer was, when the drag or its fine part began; `most` is how far out it may go.
+   */
+  const drag = useRef<{
+    k: number;
+    id: number;
+    x: number;
+    y: number;
+    from: Point;
+    puck: Point;
+    most: number;
+    fine: boolean;
+  } | null>(null);
+  /** The grade before the last press, whose brightness a drag and a double-click keep. */
+  const before = useRef<{ k: number; at: number; g: Grade }>(undefined);
+  /** Whether a key has moved one since it was last kept. */
+  const keyed = useRef(false);
   const scale = fit.cell / fit.ratio / CELL;
 
   // Draws while something moves, sixty times a second whatever the screen does, and then stops.
@@ -130,7 +150,11 @@ export function Honeycomb(props: {
         return;
       }
       last = now;
-      palette ??= paletteAt(cv);
+      if (!palette) {
+        palette = paletteAt(cv);
+        const [line, edge] = palette.light ? ["#0b0b10", "#fff"] : ["#fff", "#0b0b10"];
+        cv.parentElement?.style.setProperty("--cross", cursor(line, edge));
+      }
       asleep = !hive.step(now, calm.matches);
       paint(hive, palette, size.current.cell, size.current.ratio);
       if (!asleep) frame = requestAnimationFrame(draw);
@@ -169,57 +193,67 @@ export function Honeycomb(props: {
     const seen = new ResizeObserver(measure);
     seen.observe(el);
     // Another screen, or the page zoomed: as wide as before, with other pixels.
-    addEventListener("resize", measure);
+    const pixels = matchMedia(`(resolution: ${fit.ratio}dppx)`);
+    pixels.addEventListener("change", measure);
     return () => {
       seen.disconnect();
-      removeEventListener("resize", measure);
+      pixels.removeEventListener("change", measure);
     };
-  }, []);
+  }, [fit.ratio]);
+
+  // Shut in the middle of a drag, it lets go of the puck there.
+  useEffect(() => {
+    if (!disabled) return;
+    drag.current = null;
+    hive.drop(performance.now());
+    hive.leave();
+  }, [hive, disabled]);
 
   // What the grade says is what shows, but for the one being dragged, which is with the pointer.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new size is drawn again too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new size is drawn again too, and a drag cut short leaves the puck to the grade.
   useEffect(() => {
     HEXAGONS.forEach((h, k) => {
       if (k !== hive.held()) hive.pucks[k] = shown(k, h.puck(g));
     });
     wake.current();
-  }, [hive, g, fit]);
+  }, [hive, g, fit, disabled]);
 
   const at = (e: { clientX: number; clientY: number }): Point => {
     const b = comb.current?.getBoundingClientRect();
     return b ? [(e.clientX - b.left) / scale, (e.clientY - b.top) / scale] : [0, 0];
   };
-  /** Puts hexagon `k`'s puck where it's asked for, held to the hexagon, and sends its settings. */
-  const put = (k: number, to: Point) => {
-    const h = HEXAGONS[k];
-    if (!h) return;
-    const puck = asked(k, to);
-    hive.pucks[k] = shown(k, puck);
-    props.onLive(h.at(...puck, g));
-    wake.current();
+  const hexagon = (k: number) => HEXAGONS[k] as (typeof HEXAGONS)[number];
+  const start = (k: number, e: PointerEvent) => {
+    const [x, y] = at(e);
+    const [cx, cy] = CENTRES[k] as Point;
+    const was = drag.current;
+    const puck = was?.puck ?? hexagon(k).puck(g);
+    // A plain press takes the puck to the pointer; a fine one, and a change to or from fine,
+    // goes on from where the puck is.
+    const from: Point = was || e.shiftKey ? turned(k, puck) : [(x - cx) / SIDE, (cy - y) / SIDE];
+    const most = was || e.shiftKey ? Math.max(1, outAt(from)) : 1;
+    drag.current = { k, id: e.pointerId, x, y, from, puck, most, fine: e.shiftKey };
   };
-  const follow = (k: number, e: PointerEvent) => {
+  const follow = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     const [x, y] = at(e);
-    if (d.fine) {
-      const [u, v] = d.from;
-      return put(k, [u + (x - d.x) / SIDE / 10, v - (y - d.y) / SIDE / 10]);
-    }
-    const [cx, cy] = CENTRES[k] as Point;
-    const to: Point = [(x - cx) / SIDE, (cy - y) / SIDE];
+    const by = d.fine ? 0.1 : 1;
+    const to: Point = [d.from[0] + ((x - d.x) / SIDE) * by, d.from[1] - ((y - d.y) / SIDE) * by];
     // Near enough to the middle is the middle.
-    put(k, Math.hypot(...to) < 0.05 ? [0, 0] : to);
+    d.puck = !d.fine && Math.hypot(...to) < 0.05 ? [0, 0] : asked(d.k, to, d.most);
+    hive.pucks[d.k] = shown(d.k, d.puck);
+    props.onLive(hexagon(d.k).at(...d.puck, before.current?.g ?? g));
+    wake.current();
   };
-  const start = (k: number, e: PointerEvent) => {
-    const [x, y] = at(e);
-    drag.current = { x, y, from: hive.pucks[k] as Point, fine: e.shiftKey };
-  };
-  const reset = (k: number) => {
+  const reset = (k: number, was: Grade) => {
     hive.burst(k, performance.now());
-    put(k, [0, 0]);
+    props.onLive(hexagon(k).at(0, 0, was));
+    wake.current();
   };
   const key = (k: number, e: KeyboardEvent) => {
+    // It can shut while it has the focus.
+    if (disabled) return;
     const by = 0.02 * EDGE * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
     const moves: Record<string, Point> = {
       ArrowRight: [by, 0],
@@ -228,11 +262,19 @@ export function Honeycomb(props: {
       ArrowDown: [0, -by],
     };
     const m = moves[e.key];
-    const [u, v] = shown(k, (HEXAGONS[k] as (typeof HEXAGONS)[number]).puck(g));
-    if (m) put(k, [u + m[0], v + m[1]]);
-    else if (e.key === "Delete" || e.key === "Backspace") reset(k);
-    else return;
+    if (!m && e.key !== "Delete" && e.key !== "Backspace") return;
     e.preventDefault();
+    keyed.current = true;
+    if (!m) return reset(k, g);
+    const h = hexagon(k);
+    const from = turned(k, h.puck(g));
+    // A fine step can be less than the settings are rounded to: then it's the least that shows.
+    for (let n = 1; n <= 10; n++) {
+      const to: Point = [from[0] + m[0] * n, from[1] + m[1] * n];
+      const next = h.at(...asked(k, to, Math.max(1, outAt(from))), g);
+      if (Object.entries(next).every(([name, v]) => g[name as keyof Grade] === v)) continue;
+      return props.onLive(next);
+    }
   };
 
   // The box the canvas fills, a glow's width wider than the honeycomb on every side.
@@ -266,7 +308,8 @@ export function Honeycomb(props: {
         {HEXAGONS.map((h, k) => {
           const [cx, cy] = CENTRES[k] as Point;
           const [x, y] = h.puck(g);
-          const far = Math.min(100, Math.round(Math.hypot(x, y) * 100));
+          const set = x !== 0 || y !== 0;
+          const far = set ? Math.min(100, Math.max(1, Math.round(Math.hypot(x, y) * 100))) : 0;
           return (
             <div key={h.id} className="contents">
               <div
@@ -277,11 +320,13 @@ export function Honeycomb(props: {
                 aria-valuemax={100}
                 aria-valuenow={far}
                 aria-valuetext={h.said(g)}
+                aria-description="The arrows move it, up towards red. Shift for more, Alt for less, Delete to centre it."
                 aria-disabled={disabled}
                 title={`${h.name} colour: drag towards a colour, Shift for fine, double-click to centre`}
                 data-wheel={h.id}
                 className={cn(
-                  "peer absolute -translate-1/2 touch-none outline-none",
+                  // The puck's own cross shows where it is while it's held.
+                  "peer absolute -translate-1/2 cursor-(--cross) touch-none outline-none active:cursor-none",
                   disabled && "pointer-events-none",
                 )}
                 style={{
@@ -290,39 +335,44 @@ export function Honeycomb(props: {
                   width: WIDE * scale,
                   height: 2 * SIDE * scale,
                   clipPath: PRESSED,
-                  cursor: CURSOR,
                 }}
                 onPointerDown={(e) => {
-                  if (e.button !== 0) return;
+                  // One puck at a time: a second finger waits for the first.
+                  if (e.button !== 0 || disabled || drag.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  e.currentTarget.style.cursor = "none";
+                  const was = before.current;
+                  // The second press of a double-click keeps what was there before the first.
+                  if (was?.k !== k || e.timeStamp - was.at > 500)
+                    before.current = { k, at: e.timeStamp, g };
                   hive.grab(k, ...at(e));
                   start(k, e);
-                  if (!e.shiftKey) follow(k, e);
+                  if (!e.shiftKey) follow(e);
                   wake.current();
                 }}
                 onPointerMove={(e) => {
                   const d = drag.current;
-                  if (!d || disabled) return;
+                  if (d?.id !== e.pointerId || disabled) return;
                   if (e.shiftKey !== d.fine) start(k, e);
-                  else follow(k, e);
+                  else follow(e);
                 }}
                 // Let go, or taken away: the system cancels a touch without a pointerup (#956).
                 onLostPointerCapture={(e) => {
-                  e.currentTarget.style.cursor = CURSOR;
-                  if (!drag.current) return;
+                  if (drag.current?.id !== e.pointerId) return;
                   drag.current = null;
                   hive.drop(performance.now());
                   wake.current();
                   props.onCommit();
                 }}
                 onDoubleClick={() => {
-                  reset(k);
+                  if (disabled) return;
+                  reset(k, before.current?.g ?? g);
                   props.onCommit();
                 }}
                 onKeyDown={(e) => key(k, e)}
                 onKeyUp={(e) => {
-                  if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
+                  if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+                  keyed.current = false;
+                  props.onCommit();
                 }}
               />
               <svg
@@ -341,7 +391,7 @@ export function Honeycomb(props: {
               <span
                 className={cn(
                   "pointer-events-none absolute -translate-x-1/2 font-medium text-(length:--text-label) transition-colors duration-(--dur-1) peer-focus:text-foreground",
-                  far ? "text-foreground" : "text-muted-foreground",
+                  set ? "text-foreground" : "text-muted-foreground",
                   k > 3 && "leading-none",
                 )}
                 style={{ left: cx * scale, top: (k > 3 ? end + 2 : 0) - top }}

@@ -22,7 +22,6 @@ import {
   EDGE,
   hexAt,
   reach,
-  SIDE,
   shown,
 } from "../src/lib/hive.ts";
 
@@ -210,5 +209,4 @@ test("a pixel under the pointer shies from it", () => {
   const n = CELLS.findIndex((c) => c.x === x && c.y === y);
   // Half of what's left of its reach, five pixels.
   expect(hive.out.x[n]).toBeCloseTo(x + (5 * CELL - 3) / 2, 3);
-  expect(SIDE).toBeGreaterThan(0);
 });

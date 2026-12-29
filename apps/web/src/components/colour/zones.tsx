@@ -98,7 +98,7 @@ export function WheelsPage(props: {
             ref={swap}
             variant="ghost"
             size="sm"
-            className="-mr-2 text-muted-foreground"
+            className="-mr-3 text-muted-foreground"
             onClick={turn}
           >
             Show<span className="sr-only"> numbers</span> <ChevronDown />

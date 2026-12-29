@@ -20,7 +20,7 @@ export type Palette = {
   trail: Rgb;
   bright: Rgb;
   dot: Rgb;
-  /** The puck's cross and its edge. */
+  /** The puck's cross and its edge: light on dark, and the other way round on a light ground. */
   line: Rgb;
   edge: Rgb;
   light: boolean;
@@ -51,14 +51,15 @@ export function paletteAt(el: Element): Palette {
   }
   const g = rgb(ground);
   const light = g[0] + g[1] + g[2] > 384;
+  const [white, black] = [rgb(token("--on-viewer")), rgb(token("--viewer"))];
   return {
     ground: g,
     // Classic has no sky.
     trail: rgb(token("--ctp-sky") || token("--chart-1")),
-    bright: rgb(token(light ? "--foreground" : "--on-viewer")),
+    bright: light ? rgb(token("--foreground")) : white,
     dot: rgb(token("--foreground")),
-    line: rgb(token("--on-viewer")),
-    edge: rgb(token("--viewer")),
+    line: light ? black : white,
+    edge: light ? white : black,
     light,
   };
 }
@@ -112,8 +113,13 @@ export function painter(canvas: HTMLCanvasElement) {
     }
     const { x, y, a, w: white } = hive.out;
     for (let j = 0; j < CELLS.length; j++) {
-      const colour = mix(p.ground, hues[j] as Rgb, a[j] as number);
-      square(mix(colour, p.bright, white[j] as number), x[j] as number, y[j] as number, size);
+      const [hue, strong, lit] = [hues[j] as Rgb, a[j] as number, white[j] as number];
+      // On a light ground a pixel lights up in its own colour: to white it would go out, and to
+      // dark it would go muddy.
+      const colour = p.light
+        ? mix(p.ground, hue, Math.min(1, strong + lit))
+        : mix(mix(p.ground, hue, strong), p.bright, lit);
+      square(colour, x[j] as number, y[j] as number, size);
     }
 
     // The puck: a cross one of the page's pixels thick where it's set, a dot where it isn't.
@@ -140,16 +146,9 @@ export function painter(canvas: HTMLCanvasElement) {
     g.filter = "blur(4px)";
     g.drawImage(layer, 0, 0, small.width, small.height);
     c.clearRect(0, 0, w, h);
-    if (p.light) {
-      // Light can't be added to a light ground, so the glow tints it.
-      c.fillStyle = css(p.ground);
-      c.fillRect(0, 0, w, h);
-      c.globalCompositeOperation = "multiply";
-    }
     c.globalAlpha = p.light ? 0.45 : 0.55;
     c.drawImage(small, 0, 0, w, h);
     c.globalAlpha = 1;
-    c.globalCompositeOperation = "source-over";
     c.drawImage(layer, 0, 0);
   };
 }
