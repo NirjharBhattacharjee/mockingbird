@@ -69,14 +69,13 @@ export const chatsIn = (saved: unknown): Record<string, string> =>
   );
 
 /**
- * The side chats to save: the one this window kept last, or `all` it has, on top of what's
+ * The side chats to save: those in `next` that aren't as they were in `was`, on top of what's
  * `saved` now. Another window may have kept another project's since this one read them.
  */
-export function chatsOver(saved: unknown, chats: Surfaces["chats"], all = false) {
+export function chatsOver(saved: unknown, next: Surfaces["chats"], was: Surfaces["chats"]) {
   let s = { chats: chatsIn(saved) };
-  // `keepChat` puts the one it keeps last.
-  for (const [project, chat] of Object.entries(chats).slice(all ? 0 : -1))
-    s = keepChat(s, project, chat);
+  for (const [project, chat] of Object.entries(next))
+    if (was[project] !== chat) s = keepChat(s, project, chat);
   return s.chats;
 }
 

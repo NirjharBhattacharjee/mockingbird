@@ -128,7 +128,8 @@ export function saveLayout(was: Layout, next: Layout): void {
   if (!changed.length) return;
   const all = older();
   for (const k of new Set([...changed, ...(all ? (["picked", "chats", "docked"] as const) : [])])) {
-    const chats = k === "chats" && chatsOver(getPref("layout.chats"), next.chats, all);
+    const chats =
+      k === "chats" && chatsOver(getPref("layout.chats"), next.chats, all ? {} : was.chats);
     setPref(`layout.${k}`, chats || next[k]);
   }
 }

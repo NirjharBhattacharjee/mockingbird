@@ -121,14 +121,15 @@ test("the side chat an older page had open doesn't come back over one picked sin
 });
 
 test("a window saves the one side chat it picked, over what another has saved since", () => {
-  const start = show(show(savedLayout(), "p3", "old"), "p1", "a");
+  // An id of digits alone comes first in an object, whenever it was put there.
+  const [hex, digits] = ["a1b2c3d4", "12345678"];
+  const start = show(show(savedLayout(), "p3", "old"), hex, "a");
   show(start, "p2", "b");
   // The second window read the settings before the first changed them.
-  const two = show(start, "p1", "c");
-  expect(savedLayout().chats).toEqual({ p3: "old", p2: "b", p1: "c" });
-  // The first opens the chat it has shown all along, which the second had changed.
-  show(start, "p1", "a");
-  expect(savedLayout().chats).toMatchObject({ p1: "a" });
+  const two = show(start, hex, "c");
+  expect(savedLayout().chats).toEqual({ p3: "old", p2: "b", [hex]: "c" });
+  show(start, digits, "d");
+  expect(savedLayout().chats).toEqual({ p3: "old", p2: "b", [hex]: "c", [digits]: "d" });
   saveLayout(two, { ...two, picked: "library" });
-  expect(savedLayout()).toMatchObject({ picked: "library", chats: { p1: "a", p2: "b" } });
+  expect(savedLayout()).toMatchObject({ picked: "library", chats: { [hex]: "c", [digits]: "d" } });
 });
