@@ -13,6 +13,7 @@ import { findChrome } from "../install/chrome.ts";
 import { fontFaces } from "../install/fonts.ts";
 import { jobMemory } from "../memory.ts";
 import { notDraft, requireFile } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import { frameLines } from "./frames.ts";
 import { withFrames } from "./kit.ts";
 
@@ -35,8 +36,12 @@ export const MOTION_MAX_SECONDS = 7200;
  * network where the OS can (Chrome blocks it everywhere): the script is the client's code, and mockingbird's only download
  * is `models pull`. Returns what it printed. With `onFrame`, it hears each
  * frame the page has drawn, of how many (#734), and those lines aren't in what's returned.
+ * It's a heavy job, so it takes its turn (#1360).
  */
-export async function sandboxed(
+export const sandboxed = (...args: Parameters<typeof runSandboxed>): Promise<string> =>
+  withTurn(() => runSandboxed(...args));
+
+async function runSandboxed(
   options: object,
   what: string,
   onFrame?: (done: number, count: number) => void,

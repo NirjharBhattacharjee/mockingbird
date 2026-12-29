@@ -14,6 +14,7 @@ import { probe, SQUARE } from "../inspect/probe.ts";
 import { seekable } from "../inspect/stream.ts";
 import { writeInThread } from "../project/thread.ts";
 import { MATTE, mockingbirdHome } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import { claim } from "./output.ts";
 import type { Fraction } from "./progress.ts";
 import { ffmpeg } from "./run.ts";
@@ -54,18 +55,20 @@ export async function matteFile(
   if (!claim(out)) throw new Error(`${out} already exists; give \`matte\` another name.`);
   try {
     const mask = maskFile(job);
-    await subjectMask(job, mask, (m) => console.error(m), progress);
     const [w, h] = source.size.split("x");
-    await ffmpeg(
-      [
-        // At its rate: the mask's own times are rounded to the millisecond.
-        ...["-r", String(fps), "-i", mask, "-vf"],
-        `scale=${w}:${h}:flags=bicubic+accurate_rnd:out_color_matrix=bt709:out_range=tv,format=yuv420p,${BT709}`,
-        ...["-c:v", "libx264", "-preset", "fast", "-crf", "12", "-g", "1"],
-        ...["-movflags", "+faststart", out],
-      ],
-      "write the matte",
-    );
+    await withTurn(async () => {
+      await subjectMask(job, mask, (m) => console.error(m), progress);
+      await ffmpeg(
+        [
+          // At its rate: the mask's own times are rounded to the millisecond.
+          ...["-r", String(fps), "-i", mask, "-vf"],
+          `scale=${w}:${h}:flags=bicubic+accurate_rnd:out_color_matrix=bt709:out_range=tv,format=yuv420p,${BT709}`,
+          ...["-c:v", "libx264", "-preset", "fast", "-crf", "12", "-g", "1"],
+          ...["-movflags", "+faststart", out],
+        ],
+        "write the matte",
+      );
+    });
   } catch (error) {
     rmSync(out, { force: true });
     throw error;

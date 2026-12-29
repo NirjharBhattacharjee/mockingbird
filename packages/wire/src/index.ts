@@ -206,6 +206,7 @@ export type ServerMessage =
       full?: true;
       fraction?: number;
       queued?: true;
+      waiting?: true;
       done?: true;
       error?: string;
       gone?: true;

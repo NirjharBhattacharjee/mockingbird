@@ -23,7 +23,8 @@ export type Draft = { done: Promise<void>; stop(): void | Promise<void> };
 
 /**
  * Starts a draft of the project in `file`, in the thread's folder `dir`, or
- * with `full` the full video (#427). `progress` hears how far along it is, 0 to 1.
+ * with `full` the full video (#427). `progress` hears how far along it is, 0 to 1, and
+ * `waiting` whether it still waits: another heavy job on the computer has its turn (#1360).
  */
 export type StartDraft = (o: {
   engine: ToolServer;
@@ -31,6 +32,7 @@ export type StartDraft = (o: {
   file: string;
   full?: boolean;
   progress(fraction: number): void;
+  waiting?(is: boolean): void;
 }) => Draft;
 
 const DIED = "The preview stopped before it was finished. Try it again.";
@@ -38,7 +40,7 @@ const DIED = "The preview stopped before it was finished. Try it again.";
 const LEFT = (full?: boolean) => (full ? /-render-\d+\.(mp4|srt)$/i : /-draft-\d+\.(mp4|srt)$/i);
 
 /** The engine's `render` tool, with `draft: true` unless it's `full`, over MCP on a process of its own. */
-export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) => {
+export const engineDraft: StartDraft = ({ engine, dir, file, full, progress, waiting }) => {
   const folder = dirname(file);
   const before = new Set(readdirSync(folder));
   // A temp folder of its own, so what a killed render was working on goes with it.
@@ -49,7 +51,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
     name: "render",
     args: { project: file, ...(!full && { draft: true }) },
     env: { TMPDIR: temp, TEMP: temp, TMP: temp },
-    progress: { token: "draft", on: progress },
+    progress: { token: "draft", on: progress, waiting },
   });
 
   let ended: Promise<void> | undefined;
@@ -161,6 +163,7 @@ export function drafts(
     ...(r.fraction !== undefined && { fraction: r.fraction }),
     ...(r.full && { full: true as const }),
     ...(r.queued && { queued: true as const }),
+    ...(r.waiting && { waiting: true as const }),
   });
 
   /** Starts the draft waiting in `thread`, if there is one. */
@@ -212,12 +215,20 @@ export function drafts(
       sent = Date.now();
       say({ fraction });
     };
+    const waiting = (is: boolean) => {
+      // Told once: the engine says it again every half a minute.
+      if (!current() || is === !!mine.waiting) return;
+      if (is) mine.waiting = true;
+      else delete mine.waiting;
+      ctx.publish(thread, { type: "render", thread, ...said(mine) });
+    };
     void gone
       .then(() => {
         if (!current()) return; // another took its place, or the server is closing
         const engine = ctx.servers.mockingbird;
         if (!engine) throw new Error("no engine to render with");
-        const draft = startDraft({ engine, dir, file: video.file, full: !!full, progress });
+        const how = { full: !!full, progress, waiting };
+        const draft = startDraft({ engine, dir, file: video.file, ...how });
         mine.stop = draft.stop;
         return draft.done;
       })

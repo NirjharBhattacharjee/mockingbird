@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
+import { BUSY } from "../src/turn.ts";
 import { type Composed, composed } from "../src/workspace/composed.ts";
 import { TOO_LONG } from "../src/workspace/engine.ts";
 
@@ -121,11 +122,17 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(ffmpeg("yellow", join(dir, "footage", "a.mp4"))).toBe(0);
     await composed(slow);
     expect(tries).toBe(2);
-    // One that failed in another way may work the next time.
-    const broken = o({ at: 0.9, ask: fails("The engine stopped before it answered.") });
-    await composed(broken);
-    await composed(broken);
-    expect(tries).toBe(4);
+    // One that failed in another way may work the next time, and so may one that had no turn (#1360).
+    for (const [at, message] of [
+      [0.9, "The engine stopped before it answered."],
+      [0.95, BUSY],
+    ] as const) {
+      tries = 0;
+      const broken = o({ at, ask: fails(message) });
+      await composed(broken);
+      await composed(broken);
+      expect(tries).toBe(2);
+    }
   });
 
   test("two slow ones leave room for a third, and no more than three are made at once (#1196)", async () => {
