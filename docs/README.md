@@ -119,8 +119,9 @@ again. Quit the desktop app and stop `mockingbird workspace` first, or it
 removes nothing. `--yes` answers for you, and keeps your work and a copy of
 the words.
 
-It leaves ffmpeg and the other tools, and doesn't edit your agents' settings:
-it prints how to take mockingbird out of them. A Homebrew install says to run
+Your project folders always stay, and it lists them. It leaves ffmpeg and the
+other tools, and doesn't edit your agents' settings: it prints how to take
+mockingbird out of them. A Homebrew install says to run
 `brew uninstall mockingbird`. On Windows a running program can't be deleted,
 so it names what to delete by hand.
 

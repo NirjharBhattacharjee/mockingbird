@@ -1,10 +1,11 @@
-import { existsSync, realpathSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
-import type { WorkspaceThread } from "@mockingbird/store";
+import { existsSync, lstatSync, readdirSync, realpathSync, rmdirSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import type { WorkspaceProject, WorkspaceThread } from "@mockingbird/store";
 import { removeThread, removeThreadFolder } from "@mockingbird/versions";
 import type { Drafts } from "./draft.ts";
 import { threadsHome } from "./projects.ts";
 import { copiesDone } from "./renders.ts";
+import { tidySoon } from "./room.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 
 /** Refuses while the agent works in the thread `id` or waits on a question there: one busy check for deleting and settling (#913). */
@@ -16,6 +17,34 @@ export function stopFirst(turns: Runs, id: string, before: string): void {
 
 const real = (path: string) => (existsSync(path) ? realpathSync.native(path) : path);
 
+/** Where a Mac and Linux put the drives that are plugged in. */
+const DRIVES = ["/Volumes", "/media", "/run/media", "/mnt"];
+
+/**
+ * Whether the folder at `dir` was deleted, or moved, rather than being on a drive that's out: it
+ * isn't there, and the folder it was in is, with something in it (#1362). A drive that's out takes
+ * that one with it, or leaves the folder it's plugged into empty, but for a hidden file such as
+ * Finder's. A project can be the whole drive, though, or have an old folder of that name there:
+ * among the `drives` the folder it was in has to be on a disk of its own. Anything unclear is a no.
+ */
+export function folderDeleted(dir: string, drives = DRIVES): boolean {
+  const up = dirname(dir);
+  try {
+    if (up === dir || lstatSync(dir, { throwIfNoEntry: false })) return false;
+    if (!readdirSync(up).some((name) => !name.startsWith("."))) return false;
+    const area = drives.find((d) => up === d || up.startsWith(`${d}/`));
+    return !area || statSync(up).dev !== statSync(area).dev;
+  } catch {
+    return false;
+  }
+}
+
+/** Said when it may be on a drive that's out, or its parent folder was deleted with it: there's no telling. */
+const MAYBE_OUT =
+  "That project's folder can't be found. If it's on a drive, connect the drive first. If not, archive the project instead.";
+const STILL_THERE =
+  "That project's folder is still there, so it stays in the list. Archive the project instead.";
+
 /**
  * Deleting a thread (#410). While one is being deleted nothing else may
  * start in it: a message sent meanwhile is refused (#443).
@@ -24,7 +53,47 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
   const deleting = new Set<string>();
   const busy = (id: string) => stopFirst(turns, id, "deleting this thread");
 
+  /** Removes the empty folders the project `id`'s threads were kept in, named after it by `newThread`. */
+  function removeEmpty(id: string): void {
+    const top = threadsHome(ctx.home);
+    try {
+      for (const name of readdirSync(top)) {
+        const slot = join(top, name);
+        if (!name.endsWith(`-${id}`) || !lstatSync(slot).isDirectory()) continue;
+        if (!readdirSync(slot).length) rmdirSync(slot);
+      }
+    } catch {
+      // None were ever kept, or one can't be looked into: an empty folder does no harm.
+    }
+  }
+
   return {
+    /**
+     * Takes a project whose folder was deleted off the list, with its threads and their
+     * conversations (#1362). Asked again before each thread: a drive plugged in, or the folder opened
+     * from where it was moved to, stops it there.
+     */
+    async removeProject({ id, dir }: WorkspaceProject, ready: (thread: string) => void) {
+      const lost = () => {
+        if (ctx.ws.project(id)?.dir === dir && folderDeleted(dir)) return;
+        throw new Refuse(409, existsSync(ctx.ws.project(id)?.dir ?? dir) ? STILL_THERE : MAYBE_OUT);
+      };
+      lost();
+      for (const t of ctx.ws.threads(id)) {
+        stopFirst(turns, t.id, "removing this project");
+        ready(t.id);
+      }
+      for (const t of ctx.ws.threads(id)) {
+        lost();
+        this.check(t.id);
+        await this.remove(t);
+      }
+      lost();
+      ctx.ws.deleteProject(id);
+      removeEmpty(id);
+      ctx.changed();
+    },
+
     /** Refuses a change to a thread that's being deleted. */
     check(id: string): void {
       if (deleting.has(id)) throw new Refuse(409, "This thread is being deleted.");
@@ -54,6 +123,8 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
         }
         turns.forget(t.id);
         ctx.ws.deleteThread(t.id);
+        // What its versions held, while the answer goes out. The next start does what this can't yet.
+        if (project && existsSync(project.dir)) void tidySoon(project.dir);
       } finally {
         deleting.delete(t.id);
       }

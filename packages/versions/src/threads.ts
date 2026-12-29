@@ -13,13 +13,14 @@ import { read } from "@mockingbird/timeline/changes";
 import { missing } from "./clips.ts";
 import { git, must, nothingSaved, projectId, projectOf, setting } from "./git.ts";
 import { copied, type Had, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
-import { hidden, isLibrary, on } from "./holds.ts";
+import { hidden, isLibrary, mainOf, on } from "./holds.ts";
 import { copyKept } from "./kept.ts";
 import { link, unlinkLibrary } from "./links.ts";
 import { copyWhole, linkTo, openOwn } from "./own.ts";
 import { nameIn, plays, slashed } from "./plays.ts";
 import { removeDir } from "./remove.ts";
 import { runSync } from "./steps.ts";
+import { tidyLater } from "./tidy.ts";
 import { unreadable } from "./told.ts";
 
 /**
@@ -257,6 +258,7 @@ export async function removeThread(dir: string, name: string, folder?: string): 
   if (!t && (main?.name === name || (branch && setting(dir, mark) !== "true"))) {
     throw new Error(`No thread called ${JSON.stringify(name)}.`);
   }
+  tidyLater(mainOf(dir) ?? dir); // before anything goes, so one cut short is cleared too (#1362)
   if (t) {
     // The mark stays until the branch goes, so a retry after a half-removed thread finishes it.
     must(dir, ["config", mark, "true"]);

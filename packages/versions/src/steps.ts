@@ -27,6 +27,8 @@ export type Steps<T> = Generator<Cmd, T, Run>;
  * Arguments go straight to git, never through a shell. File names come back unquoted, so a
  * Bangla or accented name reads as itself. autocrlf off: Windows' git turns it on for
  * everyone, and a project file put back from a version would come back with CRLF line ends.
+ * git never tidies by itself: after some thousand saves one of them set it off, 18 s and 755 MB of
+ * memory for 500 MB of pictures, and it forgets a thread whose folder is away. `tidy` does that.
  */
 export const argv = ({ dir, args }: Pick<Cmd, "dir" | "args">) => [
   "git",
@@ -36,6 +38,10 @@ export const argv = ({ dir, args }: Pick<Cmd, "dir" | "args">) => [
   "core.quotePath=false",
   "-c",
   "core.autocrlf=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
   ...args,
 ];
 
