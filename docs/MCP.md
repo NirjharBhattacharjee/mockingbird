@@ -109,28 +109,24 @@ option, its range and its default, and that list is the one to go by
 | `dictionary_add` | Teaches it another one |
 
 - **Progress.** A call with a `progressToken` gets `notifications/progress`.
-  `render` counts from 0 to 1, and `transcribe` in seconds of sound heard. A
-  call that waits for another video on the computer to finish says so, with no
-  `total`, at once and every 30 seconds, and says when it starts
-  ([Render pipeline](./RENDER.md)).
+  `render` counts from 0 to 1, and `transcribe` in seconds of sound heard. One
+  that waits for another video says so, with no `total` ([RENDER.md](./RENDER.md)).
 - **`status`** says what's wrong in three fields: `transcriptionModelError`,
   `chromeMissing` and `whisperServerError`. `whisperServerPending` means
   whisper-server was only slow to answer; `mockingbird doctor` waits longer.
 - **In a workspace thread** the tools write only in that thread's folder, and
-  `edit` and `render` take only its project files. `render` lists only
-  `project`, `draft`, `soundOnly`, `captions` and `out` there
-  ([WORKSPACE.md](./WORKSPACE.md)).
+  `edit` and `render` take only its project files. `render` lists only `project`,
+  `draft`, `soundOnly`, `captions` and `out` there ([WORKSPACE.md](./WORKSPACE.md)).
 
 The four screen inspection tools report the supplied file and pixel coordinate
 space. They reject rotation, non-square pixels and unknown geometry. Normalize
 first and inspect the normalized file when needed; apply its rectangles only
 to that file unless a coordinate transform has been verified.
 
-Measured on an M3 MacBook Pro with the default `large-v3` model: a
-27-minute recording took about 4½ minutes, including starting whisper-server.
-Some clients cut a tool call off after a time limit. If a long file stops
-partway, raise it: `MCP_TOOL_TIMEOUT` (milliseconds) in Claude Code, and
-`tool_timeout_sec` under `[mcp_servers.mockingbird]` in Codex's `config.toml`.
+A 27-minute recording took about 4½ minutes on an M3 MacBook Pro with the
+default `large-v3` model. If a client cuts a long call off, raise its limit:
+`MCP_TOOL_TIMEOUT` (milliseconds) in Claude Code, or `tool_timeout_sec` under
+`[mcp_servers.mockingbird]` in Codex's `config.toml`.
 
 ## Render options
 
