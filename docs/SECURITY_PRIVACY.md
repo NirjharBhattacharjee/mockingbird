@@ -358,7 +358,7 @@ flowchart LR
   leads out of it to. It loads a page that crashed again, and offers to
   start an engine that stopped (#1358). Until the new one's page is there,
   it lets nothing be asked of the old address, which another program could
-  have by then, and which the page's cookie would go to. It has
+  have by then. It has
   no updater and no crash reporter, and its smoke test
   (`apps/desktop/test/smoke.ts`) checks the window loads the engine's page
   and the engine stops with it.
