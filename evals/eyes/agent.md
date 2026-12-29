@@ -1,6 +1,6 @@
-Grade the colour of a short video. Its project is {folder}/project.json: six clips from different places, in the order they play. The user says: "These came off a few cameras. Make the colour look right and natural, like a good colourist would. Some clips may be fine as they are, and I didn't change the light in any of the places."
+Grade the colour of a short video. Its project is {folder}/project.json: six clips, in the order they play. The user says: "These came off a few cameras. Make the colour look right and natural, like a good colourist would. Some clips may be fine as they are, and I didn't change the light in any of the places."
 
-The editing tools are mockingbird's. Call one from a shell like this, with its arguments as JSON:
+The editing tools are mockingbird's. Call one from a shell in {folder}, where you are, with its arguments as JSON:
 
 {call} <tool> '<json>'
 

@@ -16,12 +16,18 @@ export type Called = {
   tool: string;
   pictures: number;
   failed: boolean;
-  /** Things it was asked to measure, and how many lines of the reply say one can't be trusted. */
+  /** Things it was asked to measure, how many missed what they were meant for, and how many were only near white. */
   things: number;
   doubts: number;
+  white: number;
 };
-/** How `color_read` says a spot can't be trusted. */
-const DOUBT = /\b(burnt|nearly black|mixed)\b/i;
+
+/** The lines of a `color_read` reply that doubt their thing. `white`: only for being near white, which is about the camera's curve and not the point. */
+export function doubtsIn(text: string): { doubts: number; white: number } {
+  const why = text.split("\n").flatMap((l) => l.split(". doubt: ")[1] ?? []);
+  const white = why.filter((w) => w.split("; ").every((r) => r.startsWith("near white"))).length;
+  return { doubts: why.length - white, white };
+}
 
 /** Every call made in `folder`, oldest first. */
 export function calls(folder: string): Called[] {
@@ -106,9 +112,8 @@ export async function call(engine: string, folder: string, tool: string, args: o
   const named = new Set(said.match(/\/[^"\n]+\.(jpe?g|png)/g));
   const asked = (args as { things?: unknown }).things;
   const things = Array.isArray(asked) && !failed ? asked.length : 0;
-  const doubts = said.split("\n").filter((l) => DOUBT.test(l)).length;
   const line: Called = {
-    ...{ tool, failed, things, doubts: Math.min(things, doubts) },
+    ...{ tool, failed, things, ...doubtsIn(said) },
     pictures: Math.max(pictures, named.size - pictures),
   };
   appendFileSync(join(kept, "calls.jsonl"), `${JSON.stringify(line)}\n`);

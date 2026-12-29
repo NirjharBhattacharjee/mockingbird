@@ -14,6 +14,8 @@ export type Row = {
   cast: Cast;
   light: number;
   other: boolean;
+  /** Its middle, the frame that's judged, isn't in the project any more: a miss, whatever it was. */
+  gone?: boolean;
 };
 export type Used = {
   project: string;
@@ -21,6 +23,7 @@ export type Used = {
   pictures: number;
   things: number;
   doubts: number;
+  white: number;
 };
 export type Arm = { name: string; rows: Row[]; used: Used[] };
 
@@ -37,6 +40,7 @@ const castOk = ({ cast }: Row) =>
 const lightOk = ({ light }: Row) => Math.abs(light) <= NEAR.light;
 /** A fault that's put right, or a clip left alone that wasn't moved. */
 export const right = (r: Row) => {
+  if (r.gone) return false;
   const kind = kindOf(r);
   return kind === "cast" ? castOk(r) : kind === "exposure" ? lightOk(r) : castOk(r) && lightOk(r);
 };
@@ -95,10 +99,11 @@ export function table(arm: Arm): string {
     rows.length ? [`| ${what} | ${ranged(over(rows, (r) => Math.abs(v(r))))} |`] : [];
   const bad = worst(arm.rows);
   const jump = [...jumps(arm).values()];
-  const sum = (k: "calls" | "pictures" | "things" | "doubts") =>
+  const sum = (k: "calls" | "pictures" | "things" | "doubts" | "white") =>
     arm.used.reduce((n, u) => n + u[k], 0);
   const busy = arm.used.filter((u) => u.calls > 8).map((u) => `${u.project} (${u.calls})`);
   const other = arm.rows.filter((r) => r.other).map((r) => `${r.project} ${r.id}`);
+  const gone = arm.rows.filter((r) => r.gone).map((r) => `${r.project} ${r.id}`);
   return [
     `## ${arm.name}`,
     "",
@@ -122,7 +127,8 @@ export function table(arm: Arm): string {
       : []),
     `| Tool calls and pictures a project | ${arm.used.map((u) => `${u.project}: ${u.calls}, ${u.pictures}`).join("; ")} |`,
     `| Projects over 8 calls | ${busy.join(", ") || "none"} |`,
-    `| Things measured, and with a doubt | ${sum("things")}, ${sum("doubts")} |`,
+    `| Things measured, with a doubt, and only near white | ${sum("things")}, ${sum("doubts")}, ${sum("white")} |`,
+    ...(gone.length ? [`| Taken out by the agent, so a miss | ${gone.join(", ")} |`] : []),
     ...(other.length ? [`| Coloured by something this can't read | ${other.join(", ")} |`] : []),
   ].join("\n");
 }

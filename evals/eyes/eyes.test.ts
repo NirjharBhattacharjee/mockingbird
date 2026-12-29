@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { gains } from "../../packages/grade/src/film-aims.ts";
+import { doubtsIn } from "./call.ts";
 import { type Fault, gains as faultGains, NONE, planted, through } from "./fault.ts";
 import { type Answers, agreed } from "./labels.ts";
 import { type Cast, castLeft, engineAt } from "./measure.ts";
 import { faulty, plant, projects } from "./plan.ts";
+import { effectsOf } from "./result.ts";
 import { type Arm, bar, barTable, type Row, right, table } from "./score.ts";
 
 const stops = (v: number, was: number) => 2.4 * Math.log2(v / was);
@@ -154,13 +156,27 @@ test("what's left of a cast: all of it, none of it, or what a wrong grade put in
   expect(left([{ name: "lut" }], NONE).other).toBe(true);
 });
 
+test("a thing's doubts are counted, and near white apart from the ones that missed", () => {
+  const near = "near white, where a camera leaves about half of a cast";
+  const line = (n: number, why: string) =>
+    `${n} wall, white (c1 at 0.5 0.5): camera and now x${why}`;
+  const text = [
+    ...[line(1, ""), line(2, `. doubt: ${near}`), line(3, `. doubt: ${near}; burnt out now`)],
+    ...[
+      line(4, ". doubt: more than one colour in the square"),
+      "wall, against c1 (doubt): c2 +0.1",
+    ],
+  ];
+  expect(doubtsIn(text.join("\n"))).toEqual({ doubts: 2, white: 1 });
+});
+
 const row = (id: string, fault: Partial<Fault>, cast: Partial<Cast> = {}, light = 0): Row => ({
   ...{ project: "p1", id, video: id, label: "neutral", light, other: false },
   ...{ fault: { ...NONE, ...fault }, cast: { warm: 0, green: 0, ...cast } },
 });
 const arm = (name: string, rows: Row[]): Arm => ({
   ...{ name, rows },
-  used: [{ project: "p1", calls: 9, pictures: 4, things: 5, doubts: 1 }],
+  used: [{ project: "p1", calls: 9, pictures: 4, things: 5, doubts: 1, white: 0 }],
 });
 
 test("the tolerances: a fault by its own kind, a clip left alone by both", () => {
@@ -171,6 +187,26 @@ test("the tolerances: a fault by its own kind, a clip left alone by both", () =>
   expect(right(row("a", { exposure: -1 }, {}, -0.51))).toBe(false);
   expect(right(row("a", {}, {}, 0.6))).toBe(false);
   expect(right(row("a", {}, { warm: -0.4 }))).toBe(false);
+});
+
+test("a split clip is scored by the piece with its middle, and one that's gone is a named miss", () => {
+  const [a, b] = [[{ name: "a" }], [{ name: "b" }]];
+  const clips = [
+    { path: "c1.mp4", from: 0, to: 1.2, effects: a },
+    { path: "/x/c1.mp4", from: 1.2, to: 3, effects: b },
+    { path: "c2.mp4", from: 0, to: 1.5, effects: a },
+    { path: "c2.mp4", from: 1.5, to: 3 },
+    { path: "c3.mp4", from: 0, to: 1, effects: a },
+  ];
+  const long = new Map(["c1", "c2", "c3", "c4"].map((id) => [id, 3]));
+  expect([...effectsOf(clips, long)]).toEqual([
+    ["c1", b],
+    ["c2", []],
+  ]);
+  const gone = [row("a", { warm: 1 }), row("b", {})].map((r) => ({ ...r, gone: true }));
+  expect(gone.map(right)).toEqual([false, false]);
+  expect(table(arm("new", gone))).toContain("Taken out by the agent, so a miss | p1 a, p1 b");
+  expect(bar(arm("today", []), arm("new", gone), [])[1]?.numbers).toBe("0, 1");
 });
 
 test("the bar, all five parts of it", () => {

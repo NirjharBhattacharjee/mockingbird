@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CACHE, fetched, videos, WHERE } from "../blind/index.ts";
 import { draw, GAP, OVER } from "./draw.ts";
-import { whole } from "./still.ts";
+import { cutsInside, whole } from "./still.ts";
 
 export const LABELS = ["neutral", "coloured", "mixed", "unsure"] as const;
 export type Label = (typeof LABELS)[number];
@@ -42,17 +42,22 @@ export async function readLabels(files: string[]): Promise<Agreed[]> {
   return agreed(key, await Promise.all(files.map((f) => Bun.file(f).json())));
 }
 
-/** Fetches `test`'s clips and draws them in `folder`, nine to a sheet, with the judges' brief. */
+/** Fetches the clips `clips.txt` lists of `test`'s videos (a stretch each, two where both may be one place) and draws them in `folder`, nine to a sheet, with the judges' brief. */
 export async function labelSheets(folder: string, test: string) {
   mkdirSync(join(CACHE, "eyes"), { recursive: true });
   mkdirSync(join(folder, "key"), { recursive: true });
   const ids: string[] = [];
-  for (const v of await videos(test))
-    for (const [k, share] of WHERE.entries()) {
-      const id = `${v.id}-${k}`;
-      if (await fetched(v, share, clipFile(id))) ids.push(id);
-      else console.error(`${id}: left out, Commons hasn't got it`);
-    }
+  const all = new Map((await videos(test)).map((v) => [v.id, v]));
+  const listed = await Bun.file(join(import.meta.dir, "clips.txt")).text();
+  for (const id of listed.split(/\s+/).filter(Boolean)) {
+    const [video = "", k = ""] = id.split("-");
+    const v = all.get(video);
+    if (!v) continue;
+    const file = await fetched(v, WHERE[Number(k)] as number, clipFile(id));
+    if (!file) console.error(`${id}: left out, Commons hasn't got it`);
+    else if (await cutsInside(file)) console.error(`${id}: left out, it cuts to another picture`);
+    else ids.push(id);
+  }
   const sheets: string[] = [];
   for (let k = 0; k < ids.length; k += EACH) {
     const some = ids.slice(k, k + EACH);

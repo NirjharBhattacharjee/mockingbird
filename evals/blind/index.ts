@@ -56,17 +56,30 @@ export function addresses(file: string): string[] {
   return [`${root}/transcoded/${at}/${url}/${url}.1080p.vp9.webm`, `${root}/${at}/${url}`];
 }
 
-/** A few seconds of `v`, as they are on Commons, or nothing when it hasn't got them. */
-export async function fetched(v: Video, share: number, file: string): Promise<string | undefined> {
+/**
+ * A few seconds of `v`, as they are on Commons, or nothing when it hasn't got
+ * them. One clip is four requests in a second, and Commons answers some with
+ * 429 and a second's wait: ffmpeg would take that for the file's end, write a
+ * header with no frames and call it done.
+ */
+export async function fetched(
+  v: Video,
+  share: number,
+  file: string,
+  from = addresses(v.file),
+): Promise<string | undefined> {
   if (existsSync(file)) return file;
   const at = Math.max(0, Math.min(v.seconds - LONG - 1, v.seconds * share)).toFixed(1);
   const part = file.replace(/\.mkv$/, ".part.mkv");
-  for (const url of addresses(v.file)) {
+  for (const url of from) {
     try {
-      await ffmpeg([
+      const said = await ffmpeg([
         ...["-user_agent", "colour-bench/1.0", "-rw_timeout", "30000000"],
+        ...["-reconnect_on_http_error", "429", "-reconnect_delay_max", "60", "-progress", "-"],
         ...["-ss", at, "-i", url, "-t", String(LONG), "-map", "0:v:0", "-c", "copy", part],
       ]);
+      const frames = new TextDecoder().decode(said).match(/^frame=\s*(\d+)/gm);
+      if (!/[1-9]/.test(frames?.at(-1) ?? "")) throw new Error("No frames came: 429, most likely.");
       renameSync(part, file);
       return file;
     } catch (error) {

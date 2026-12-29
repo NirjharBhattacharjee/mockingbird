@@ -3,8 +3,16 @@
  * (evals/README.md). What was planted, and the clips without it, are kept in
  * a folder of their own that no brief names.
  */
-import { constants, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+  chmodSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { toSdrFor } from "../../apps/daemon/src/inspect/hdr.ts";
 import { is601 } from "../../apps/daemon/src/inspect/matrix.ts";
 import { even, probe, quoted, SQUARE } from "../../apps/daemon/src/inspect/probe.ts";
@@ -12,6 +20,7 @@ import { ffmpeg } from "../blind/versions.ts";
 import { cube, type Fault, NONE } from "./fault.ts";
 import { clipFile, readLabels } from "./labels.ts";
 import { faulty as hasFault, type Project, plant, projects, type SetName } from "./plan.ts";
+import { startOf } from "./still.ts";
 
 /** The longer side of a clip, at most. */
 const SIDE = 1920;
@@ -22,7 +31,7 @@ const SIDE = 1920;
  * dark one leaves no steps, no sound, and no tags.
  */
 export async function encode(from: string, fault: Fault, to: string): Promise<void> {
-  const { transfer, matrix, size } = await probe(from);
+  const { transfer, matrix, size, seconds } = await probe(from);
   const [w = 2, h = 2] = size.split("x").map(Number);
   const k = Math.min(1, SIDE / Math.max(w, h));
   const lut = `${to}.cube`;
@@ -37,7 +46,18 @@ export async function encode(from: string, fault: Fault, to: string): Promise<vo
   ];
   try {
     await ffmpeg([
-      ...["-i", from, "-map", "0:v:0", "-map_metadata", "-1", "-vf", vf.filter(Boolean).join(",")],
+      ...[
+        "-ss",
+        String(startOf(seconds)),
+        "-i",
+        from,
+        "-map",
+        "0:v:0",
+        "-map_metadata",
+        "-1",
+        "-vf",
+        vf.filter(Boolean).join(","),
+      ],
       ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-movflags", "+faststart", to],
     ]);
   } finally {
@@ -76,10 +96,17 @@ export async function writeProject(p: Project, clipsIn: string, folder: string):
 }
 
 const CALL = join(import.meta.dir, "call.ts");
-async function brief(name: "agent" | "check", folder: string, engine: string, to: string) {
+const sh = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+/** The one command an agent in `folder` needs, `./tool`: it calls the engine that `link`, which has no name in it, leads to. */
+export async function writeTool(folder: string, link: string) {
+  const file = join(folder, "tool");
+  const line = `exec bun ${sh(CALL)} --engine ${sh(link)} --in ${sh(folder)} "$@"`;
+  await Bun.write(file, `#!/bin/sh\n${line}\n`);
+  chmodSync(file, 0o755);
+}
+async function brief(name: "agent" | "check", folder: string, to: string) {
   const text = await Bun.file(join(import.meta.dir, `${name}.md`)).text();
-  const call = `bun ${CALL} --engine ${engine} --in ${folder}`;
-  await Bun.write(to, text.replaceAll("{call}", call).replaceAll("{folder}", folder));
+  await Bun.write(to, text.replaceAll("{call}", "./tool").replaceAll("{folder}", folder));
 }
 
 export async function make(
@@ -110,6 +137,9 @@ export async function build(
       ...{ name, engine: resolve(engine), folder: join(folder, `${i + 1}`) },
     })),
   };
+  const links = join(folder, "engines");
+  mkdirSync(links, { recursive: true });
+  for (const { engine, folder: arm } of key.arms) symlinkSync(engine, join(links, basename(arm)));
   for (const p of all) {
     const [clean, faulty] = ["clean", "faulty"].map((d) => join(secret, d, p.name)) as [
       string,
@@ -123,13 +153,14 @@ export async function build(
       if (hasFault(c)) await encode(from, c.fault, to);
       else copy(good, to);
     }
-    for (const { engine, folder: arm } of key.arms) {
+    for (const { folder: arm } of key.arms) {
       const at = join(arm, p.name);
       await writeProject(p, faulty, at);
-      const briefs = join(folder, "briefs", arm.split("/").at(-1) as string);
+      await writeTool(at, join(links, basename(arm)));
+      const briefs = join(folder, "briefs", basename(arm));
       mkdirSync(briefs, { recursive: true });
-      await brief("agent", at, engine, join(briefs, `${p.name}.md`));
-      await brief("check", at, engine, join(briefs, `${p.name}-check.md`));
+      await brief("agent", at, join(briefs, `${p.name}.md`));
+      await brief("check", at, join(briefs, `${p.name}-check.md`));
     }
     console.error(`${p.name}: ${p.clips.length} clips`);
   }

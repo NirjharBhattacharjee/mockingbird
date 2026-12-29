@@ -1,15 +1,17 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ffmpeg } from "../blind/versions.ts";
 import { call, calls } from "./call.ts";
 import { type Fault, NONE } from "./fault.ts";
-import { encode } from "./make.ts";
+import { encode, writeTool } from "./make.ts";
 import { castLeft, engineAt, finished, medianStops } from "./measure.ts";
+import { cutsInside } from "./still.ts";
 
 /** Faults planted in a synthetic grey ramp: they're there in the file, and the right grade takes them out of it. */
-const ROOT = join(import.meta.dir, "../..");
+/** The checkout whose tools and maths are tried: this one, or `EYES_ENGINE`. */
+const ROOT = process.env.EYES_ENGINE ?? join(import.meta.dir, "../..");
 const dir = mkdtempSync(join(tmpdir(), "eval-eyes-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const [W, H] = [640, 360];
@@ -65,6 +67,25 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 );
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "a cut in a clip's own seconds is found, at its very end too, and one before them isn't",
+  async () => {
+    const clip = async (name: string, red: number, blue: number) => {
+      const file = join(dir, `${name}.mkv`);
+      await ffmpeg([
+        ...["-f", "lavfi", "-i", `color=0xc04020:s=320x180:r=25:d=${red}`],
+        ...["-f", "lavfi", "-i", `color=0x4060c0:s=320x180:r=25:d=${blue}`],
+        ...["-filter_complex", "concat", "-c:v", "ffv1", file],
+      ]);
+      return cutsInside(file);
+    };
+    expect(await clip("end", 5, 0.08)).toBe(true);
+    expect(await clip("mid", 5, 1.5)).toBe(true);
+    expect(await clip("before", 5, 4)).toBe(false);
+  },
+  60_000,
+);
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "a call goes to a checkout's own tools, keeps everything in the folder and is counted",
   async () => {
     const at = join(dir, "agent");
@@ -73,9 +94,17 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     expect(page.text).toContain("# Colour grade");
     const wrong = await call(ROOT, at, "color_grade", { project: join(at, "none.json") });
     expect(wrong.failed).toBe(true);
+    // What an agent has: one command, by a link that names nothing.
+    const link = join(dir, "1");
+    symlinkSync(ROOT, link);
+    await writeTool(at, link);
+    expect((await Bun.$`./tool guide ${'{"topic":"color-grade"}'}`.cwd(at).text()).trim()).toBe(
+      page.text.trim(),
+    );
     expect(calls(at).map((c) => [c.tool, c.failed])).toEqual([
       ["guide", false],
       ["color_grade", true],
+      ["guide", false],
     ]);
     expect(existsSync(join(at, ".engine", "reply-2.txt"))).toBe(true);
   },

@@ -1,6 +1,7 @@
 /** The projects once they're graded: read for the scorer, and drawn for a blind judge. */
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { probe } from "../../apps/daemon/src/inspect/probe.ts";
 import { shuffled } from "../blind/index.ts";
 import { type Vote, votesOf } from "../blind/score.ts";
 import { call, calls } from "./call.ts";
@@ -12,19 +13,37 @@ import { type Arm, bar, barTable, type Row, table } from "./score.ts";
 
 /** The size a finished picture is measured at. */
 const [W, H] = [640, 360];
-type Saved = { clips: { id: string; path: string; effects?: { name: string }[] }[] };
+type Effects = { name: string }[];
+type Saved = { path: string; from?: number; to?: number; effects?: Effects }[];
 
-/** Each clip's effects in the project in `folder`; a clip that was cut in two or taken out can't be scored. */
-async function effectsIn(folder: string, p: Project) {
-  const { clips }: Saved = await Bun.file(join(folder, "project.json")).json();
+/**
+ * The effects of each clip whose length `long` has: those of the piece that
+ * holds its middle, which is the frame judged, if an agent split it. A clip
+ * whose middle isn't there any more isn't in the answer.
+ */
+export function effectsOf(clips: Saved, long: Map<string, number>): Map<string, Effects> {
   return new Map(
-    p.clips.map(({ id }) => {
-      const c = clips.filter((c) => c.path === `${id}.mp4` || c.path.endsWith(`/${id}.mp4`));
-      if (c.length !== 1)
-        throw new Error(`${folder}: clip ${id} is there ${c.length} times, not once.`);
-      return [id, c[0]?.effects ?? []];
+    [...long].flatMap(([id, seconds]) => {
+      const piece = clips.find(
+        ({ path, from = 0, to = seconds }) =>
+          basename(path) === `${id}.mp4` && from <= seconds / 2 && seconds / 2 < to,
+      );
+      return piece ? [[id, piece.effects ?? []] as const] : [];
     }),
   );
+}
+async function effectsIn(folder: string, p: Project, secret: string) {
+  const long = await Promise.all(
+    p.clips.map(async ({ id }) => {
+      const { seconds } = await probe(join(secret, "faulty", p.name, `${id}.mp4`));
+      return [id, seconds] as const;
+    }),
+  );
+  // A project an agent left unreadable has none of its clips.
+  const saved = await Bun.file(join(folder, "project.json"))
+    .json()
+    .catch(() => undefined);
+  return effectsOf(Array.isArray(saved?.clips) ? saved.clips : [], new Map(long));
 }
 
 /** The clean clips graded by `arm`'s own engine with nothing said, once: where it puts a picture with no fault. */
@@ -36,7 +55,7 @@ async function plain(arm: Key["arms"][number], p: Project, secret: string) {
     if (failed) throw new Error(`${arm.name}, ${p.name} without its faults: ${text}`);
     await Bun.write(join(at, "done"), "");
   }
-  return effectsIn(at, p);
+  return effectsIn(at, p, secret);
 }
 
 async function read(arm: Key["arms"][number], key: Key, secret: string): Promise<Arm> {
@@ -45,7 +64,7 @@ async function read(arm: Key["arms"][number], key: Key, secret: string): Promise
   const used: Arm["used"] = [];
   for (const p of key.projects) {
     const at = join(arm.folder, p.name);
-    const [now, clean] = [await effectsIn(at, p), await plain(arm, p, secret)];
+    const [now, clean] = [await effectsIn(at, p, secret), await plain(arm, p, secret)];
     const light = async (kind: string, id: string, effects: { name: string }[]) =>
       medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
     const ones = p.clips.map(async ({ id, from, label, pair, fault }): Promise<Row> => {
@@ -57,16 +76,17 @@ async function read(arm: Key["arms"][number], key: Key, secret: string): Promise
       ]);
       return {
         ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },
-        ...(pair ? { pair } : {}),
+        ...{ ...(pair ? { pair } : {}), ...(now.has(id) ? {} : { gone: true }) },
         light: is - should,
       };
     });
     rows.push(...(await Promise.all(ones)));
     const made = calls(at);
-    const sum = (k: "pictures" | "things" | "doubts") => made.reduce((n, c) => n + c[k], 0);
+    const sum = (k: "pictures" | "things" | "doubts" | "white") =>
+      made.reduce((n, c) => n + c[k], 0);
     used.push({
       ...{ project: p.name, calls: made.length, pictures: sum("pictures") },
-      ...{ things: sum("things"), doubts: sum("doubts") },
+      ...{ things: sum("things"), doubts: sum("doubts"), white: sum("white") },
     });
   }
   return { name: arm.name, rows, used };
@@ -122,7 +142,7 @@ export async function sheets(folder: string) {
       { name: "camera", e: engines[0] as Engine, effects: new Map<string, { name: string }[]>() },
       ...key.arms.map(async (a, i) => ({
         ...{ name: a.name, e: engines[i] as Engine },
-        effects: await effectsIn(join(a.folder, p.name), p),
+        effects: await effectsIn(join(a.folder, p.name), p, secret),
       })),
     ]);
     for (const [i, clip] of p.clips.entries()) {

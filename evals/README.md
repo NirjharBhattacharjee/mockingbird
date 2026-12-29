@@ -137,8 +137,10 @@ bun run eval:eyes sheets <folder>
 bun run eval:eyes score <folder>
 ```
 
-1. **`labels`** fetches the clips (test `unseen-5`, into
-   `~/.cache/mockingbird-bench/colour/eyes`) and draws them, nine to a sheet.
+1. **`labels`** fetches the clips `eyes/clips.txt` lists (test `unseen-5`,
+   into `~/.cache/mockingbird-bench/colour/eyes`) and draws them, nine to a
+   sheet. A clip that cuts to another picture is left out: one grade can't
+   suit both, and agents told of a cut split the clip.
    Give `label.md` to two judges. Only what both say alike counts.
 2. **`make`** builds twelve projects of six clips from what they agreed on.
    It writes eight, or with `--set held` the four kept back, which nobody
@@ -154,8 +156,17 @@ bun run eval:eyes score <folder>
    the next `score` counts the answers.
 
 What was planted is in `<folder>-key`, with the clean clips. No brief names
-it. An agent with a shell could still go and look, so read what it opened
-before you trust a surprising score.
+it. To be sure an agent can't look, start each from its own folder, with a
+shell that runs only `./tool` and a reader that sees only that folder:
+
+```sh
+cd <folder>/1/p1 && env -i HOME="$HOME" USER="$USER" PATH="$PATH" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 \
+  claude -p --model <model> --effort medium --tools "Bash,Read" --setting-sources "" --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+  --disable-slash-commands --permission-mode dontAsk --settings '{"permissions":{"allow":["Bash(./tool *)"]}}' < <folder>/briefs/1/p1.md
+```
+
+`./tool` runs that arm's engine through `<folder>/engines/1`, and everything
+it writes stays in the project's folder.
 
 ### What's planted
 
@@ -180,6 +191,8 @@ is a model: no camera's own is known. Every clip is encoded the same way, in
   clean clip graded by the same checkout with nothing said. Right within half
   a stop.
 - **A clip left alone** was moved when it went past either.
+- **A clip the agent split** is scored by the piece with its middle, the frame
+  the judges see. One whose middle is gone is a miss, and the table names it.
 - **The jump** at the cut between two clips of a place is how differently
   they miss, in tolerances. What's in view differs, so the pictures
   themselves aren't compared.
@@ -193,9 +206,10 @@ The bar was set before anything was run. The new arm has to meet all five:
    more.
 5. The judge puts it over the other on at least eight more clips than under.
 
-Ranges are 95%, over videos. The things measured with a doubt are counted off
-the reply's words (`burnt`, `nearly black`, `mixed`), so a change of wording
-there needs one in `call.ts`.
+Ranges are 95%, over videos. The things measured with a doubt are the
+lines of a reply with `. doubt: ` in them. Those whose only reason is `near
+white` are counted apart: that's about the camera's curve, not a point that
+missed its thing. A change of either wording needs one in `call.ts`.
 
 ### Calling a tool by hand
 
