@@ -87,6 +87,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_notes (integration)
     });
     const reply = await run("color_notes", { said: "this", project: file, clip: "c1" });
     expect(reply).toEndWith('in "liked": "this", film warm at strength 0.8');
+    // With the film off, what's left is the camera's part and the light.
+    await run("color_grade", { project: file, clips: ["c2"], film: "off", ...told });
+    expect(readFileSync(file, "utf8")).toContain('"fitted": "off 1');
+    const off = run("color_notes", { said: "this", project: file, clip: "c2" });
+    await expect(off).rejects.toThrow("Clip c2 has no film");
   });
 
   test("a damaged data.db costs a line, and the grade is saved", async () => {

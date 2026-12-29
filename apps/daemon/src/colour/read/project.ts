@@ -131,7 +131,11 @@ export type Show = (file: string, label: string) => boolean;
 /** The face model's line, when it can't be loaded. */
 export const faceWords = async () => Object.entries(await faceless()).map(([k, v]) => `${k}: ${v}`);
 
-export const nameOf = (path: string) =>
-  basename(path)
-    .replace(/[\s\p{Cc}]+/gu, " ")
-    .slice(0, 60);
+/** Characters that don't show. Not the joiners and selectors that Bangla, Persian and emoji are written with. */
+const HIDDEN =
+  /(?!\u200C|\u200D|\uFE0E|\uFE0F)[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu;
+/** What the user sees of `text`: a name or a note they say yes to has nothing else in it. */
+export const seenOf = (text: string) => text.replace(HIDDEN, "");
+
+export const nameOf = (path: string, most = 60) =>
+  [...seenOf(basename(path).replace(/[\s\p{Cc}]+/gu, " "))].slice(0, most).join("");

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type ColourNote,
+  type ColourWords,
   FACTS,
   type NewColourNote,
   openStore,
@@ -47,7 +48,7 @@ export const listNotes = (home?: string) =>
   listOf(readNotes(home)) || "There are no colour notes yet.";
 
 /** The grade of a project's clip or insert, in words, and the video's name. */
-export function likedIn(file: string, id: string): NonNullable<NewColourNote["liked"]> {
+export function likedIn(file: string, id: string): NonNullable<ColourWords["liked"]> {
   const project = projectIn(file);
   const all = [...project.clips, ...project.inserts];
   const clip = all.find((c) => c.id === id);
@@ -60,11 +61,6 @@ export function likedIn(file: string, id: string): NonNullable<NewColourNote["li
     );
   return { grade, video: nameOf(dirname(file)) };
 }
-
-const isFull = (notes: ColourNote[], note: NewColourNote) =>
-  !note.liked &&
-  !notes.some((n) => sameNote(n, note)) &&
-  notes.filter((n) => !n.liked).length >= FACTS;
 
 const full = (notes: ColourNote[]) =>
   new Error(
@@ -81,13 +77,13 @@ function save(home: string, note: NewColourNote): ColourNote {
 }
 
 /** What the user is asked: the exact words, and no id or path. */
-const question = ({ said, liked }: NewColourNote) =>
+const question = ({ said, liked }: ColourWords) =>
   liked
     ? `Remember, for every video, that you liked this grade? "${said}": ${liked.grade}, in the video "${liked.video}".`
     : `Remember this about colour, for every video? "${said}"`;
 
 /** Whether the user said yes. False is no way to ask them; their no, or no answer, is an error. */
-async function saidYes(note: NewColourNote, home: string, ask?: Ask): Promise<boolean> {
+async function saidYes(note: ColourWords, home: string, ask?: Ask): Promise<boolean> {
   if (!ask || process.env.MOCKINGBIRD_LOOK_CONFIRM === "off") return false;
   const answer = await ask(question(note));
   if (answer === "accept") return true;
@@ -106,22 +102,20 @@ async function saidYes(note: NewColourNote, home: string, ask?: Ask): Promise<bo
 /** Keeps the user's words as an agent gives them, and says how to the agent. */
 export async function keepNote(
   value: unknown,
-  liked?: NewColourNote["liked"],
+  liked?: ColourWords["liked"],
   ask?: Ask,
   home = mockingbirdHome(),
 ): Promise<string> {
-  const note = { said: wordsOf(value), liked };
+  const said = wordsOf(value);
   // All that can fail is tried before the user is asked.
   const notes = readNotes(home);
-  if (isFull(notes, { ...note, confirmed: false })) throw full(notes);
+  const had = notes.find((n) => sameNote(n, { said, liked }));
+  if (!had && !liked && notes.filter((n) => !n.liked).length >= FACTS) throw full(notes);
+  // A note that's there keeps its own spelling, so that's what the user is asked about.
+  const note = { said: had?.said ?? said, liked };
   // A yes was to the grade as well as to the words, so another grade is asked about.
-  const known = notes.some(
-    (n) =>
-      n.confirmed &&
-      sameNote(n, { ...note, confirmed: true }) &&
-      n.liked?.grade === note.liked?.grade,
-  );
-  const confirmed = known || (await saidYes({ ...note, confirmed: false }, home, ask));
+  const known = !!had?.confirmed && had.liked?.grade === liked?.grade;
+  const confirmed = known || (await saidYes(note, home, ask));
   const kept = save(home, { ...note, confirmed });
   const line = noteLine(kept);
   return confirmed

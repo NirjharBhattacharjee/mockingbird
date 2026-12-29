@@ -2,7 +2,13 @@ import { COLOUR_NOTES, colourNotes } from "./colour-notes.ts";
 import { type Migration, openDb } from "./db.ts";
 import type { DictionaryEntry } from "./dictionary.ts";
 
-export { type ColourNote, FACTS, type NewColourNote, sameNote } from "./colour-notes.ts";
+export {
+  type ColourNote,
+  type ColourWords,
+  FACTS,
+  type NewColourNote,
+  sameNote,
+} from "./colour-notes.ts";
 export {
   applyCorrections,
   correctionsFor,

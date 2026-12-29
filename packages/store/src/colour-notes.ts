@@ -4,11 +4,14 @@ import type { Database } from "bun:sqlite";
 /** The most facts kept. Every one of them is in every whole-project reply, so a list without an end would push out what a call is for. */
 export const FACTS = 12;
 
-export type NewColourNote = {
+/** What a note says, whoever's word it is. */
+export type ColourWords = {
   /** The user's words, on one line. */
   said: string;
   /** A liked grade in the engine's words, and the name of the video it's from. Neither: a fact. */
   liked?: { grade: string; video: string };
+};
+export type NewColourNote = ColourWords & {
   /** Whether the user said yes to it themselves, or it's only an agent's word. */
   confirmed: boolean;
 };
@@ -27,7 +30,7 @@ export const COLOUR_NOTES = `CREATE TABLE IF NOT EXISTS colour_note (
 const plain = (said: string) => said.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Whether two notes are one, case and spacing aside: the same fact, or the same words of the same video's grade. */
-export const sameNote = (a: NewColourNote, b: NewColourNote) =>
+export const sameNote = (a: ColourWords, b: ColourWords) =>
   plain(a.said) === plain(b.said) && a.liked?.video === b.liked?.video;
 
 type Row = {

@@ -4,22 +4,22 @@ import { saidOf } from "@mockingbird/grade/film";
 import { type ColourNote, localDay } from "@mockingbird/store";
 import type { Effect } from "../../effects/catalog.ts";
 import { byHand, colours, gradeOf } from "../footage.ts";
-import { nameOf } from "../read/project.ts";
+import { nameOf, seenOf } from "../read/project.ts";
 
 /** The most a note's words may be, in characters, and a grade's, in bytes. */
 const [SAID, GRADE] = [160, 160];
 /** How many liked grades a whole-project reply has. */
 const LIKED = 3;
 
-/** The user's words on one line, or an error. What turns a line's order round could show the user other words than are kept. */
+/** The user's words on one line, or an error. The user says yes to what they see, so nothing that doesn't show can be in them. */
 export function wordsOf(value: unknown): string {
   const said = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
   if (!said || [...said].length > SAID)
     throw new Error(
       `A note is 1 to ${SAID} characters of the user's words; got ${[...said].length}.`,
     );
-  if (/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(said))
-    throw new Error("A note can't have control characters in it.");
+  if (seenOf(said) !== said)
+    throw new Error("A note can't have characters in it that don't show: send only the words.");
   return said;
 }
 
@@ -28,13 +28,18 @@ const near = (v: number) => String(Number(v.toPrecision(3)));
 /**
  * What the user chose of a clip's grade and can choose again, off its effects as they stand: the
  * film, the finishing and any look. Never the camera's part, the light or a measured number: those
- * are true of one picture (docs/DATABASE.md §4). Nothing for a clip with none of it.
+ * are true of one picture (docs/DATABASE.md §4). Nothing for a clip with none of it, such as one
+ * graded with the film `off` or a strength of 0.
  */
 export function likedWords(effects: Effect[]): string | undefined {
   const own = effects.filter(colours);
   const mark = saidOf(gradeOf(own));
   const hand = byHand(own);
-  const film = mark && `film ${mark.film} at strength ${near(mark.strength)}`;
+  const film =
+    mark &&
+    mark.film !== "off" &&
+    mark.strength > 0 &&
+    `film ${mark.film} at strength ${near(mark.strength)}`;
   // As `color_read` says it: marks from before they had a sum of the settings can't tell.
   const since = hand && gradeOf(own).fitted.split(" ").length > 3 ? ", changed by hand" : "";
   const finish: string[] = [];
@@ -57,7 +62,7 @@ export function likedWords(effects: Effect[]): string | undefined {
 }
 
 const named = (what: string, file: string, mix: number) =>
-  `${what} ${JSON.stringify(nameOf(file).slice(0, 40))} at ${near(mix)}`;
+  `${what} ${JSON.stringify(nameOf(file, 40))} at ${near(mix)}`;
 
 /** As many of `parts` as fit, and that there are more. */
 function fitted(parts: string[]): string {
