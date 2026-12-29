@@ -1,7 +1,7 @@
 import { GRADE_ABOUT, GRADE_RANGES, type Grade } from "@mockingbird/wire";
 import { cn } from "@/lib/utils";
 import { Dropdown } from "./choice";
-import { DIM, NumberField } from "./number";
+import { DIM, NumberField, SET } from "./number";
 
 /**
  * A LUT from the library: the ones imported, and the ones a match made. One the clip has that
@@ -22,13 +22,14 @@ export function Lut(props: {
     <div
       className={cn(
         "grid h-8 items-center gap-2.5",
-        g.lut === ""
-          ? "grid-cols-[4.75rem_minmax(0,1fr)]"
-          : "grid-cols-[4.75rem_minmax(0,1fr)_auto]",
+        g.lut === "" ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
       )}
     >
       <span
-        className="truncate text-(length:--text-secondary) text-muted-foreground"
+        className={cn(
+          "text-(length:--text-secondary) text-muted-foreground",
+          props.disabled && "opacity-50",
+        )}
         title={GRADE_ABOUT.lut}
       >
         LUT
@@ -56,7 +57,7 @@ export function Lut(props: {
             max={range.max}
             step={(range.max - range.min) / 100}
             disabled={props.disabled}
-            className={g.lutMix === range.default ? DIM : undefined}
+            className={g.lutMix === range.default ? DIM : SET}
             onCommit={(v) => {
               props.onLive({ lutMix: v });
               props.onCommit();

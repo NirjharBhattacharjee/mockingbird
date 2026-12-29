@@ -97,26 +97,6 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
   }
 }
 
-/**
- * The scopes, drawn from the picture the player shows (`src`), with a picker for which. Wide,
- * one, as tall as the page beside it. Narrow, a second beside or under it, but for `one`: the
- * tab shows its own picture above them.
- */
-export function Scopes(props: { src?: string; one?: boolean }) {
-  const [kind, setKind] = useState<Kind>("waveform");
-  const [more, setMore] = useState<Kind>("vectorscope");
-  return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 @4xl/colour:w-[262px] @4xl/colour:grid-cols-1">
-      <ScopeView src={props.src} kind={kind} onKind={setKind} name="Scope" />
-      {!props.one && (
-        <div className="@4xl/colour:hidden">
-          <ScopeView src={props.src} kind={more} onKind={setMore} name="Second scope" />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** The page's theme, which changes while a picture is paused when System follows the computer. */
 function useTheme() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme);
@@ -130,8 +110,13 @@ function useTheme() {
   return theme;
 }
 
-function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void; name: string }) {
-  const { src, kind } = props;
+/**
+ * A scope, drawn from the picture the player shows (`src`), with a picker for which. Wide, it's
+ * as tall as the page beside it.
+ */
+export function Scopes(props: { src?: string; one?: boolean }) {
+  const { src } = props;
+  const [kind, setKind] = useState<Kind>("waveform");
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new shades to draw with.
@@ -140,10 +125,11 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     const cv = canvas.current;
     const c = cv?.getContext("2d");
     if (!cv || !c) return;
-    cv.width = W;
-    cv.height = H;
-    const viewer = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
-    c.fillStyle = viewer;
+    // Two to one, for sharp lines and figures.
+    cv.width = W * 2;
+    cv.height = H * 2;
+    c.scale(2, 2);
+    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
     c.fillRect(0, 0, W, H);
     if (!src) return graticule(c, kind);
     void pixels(src)
@@ -151,27 +137,28 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
         if (gone || !px) return;
         const out = c.createImageData(W, H);
         drawScope(kind, px, out, shades(cv));
-        c.putImageData(out, 0, 0);
+        const trace = Object.assign(document.createElement("canvas"), { width: W, height: H });
+        trace.getContext("2d")?.putImageData(out, 0, 0);
         // Its black is the viewer's, as the curves' is.
         c.globalCompositeOperation = "lighten";
-        c.fillStyle = viewer;
-        c.fillRect(0, 0, W, H);
+        c.drawImage(trace, 0, 0, W, H);
         c.globalCompositeOperation = "source-over";
         graticule(c, kind);
       })
-      .catch(() => {});
+      .catch(() => !gone && graticule(c, kind));
     return () => {
       gone = true;
     };
   }, [src, kind, theme]);
   return (
     <Section
-      name={props.name}
+      name="Scope"
+      className="@4xl/colour:w-[262px]"
       actions={
         <Choices
-          label={props.name}
+          label="Which scope"
           value={kind}
-          onPick={props.onKind}
+          onPick={setKind}
           options={SCOPES.map((k) => ({ value: k, name: NAMES[k], title: LONG[k] }))}
         />
       }

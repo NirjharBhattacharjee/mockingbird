@@ -1,6 +1,17 @@
 import { ChevronDown } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
-import { DIM } from "./number";
+import { DIM, SET } from "./number";
+
+/** The arrows go along a row of buttons, which is one stop for Tab: the picked one, by its tabIndex. */
+export function along(e: KeyboardEvent<HTMLElement>) {
+  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!by) return;
+  const all = [...e.currentTarget.querySelectorAll("button")];
+  const at = all.indexOf(document.activeElement as HTMLButtonElement);
+  all[(at + by + all.length) % all.length]?.focus();
+  e.preventDefault();
+}
 
 /** One of a few, as plain words on a section's line: the picked one is bright. */
 export function Choices<T extends string>(props: {
@@ -20,23 +31,26 @@ export function Choices<T extends string>(props: {
 }) {
   return (
     // The gap closes up with the page, so the hue curves' five fit a phone's width beside their
-    // section's name. Narrower, it wraps; a finger's taller buttons then sit a line's gap apart.
+    // section's name. Narrower, it wraps. A finger's taller buttons reach up into the space over
+    // the section, and not down over the graph under them.
     <div
       role="toolbar"
       aria-label={props.label}
-      className="flex min-w-0 flex-wrap justify-end gap-x-[clamp(6px,2.7cqw-10.5px,12px)] gap-y-1.5 max-lg:gap-y-5.5 @4xl/colour:shrink-0 @4xl/colour:flex-nowrap pointer-coarse:gap-y-5.5"
+      className="flex min-w-0 flex-wrap justify-end gap-x-[clamp(6px,2.7cqw-10.5px,12px)] gap-y-1.5 max-lg:-mt-2.25 max-lg:gap-y-0 @4xl/colour:shrink-0 @4xl/colour:flex-nowrap pointer-coarse:-mt-2.25 pointer-coarse:gap-y-0"
+      onKeyDown={along}
     >
       {props.options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={props.value === o.value}
+          tabIndex={props.value === o.value ? 0 : -1}
           title={o.title}
           onClick={() => props.onPick(o.value)}
           className={cn(
             // Taller than its line, to be easy to hit, without moving what's under it.
-            "-my-0.75 flex h-6 items-center gap-1.25 whitespace-nowrap rounded-sm text-(length:--text-label) font-medium outline-none transition-colors duration-(--dur-1) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-lg:-my-2.75 max-lg:h-10 pointer-coarse:-my-2.75 pointer-coarse:h-10",
-            props.value === o.value ? "text-foreground" : DIM,
+            "-my-0.75 flex h-6 items-center gap-1.25 whitespace-nowrap rounded-sm text-(length:--text-label) font-medium outline-none transition-colors duration-(--dur-1) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-lg:my-0 max-lg:h-9 pointer-coarse:my-0 pointer-coarse:h-9",
+            props.value === o.value ? SET : DIM,
           )}
         >
           {o.dot && (
@@ -71,7 +85,7 @@ export function Dropdown(props: {
         onChange={(e) => props.onPick(e.target.value)}
         className={cn(
           "h-7 min-w-0 max-w-full cursor-pointer appearance-none truncate rounded-sm bg-transparent pr-5 pl-1.5 text-right text-(length:--text-secondary) outline-none transition-colors duration-(--dur-1) [field-sizing:content] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-lg:h-8 pointer-coarse:h-8",
-          props.set ? "text-foreground" : DIM,
+          props.set ? SET : DIM,
         )}
       >
         {props.options.map((o) => (
@@ -81,7 +95,11 @@ export function Dropdown(props: {
         ))}
       </select>
       <ChevronDown
-        className={cn("pointer-events-none absolute right-0 size-3.5", DIM)}
+        className={cn(
+          "pointer-events-none absolute right-0 size-3.5",
+          DIM,
+          props.disabled && "opacity-50",
+        )}
         aria-hidden
       />
     </span>

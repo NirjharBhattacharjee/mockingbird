@@ -11,9 +11,9 @@ import { Ban } from "lucide-react";
 import { round } from "@/lib/grade";
 import { useLookThumbs } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
-import { Dropdown } from "./choice";
+import { along, Dropdown } from "./choice";
 import { Lut } from "./lut";
-import { DIM } from "./number";
+import { DIM, SET } from "./number";
 import { Section } from "./section";
 import { Slider } from "./slider";
 import { type Row, Sliders, TONE } from "./tone";
@@ -76,13 +76,16 @@ export function Easy(props: {
   return (
     <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-3">
       <Section name="Light">
-        <Sliders {...rows} label="Light settings" rows={LIGHT} />
+        <Sliders {...rows} rows={LIGHT} />
       </Section>
       <Section name="Colour">
-        <Sliders {...rows} label="Colour settings" rows={COLOUR} />
+        <Sliders {...rows} rows={COLOUR} />
         <div className="flex h-8 items-center justify-between gap-2.5">
           <span
-            className="shrink-0 text-(length:--text-secondary) text-muted-foreground"
+            className={cn(
+              "shrink-0 text-(length:--text-secondary) text-muted-foreground",
+              props.disabled && "opacity-50",
+            )}
             title={GRADE_ABOUT.input}
           >
             Shot in
@@ -102,6 +105,7 @@ export function Easy(props: {
         <div
           role="toolbar"
           aria-label="Look"
+          onKeyDown={along}
           className="grid grid-cols-[repeat(3,minmax(0,8rem))] gap-x-2 gap-y-1.5 @4xl/colour:grid-cols-3 @4xl/colour:grid-rows-[64px_64px] @4xl/colour:gap-y-0"
         >
           {(["", ...looks] as const).map((l) => {
@@ -112,6 +116,7 @@ export function Easy(props: {
                 key={l}
                 type="button"
                 aria-pressed={on}
+                tabIndex={on ? 0 : -1}
                 disabled={props.disabled}
                 title={l === "" ? "No look" : on ? `${name}: click again for no look` : name}
                 onClick={() => pick({ look: on ? "" : l })}
@@ -119,21 +124,17 @@ export function Easy(props: {
               >
                 <span
                   className={cn(
-                    "grid aspect-video place-items-center overflow-hidden rounded-[5px] bg-(--viewer) group-hover:ring-1 group-hover:ring-input group-focus-visible:ring-2 group-focus-visible:ring-ring @4xl/colour:aspect-auto @4xl/colour:h-10",
+                    "grid aspect-video place-items-center overflow-hidden rounded-[5px] group-hover:ring-1 group-hover:ring-input group-focus-visible:ring-2 group-focus-visible:ring-ring @4xl/colour:aspect-auto @4xl/colour:h-10",
+                    l === "" ? "bg-muted" : "bg-(--viewer)",
                     on && "ring-2 ring-primary group-hover:ring-2 group-hover:ring-primary",
                   )}
                 >
-                  {l === "" && <Ban className="size-4 text-on-viewer/50" aria-hidden />}
+                  {l === "" && <Ban className="size-4 text-muted-foreground" aria-hidden />}
                   {l && thumbs[l] && (
                     <img src={thumbs[l]} alt="" className="size-full object-cover" />
                   )}
                 </span>
-                <span
-                  className={cn(
-                    "truncate text-(length:--text-label)",
-                    on ? "text-foreground" : DIM,
-                  )}
-                >
+                <span className={cn("truncate text-(length:--text-label)", on ? SET : DIM)}>
                   {name}
                 </span>
               </button>
@@ -142,6 +143,8 @@ export function Easy(props: {
         </div>
         <Slider
           label="Mix"
+          name="Look mix"
+          about={GRADE_ABOUT.lookMix}
           range={GRADE_RANGES.lookMix}
           value={g.lookMix}
           disabled={props.disabled || g.look === ""}

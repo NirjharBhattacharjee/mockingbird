@@ -2,7 +2,7 @@ import type { Range } from "@mockingbird/wire";
 import { type CSSProperties, type KeyboardEvent, useRef } from "react";
 import { rounded } from "@/lib/grade";
 import { cn } from "@/lib/utils";
-import { DIM, NumberField } from "./number";
+import { DIM, NumberField, SET } from "./number";
 
 /**
  * A grading slider. It follows the pointer 1:1 and snaps to its default
@@ -35,6 +35,8 @@ export function Slider(props: {
   const bar = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; v: number; fine: boolean } | null>(null);
   const last = useRef(value);
+  /** Whether a key has moved it since it was last kept. */
+  const keyed = useRef(false);
   const fix = (v: number) => rounded(Math.min(max, Math.max(min, v)), min, max);
   const live = (v: number) => {
     last.current = fix(v);
@@ -54,6 +56,8 @@ export function Slider(props: {
   const to = pct(value);
 
   const key = (e: KeyboardEvent) => {
+    // It can shut while it has the focus.
+    if (props.disabled) return;
     const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
     const moves: Record<string, number> = {
       ArrowRight: by,
@@ -68,6 +72,7 @@ export function Slider(props: {
     else if (e.key === "End") live(max);
     else if (e.key === "Delete" || e.key === "Backspace") live(range.default);
     else return;
+    keyed.current = true;
     e.preventDefault();
   };
 
@@ -85,6 +90,7 @@ export function Slider(props: {
       <span
         className={cn(
           "truncate text-(length:--text-secondary) text-muted-foreground",
+          props.disabled && "opacity-50",
           props.bare && "sr-only",
         )}
       >
@@ -131,7 +137,9 @@ export function Slider(props: {
         }}
         onKeyDown={key}
         onKeyUp={(e) => {
-          if (/^(Arrow|Page|Home|End|Delete|Backspace)/.test(e.key)) props.onCommit(last.current);
+          if (!keyed.current || !/^(Arrow|Page|Home|End|Delete|Backspace)/.test(e.key)) return;
+          keyed.current = false;
+          props.onCommit(last.current);
         }}
       >
         <span
@@ -145,7 +153,7 @@ export function Slider(props: {
         <span
           className={cn(
             "absolute top-1/2 size-4 -translate-1/2 rounded-full bg-background p-0.5 transition-transform duration-(--dur-1) group-active:scale-110 in-[#dock]:bg-sidebar",
-            set ? "text-foreground" : DIM,
+            set ? SET : DIM,
           )}
           style={{ left: `${to}%` }}
           aria-hidden
@@ -160,7 +168,7 @@ export function Slider(props: {
         max={max}
         step={step}
         disabled={props.disabled}
-        className={set ? undefined : DIM}
+        className={set ? SET : DIM}
         onCommit={(v) => {
           live(v);
           props.onCommit(fix(v));

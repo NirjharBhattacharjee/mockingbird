@@ -7,7 +7,7 @@ export type Row = readonly [key: GradeNumber, label: string, track?: string];
 
 /** A column of sliders, each with what its setting does in its tooltip. */
 export function Sliders(props: {
-  label: string;
+  label?: string;
   /** Said before each slider's own name, to tell it from others of the same. */
   prefix?: string;
   rows: readonly Row[];
@@ -16,8 +16,9 @@ export function Sliders(props: {
   onCommit: () => void;
   disabled?: boolean;
 }) {
+  const Tag = props.label ? "section" : "div";
   return (
-    <section className="grid min-w-0 content-start" aria-label={props.label}>
+    <Tag className="grid min-w-0 content-start" aria-label={props.label}>
       {props.rows.map(([k, label, track]) => (
         <Slider
           key={k}
@@ -32,7 +33,7 @@ export function Sliders(props: {
           onCommit={props.onCommit}
         />
       ))}
-    </section>
+    </Tag>
   );
 }
 

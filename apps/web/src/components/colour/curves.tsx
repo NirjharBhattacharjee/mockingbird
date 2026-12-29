@@ -1,9 +1,9 @@
 import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingbird/wire";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 import { Choices } from "./choice";
-import { DIM } from "./number";
+import { DIM, SET } from "./number";
 import { SECONDARY } from "./secondary";
 import { Section } from "./section";
 
@@ -35,6 +35,8 @@ const SHORT: Partial<Record<GradeCurve, string>> = {
   hueLuma: "Brightness",
 };
 const HIT = 0.05;
+/** Where a point's 10 px dot goes along a side, 0 to 1. */
+const inside = (n: number) => `clamp(5px, ${n * 100}%, calc(100% - 5px))`;
 
 /**
  * The Curves page: the four curves of the picture's light (luma and each colour) beside the
@@ -170,7 +172,11 @@ export function CurveEditor(props: {
     put(ps.filter((_, n) => n !== i));
     setSel(Math.max(0, i - 1));
   };
+  /** Whether a key has changed the curve since it was last kept. */
+  const keyed = useRef(false);
   const key = (e: KeyboardEvent) => {
+    // It can shut while it has the focus.
+    if (props.disabled) return;
     const p = ps[sel] ?? ps[0] ?? [0, 0];
     const by = 0.01 * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
     if (e.key === "[" || e.key === "]") {
@@ -181,6 +187,7 @@ export function CurveEditor(props: {
     else if (e.key === "ArrowRight") move(sel, [p[0] + by, p[1]]);
     else if (e.key === "Delete" || e.key === "Backspace") remove(sel);
     else return;
+    keyed.current = true;
     e.preventDefault();
   };
 
@@ -255,9 +262,18 @@ export function CurveEditor(props: {
           }}
           onKeyDown={key}
           onKeyUp={(e) => {
-            if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
+            if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+            keyed.current = false;
+            props.onCommit();
           }}
         />
+        {here.strip && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 rounded-b-md"
+            style={{ background: here.strip }}
+            aria-hidden
+          />
+        )}
         {ps.map(([x, y], i) => (
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: points are their order.
@@ -266,17 +282,11 @@ export function CurveEditor(props: {
               "pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2",
               i === sel ? "bg-white" : "bg-(--viewer)",
             )}
-            style={{ left: `${x * 100}%`, top: `${(1 - y) * 100}%`, borderColor: colour }}
+            // Whole on the graph, also at its edges.
+            style={{ left: inside(x), top: inside(1 - y), borderColor: colour }}
             aria-hidden
           />
         ))}
-        {here.strip && (
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 rounded-b-md"
-            style={{ background: here.strip }}
-            aria-hidden
-          />
-        )}
       </div>
       <CurveText
         key={ch}
@@ -301,13 +311,22 @@ function CurveText(props: {
   disabled?: boolean;
   onCommit: (v: string) => void;
 }) {
-  const [text, setText] = useState(props.value);
+  const { value } = props;
+  const [text, setText] = useState(value);
+  // The same, for the blur right after what changed it.
+  const latest = useRef(value);
   const [why, setWhy] = useState<string>();
-  useEffect(() => setText(props.value), [props.value]);
+  const type = useCallback((s: string) => {
+    latest.current = s;
+    setText(s);
+    setWhy(undefined);
+  }, []);
+  useEffect(() => type(value), [type, value]);
   const keep = () => {
-    const err = curveError(text);
+    const to = latest.current.trim();
+    const err = curveError(to);
     setWhy(err);
-    if (!err && text.trim() !== props.value) props.onCommit(text.trim());
+    if (!err && to !== value) props.onCommit(to);
   };
   return (
     <div className="relative">
@@ -318,12 +337,16 @@ function CurveText(props: {
         title="The curve's points, to type: x/y pairs from 0 to 1"
         disabled={props.disabled}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         onBlur={keep}
-        onKeyDown={(e) => e.key === "Enter" && keep()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") type(value);
+          else if (e.key !== "Enter") return;
+          e.currentTarget.blur();
+        }}
         className={cn(
           "-mx-1.25 block h-7 w-[calc(100%+0.625rem)] rounded-sm bg-transparent px-1.25 ring-inset text-(length:--text-label) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) placeholder:text-current hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive",
-          text === "" && DIM,
+          text === "" ? DIM : SET,
         )}
       />
       {why && (

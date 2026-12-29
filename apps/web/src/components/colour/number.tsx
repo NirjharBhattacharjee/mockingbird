@@ -11,6 +11,12 @@ export const DIM =
   "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_85%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))]";
 
 /**
+ * A changed value, or the choice picked. A light theme has too little between DIM and its text
+ * colour to tell them apart at a glance, so there it's the theme's own colour.
+ */
+export const SET = "text-[color:light-dark(var(--primary),var(--foreground))]";
+
+/**
  * A number to type. What's typed shows as it is until Enter or leaving the
  * field keeps it, and Escape puts back what was there. The arrows step what's
  * in the field (Shift by ten steps, Alt by a tenth) and keep it the same way,
@@ -87,14 +93,15 @@ export function NumberField(props: {
           }
         }}
         className={cn(
-          "-mr-1.25 h-7 w-16 rounded-sm bg-transparent px-1.25 text-right ring-inset text-(length:--text-secondary) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive max-lg:h-8 pointer-coarse:h-8",
+          "-mr-1.25 h-7 min-w-13 rounded-sm [field-sizing:content] bg-transparent px-1.25 text-right ring-inset text-(length:--text-secondary) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive max-lg:h-8 pointer-coarse:h-8",
           props.className,
         )}
       />
       {refused && (
         <span
           role="alert"
-          className="absolute top-full right-0 z-10 mt-1 w-max max-w-52 rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
+          // Above it: under the last row there's no room left in the pane.
+          className="absolute right-0 bottom-full z-10 mb-1 w-max max-w-52 rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
         >
           {refused}
         </span>

@@ -151,6 +151,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
       })()`);
     const rest = await look();
     expect(rest).toMatchObject({ ring: false, border: "0px" });
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const b = ${EXPOSURE}.getBoundingClientRect(); return { x: b.right - 12, y: b.top + 12 }; })()`,
+    );
+    await page.mouse("move", at.x, at.y);
+    await Bun.sleep(300);
+    expect((await look()).ring).toBe(true);
+    await page.mouse("move", at.x, at.y - 300);
     await typeIn(page, "0.3");
     await Bun.sleep(300);
     expect((await look()).ring).toBe(true);
@@ -165,6 +172,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
       await typeIn(page, longest);
       expect(await page.eval(`${EXPOSURE}.scrollWidth <= ${EXPOSURE}.clientWidth`)).toBe(true);
     }
+  }, 30_000);
+
+  test("the arrows go along a row of choices, and a control that shuts takes no more keys", async () => {
+    const page = await open("t2");
+    const focused = () => page.eval<string>("document.activeElement.textContent");
+    await page.click("Curves", '#dock-panel [role="tab"]');
+    await page.click("Red", "#dock-panel [aria-label=Curve] button");
+    await page.eval(`document.querySelector('[aria-label="Curve"] [tabindex="0"]').focus()`);
+    expect(await focused()).toBe("Red");
+    await key(page, "ArrowRight");
+    expect(await focused()).toBe("Green");
+    // It's one stop for Tab.
+    await page.key("Tab");
+    expect(await page.eval<string>("document.activeElement.tagName")).toBe("CANVAS");
+
+    // What isn't a curve says so, until Escape puts back what was there.
+    const text = `input[aria-label="Red curve points"]`;
+    await page.type(text, "abc");
+    await page.key("Enter");
+    await page.until(`document.querySelector('#dock-panel [role="alert"]')`);
+    await page.eval(`document.querySelector('${text}').focus()`);
+    await key(page, "Escape");
+    await page.until(`!document.querySelector('#dock-panel [role="alert"]')`);
+    expect(await page.eval<string>(`document.querySelector('${text}').value`)).toBe("");
+
+    await page.click("Basic", '#dock-panel [role="tab"]');
+    await page.type("#message", "Make it warmer");
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Send").click()`,
+    );
+    await page.eval(`${SLIDER}.focus()`);
+    await page.until(`${SLIDER}.getAttribute("aria-disabled") === "true"`);
+    expect(await page.eval<boolean>(`document.activeElement === ${SLIDER}`)).toBe(true);
+    await key(page, "ArrowRight");
+    await Bun.sleep(200);
+    expect(await page.eval<string>(`${SLIDER}.getAttribute("aria-valuenow")`)).toBe("0");
   }, 30_000);
 
   test("Shot in is picked from a list, and None clears the look", async () => {
