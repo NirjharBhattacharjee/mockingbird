@@ -1,0 +1,219 @@
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import {
+  gitAny,
+  gitPath,
+  gitsHere,
+  heard,
+  look,
+  type Missing,
+  missingGit,
+  type Ran,
+  withGit,
+} from "../src/program.ts";
+import { NoGit } from "../src/told.ts";
+
+/** Which git runs, and what's said when none can (#1361). */
+
+const dirs: string[] = [];
+const PATH = process.env.PATH;
+afterEach(() => {
+  process.env.PATH = PATH;
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const temp = () => {
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-program-")));
+  dirs.push(d);
+  return d;
+};
+/** A made-up program called `name` in a folder of its own; its path. */
+const made = (sh: string, name = "git") => {
+  const at = join(temp(), name);
+  writeFileSync(at, `#!/bin/sh\n${sh}\n`, { mode: 0o755 });
+  return at;
+};
+const says = (version: string) => made(`echo "git version ${version}"`);
+const LICENCE = "You have not agreed to the Xcode license agreements.";
+
+/** Runs a program for real, and notes it. */
+const running =
+  (ran: string[] = []) =>
+  (argv: string[]): Ran => {
+    ran.push(argv.join(" "));
+    const r = Bun.spawnSync(argv, { stderr: "pipe", env: process.env });
+    return { code: r.exitCode, out: `${r.stdout}${r.stderr}` };
+  };
+const on = (platform: string, ...gits: string[]) => look(running(), { platform, gits });
+const TOOLS =
+  "Projects and versions need Apple's command line tools, which aren't on the Mac that runs mockingbird. Run `xcode-select --install` in Terminal there.";
+
+// Made-up gits are shell scripts.
+describe.skipIf(process.platform === "win32")("each git that can't be used", () => {
+  test("is said by its reason, word for word", () => {
+    const broken =
+      "Projects and versions need a program called Git, and the one on this computer won't start. Run `mockingbird doctor` to see why.";
+    const need =
+      "Projects and versions need a free program called Git, which isn't on this computer.";
+    const cases: [string, string[], Missing["reason"], string][] = [
+      ["darwin", [], "tools", TOOLS],
+      [
+        "darwin",
+        [made(`echo "${LICENCE}" >&2; exit 69`)],
+        "licence",
+        "Projects and versions need Apple's command line tools, and their licence hasn't been accepted on this Mac. Run `sudo xcodebuild -license` in Terminal.",
+      ],
+      ["win32", [], "none", `${need} Run \`winget install Git.Git\` in PowerShell.`],
+      [
+        "linux",
+        [],
+        "none",
+        `${need} Install it with your system's package manager, for example \`sudo apt install git\`.`,
+      ],
+      [
+        "linux",
+        [says("2.25.1")],
+        "old",
+        "Projects and versions need Git 2.29 or later. This computer has 2.25.",
+      ],
+      ["linux", [made("echo 'bad image' >&2; exit 1")], "broken", broken],
+      ["linux", [made("echo hello")], "broken", broken],
+      ["darwin", [made("kill -9 $$")], "broken", broken],
+    ];
+    for (const [platform, gits, reason, said] of cases) {
+      expect(on(platform, ...gits)).toMatchObject({ reason, said });
+    }
+  });
+
+  test("one that never answers is broken, and is given ten seconds", () => {
+    let given = 0;
+    const got = look(
+      (_, ms) => {
+        given = ms;
+        return { code: 1, out: "", timedOut: true };
+      },
+      { platform: "linux", gits: ["/slow/git"] },
+    );
+    expect(given).toBe(10_000);
+    expect(got).toMatchObject({ reason: "broken" });
+    expect((got as Missing).why).toBe("/slow/git: it took over 10 s to say its version");
+  });
+
+  test("is passed over for a later one that counts, and the first one's reason is given", () => {
+    const [old, bad, good] = [says("2.28.1"), made("exit 1"), says("2.29.0")];
+    expect(on("linux", old, bad, good)).toBe(good);
+    expect(on("linux", old, bad)).toMatchObject({ reason: "old", version: "2.28" });
+    expect(on("linux", bad, old)).toMatchObject({ reason: "broken" });
+    const next = says("3.0.0.windows.1");
+    expect(on("win32", next)).toBe(next);
+  });
+
+  test("Apple's stand-in is never run without the tools behind it, by any name", () => {
+    const ran = join(temp(), "ran");
+    const apples = made(`echo x > "${ran}"; echo "git version 2.50.1 (Apple Git-155)"`);
+    const other = join(temp(), "git");
+    symlinkSync(apples, other);
+    const tools = temp();
+    const select = made(`echo "${tools}"`, "xcode-select");
+    const good = says("2.52.0");
+    const mac = (...gits: string[]) => look(running(), { platform: "darwin", apples, gits });
+    process.env.PATH = `${join(select, "..")}:${PATH}`;
+    // An upgrade of macOS emptied the folder that's chosen.
+    for (const git of [apples, other]) expect(mac(git)).toMatchObject({ reason: "tools" });
+    expect((mac(apples) as Missing).fix).toContain("xcode-select --reset");
+    expect(mac(apples, good)).toBe(good);
+    writeFileSync(
+      select,
+      "#!/bin/sh\necho 'error: unable to get active developer directory' >&2; exit 2\n",
+    );
+    expect(mac(other)).toMatchObject({ reason: "tools", said: TOOLS });
+    expect(existsSync(ran)).toBe(false);
+    writeFileSync(select, `#!/bin/sh\necho "${tools}"\n`);
+    mkdirSync(join(tools, "usr", "bin"), { recursive: true });
+    writeFileSync(join(tools, "usr", "bin", "git"), "");
+    expect(mac(apples)).toBe(apples);
+    expect(existsSync(ran)).toBe(true);
+  });
+
+  test("an old one still serves `uninstall`", () => {
+    const old = says("2.25.1");
+    process.env.PATH = join(old, "..");
+    expect(gitAny()).toBe(old);
+    expect(() => gitPath()).toThrow(NoGit);
+    process.env.PATH = temp();
+    expect(gitAny()).toBeUndefined();
+  });
+
+  test("a found one is remembered, and forgotten once it can't be started", () => {
+    const [first, second] = [says("2.40.0"), says("2.41.0")];
+    process.env.PATH = [first, second].map((g) => join(g, "..")).join(delimiter);
+    const runs = spyOn(Bun, "spawnSync");
+    try {
+      expect(gitPath()).toBe(first);
+      expect(gitPath()).toBe(first);
+      expect(runs).toHaveBeenCalledTimes(1);
+    } finally {
+      runs.mockRestore();
+    }
+    rmSync(first);
+    const at = withGit((git) => {
+      Bun.spawnSync([git, "--version"]);
+      return git;
+    });
+    expect(at).toBe(second);
+    // A computer that's short of something says nothing about git.
+    const busy = Object.assign(new Error("EAGAIN"), { code: "EAGAIN" });
+    expect(() =>
+      withGit(() => {
+        throw busy;
+      }),
+    ).toThrow(busy);
+    expect(gitPath()).toBe(second);
+    // Apple's own word that it can't run any more, though it starts.
+    writeFileSync(second, `#!/bin/sh\necho "${LICENCE}" >&2; exit 69\n`);
+    heard(second, "error: pathspec 'a' did not match");
+    expect(missingGit()).toBeUndefined();
+    heard(
+      second,
+      `${LICENCE} Please run 'sudo xcodebuild -license' from within a Terminal window.`,
+    );
+    expect(missingGit()?.reason).toBe(process.platform === "darwin" ? "licence" : "broken");
+  });
+
+  test("a missing one is remembered for five seconds, then looked for again", () => {
+    const bin = temp();
+    process.env.PATH = bin;
+    let now = performance.now();
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      expect(missingGit()).toBeDefined();
+      symlinkSync(says("2.40.0"), join(bin, "git"));
+      now += 4000;
+      expect(missingGit()).toBeDefined();
+      now += 1500;
+      expect(missingGit()).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+test("on Windows, the folder Git for Windows is put in is looked in after the PATH", () => {
+  const [onPath, programs] = [temp(), temp()];
+  mkdirSync(join(programs, "Git", "cmd"), { recursive: true });
+  const [a, b] = [join(onPath, "git.exe"), join(programs, "Git", "cmd", "git.exe")];
+  for (const at of [a, b]) writeFileSync(at, "", { mode: 0o755 });
+  const env = { PATH: [onPath, onPath].join(delimiter), ProgramFiles: programs };
+  expect(gitsHere("win32", env)).toEqual([a, b]);
+  expect(gitsHere("win32", { ...env, PATH: "" })).toEqual([b]);
+  expect(gitsHere("linux", env)).toEqual([]);
+});

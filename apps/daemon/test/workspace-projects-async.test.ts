@@ -48,7 +48,8 @@ test("a request made during New project is answered before the project is made",
   const spawn = Bun.spawn;
   const spy = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], o: object) => {
     const p = spawn(cmd, o);
-    if (cmd[0] !== "git" || !cmd[2]?.startsWith(join(projects, "Film"))) return p;
+    if (!/\bgit(\.exe)?$/.test(cmd[0] ?? "") || !cmd[2]?.startsWith(join(projects, "Film")))
+      return p;
     return { stdout: p.stdout, stderr: p.stderr, exited: held.then(() => p.exited) };
   }) as unknown as typeof Bun.spawn);
   try {

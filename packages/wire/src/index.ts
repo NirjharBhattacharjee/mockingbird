@@ -12,6 +12,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/state                     → State
  *   GET  /api/prefs                     → Prefs, {} until one is saved
  *   PATCH /api/prefs                    Prefs: names to set, null to take off; 16 KB → Prefs
+ *   POST /api/needs/install             {}              → {}, once Apple's installer is open
  *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
@@ -99,7 +100,20 @@ export type Project = {
   threads: Thread[];
 };
 
-export type State = { projects: Project[]; agents: AgentInfo[] };
+/** What projects and versions need that this computer hasn't got (#1361). Gone as soon as it has. */
+export type Needs = {
+  reason: "none" | "tools" | "licence" | "old" | "broken";
+  /** The version there is, when it's too old. */
+  version?: string;
+  /** What to type to mend it. */
+  command?: string;
+  /** What to tell the user, a command in it in backticks. */
+  said: string;
+  /** The page is on the Mac that needs it, so it can open Apple's installer. */
+  install?: true;
+};
+
+export type State = { projects: Project[]; agents: AgentInfo[]; needs?: Needs };
 
 /** One thing in a thread's conversation. `id` is unique in the thread; `at` is ms since the epoch. */
 export type Item =

@@ -24,7 +24,8 @@ function counted<T>(f: () => T): { runs: number; value: T } {
   const real = Bun.spawnSync;
   let runs = 0;
   Bun.spawnSync = ((...a: Parameters<typeof real>) => {
-    if ((a[0] as unknown as string[])[0] === "git") runs++;
+    const cmd = a[0] as unknown as string[];
+    if (cmd.includes("-C")) runs++; // not the look for a git, which is once
     return real(...a);
   }) as typeof real;
   try {

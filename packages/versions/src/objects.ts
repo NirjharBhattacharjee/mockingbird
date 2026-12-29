@@ -1,3 +1,4 @@
+import { withGit } from "./program.ts";
 import { argv, gitEnv } from "./steps.ts";
 
 /**
@@ -8,12 +9,14 @@ import { argv, gitEnv } from "./steps.ts";
  */
 export async function eachObject(dir: string, take: (text: string) => void): Promise<void> {
   const args = ["cat-file", "--batch-all-objects", "--batch", "--unordered"];
-  const p = Bun.spawn(argv({ dir, args }), {
-    env: gitEnv(),
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const p = withGit((git) =>
+    Bun.spawn(argv(git, { dir, args }), {
+      env: gitEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    }),
+  );
   const text = new TextDecoder();
   for await (const chunk of p.stdout) take(text.decode(chunk, { stream: true }));
   take(text.decode());

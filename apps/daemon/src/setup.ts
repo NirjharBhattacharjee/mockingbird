@@ -15,14 +15,15 @@ import { tilde } from "./install/tilde.ts";
 import { pinnedWhisper } from "./install/whisper.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { type Check, checks, modelThere, runIt, type SetupDeps } from "./setup-checks.ts";
-import { offerTesseract } from "./setup-tools.ts";
+import { offerTesseract, why } from "./setup-tools.ts";
 import { UsageError } from "./transcribe.ts";
 
 export const SETUP_USAGE = `usage: mockingbird setup [--yes]
 
 Installs what's missing (ffmpeg and whisper-cpp with Homebrew, the speech
-models, the headless Chrome that captions and motion draw in, and tesseract
-for screen_privacy), then adds
+models, the headless Chrome that captions and motion draw in, on a Mac
+Apple's command line tools for the workspace's versions, and tesseract for
+screen_privacy), then adds
 mockingbird to the coding agents on this computer. It asks before each step;
 --yes answers yes to all of them.`;
 
@@ -204,6 +205,19 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     }
   }
 
+  const git = first.find((c) => c.name === "git");
+  if (git?.install === "apple") {
+    // Only the workspace needs them, so a no or a failure carries on. Anywhere else git's `fix:` below is the command.
+    log(git.detail);
+    if (ask("Install Apple's command line tools? A window of Apple's opens. [y/N]", false)) {
+      const r = run(["xcode-select", "--install"]);
+      log(
+        r.code === 0
+          ? "Apple's window is open. When it's done, run `mockingbird setup` again."
+          : `Apple's installer didn't open: ${why(r)}`,
+      );
+    } else log("Skipped Apple's command line tools (`xcode-select --install`).");
+  }
   offerTesseract({ which, run, ask, log });
   const command = commandPath(deps);
   if (!command) {

@@ -14,7 +14,8 @@ import { join } from "node:path";
 import { mustSteps, projectAt, projectOfSteps } from "./git.ts";
 import { EXCLUDE } from "./holds.ts";
 import { inGit } from "./in-git.ts";
-import { hasGit, runSync, type Steps } from "./steps.ts";
+import { gitPath } from "./program.ts";
+import { runSync, type Steps } from "./steps.ts";
 import { Told } from "./told.ts";
 
 /** Making a folder a project, and the folders that can't be one. */
@@ -81,7 +82,7 @@ const UNREAD =
 export const initProject = (dir: string) => runSync(initSteps(dir));
 
 export function* initSteps(dir: string): Steps<string> {
-  if (!hasGit()) throw new Error("git isn't installed, so versions can't be kept.");
+  gitPath(); // throws when there's none, before anything is looked at
   // The native one: on Windows it expands a short (8.3) name, as git does.
   const real = realpathSync.native(dir);
   // `projectOf`, with the one run of git it starts with kept for the next question.

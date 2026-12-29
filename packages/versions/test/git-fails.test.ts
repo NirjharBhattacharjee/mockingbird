@@ -37,6 +37,7 @@ import {
 } from "../src/index.ts";
 import { keptIn, noteKept } from "../src/kept.ts";
 import { gitEnv } from "../src/steps.ts";
+import { NoGit } from "../src/told.ts";
 
 /** A git that can't answer is told as that, never read as "there's nothing" (#1355). */
 
@@ -84,7 +85,13 @@ function gitIs(sh: string) {
   writeFileSync(join(bin, "git"), `#!/bin/sh\n${sh}\n`, { mode: 0o755 });
   return env({ PATH: `${bin}:${process.env.PATH}` });
 }
-const APPLES = "echo 'xcode-select: note: No developer tools were found.' >&2; exit 1";
+/** No git that runs: only one that fails as Apple's does with no tools, or none at all. */
+function noGit(standIn = false) {
+  const bin = temp();
+  const sh = "#!/bin/sh\necho 'xcode-select: note: No developer tools were found.' >&2; exit 1\n";
+  if (standIn) writeFileSync(join(bin, "git"), sh, { mode: 0o755 });
+  return env({ PATH: bin });
+}
 /** A git the system stops at `what`, as when memory runs out, once it has run `after` times. */
 function stoppedAt(what: string, after = 0) {
   const ran = join(temp(), "ran");
@@ -420,10 +427,12 @@ describe("a folder that's in git already", () => {
 
   test.skipIf(process.platform === "win32")("nor with Apple's stand-in for git", () => {
     const dir = theirs();
-    using _ = gitIs(APPLES);
-    refused(dir);
+    const was = had(dir);
+    using _ = noGit(true);
+    expect(() => initProject(dir)).toThrow(NoGit);
+    expect(had(dir)).toEqual(was);
     const plain = temp();
-    expect(() => initProject(plain)).toThrow("couldn't keep versions there");
+    expect(() => initProject(plain)).toThrow(NoGit);
     expect(existsSync(join(plain, ".git"))).toBe(false);
   });
 
@@ -490,7 +499,7 @@ test("git is looked for on the PATH as it is now, not as it was at the start", (
   const dir = temp();
   using _ = env({ PATH: temp() });
   expect(projectOf(dir)).toBeUndefined();
-  expect(() => initProject(dir)).toThrow("git isn't installed");
+  expect(() => initProject(dir)).toThrow(NoGit);
 });
 
 test("variables that point git elsewhere are left out of every run", async () => {

@@ -7,9 +7,10 @@ import { gitFolder, hideHidden, leaving, linked, linkedFolders, sources } from "
 import { markedTop } from "./in-git.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { pictures, thisTime } from "./plays.ts";
+import { missingGit } from "./program.ts";
 import { counted, fileChanges, isText, statusOf } from "./said.ts";
-import { complaints, exec, hasGit, runSync, type Steps, TooSlow } from "./steps.ts";
-import { Told, unreadable } from "./told.ts";
+import { complaints, exec, runSync, type Steps, TooSlow } from "./steps.ts";
+import { NoGit, Told, unreadable } from "./told.ts";
 
 export { gitRunning };
 
@@ -64,13 +65,15 @@ export const projectOf = (dir: string) => runSync(projectOfSteps(dir));
 
 export function* projectOfSteps(dir: string): Steps<string | undefined> {
   if (!existsSync(dir)) return;
-  let why = "there's no git to run";
-  if (hasGit()) {
-    const top = yield { dir, args: ["rev-parse", "--show-toplevel"] };
-    if (top.ok) return yield* projectAt(realpathSync.native(top.out.trim()));
-    why = top.err;
+  const missing = missingGit();
+  if (missing) {
+    // An edit to a video in no project needs no git (#1361).
+    if (markedTop(dir)) throw new NoGit(missing);
+    return;
   }
-  if (markedTop(dir)) throw unreadable(dir, why);
+  const top = yield { dir, args: ["rev-parse", "--show-toplevel"] };
+  if (top.ok) return yield* projectAt(realpathSync.native(top.out.trim()));
+  if (markedTop(dir)) throw unreadable(dir, top.err);
 }
 
 /** `folder`, a repository's top, when it's a project. */
