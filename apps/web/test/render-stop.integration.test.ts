@@ -35,9 +35,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping the full video",
     await pick(page, "Text", "Episode 12");
     await fill(page, "Size", "2");
     await saved(page, start);
-    await page.until(
-      `${allText(PANEL)}.includes("Your change will show when the render finishes.")`,
-    );
+    await page.until(`${allText(PANEL)}.includes("Your change shows next.")`);
     expect(await panelText(page)).toContain("Full video, 80%");
     await shot(page, "render-queued");
 

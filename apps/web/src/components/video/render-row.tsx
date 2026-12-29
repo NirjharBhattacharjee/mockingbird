@@ -118,11 +118,12 @@ export function Making({
   return (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        {/* The sentence about a waiting change is read whole, so it wraps, two lines to the row. */}
+        {/* The sentence about a waiting change is read whole, so it wraps: short enough for two lines
+            in a wide font too, as a third would push the timeline down. */}
         <span className={queued ? "text-pretty leading-4" : "truncate"}>
           {words}
           {pct !== undefined && `, ${pct}%`}
-          {queued && ". Your change will show when the render finishes."}
+          {queued && ". Your change shows next."}
         </span>
         {stop && (
           <Button

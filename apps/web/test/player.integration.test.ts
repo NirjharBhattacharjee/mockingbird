@@ -383,12 +383,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.until(`document.querySelectorAll('[role="menuitem"]').length === 2`);
   }, 30_000);
 
-  for (const [panel, lines] of [
-    [360, 2],
-    [484, 1],
+  // A wide font as well, about as wide as the one Linux gives the page.
+  const wide = `addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--font-ui", 'Verdana, "DejaVu Sans", sans-serif'))`;
+  for (const [panel, lines, font] of [
+    [360, 2, "own"],
+    [484, 1, "own"],
+    [360, 2, "wide"],
+    [484, 1, "wide"],
   ] as const) {
-    test(`at ${panel} px the row is ${lines === 1 ? "one line" : "two lines"}, as tall through a render`, async () => {
-      const page = await open({ at: "#t4", panel });
+    test(`at ${panel} px in ${font === "wide" ? "a wide" : "its own"} font the row is ${lines === 1 ? "one line" : "two lines"}, as tall through a render`, async () => {
+      const page = await open({ at: "#t4", panel }, font === "wide" ? wide : undefined);
+      expect(
+        (
+          await page.eval<string>(`getComputedStyle(${ROW} ?? document.body).fontFamily`)
+        ).startsWith("Verdana"),
+      ).toBe(font === "wide");
       const width = `document.querySelector("#review-panel").getBoundingClientRect().width`;
       expect(Math.abs((await page.eval<number>(width)) - panel)).toBeLessThan(2);
       await page.click("Render the full video", "#review-panel button:not(:disabled)");
@@ -409,7 +418,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
         })()`);
       const idle = await look();
       expect(idle).toEqual({ h: lines === 1 ? 32 : 68, tops: lines, out: false });
-      await shot(page, `row-${panel}`);
+      await shot(page, `row-${panel}-${font}`);
       await page.eval("window.holdFake = true");
       await page.eval(`${ROW}.querySelector("[data-make]:last-of-type").focus()`);
       await page.click("Render the full video", "#review-panel button:not(:disabled)");
@@ -419,7 +428,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
       expect(await look()).toEqual(idle);
       // The button pressed has gone, and the keyboard is still in the row.
       expect(await page.eval<boolean>(`${ROW}.contains(document.activeElement)`)).toBe(true);
-      await shot(page, `row-${panel}-rendering`);
+      await shot(page, `row-${panel}-${font}-rendering`);
       await page.eval(`${stop}.focus(); ${stop}.click()`);
       await page.until(`!${ROW}.querySelector('[role="progressbar"]')`);
       expect(await look()).toEqual(idle);
@@ -434,13 +443,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
       await pick(page, "Text", "Episode 12");
       await fill(page, "Size", "2");
       await saved(page, start);
-      const waits = `[...${ROW}.querySelectorAll("span")].find((s) => s.textContent.endsWith("Your change will show when the render finishes.") && !s.querySelector("span"))`;
+      const waits = `[...${ROW}.querySelectorAll("span")].find((s) => s.textContent.endsWith("Your change shows next.") && !s.querySelector("span"))`;
       await page.until(waits);
       expect(await look()).toEqual(idle);
       expect(await page.eval<boolean>(`${waits}.scrollHeight <= ${waits}.clientHeight + 1`)).toBe(
         true,
       );
-      await shot(page, `row-${panel}-waiting`);
+      await shot(page, `row-${panel}-${font}-waiting`);
       // Stopped, the change's preview starts at once, and the keyboard is still in the row.
       await page.eval(`${stop}.focus(); ${stop}.click()`);
       await page.until(`${ROW}.innerText.includes("Making a preview")`);
