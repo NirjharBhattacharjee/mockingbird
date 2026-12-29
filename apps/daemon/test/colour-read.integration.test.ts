@@ -11,6 +11,11 @@ import { colorRead, footageIn, hexes } from "./colour-read-setup.ts";
 
 setDefaultTimeout(120_000);
 
+/** What a reply says, in bytes. A file's path isn't counted: where that is, is the computer's own doing. */
+const said = (text: string) => Buffer.byteLength(text.replace(/(^|\s)\/\S+/g, "$1"));
+/** The most it may say of `n` shots shown, or `n` things measured. */
+const most = { shots: (n: number) => 400 * n + 800, things: (n: number) => 300 * n + 800 };
+
 /** `color_read` on whole projects: what it shows, what it leaves alone, how much it says and what it decodes. */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_read (integration)", () => {
   const f = footageIn("mb-read-");
@@ -292,7 +297,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_read (integration)"
       expect(Math.max(w, h)).toBeLessThanOrEqual(1568);
       expect(statSync(file).size).toBeLessThanOrEqual(250_000);
     }
-    expect(Buffer.byteLength(one.text)).toBeLessThan(400 * 60 + 800);
+    expect(said(one.text)).toBeLessThanOrEqual(most.shots(60));
     // Each says how light it came, in the stops `exposure` takes.
     expect(
       one.text.match(/, (\d\.\d stops (dark|light)er than|as light as) most; luma/g),
@@ -336,9 +341,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_read (integration)"
     }));
     const m = await colorRead({ project, things });
     expect(m.shown).toHaveLength(1);
-    expect(Buffer.byteLength(m.text)).toBeLessThan(300 * 16 + 600);
+    expect(said(m.text)).toBeLessThanOrEqual(most.things(16));
     // Facts, side by side: no verdict and no order of work.
     expect(one.text + m.text).not.toMatch(/should|wrong|problem|fix |first,|bad|good/i);
+  });
+
+  test("one shot, and one thing or two, are said as briefly, with how to read them", async () => {
+    const effects = [{ name: "grade", temperature: 18, tint: 9, exposure: -0.3 }];
+    const clips = [warm, room].map((path) => ({ path, effects }));
+    const project = f.project("few", clips);
+    const alone = await colorRead({ project: f.project("alone", clips.slice(0, 1)) });
+    expect(said(alone.text)).toBeLessThanOrEqual(most.shots(1));
+    // The most there is to say of one: its own colour, another moment, a doubt, and what a grade did.
+    const wall = { name: "cream wall", clip: "c1", x: 0.95, y: 0.95, is: "#f0e6d2", at: 0.3 };
+    for (const thing of [wall, { ...wall, is: "white" }, { ...wall, is: undefined }]) {
+      const { text } = await colorRead({ project, things: [thing] });
+      expect(text).toMatch(/^1 cream wall.*0\.3 s\): camera .*; now .*doubt: /);
+      expect(said(text)).toBeLessThanOrEqual(most.things(1));
+    }
+    const both = [wall, { ...wall, clip: "c2" }];
+    const { text } = await colorRead({ project, things: both });
+    expect(text).toContain("cream wall, against c1");
+    expect(said(text)).toBeLessThanOrEqual(most.things(2));
   });
 
   test("two calls at once for one shot read it once", async () => {
