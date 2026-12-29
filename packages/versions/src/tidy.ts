@@ -106,7 +106,8 @@ const ALIKE = ["* -delta", ...["json", "html", "css", "js"].map((x) => `*.${x} d
 /**
  * Tidies the project whose own folder is `dir`, in its queue. Only one git itself says is
  * mockingbird's, never on a guess, and nothing where git is linked elsewhere. Stopped anywhere, it
- * loses nothing, and the next one finishes it. Throws only when git can't say what `dir` is.
+ * loses nothing, and the next one finishes it. Throws when git can't say what `dir` is, or a file
+ * there can't be written or removed.
  */
 export const tidy = (dir: string): Promise<void> => runInRepo(dir, tidySteps(dir));
 

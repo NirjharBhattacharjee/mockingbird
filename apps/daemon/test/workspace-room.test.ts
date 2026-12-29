@@ -283,6 +283,8 @@ test("only a folder that's gone from one that's there was deleted, and not where
   const top = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-drive-")));
   try {
     expect(folderDeleted(join(top, "p"))).toBe(false); // the folder it was in has nothing in it
+    writeFileSync(join(top, ".DS_Store"), "");
+    expect(folderDeleted(join(top, "p"))).toBe(false); // nor anything of the user's
     writeFileSync(join(top, "file"), "");
     expect(folderDeleted(join(top, "p"))).toBe(true);
     expect(folderDeleted(top)).toBe(false);

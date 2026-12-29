@@ -126,8 +126,9 @@ the project's `id`, so adding a folder that was moved or renamed updates
 its row's `dir`, and a copy of a folder that's still there gets a new `id`.
 Adding the project's folder again, or a folder inside it, is that project.
 A project leaves the list only when its folder is gone and the folder it was in
-is still there with something in it, so never while its drive is out (#1362).
-Its threads, their conversations and its settings go with it.
+is still there with something in it besides hidden files, so never while its
+drive is out (#1362). Its threads, their conversations and its settings go with
+it.
 
 Threads and their conversations are rows too, written by the workspace's
 server (`mockingbird workspace`, `apps/daemon/src/workspace/server.ts`).

@@ -23,15 +23,15 @@ const DRIVES = ["/Volumes", "/media", "/run/media", "/mnt"];
 /**
  * Whether the folder at `dir` was deleted, or moved, rather than being on a drive that's out: it
  * isn't there, and the folder it was in is, with something in it (#1362). A drive that's out takes
- * that one with it, or leaves the folder it's plugged into empty. A project can be the whole drive,
- * though, or have an old folder of that name there: among the `drives` the folder it was in has to
- * be on a disk of its own. Anything unclear is a no.
+ * that one with it, or leaves the folder it's plugged into empty, but for a hidden file such as
+ * Finder's. A project can be the whole drive, though, or have an old folder of that name there:
+ * among the `drives` the folder it was in has to be on a disk of its own. Anything unclear is a no.
  */
 export function folderDeleted(dir: string, drives = DRIVES): boolean {
   const up = dirname(dir);
   try {
     if (up === dir || lstatSync(dir, { throwIfNoEntry: false })) return false;
-    if (!readdirSync(up).length) return false;
+    if (!readdirSync(up).some((name) => !name.startsWith("."))) return false;
     const area = drives.find((d) => up === d || up.startsWith(`${d}/`));
     return !area || statSync(up).dev !== statSync(area).dev;
   } catch {
