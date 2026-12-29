@@ -1,9 +1,18 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { detectSpeech, SileroVad, type SpeechSegment } from "@mockingbird/vad";
+import { clearStale, DAY } from "@mockingbird/video";
 import { asrChoice, mockingbirdHome, requireFile, SETUP_HINT } from "../runtime.ts";
 import { type PullDeps, pullFiles } from "./download.ts";
 import { takeLock, unpack } from "./unpack.ts";
@@ -57,6 +66,9 @@ const WHISPER_BUILDS: Record<string, { asset: string; folder: string; sha256: st
   },
 };
 
+const programOf = (system: string) =>
+  system.startsWith("win32") ? "whisper-server.exe" : "whisper-server";
+
 /** The pinned whisper-server for this computer, or none where Homebrew's is used. */
 export function pinnedWhisper(
   home = mockingbirdHome(),
@@ -72,11 +84,7 @@ export function pinnedWhisper(
     url: `https://github.com/ggml-org/whisper.cpp/releases/download/${WHISPER_BUILD}/${build.asset}`,
     sha256: build.sha256,
   };
-  const program = join(
-    dir,
-    build.folder,
-    system.startsWith("win32") ? "whisper-server.exe" : "whisper-server",
-  );
+  const program = join(dir, build.folder, programOf(system));
   return { archive, dir, program };
 }
 
@@ -177,26 +185,40 @@ export async function startEngines(
 
 /**
  * Removes older pinned builds of this computer's kind from `bin` (#1359), but
- * for the newest of them: a mockingbird started before the update, and still
- * running, transcribes with that one.
+ * for the newest that has its program: a mockingbird started before the update,
+ * and still running, transcribes with that one. What a stopped pull left half
+ * unpacked goes after two days. One that won't go is no reason to fail a pull.
  */
-export function clearOldBuilds(bin: string, system = `${process.platform}-${process.arch}`) {
-  const now = Number(WHISPER_BUILD.slice(1));
-  const used = process.env.MOCKINGBIRD_WHISPER_SERVER;
-  try {
-    const older = readdirSync(bin, { withFileTypes: true })
-      .flatMap((entry) => {
-        const [, build, of] = /^whisper-cpp-b(\d+)-(.+)$/.exec(entry.name) ?? [];
-        // Never a link, another system's (a home can be shared), or a newer one.
-        const old = entry.isDirectory() && of === system && Number(build) < now;
-        return old ? [{ dir: join(bin, entry.name), build: Number(build) }] : [];
-      })
-      .sort((a, b) => b.build - a.build);
-    for (const { dir } of older.slice(1)) {
-      if (!used?.startsWith(dir + sep)) rmSync(dir, { recursive: true, force: true });
+export async function clearOldBuilds(bin: string, system = `${process.platform}-${process.arch}`) {
+  await clearStale(bin, (name) => {
+    if (/^whisper-cpp-b\d+-.+\.(part|old)$/.test(name)) return 2 * DAY;
+  });
+  const real = (path: string) => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return ""; // not set, or nothing there
     }
-  } catch {
-    // One that won't go is no reason to fail a pull.
+  };
+  const used = real(process.env.MOCKINGBIRD_WHISPER_SERVER ?? "");
+  const older = (existsSync(bin) ? readdirSync(bin) : [])
+    .flatMap((name) => {
+      const [, build, of] = /^whisper-cpp-b(\d+)-(.+)$/.exec(name) ?? [];
+      // Never another system's (a home can be shared), or a newer one.
+      const old = of === system && Number(build) < Number(WHISPER_BUILD.slice(1));
+      return old ? [{ dir: join(bin, name), build: Number(build) }] : [];
+    })
+    .sort((a, b) => b.build - a.build);
+  let kept = false;
+  for (const { dir } of older) {
+    try {
+      if (!lstatSync(dir).isDirectory()) continue; // a link isn't one mockingbird made
+      const whole = readdirSync(dir).some((f) => existsSync(join(dir, f, programOf(system))));
+      if (whole && !kept) kept = true;
+      else if (!used.startsWith(real(dir) + sep)) rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Windows won't remove a program that's running.
+    }
   }
 }
 
@@ -215,7 +237,7 @@ export async function pullWhisper(
   // A plain `models pull` keeps one that's there; `models pull whisper-server`
   // unpacks it again, to repair a damaged one.
   if (existsSync(pin.program) && !deps.force) {
-    clearOldBuilds(join(home, "bin"));
+    await clearOldBuilds(join(home, "bin"));
     log(`whisper-server ${WHISPER_BUILD} is downloaded`);
     return 0;
   }
@@ -284,7 +306,7 @@ export async function pullWhisper(
       throw error;
     }
     rmSync(old, { recursive: true, force: true });
-    clearOldBuilds(bin);
+    await clearOldBuilds(bin);
   } finally {
     rmSync(lock, { force: true });
   }

@@ -248,15 +248,16 @@ main() {
 
   # Older Buns this script put in $mb_home/bin go (#1359). The newest of them stays, for a
   # mockingbird started before this update and still running; so do one this run uses and newer
-  # ones. Only the bun is removed, then its folder if nothing else is in it.
+  # ones. A folder with no bun in it (Windows' bun.exe, in a shared home) isn't counted. Only the
+  # bun is removed, then its folder if nothing else is in it.
   old_buns() {
     local v d seen="" kept=""
     for v in $({ ls "$mb_home/bin" 2>/dev/null | sed -n 's/^bun-\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; echo "$bun_version"; } |
       sort -u -t. -k1,1nr -k2,2nr -k3,3nr); do
       if [ "$v" = "$bun_version" ]; then seen=1; continue; fi
-      [ -n "$seen" ] || continue
-      if [ -z "$kept" ]; then kept=1; continue; fi
       d="$mb_home/bin/bun-$v"
+      { [ -n "$seen" ] && [ -f "$d/bun" ]; } || continue
+      if [ -z "$kept" ]; then kept=1; continue; fi
       case "$(command -v bun)" in "$d"/*) continue ;; esac
       [ -L "$d" ] || { rm -f "$d/bun" && rmdir "$d"; } 2>/dev/null || :
     done

@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import type { MusicParams } from "@mockingbird/motion";
 import type { compile } from "@mockingbird/timeline";
 import { renameOver } from "@mockingbird/timeline";
-import { clearBeside } from "@mockingbird/video";
+import { clearBeside, removeTree } from "@mockingbird/video";
 import { clock } from "../clock.ts";
 import { hit } from "../install/cache.ts";
 import { MOTION_MAX_SECONDS, needChrome, sandboxed } from "../motion/run.ts";
@@ -80,7 +80,7 @@ export async function music(
     rmSync(target, { force: true });
     throw error;
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    await removeTree(work);
   }
   const took = ((performance.now() - started) / 1000).toFixed(1);
   return `${target} (${clock(params.duration * 1000)}, 48 kHz stereo, ${reached.toFixed(1)} LUFS), made in ${took} s`;

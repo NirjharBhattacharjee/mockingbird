@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { clearStale, DAY } from "@mockingbird/video";
+import { KINDS } from "./inspect/still-folder.ts";
 
 /** What a stopped job leaves in the temp folder, cleared later (#1359). */
 
@@ -13,7 +14,7 @@ export const WORK = [
 ];
 
 /** Stills made outside a thread. A chat or an edit may still point at one, so they're kept longer. */
-export const STILLS = ["frames", "grade", "scopes"];
+export const STILLS: readonly string[] = KINDS;
 
 const NAME = new RegExp(`^mockingbird-(${[...WORK, ...STILLS].join("|")})-[A-Za-z0-9]{6}$`);
 

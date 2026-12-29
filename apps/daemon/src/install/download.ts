@@ -125,20 +125,48 @@ export type PullFileDeps = {
   /** How a retry waits; Bun.sleep, injected in tests. */
   wait?: (ms: number) => Promise<void>;
   /** The bytes free on the disk with `dir`, undefined when it won't say; injected in tests. */
-  free?: (dir: string) => Promise<number | undefined>;
+  free?: (dir: string, want: number) => Promise<number | undefined>;
 };
 
-/** Left free after a download, so it doesn't fill the disk to the last byte. */
-const SPARE = 100e6;
+/** Left free after a download, so it doesn't fill the disk to the last byte: a tenth of its size, 100 MB at most. */
+const spare = (bytes: number) => Math.min(100e6, bytes / 10);
 
-const freeOn = (dir: string) =>
-  statfs(dir).then(
-    (s) => s.bavail * s.bsize,
-    () => undefined, // then go on, and a full disk says so as it's written
-  );
+/** The bytes free for `want` of them. Undefined when nobody can say: then go on, and a full disk says so as it's written. */
+async function freeOn(dir: string, want: number): Promise<number | undefined> {
+  const s = await statfs(dir).catch(() => undefined);
+  if (!s?.blocks) return; // a network disk can say 0 of 0
+  const room = s.bavail * s.bsize;
+  if (room >= want || process.platform !== "darwin") return room;
+  const more = await macRoom(dir);
+  return more === undefined ? undefined : Math.max(room, more);
+}
 
-const amount = (bytes: number) =>
-  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+/**
+ * What a Mac has free for a file someone asked for, as Finder counts it: with what macOS clears by
+ * itself once there's need for it, which `statfs` leaves out. It's 0 for any disk but the Mac's own.
+ */
+async function macRoom(dir: string): Promise<number | undefined> {
+  const ask = `ObjC.import("Foundation");
+function run([dir]) {
+  const [said, key] = [Ref(), $.NSURLVolumeAvailableCapacityForImportantUsageKey];
+  $.NSURL.fileURLWithPath(dir).getResourceValueForKeyError(said, key, null);
+  return ObjC.unwrap(said[0]);
+}`;
+  try {
+    const argv = ["/usr/bin/osascript", "-l", "JavaScript", "-e", ask, dir];
+    const p = Bun.spawn(argv, { stdin: "ignore", stderr: "ignore", timeout: 10_000 });
+    const said = (await new Response(p.stdout).text()).trim();
+    return /^\d+$/.test(said) ? Number(said) : undefined;
+  } catch {
+    return;
+  }
+}
+
+/** `bytes` in words, what's needed rounded up and what's there down, so the two never read the same. */
+function amount(bytes: number, round: (n: number) => number): string {
+  if (bytes >= 1e9) return `${(round(bytes / 1e8) / 10).toFixed(1)} GB`;
+  return `${round(bytes / 1e6)} MB`;
+}
 
 /** A failed download that trying again won't fix: a 4xx, or the wrong bytes. */
 class FinalError extends Error {}
@@ -260,12 +288,15 @@ async function pullOnce(
   const from = response.status === 206 ? have : 0;
   const total = from + (Number(response.headers.get("content-length")) || 0);
   // Said before a gigabyte is written, not by the disk filling part way (#1359).
-  const need = (total > from ? total : (model.bytes ?? from)) - from;
-  const room = need > 0 ? await free(dir) : undefined;
-  if (room !== undefined && room < need + SPARE) {
+  const rest = (total > from ? total : (model.bytes ?? from)) - from;
+  // A partial that's started over gives its own room back.
+  const back = !from && existsSync(part) ? have : 0;
+  const need = rest + spare(rest) - back;
+  const room = rest > 0 ? await free(dir, need) : undefined;
+  if (room !== undefined && room < need) {
     await response.body.cancel().catch(() => {});
     throw new FinalError(
-      `There isn't room on the disk for ${model.file}: it needs ${amount(need + SPARE)} free, and there's ${amount(room)}. Free some space, then run this again.`,
+      `There isn't room on the disk for ${model.file}: it needs ${amount(need, Math.ceil)} free, and there's ${amount(room, Math.floor)}. Free some space, then run this again.`,
     );
   }
   let done = from;

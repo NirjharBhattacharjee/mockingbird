@@ -1,8 +1,8 @@
-import { existsSync, linkSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, renameSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { early, onClock, tempo } from "@mockingbird/audio";
 import { runBoundedProcess } from "./process.ts";
-import { clearBeside } from "./stale.ts";
+import { clearBeside, removeTree } from "./stale.ts";
 
 /** ffmpeg counts both streams from the file's first timestamp, so `from` and `to` need no shift. */
 export type NormalizationSource = {
@@ -24,16 +24,17 @@ export type NormalizationOptions = {
   signal?: AbortSignal;
 };
 
-function publish(temp: string, out: string) {
+/** Gives the finished `temp`, in a folder beside `out`, that name, and never writes over a file there. */
+export function publish(temp: string, out: string) {
   try {
     linkSync(temp, out);
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : undefined;
     if (code === "EEXIST") throw new Error("Output already exists; choose a new path");
     if (!["EPERM", "EOPNOTSUPP", "ENOTSUP", "EXDEV"].includes(String(code))) throw error;
-    // No hard links here (exFAT, some network drives). The temp file is a
-    // complete MP4 in the same folder, so a rename never shows a half-written
-    // one. ponytail: a file made at `out` since the check above is replaced.
+    // No hard links here (exFAT, some network drives). The temp file is
+    // complete and on the same disk, so a rename never shows a half-written
+    // one. ponytail: a file made at `out` since the check is replaced.
     if (existsSync(out)) throw new Error("Output already exists; choose a new path");
     renameSync(temp, out);
   }
@@ -129,6 +130,6 @@ export async function normalizeScreen(source: NormalizationSource, options: Norm
       note: "Decoded from the beginning and rebuilt the timeline before trimming. Output duration is quantized to frames.",
     };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    await removeTree(dir);
   }
 }

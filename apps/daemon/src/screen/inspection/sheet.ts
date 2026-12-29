@@ -1,6 +1,6 @@
-import { linkSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clearBeside, runBoundedProcess } from "@mockingbird/video";
+import { clearBeside, publish, removeTree, runBoundedProcess } from "@mockingbird/video";
 
 export async function publishContactSheet(
   out: string,
@@ -35,8 +35,8 @@ export async function publishContactSheet(
       undefined,
       signal,
     );
-    linkSync(png, out);
+    publish(png, out);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    await removeTree(dir);
   }
 }

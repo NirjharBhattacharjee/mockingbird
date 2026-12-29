@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BESIDE, clearBeside, DAY } from "@mockingbird/video";
+import { BESIDE, clearBeside, DAY, removeTree } from "@mockingbird/video";
 import { clearLeftovers, STILLS, WORK } from "../src/leftovers.ts";
 
 /** What a stopped job left is cleared later, and nothing else is (#1359). */
@@ -62,6 +62,31 @@ describe("the temp folder", () => {
     expect(existsSync(folder)).toBe(true);
   });
 
+  test("so does one written deeper, in a folder that doesn't show it", async () => {
+    const dir = temp();
+    for (const [name, days] of [
+      ["mockingbird-draft-New123", 0],
+      ["mockingbird-draft-Old123", 3],
+    ] as const) {
+      const render = left(left(dir, name, 3), "mockingbird-render-Abc123", 3, ["unlevelled.mkv"]);
+      ago(join(render, "unlevelled.mkv"), days);
+      ago(render, 3);
+      ago(join(dir, name), 3);
+    }
+    expect(await clearLeftovers(dir)).toBe(1);
+    expect(readdirSync(dir)).toEqual(["mockingbird-draft-New123"]);
+  });
+
+  test("a disk that keeps no times has nothing old on it", async () => {
+    const dir = temp();
+    const folder = left(dir, "mockingbird-render-Abc123", 3);
+    utimesSync(join(folder, "out.mp4"), 0, 0);
+    ago(folder, 3);
+    const other = left(dir, "mockingbird-render-Xyz789", 3);
+    utimesSync(other, 0, 0);
+    expect(await clearLeftovers(dir)).toBe(0);
+  });
+
   test("only mockingbird's names, with mkdtemp's six, and only folders", async () => {
     const dir = temp();
     const theirs = [
@@ -82,18 +107,19 @@ describe("the temp folder", () => {
     expect(readdirSync(dir).length).toBe(theirs.length + 1);
   });
 
-  // Windows makes a link to a folder only with a privilege.
-  test.skipIf(process.platform === "win32")("never through a link", async () => {
+  test("never through a link", async () => {
     const dir = temp();
     const kept = left(temp(), "kept", 90);
-    const link = join(dir, "mockingbird-render-Link12");
-    symlinkSync(kept, link);
     const old = new Date(Date.now() - 90 * DAY);
-    lutimesSync(link, old, old);
-    const folder = left(dir, "mockingbird-render-Abc123", 90);
-    symlinkSync(kept, join(folder, "in"));
-    lutimesSync(join(folder, "in"), old, old);
-    ago(folder, 90);
+    const linked = (at: string) => {
+      symlinkSync(kept, at, "junction"); // Windows makes one of these with no privilege
+      lutimesSync(at, old, old);
+    };
+    linked(join(dir, "mockingbird-render-Link12"));
+    const folder = left(dir, "mockingbird-frame-Abc123", 90);
+    linked(join(folder, "assets"));
+    linked(join(left(folder, "deeper", 90), "assets"));
+    for (const at of [join(folder, "deeper"), folder]) ago(at, 90);
     expect(await clearLeftovers(dir)).toBe(1);
     expect(readdirSync(dir)).toEqual(["mockingbird-render-Link12"]);
     expect(readdirSync(kept)).toEqual(["out.mp4"]);
@@ -124,6 +150,12 @@ describe("the temp folder", () => {
 
   test("a folder that isn't there is nothing to clear", async () => {
     expect(await clearLeftovers(join(temp(), "gone"))).toBe(0);
+  });
+
+  test("what goes while a folder is being removed is no error", async () => {
+    const folder = left(left(temp(), "a", 0), "b", 0, ["1", "2", "3"]);
+    await Promise.all([removeTree(join(folder, "..")), removeTree(folder)]);
+    expect(existsSync(join(folder, ".."))).toBe(false);
   });
 });
 

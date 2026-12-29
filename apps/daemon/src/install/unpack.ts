@@ -66,6 +66,13 @@ export function unpack(archive: string, into: string) {
   const r = Bun.spawnSync(argv, { stderr: "pipe", cwd: win ? dirname(archive) : undefined });
   if (r.exitCode !== 0) {
     rmSync(into, { recursive: true, force: true });
-    throw new Error(`couldn't unpack ${archive}: ${r.stderr.toString().trim()}`);
+    const said = r.stderr.toString().trim();
+    // unzip's words for it, and tar's.
+    if (/disk full|no space left/i.test(said)) {
+      throw new Error(
+        `The disk filled up while unpacking ${basename(archive)}. Free some space, then run this again.`,
+      );
+    }
+    throw new Error(`couldn't unpack ${archive}: ${said}`);
   }
 }

@@ -121,6 +121,9 @@ sh("older Buns go after an update, but for the one before and anything else (#13
     writeFileSync(join(bin, name, "bun"), "");
   }
   writeFileSync(join(bin, "bun-1.2.0", "notes.txt"), "theirs");
+  // Windows', in a home both use: not the one before here.
+  mkdirSync(join(bin, "bun-1.4.1"));
+  writeFileSync(join(bin, "bun-1.4.1", "bun.exe"), "");
   const r = Bun.spawnSync(["bash", p.script], { cwd: p.home, env: p.env });
   expect(r.exitCode).toBe(0);
   expect(
@@ -129,7 +132,7 @@ sh("older Buns go after an update, but for the one before and anything else (#13
       .sort(),
   ).toEqual(
     // 1.4.2 is this release's, 1.4.0 the one before, 1.5.0 a newer install's.
-    ["bun-1.2.0", "bun-1.4.0", "bun-1.4.2", "bun-1.5.0", "bun-mine"],
+    ["bun-1.2.0", "bun-1.4.0", "bun-1.4.1", "bun-1.4.2", "bun-1.5.0", "bun-mine"],
   );
   expect(readdirSync(join(bin, "bun-1.2.0"))).toEqual(["notes.txt"]);
 });

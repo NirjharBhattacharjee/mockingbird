@@ -56,21 +56,51 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("beside the outpu
     expect(hidden()).toEqual([]);
   });
 
+  const sheet = (out: string) =>
+    publishContactSheet(out, { width: 2, height: 2, sheet: Buffer.alloc(12) }, Date.now() + 20_000);
   test("a contact sheet", async () => {
     left("sheet");
-    const image = { width: 2, height: 2, sheet: Buffer.alloc(12) };
-    await publishContactSheet(at("sheet.png"), image, Date.now() + 20_000);
+    await sheet(at("sheet.png"));
     expect(hidden()).toEqual([]);
   });
 
-  test("a motion draw's mix", async () => {
-    left("mix");
-    fs.copyFileSync(at("talk.mp4"), at("drawn.mp4"));
+  /** A sound mixed into a copy of the video at `drawn`. */
+  async function mix(drawn: string) {
+    fs.copyFileSync(at("talk.mp4"), drawn);
     run("-f", "lavfi", "-i", "sine=f=220:d=1", at("tone.wav"));
     const tone = { path: at("tone.wav"), at: 0, volume: 0.5, loop: false, duck: false };
-    await motionHost.mix(at("drawn.mp4"), { audio: true, sounds: [tone], seconds: 1 });
+    await motionHost.mix(drawn, { audio: true, sounds: [tone], seconds: 1 });
+  }
+  test("a motion draw's mix", async () => {
+    left("mix");
+    await mix(at("drawn.mp4"));
     expect(hidden()).toEqual([]);
   });
+
+  // macOS keeps a file's details in a `._` file beside it there. Bun's own recursive delete stops
+  // at one that went with its file, and there are no hard links.
+  test.skipIf(process.platform !== "darwin")(
+    "on an exFAT drive too, where a job that finishes left its folder",
+    async () => {
+      const [image, disk] = [at("disk.dmg"), at("disk")];
+      const hdiutil = (...args: string[]) => {
+        const p = Bun.spawnSync(["hdiutil", ...args, "-quiet"]);
+        if (p.exitCode !== 0) throw new Error(`hdiutil ${args[0]}: ${p.stderr}`);
+      };
+      mkdirSync(disk);
+      hdiutil("create", "-size", "10m", "-fs", "ExFAT", "-volname", "MB", image);
+      hdiutil("attach", "-nobrowse", "-mountpoint", disk, image);
+      try {
+        await sheet(join(disk, "sheet.png"));
+        await mix(join(disk, "drawn.mp4"));
+        const made = readdirSync(disk).filter((n) => !n.startsWith("._"));
+        expect(made.sort()).toEqual(["drawn.mp4", "sheet.png"]);
+      } finally {
+        hdiutil("detach", disk, "-force");
+      }
+    },
+    60_000,
+  );
 
   test.skipIf(!findChrome())(
     "a generated bed",

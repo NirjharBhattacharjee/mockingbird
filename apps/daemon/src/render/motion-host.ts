@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { renameOver } from "@mockingbird/timeline";
-import { clearBeside } from "@mockingbird/video";
+import { clearBeside, removeTree } from "@mockingbird/video";
 import { type Host, makeMotion } from "../motion/run.ts";
 import { level, speechGain } from "./loudness.ts";
 import { mixGraph, onTime, soundFiles } from "./mix.ts";
@@ -46,7 +46,7 @@ export const motionHost: Host = {
       await level(mixing, levelled);
       renameOver(levelled, target);
     } finally {
-      rmSync(work, { recursive: true, force: true });
+      await removeTree(work);
     }
   },
 };
