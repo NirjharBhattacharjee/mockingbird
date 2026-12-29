@@ -206,25 +206,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pointing at a still (inte
       ],
     });
     const [a, b] = hexes(text);
-    expect(off(a?.now as Rgb, [0x40, 0x60, 0x80])).toBeLessThan(4);
-    expect(off(b?.now as Rgb, [0x90, 0x70, 0x50])).toBeLessThan(4);
+    // The clip's own pixels: ffmpeg makes them a few steps off the colour it's asked for, by version.
+    const [blue, brown] = [0.5, 1.5].map((at) => f.colourAt(two, 320, 180, 10, at)) as [Rgb, Rgb];
+    expect(off(blue, brown)).toBeGreaterThan(40);
+    expect(off(a?.now as Rgb, blue)).toBeLessThan(4);
+    expect(off(b?.now as Rgb, brown)).toBeLessThan(4);
     expect(colorRead({ project, things: [{ ...thing, at: 1.9 }] })).rejects.toThrow(
       "things[0].at is 1.9, and c1 shows 0.2 to 1.8 s of its file.",
     );
     // No frame starts at a file's end: its last one is still on screen.
     const whole = f.project("whole", [{ path: two }]);
     const [end] = hexes((await colorRead({ project: whole, things: [{ ...thing, at: 2 }] })).text);
-    expect(off(end?.now as Rgb, [0x90, 0x70, 0x50])).toBeLessThan(4);
+    expect(off(end?.now as Rgb, brown)).toBeLessThan(4);
   });
 
   test("a file written again since is read again, and a kept still isn't shown for it", async () => {
-    const colours = [
-      [0x40, 0x60, 0x80],
-      [0x90, 0x70, 0x50],
-    ] as Rgb[];
-    for (const c of colours) {
-      const hex = c.map((v) => v.toString(16)).join("");
+    for (const [i, hex] of ["406080", "907050"].entries()) {
       const path = f.film("again.mp4", `color=c=0x${hex}:s=640x360`);
+      // `colourAt` keeps a picture by its file and moment, so the second film is asked for at another.
+      const c = f.colourAt(path, 320, 180, 10, i);
       const project = f.project("again", [{ path }]);
       const { shown } = await colorRead({ project });
       const things = [{ name: "wall", clip: "c1", x: 0.5, y: 0.5 }];
@@ -249,10 +249,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("pointing at a still (inte
     const places = [x, 0.5 + 1.3 * (x - 0.5)];
     const things = places.map((x, i) => ({ name: "box", clip: `c${i + 1}`, x, y }));
     const read = hexes((await colorRead({ project, things })).text);
+    const red = f.colourAt(path, 450, 180, 10);
+    expect(off(red, f.colourAt(path, 100, 180, 10))).toBeGreaterThan(40);
     for (const [i, place] of places.entries()) {
       const own = f.colourAt(stills[i]?.file as string, place * 1280, y * 720, 10);
-      for (const c of [own, read[i]?.now as Rgb])
-        expect(off(c, [0xa0, 0x30, 0x30])).toBeLessThan(6);
+      for (const c of [own, read[i]?.now as Rgb]) expect(off(c, red)).toBeLessThan(6);
     }
   });
 });
