@@ -111,10 +111,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const list = `[...${PANEL}.querySelectorAll('[aria-label="What changed"] > li')]`;
       const row = (words: string) => `${list}.find((li) => li.innerText.includes("${words}"))`;
       const line = (words: string) => `${row(words)}.querySelector("button[aria-expanded]")`;
-      const slider = `${row("Clip 5")}.querySelector('[role="slider"]')`;
+      const slider = `${row("Captions")}.querySelector('[role="slider"]')`;
       await sideShows(page, "Changes");
       await page.until(`${row("Clip 1")}?.querySelector('[role="slider"]')`);
-      await page.eval(`${line("Clip 1")}.click(), ${line("Clip 5")}.click()`);
+      await page.eval(`${line("Clip 1")}.click(), ${line("Captions")}.click()`);
       await page.until(slider);
       await page.eval(
         `${slider}.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }))`,
@@ -127,9 +127,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await fill(page, "Ends at", "51");
       await saved(page, start);
       await sideShows(page, "Changes");
-      await page.until(`${list}.length === 8`);
+      await page.until(`${list}.length === 7`);
       expect(await page.eval<string>(`${line("Clip 1")}.ariaExpanded`)).toBe("false");
-      expect(await page.eval<string>(`${line("Clip 5")}.ariaExpanded`)).toBe("true");
+      expect(await page.eval<string>(`${line("Captions")}.ariaExpanded`)).toBe("true");
       expect(await page.eval<string>(`${slider}.ariaValueNow`)).toBe("0");
       await sideShows(page, "Video");
     }, 60_000);
