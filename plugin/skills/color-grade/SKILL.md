@@ -112,10 +112,10 @@ it: a night, a dark wall, a deep sky, snow, fog, a screen, a light in the
 picture (the sun, sun on water, a window, a lamp). If something does, send
 nothing. If nothing does, the camera did it, by about that number.
 
-**How much of it to send.** A number in a reply, or in a doubt, is the whole
-fault. For a green, a magenta or a shot too dark, send all of it. For an orange,
-a blue or a shot too bright, send three quarters: blind, judges put that over
-all of it 36 times in 44, as all of it can look cold, yellow or dull. Beside a
+**How much of it to send.** A `camera` reading, or a doubt's `exposure`, is the
+whole fault. For a green, a magenta or a shot too dark, send all of it. For an
+orange, a blue or a shot too bright, send three quarters: blind, judges put that
+over all of it 36 times in 44, as all can look cold, yellow or dull. Beside a
 right shot of the same place, send all of the difference, or the cut jumps.
 
 ### Step 5: decide
