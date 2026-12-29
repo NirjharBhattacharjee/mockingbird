@@ -7,6 +7,7 @@ import {
   readFilm,
   readTones,
   sameLight,
+  stopsOff,
   type Tones,
 } from "@mockingbird/grade/film-read";
 import { footageWords } from "@mockingbird/grade/footage";
@@ -134,15 +135,46 @@ export function sceneWords(scene: Scene, asked: Asked) {
   };
 }
 
-/** What only somebody who sees the picture can settle, and what to do about it. */
-function doubtsOf(
-  { before, was: came = before, after, took, shots, light }: Scene,
-  { relight, camera, alone }: Asked,
-): string[] {
-  const out: string[] = [];
+/**
+ * How many stops darker or lighter than most clips a scene may read before something in it has to
+ * explain that. Of 79 clips, 13% read darker as they came and 8% lighter; made 1 to 2 stops too dark
+ * 81% do, and 0.7 to 1.5 too light 66%.
+ */
+const FAR = { dark: -0.8, light: 0.6 };
+/** Why a scene may have been made too dark or too bright, `exposure` said or not: only 0 says it's right. */
+function brightDoubt(
+  { before, after, shots }: Scene,
+  { camera, alone }: Asked,
+): string | undefined {
+  if (camera?.exposure === 0) return;
+  const own = shots[0]?.base.exposure ?? 0;
+  const off = stopsOff(before);
   const [was, is] = [before.q[6] as number, after.q[6] as number];
+  const up = is > 1.3 * was ? (2.4 * Math.log2(is / was)).toFixed(1) : undefined;
+  if (off >= FAR.dark && off <= FAR.light && !up) return;
+  const how = `${own ? `With \`exposure\` ${Number(own.toFixed(2))} it's` : "It came"} ${Math.abs(off).toFixed(1)} stops`;
+  const back = `\`exposure\` ${(own - off).toFixed(1)} ${alone ? "in `base`" : "on these clips"} puts all of it back, and 0 says it's right as it is`;
+  if (off > FAR.light)
+    return `${how} lighter than most clips. Unless a bright sky, fog, snow or a white wall fills the picture, the camera did that: ${back}. What burnt out stays white.`;
+  const first =
+    off < FAR.dark
+      ? `${how} darker than most clips${up ? `, and the grade brought it up ${up}` : ""}. Unless it's night or something dark fills the picture, the camera did that: ${back}.`
+      : `Nothing in it was bright, so the grade brought it up ${up} stops. A day shot made too dark wants \`exposure\`, in stops, ${alone ? "in `base`" : "on these clips"}.`;
+  return `${first} A night or a fog that's meant to be like that wants a lower \`strength\`, or film "moody"; look for noise too.`;
+}
+
+/** Whether footage is log that nobody has said is log, and what a flat picture can be besides. */
+const flatWords = (kind: Seen["kind"]) =>
+  kind.kind === "log"
+    ? footageWords(kind)
+    : `flat and dull (${kind.signs.join(", ")}): haze, too little light, or log with no \`input\` set, which is milky all over, its blacks too. Ask the user if the camera shot log. If nobody can say, take it as Rec.709, and its \`exposure\` works like any other's.`;
+
+/** What only somebody who sees the picture can settle, and what to do about it. */
+function doubtsOf(scene: Scene, asked: Asked): string[] {
+  const { before, was: came = before, after, took, shots, light } = scene;
+  const out: string[] = [];
   // All but black: there's nothing to doubt.
-  if (was < 0.05) return out;
+  if ((before.q[6] as number) < 0.05) return out;
   const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
   const tinted = before.light.sure > SURE && far(left);
   if (tinted && light === "auto")
@@ -163,32 +195,19 @@ function doubtsOf(
     );
   }
   const odd = shots.find((s) => s.kind.kind !== "display" && s.base.input === "rec709");
-  if (odd) out.push(`${odd.id}: ${footageWords(odd.kind)}`);
-  const lit = after.q[5] as number;
-  const raised = is > 1.3 * was;
-  // 0 is an answer too: it's as bright as it should be.
-  const said = camera?.exposure !== undefined || shots.some((s) => s.base.exposure !== 0);
-  if (raised || (lit < 0.5 && !said))
-    out.push(
-      `${
-        raised
-          ? `Nothing in it was bright, so it was brought up ${(2.4 * Math.log2(is / was)).toFixed(1)} stops.`
-          : `It's still dark: its light tones are at ${lit.toFixed(2)}.`
-      } A day shot too dark wants \`exposure\`, in stops, ${alone ? "in `base`" : "on these clips"}. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
-    );
+  if (odd) out.push(`${odd.id}: ${flatWords(odd.kind)}`);
+  // Read off log, stops aren't stops of light.
+  const bright = odd?.kind.kind === "log" ? undefined : brightDoubt(scene, asked);
+  if (bright) out.push(bright);
   const face = after.skin?.face ? after.skin : undefined;
   if (face && came.skin && came.skin.luma > 0.78)
     out.push(
       `The faces came in burnt (luma ${came.skin.luma.toFixed(2)}): what's white in them has no colour left to bring back.`,
     );
-  if (face && relight === undefined && face.luma < 0.3 && lit > 0.6) {
-    // Three in four clips as cameras made them have light tones of 0.74 or more.
-    const dim = (came.q[5] as number) < 0.7;
-    const more = `The shot came in dark too, its light tones at ${(came.q[5] as number).toFixed(2)}: a stop more of \`exposure\`${alone ? " in `base`" : ""} takes the faces to about ${(face.luma * 2 ** (1 / 2.4)).toFixed(2)}. `;
+  if (face && asked.relight === undefined && face.luma < 0.3 && (after.q[5] as number) > 0.6)
     out.push(
-      `The faces are dark (luma ${face.luma.toFixed(2)}) in a bright picture. ${dim ? more : ""}If they're in shade, \`relight\` 1 to 1.5 on these clips puts a soft window of light on them. If it's dark skin in good light, it's right as it is.`,
+      `The faces are dark (luma ${face.luma.toFixed(2)}) in a bright picture. If they're in shade, \`relight\` 1 to 1.5 on these clips puts a soft window of light on them. If it's dark skin in good light, it's right as it is.`,
     );
-  }
   if (face && (face.hue < 32 || face.hue > 66 || face.chroma > 0.1))
     out.push(
       `The faces are still ${face.hue < 32 ? "pink or red" : face.hue > 66 ? "yellow or green" : "strongly coloured"} (hue ${face.hue.toFixed(0)}°, chroma ${face.chroma.toFixed(3)}; finished films sit at 41 to 58 and 0.03 to 0.09). A coloured light on them is fine; anything else isn't: look at a full-size still.`,

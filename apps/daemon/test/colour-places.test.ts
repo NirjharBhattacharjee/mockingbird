@@ -138,29 +138,37 @@ test("a face's hue is never minus nothing", () => {
   expect(skinWords({ ...skin, hue: -12.4 })).toBe("-12° 0.026 0.39");
 });
 
-test("a dark picture names both answers, until its exposure is said", async () => {
-  const doubts = async (up: number, args: Record<string, unknown> = {}) => {
-    const [scene] = await place([clip("c1", "a", { up })], args);
-    return (sceneWords(scene as Scene, orderOf(args)).doubts ?? []).join();
-  };
-  const dark = await doubts(-3);
-  for (const says of ["brought up", "`exposure`", 'film "moody"']) expect(dark).toContain(says);
-  expect(await doubts(-2, { film: "off", strength: 0 })).toContain("It's still dark");
-  expect(await doubts(-2, { film: "off", strength: 0, exposure: 0 })).toBe("");
-  expect(await doubts(0)).toBe("");
+const doubtsOf = async (up: number, args: Record<string, unknown> = {}, kind?: object) => {
+  const seen = { ...clip("c1", "a", { up }), ...(kind ? { kind } : {}) } as Seen;
+  const [scene] = await place([seen], args);
+  return (sceneWords(scene as Scene, orderOf(args)).doubts ?? []).join();
+};
+
+test("a picture darker or lighter than most says by how much, until its exposure is said to be right", async () => {
+  const dark = await doubtsOf(-2);
+  expect(dark).toMatch(/^It came 2\.\d stops darker than most clips, and the grade brought it up/);
+  for (const says of ["Unless it's night", 'film "moody"', "`exposure` 2."])
+    expect(dark).toContain(says);
+  // Half of it said, the other half is still named, and all of it is what to send.
+  expect(await doubtsOf(-2, { exposure: 1 })).toMatch(
+    /^With `exposure` 1 it's 1\.\d stops darker.*`exposure` 2\.\d on these clips/,
+  );
+  expect(await doubtsOf(1.2)).toMatch(/^It came 0\.\d stops lighter.*`exposure` -0\.\d on these/);
+  for (const right of [{ exposure: 0 }, { exposure: 2.2 }]) {
+    expect(await doubtsOf(-2, right)).not.toContain("darker than most");
+  }
+  expect(await doubtsOf(-2, { film: "off", strength: 0, exposure: 0 })).toBe("");
+  expect(await doubtsOf(0)).toBe("");
 });
 
-test("dark faces in a shot that came in dark name its exposure, and in a bright one don't", async () => {
-  const doubt = async (up: number) => {
-    const [scene] = (await place([clip("c1", "a", { up })])) as [Scene];
-    const skin = { rgb: [0.3, 0.3, 0.3] as V3, hue: 45, chroma: 0.05, luma: 0.29, face: 0.2 };
-    const after = { ...scene.after, skin, q: scene.after.q.with(5, 0.8) };
-    const said = sceneWords({ ...scene, after }, {}).doubts ?? [];
-    return said.find((d) => d.startsWith("The faces are dark (luma 0.29)")) as string;
-  };
-  expect(await doubt(-1.4)).toContain("a stop more of `exposure` takes the faces to about 0.39");
-  expect(await doubt(0)).toContain("`relight`");
-  expect(await doubt(0)).not.toContain("`exposure`");
+test("a flat picture may only be dim, and log has no stops to read", async () => {
+  const signs = ["highlights stop at 0.450", "range only 0.350"];
+  const flat = await doubtsOf(-2, {}, { kind: "ambiguous", signs });
+  expect(flat).toContain("c1: flat and dull (highlights stop at 0.450, range only 0.350): haze");
+  expect(flat).toContain("darker than most clips");
+  const log = await doubtsOf(-2, {}, { kind: "log", confidence: 0.8, signs });
+  expect(log).toContain("c1: footage: log (confidence 80%");
+  expect(log).not.toContain("most clips");
 });
 
 test("each thing that can't be said is refused, and says why", async () => {

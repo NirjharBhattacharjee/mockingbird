@@ -313,6 +313,24 @@ export function sameLight(a: FilmRead, b: FilmRead): boolean {
   );
 }
 
+/**
+ * The middle, 75th and 95th percentiles of luma of most clips as their cameras
+ * made them: the medians of 79 ordinary ones (docs/COLOUR_FILM.md).
+ */
+const MOST_CLIPS = [
+  [3, 0.43],
+  [4, 0.61],
+  [5, 0.835],
+] as const;
+/**
+ * How many stops lighter than most clips a picture is, or darker, under 0.
+ * Only somebody who sees it knows whether it's a camera set wrong, a night, or
+ * a white room.
+ */
+export const stopsOff = ({ q }: Pick<Tones, "q">) =>
+  MOST_CLIPS.reduce((n, [i, y]) => n + 2.4 * Math.log2(Math.max(0.01, q[i] as number) / y), 0) /
+  MOST_CLIPS.length;
+
 /** How much of `rgb`'s first `n` is as light as paper, 1 from a sixteenth of it up: a blown sky or a white backdrop turns grey under a vignette. */
 export function burnt(rgb: ArrayLike<number>, n: number): number {
   let white = 0;

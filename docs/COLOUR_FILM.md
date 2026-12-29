@@ -96,11 +96,25 @@ the clips it left out that nothing has graded, which stand out beside the
 rest. All the places are saved as one edit. Nothing marks a clip as part of a
 place, so a later call without `places` shares by file and light again.
 
-How bright a picture is as its camera made it: of 79 of the blind
-comparison's clips, half have a middle luma of 0.34 to 0.50 and light tones
-(the 95th percentile) of 0.74 to 0.91, and half of the 24 with a face have it
-at 0.34 to 0.50. So the doubt about dark faces names `exposure` as well when
-the light tones came in under 0.7.
+**How bright a picture is as its camera made it.** `stopsOff` reads it against
+79 of the blind comparison's clips, those that aren't log or a drawing: the
+mean of how far its luma's 50th, 75th and 95th percentiles are from their
+medians, 0.43, 0.61 and 0.835, in stops. Half of the clips read within 0.4.
+The same clips made too dark or too light, with a camera's soft shoulder:
+
+| Clips | Read more than 0.8 darker | More than 0.6 lighter | Of those, right within half a stop when all of it is sent back |
+|---|---|---|---|
+| as they came | 13% | 8% | |
+| 1 to 2 stops too dark | 81% | | 66% |
+| 0.7 to 1.5 stops too light | | 66% | 81% |
+
+A model fitted to more percentiles and the burnt share did no better on clips
+it hadn't seen. The good clips that read far off are a night, a dark wall, a
+deep sky or a screen, so it takes somebody who sees the picture: past those
+limits a doubt says by how much and what `exposure` would put it back, and
+`exposure: 0` says it's right. Half of the 24 clips with a face have it at a
+luma of 0.34 to 0.50. A flat, dull picture can be haze or too little light as
+well as log, and its doubt says so.
 
 ## 3. The bench
 
