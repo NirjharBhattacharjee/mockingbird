@@ -349,7 +349,9 @@ export async function segmented(
       const raise = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
       const { sounds: timed, gain } = atLevel(await onTime(sounds), raise, options.loudness);
       const graph = [
-        ...(audio ? ["[0:a]anull[speech]"] : []),
+        // Timed by its samples: the file's own times are rounded to the millisecond, and by those the
+        // mix cut the end up to half of one short (#1398).
+        ...(audio ? ["[0:a]asetpts=N/SR/TB[speech]"] : []),
         ...mixGraph(timed, { speech: audio, length, first: 1, gain }),
       ].join(";");
       await ffmpeg(
