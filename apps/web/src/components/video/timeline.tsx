@@ -1,5 +1,5 @@
 import type { Bar, HandOp, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
-import { ChevronDown, CircleAlert, Images } from "lucide-react";
+import { ChevronDown, CircleAlert, Clapperboard, Images } from "lucide-react";
 import { type FocusEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { spanOf } from "@/lib/hand";
@@ -28,14 +28,27 @@ const ROWS: { kind: Kind; name: string; tone: string; of: (tl: Timeline) => Bar[
   { kind: "sound", name: "Sound", tone: "bg-success/25", of: (tl) => tl.sound },
 ];
 
-/** Which of a project's videos the timeline is of, when it has several. */
-export function WhichVideo(props: { video: ThreadVideo; tl?: Timeline; hand: Hand }) {
+/**
+ * Which of a project's videos the timeline is of, when it has several. An
+ * icon stands for the name in a dock too narrow for it beside what's `unsaved`.
+ */
+export function WhichVideo(props: {
+  video: ThreadVideo;
+  tl?: Timeline;
+  hand: Hand;
+  unsaved?: boolean;
+}) {
   const { video, tl, hand } = props;
   if (video.timelines.length < 2 || !tl) return null;
   return (
     <Select value={tl.name} onValueChange={(name) => hand.pick(name)}>
-      <SelectTrigger aria-label="Which video" className="max-w-40">
-        <SelectValue />
+      <SelectTrigger aria-label="Which video" title={tl.name} className="max-w-40">
+        {props.unsaved && (
+          <Clapperboard className="hidden size-4 shrink-0 @max-2xl/dock:block" aria-hidden />
+        )}
+        <span className={cn("truncate", props.unsaved && "@max-2xl/dock:sr-only")}>
+          <SelectValue />
+        </span>
       </SelectTrigger>
       <SelectContent>
         {video.timelines.map((x) => (

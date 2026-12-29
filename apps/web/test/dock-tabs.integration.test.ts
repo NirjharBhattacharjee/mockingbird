@@ -74,18 +74,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       const row = document.querySelector("#dock-panel > header");
       const edge = row.getBoundingClientRect();
       const name = (b) => b.getAttribute("aria-label") || b.textContent;
-      // Its words past its own edges.
+      // A button's words past its own edges, but those only a screen reader gets, in a box of 1 px.
       const cut = (b, r) => {
+        const texts = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
         const words = document.createRange();
-        words.selectNodeContents(b);
-        const w = words.getBoundingClientRect();
-        return w.left < r.left - 1 || w.right > r.right + 1;
+        while (b.tagName === "BUTTON" && texts.nextNode()) {
+          if (!texts.currentNode.data.trim()) continue;
+          let up = texts.currentNode.parentElement;
+          while (up !== b && up.getBoundingClientRect().width > 1) up = up.parentElement;
+          if (up !== b) continue;
+          words.selectNodeContents(texts.currentNode);
+          const w = words.getBoundingClientRect();
+          if (w.left < r.left - 1 || w.right > r.right + 1) return true;
+        }
+        return false;
       };
       const all = [...row.querySelectorAll("button, [role=status]")]
         .map((b) => ({ b, r: b.getBoundingClientRect() }))
         .filter(({ r }) => r.width > 2);
       return [
         ...(row.scrollWidth > row.clientWidth ? ["the row scrolls"] : []),
+        // Its padding too: the last button stays clear of the window's edge.
+        ...(row.lastElementChild.getBoundingClientRect().right > edge.right - 7 ? ["the row is over full"] : []),
         ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || cut(b, r)).map(({ b }) => name(b)),
         ...all.filter(({ r }) => all.some((o) => o.r !== r && o.r.left < r.right - 0.5 && r.left < o.r.right - 0.5 && o.r.top < r.bottom - 0.5 && r.top < o.r.bottom - 0.5)).map(({ b }) => name(b) + " overlaps"),
       ];

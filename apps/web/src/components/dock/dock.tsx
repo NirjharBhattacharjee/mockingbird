@@ -103,14 +103,14 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
 
   return (
     <div id="dock-panel" className="@container/dock flex min-h-0 flex-1 flex-col">
-      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b px-2 @max-6xl/dock:has-data-asks:flex-wrap @max-6xl/dock:has-data-asks:pt-2">
+      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b px-2 @max-2xl/dock:gap-0.5 @max-6xl/dock:has-data-asks:flex-wrap @max-6xl/dock:has-data-asks:pt-2">
         <ViewTabs view={view} set={pick} g={s.g} dock />
         <span className="flex-1" />
         {view === "timeline" ? (
           e && (
             <>
               {s.unsaved.length > 0 && <SaveGrade e={e} s={s} dock />}
-              <WhichVideo video={e.video} tl={e.tl} hand={e.hand} />
+              <WhichVideo video={e.video} tl={e.tl} hand={e.hand} unsaved={s.unsaved.length > 0} />
               {!!e.tl?.length && <Shortcuts />}
             </>
           )

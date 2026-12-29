@@ -39,6 +39,8 @@ export function SaveGrade(props: {
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
   const { hand, thread, video } = e;
+  /** Which clips aren't saved, which goes first where the dock's row is short of room. */
+  const where = ` on ${clips(s.unsaved)}`;
   const text = s.off
     ? "The agent is working. You can grade once it's done."
     : hand.busy
@@ -46,7 +48,7 @@ export function SaveGrade(props: {
       : s.conflicts.length
         ? `${cap(clips(s.conflicts))} changed while yours was unsaved.`
         : s.unsaved.length
-          ? `Unsaved on ${clips(s.unsaved)}`
+          ? `Unsaved${where}`
           : s.savedTime
             ? `Saved ${ago(s.savedTime, now)}`
             : undefined;
@@ -71,11 +73,17 @@ export function SaveGrade(props: {
         title={dock ? text : undefined}
         className={cn(
           "text-(length:--text-secondary) text-muted-foreground",
-          dock && "mr-1 min-w-0 truncate",
+          dock && "relative mr-1 min-w-0 truncate",
           dock && !asks && "@max-2xl/dock:sr-only",
         )}
       >
-        {text}
+        {dock && text.endsWith(where) ? (
+          <>
+            Unsaved<span className="@max-4xl/dock:sr-only">{where}</span>
+          </>
+        ) : (
+          text
+        )}
       </span>
     </>
   );
@@ -112,7 +120,7 @@ export function SaveGrade(props: {
           onClick={() => setKeeping(true)}
         >
           <span>
-            Keep<span className="@max-2xl/dock:sr-only"> it in the video</span>
+            Keep<span className="@max-4xl/dock:sr-only"> it in the video</span>
           </span>
         </Button>
       )}
