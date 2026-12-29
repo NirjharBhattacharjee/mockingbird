@@ -31,7 +31,7 @@ export const drawn = (effects: Effect[], dir: string) =>
     .map((e) => (typeof e.file === "string" ? { ...e, file: resolve(dir, e.file) } : e));
 /** What a film grade keeps of a clip's own, the camera's part and the finishing, and its mark. */
 const KEPT = new Set<string>([
-  ...["name", "fitted", "input", "exposure", "temperature", "tint"],
+  ...["name", "fitted", "input", "exposure", "temperature", "tint", "rolloff"],
   ...FINISH_KEYS,
 ]);
 /** The clip's `grade`, whole, or the default when it has none. */

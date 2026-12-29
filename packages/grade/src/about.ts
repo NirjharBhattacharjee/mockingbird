@@ -21,6 +21,8 @@ export const GRADE_ABOUT = {
   exposure: "stops in linear light; +1 doubles it",
   temperature: "warmer above 0, cooler below; luma kept",
   tint: "magenta above 0, green below; luma kept",
+  rolloff:
+    "how much exposure, temperature and tint fade toward white, as a camera's own curve does: 0 not at all, 1 as most cameras'; not for a log input",
   ...trio("cdlSlope", "ASC CDL slope: out = in × slope"),
   ...trio("cdlOffset", "ASC CDL offset: added after the slope"),
   ...trio("cdlPower", "ASC CDL power: the result to this power"),

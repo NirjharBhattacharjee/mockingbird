@@ -66,9 +66,13 @@ Three kinds of evidence, each for what it can show:
    orange or blue, and half a stop of green or magenta, go in the clip's own
    `temperature` and `tint`, which work in scene light. The rest, up to 3 and
    1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
-   stops of warmth and of green. The film's own warmth still goes on top. What
-   a cast burnt out in one channel has no colour to bring back, so a white
-   beach 2 stops too blue comes out yellow.
+   stops of warmth and of green. The film's own warmth still goes on top.
+
+   Both `cast` and `exposure` set the clip's `rolloff`, so what they take out
+   fades toward white as the camera's own curve faded it ([below](#a-cameras-roll-off)).
+   The part of a big cast that's in the fit's gains doesn't fade, and what a
+   cast burnt out in one channel has no colour to bring back, so a white beach
+   2 stops too blue still comes out yellow.
 4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
    curve through many points runs on each channel and turned a red chair
    green. Blacks go down and never up. A dim picture's middle gets some
@@ -115,6 +119,26 @@ limits a doubt says by how much and what `exposure` would put it back, and
 `exposure: 0` says it's right. Half of the 24 clips with a face have it at a
 luma of 0.34 to 0.50. A flat, dull picture can be haze or too little light as
 well as log, and its doubt says so.
+
+### A camera's roll-off
+
+A camera's curve flattens what's near white, and a cast with it. On 38
+surfaces of 12 clips no one graded, each lit from a mid tone up to near white,
+this much of the mid tone's warmth or blue was left, by the level of the
+brightest channel:
+
+| Brightest channel | 0.73 | 0.78 | 0.83 | 0.88 | 0.92 | 0.96 | 0.98 |
+|---|---|---|---|---|---|---|---|
+| Left, the middle surface | 94% | 88% | 78% | 74% | 60% | 49% | 44% |
+| Left through `rolloff` | 96% | 88% | 79% | 68% | 57% | 49% | 44% |
+
+Cameras differ: the middle half of the surfaces ran from 51% to 88% at 0.88.
+Even so, a roll-off fitted without a clip fits that clip better than none on
+10 of the 12. A cast taken out by the same number of stops at every level
+turned white letters cream, a white door pale blue and clouds yellow, and
+agents who had measured the cast right then sent less of it. With `rolloff` a
+white at 0.85 comes out neutral from a camera 0.8 stops too blue; without it,
+0.3 stops orange.
 
 ## 3. The bench
 

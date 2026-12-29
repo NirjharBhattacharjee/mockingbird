@@ -136,7 +136,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     const two = await grade({ project: file, places });
     expect(two).not.toHaveProperty("apart");
     expect(two.scenes[1].light).toContain("0.70 stops cool (temperature 70, tint 0)");
-    expect(two.scenes[1].light).toMatch(/now reads (neutral|0\.0\d stops warm)/);
+    // This camera has no roll-off, so under a tenth of a stop is left in its brightest tones.
+    expect(two.scenes[1].light).toMatch(/now reads (neutral|0\.0\d stops (warm|cool))/);
   }, 60_000);
 
   test("clips of a place that don't share an exposure are fitted apart, and `apart` says what's left", async () => {
@@ -161,6 +162,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     await grade({ ...c1, cast, film: "off" });
     const once = text(file);
     expect(warm()).toBeCloseTo(2, 2);
+    // It fades toward white, as the camera's curve faded it on the way in.
+    expect(of(file, "c1")).toMatchObject({ rolloff: 1 });
     await grade({ ...c1, cast });
     expect(text(file)).toBe(once);
     // A plain call takes nothing more out, and half the grade is still the whole of the cast.
@@ -176,10 +179,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     expect(warm()).toBeCloseTo(1, 2);
     await grade({ ...c1, cast: {}, film: "off" });
     expect(warm()).toBe(0);
+    expect(of(file, "c1")).not.toHaveProperty("rolloff");
     const half = { project: file, exposure: 0.5, clips: ["c1"] };
     await grade(half);
+    expect(of(file, "c1")).toMatchObject({ exposure: 0.5, rolloff: 1 });
     await grade({ ...half, exposure: 0 });
-    expect(of(file, "c1")).not.toHaveProperty("exposure");
+    for (const k of ["exposure", "rolloff"]) expect(of(file, "c1")).not.toHaveProperty(k);
+    // Log has the display transform's own, and what a person set of a clip's light is as they left it.
+    const effects = (g: object) => [{ name: "grade", ...g }];
+    const more = projectOf("cast-more", [
+      { path: blue, effects: effects({ input: "slog3" }) },
+      { path: blue, effects: effects({ temperature: 40 }) },
+    ]);
+    await grade({ project: more, places: [{ clips: ["c1"], cast }, { clips: ["c2"] }] });
+    expect(of(more, "c1")).toMatchObject({ temperature: 100 });
+    expect(of(more, "c2")).toMatchObject({ temperature: 40 });
+    for (const id of ["c1", "c2"]) expect(of(more, id)).not.toHaveProperty("rolloff");
   }, 60_000);
 
   test("before is the clip as the call found it, as the sheet has it, and not with its cast and exposure in", async () => {
@@ -213,7 +228,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     const [came, said] = [await across({}), await across({ cast: { blue: 0.7 }, exposure: -3 })];
     expect(said[0]).toEqual(came[0]);
     for (const i of [1, 2, 3, 4]) {
-      expect(said[i]?.warm).toBeGreaterThan((came[i]?.warm as number) + 0.4);
+      // Of the 0.7, what a camera with no roll-off of its own shows once it's three stops down.
+      expect(said[i]?.warm).toBeGreaterThan((came[i]?.warm as number) + 0.3);
       expect(said[i]?.light).toBeLessThan(0.8 * (came[i]?.light as number));
     }
   }, 60_000);

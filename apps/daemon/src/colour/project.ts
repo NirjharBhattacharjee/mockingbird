@@ -40,6 +40,13 @@ export type Order = Omit<Ask, "film"> & {
 /** Clips in one room, one light and one camera setting, and how to grade them. */
 export type Place = Order & { clips: string[] };
 
+/** A shot with what a call says of its camera in its own settings. It's taken out under the camera's own roll-off, as it went in. */
+function told<S extends { base: Grade }>(shot: S, camera: Partial<Grade> = {}): S {
+  const base = { ...shot.base, ...camera };
+  const light = base.exposure || base.temperature || base.tint;
+  return { ...shot, base: { ...base, rolloff: light && base.input === "rec709" ? 1 : 0 } };
+}
+
 /** Every film on each shot, side by side, for the agent and the user to choose from. */
 async function everyFilm(seen: Seen[], how: Omit<Ask, "film">, before: (id: string) => Effect[]) {
   const rows = distinct(seen).map(([s]) => ({ shot: s as Seen, looks: [before((s as Seen).id)] }));
@@ -103,7 +110,7 @@ type Done = { order: Order; scenes?: Scene[]; graded: Graded[]; light: Map<strin
 
 async function gradeSome(some: Seen[], order: Order, place: boolean): Promise<Done> {
   const { film, relight, camera, ...how } = order;
-  const seen = camera ? some.map((s) => ({ ...s, base: { ...s.base, ...camera } })) : some;
+  const seen = camera ? some.map((s) => told(s, camera)) : some;
   const scenes = onlyLight(order)
     ? undefined
     : await gradeAll(seen, { ...how, film: film as Film | undefined }, place);
@@ -184,7 +191,7 @@ export async function gradeProject(
   const was = (id: string) => items.get(id)?.effects ?? [];
   if (film === "all") {
     const before = (id: string) => drawn(ungraded(was(id)), dir);
-    const based = seen.map((s) => ({ ...s, base: { ...s.base, ...camera } }));
+    const based = camera ? seen.map((s) => told(s, camera)) : seen;
     return { saved: null, ...(await everyFilm(based, asked, before)), ...others() };
   }
 

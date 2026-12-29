@@ -91,7 +91,7 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
         if (a.clip !== undefined) {
           if (places || how.camera)
             throw new Error(
-              "`cast`, `exposure` and `places` are for a project's clips. A `clip` in none has them in `base`: `exposure`, `temperature` (-100 takes a stop of orange out) and `tint` (100 takes out half a stop of green).",
+              "`cast`, `exposure` and `places` are for a project's clips. A `clip` in none has them in `base`: `exposure`, `temperature` (-100 takes a stop of orange out) and `tint` (100 takes out half a stop of green), with `rolloff: 1` so whites stay white.",
             );
           const base = a.base === undefined ? GRADE_DEFAULTS : gradeArg(a.base, "base");
           return json(withSheets(await gradeFile(source(a.clip, "clip"), base, how), call));
