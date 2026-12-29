@@ -213,7 +213,7 @@ export function renderGraph(
     // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
     const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${num(end - start + 1 / fps)},setpts=PTS-STARTPTS,fps=${fps}`;
     // A still is read and brought to size once, then repeated: read again for each frame, a photo of
-    // 12 megapixels took eight times the memory (#1376).
+    // 12 megapixels took a gigabyte (#1376).
     const sized = (to: string) => {
       const filled = `${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, to)}`;
       return `[${input}:v]${sdr}${layer.still ? `${filled},loop=-1:1,${cut}` : `${cut},${filled}`}`;

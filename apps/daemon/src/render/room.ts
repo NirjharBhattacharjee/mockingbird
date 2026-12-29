@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 import { FINISH_AMOUNTS } from "@mockingbird/grade";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
+import { CLEAR } from "../inspect/clear.ts";
 import { type Fits, fewEnough, type Over } from "./batch.ts";
 import { STILL } from "./insert.ts";
 import type { Shaped } from "./types.ts";
@@ -27,8 +28,8 @@ const COST = {
   rgb: 44,
   deep: 32,
   full: 90,
-  /** A photo, which is read once (#1376), for each pixel of it. Twice that in more than 8 bits. */
-  still: 4,
+  /** A photo, which is read once (#1376), for each byte it decodes to: its file and the decoder's own copy are held too. */
+  still: 3.3,
   /** A clip whose framing moves, for each pixel of its source. */
   moved: 8,
   /** An insert, an adjustment layer or a clip's effects that aren't `LIGHT`, for each pixel it's drawn on, and more for each mask. */
@@ -97,9 +98,13 @@ export function room(
     const p = of(path);
     if (!p) return 0;
     const deep = /(1[0-6]|48|64)([lb]e)?$/.test(p.pix);
-    if (STILL.test(path as string)) return pixels(p.size) * COST.still * (deep ? 2 : 1);
     const rgb = /rgb|gbr|bgr/.test(p.pix);
-    if (deep) return pixels(p.size) * (rgb || p.pix.includes("444") ? COST.full : COST.deep);
+    const full = rgb || p.pix.includes("444");
+    if (STILL.test(path as string)) {
+      const bytes = (CLEAR.test(p.pix) ? 4 : full ? 3 : 1.5) * (deep ? 2 : 1);
+      return pixels(p.size) * COST.still * bytes;
+    }
+    if (deep) return pixels(p.size) * (full ? COST.full : COST.deep);
     return pixels(p.size) * (rgb ? COST.rgb : COST.source);
   };
   /** What `effects` take for each pixel they're drawn on, besides what they hold. */
