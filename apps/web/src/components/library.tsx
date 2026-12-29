@@ -2,6 +2,7 @@ import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
+import { useRefocus } from "@/lib/layout";
 import {
   addingTo,
   type Brought,
@@ -96,12 +97,16 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
   const load = useCallback(async () => {
     // Only the newest answer is shown: an older one can come back after it.
     const mine = ++asked.current;
+    // A change made here is spent by the first answer asked for after it. One asked for sooner
+    // may not have it yet, and the server's own word of it can come before or after its reply.
+    const spent = changing.current?.done && changing.current;
     try {
       const l = await w.t.library(project.id);
       if (mine !== asked.current) return;
       const change = changing.current;
       setLibrary(l);
       setPicked((p) => follow(p, l, change));
+      if (spent && change === spent) changing.current = undefined;
       const first = groupsOf(l).find((g) => g.files.length > 0)?.key ?? "footage";
       setOpen((o) => o ?? new Set([first]));
       setFailed(undefined);
@@ -192,6 +197,14 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
       .flatMap((g) => g.files)
       .find((f) => f.key === key);
   const file = has(picked?.key);
+  // The last row went, and the keyboard with it: it goes to Clear the search, and back to the tree
+  // when there are rows again. Not while a viewer is open, which keeps the keyboard.
+  useRefocus(
+    !viewing && groups?.length === 0,
+    () =>
+      root.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"], [data-clear]') ??
+      null,
+  );
   const searching = query.trim() !== "";
   const isOpen = (g: GroupKey) => (searching ? !shut.has(g) : !!open?.has(g));
   const toggle = (g: GroupKey) => {
@@ -352,7 +365,8 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
       <p role="status" className="sr-only">
         {busy ? `Adding ${busy.total === 1 ? "1 file" : `${busy.total} files`}` : ""}
       </p>
-      <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
+      {/* Its height is known to what's in it, so a picture leaves room for the tree when the panel is short. */}
+      <div className="flex min-h-0 flex-1 flex-col [container-type:size] @3xl:flex-row">
         <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto p-2">
           {failed && (
             <p role="alert" className="p-2 text-sm">
@@ -371,6 +385,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
             <FileTree
               groups={groups}
               picked={file?.key}
+              covered={!!viewing}
               isOpen={isOpen}
               toggle={toggle}
               pick={(key) => {
@@ -386,6 +401,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
           </p>
           {groups?.length === 0 && (
             <Button
+              data-clear
               variant="outline"
               className="m-2 max-lg:h-10 pointer-coarse:h-10"
               onClick={() => {
@@ -408,9 +424,11 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
             missing={load}
             change={async (what, f) => {
               const before = groupsOf(library).flatMap((g) => g.files.map((x) => x.key));
-              changing.current = { key: `${f.kind}/${f.name}`, to: f.to, before };
+              const mine: Changing = { key: `${f.kind}/${f.name}`, to: f.to, before };
+              changing.current = mine;
               try {
                 await w.t.changeFile(project.id, what, f);
+                mine.done = true;
               } catch (e) {
                 // Refused because the file is gone, or used: either way the list may be out of date.
                 changing.current = undefined;

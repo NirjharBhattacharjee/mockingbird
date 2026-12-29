@@ -8,7 +8,8 @@ import {
   Type,
   Video,
 } from "lucide-react";
-import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRefocus } from "@/lib/layout";
 import { type Entry, type FileGroup, type GroupKey, length, size, when } from "@/lib/library";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,8 @@ export function FileTree(props: {
   groups: FileGroup[];
   /** The key of the file whose preview shows. */
   picked?: string;
+  /** A viewer is open over the tree, and has the keyboard until it's closed. */
+  covered: boolean;
   isOpen: (group: GroupKey) => boolean;
   toggle: (group: GroupKey) => void;
   pick: (key: string) => void;
@@ -62,7 +65,7 @@ export function FileTree(props: {
   const { groups, picked, isOpen, toggle, pick } = props;
   const id = useId();
   const tree = useRef<HTMLDivElement>(null);
-  /** The row the keyboard was last on, and how far down it was. */
+  /** The row the keyboard was last on, and how far down the picked file is, or that row with none in sight. */
   const [at, setAt] = useState<string>();
   const place = useRef(0);
   const rows = useCallback(
@@ -74,12 +77,17 @@ export function FileTree(props: {
   const stop = [at, picked].find((k) => k && seen.includes(k)) ?? seen[0];
   const tab = (key: string) => (key === stop ? 0 : -1);
 
+  // Looked at after every draw: the rows move under a picked file that's renamed, or when a group shuts above it.
+  useLayoutEffect(() => {
+    const n = picked ? seen.indexOf(picked) : -1;
+    if (n >= 0) place.current = n;
+  });
   // The picked file went, and the keyboard with it: it goes to the row that took its place.
   const next = useCallback(
     () => (picked ? null : (rows()[Math.min(place.current, rows().length - 1)] ?? null)),
     [picked, rows],
   );
-  useRefocus(!!picked, next);
+  useRefocus(!!picked || props.covered, next);
 
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -107,7 +115,8 @@ export function FileTree(props: {
       const file = groups.flatMap((g) => g.files).find((f) => f.key === key);
       if (group) toggle(group.key);
       else if (file) {
-        pick(file.key);
+        // Drawn at once, so that a sound not picked until now has its player to start.
+        flushSync(() => pick(file.key));
         props.open(file);
       }
     } else if (e.key.length !== 1) return;
@@ -131,6 +140,7 @@ export function FileTree(props: {
         const open = isOpen(g.key);
         const name = `${id}-${g.key}`;
         return (
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the tree has the keys.
           <div
             key={g.key}
             role="treeitem"
@@ -142,9 +152,13 @@ export function FileTree(props: {
             data-key={g.key}
             data-group={g.title}
             className="outline-none [&:focus-visible>.row]:shadow-[0_0_0_2px_var(--ring)]"
+            onClick={(e) => {
+              // A screen reader presses the item itself, and a hand its row; its files and its empty words aren't it.
+              const at = e.target as HTMLElement;
+              if (at.closest(ITEM) === e.currentTarget && !at.closest("p")) toggle(g.key);
+            }}
           >
-            {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the tree has the keys. */}
-            <div className={cn("row pl-1 font-medium", ROW)} onClick={() => toggle(g.key)}>
+            <div className={cn("row pl-1 font-medium", ROW)}>
               <ChevronRight
                 className={cn(
                   "size-4 shrink-0 text-muted-foreground transition-transform duration-(--dur-1)",
@@ -179,14 +193,14 @@ export function FileTree(props: {
                     data-key={f.key}
                     data-file
                     data-picked={f.key === picked}
-                    title={f.name}
                     className={cn("row pl-7", ROW)}
                     onClick={() => pick(f.key)}
                   >
                     <span className="flex h-6 w-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-muted-foreground">
                       <Thumb file={f} className="object-cover" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate">
+                    {/* The full name, for a cut one: on the row it would be read out a second time. */}
+                    <span className="min-w-0 flex-1 truncate" title={f.name}>
                       {f.name}
                       {f.from && <span className="text-muted-foreground"> · {f.from}</span>}
                     </span>{" "}

@@ -46,7 +46,7 @@ export function FileDetail(props: {
       )}
     >
       {f && about ? (
-        <div className="flex flex-col gap-3 @min-[420px]:flex-row @3xl:flex-col">
+        <div className="flex flex-col gap-3 @min-[460px]:flex-row @3xl:flex-col">
           <Preview key={f.key} file={f} open={() => props.open(f)} missing={props.missing} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium break-words">{f.name}</p>
@@ -122,7 +122,7 @@ function Preview(props: { file: Entry; open: () => void; missing: () => void }) 
         preload="none"
         src={f.url || undefined}
         aria-label={`Play ${f.name}`}
-        className="h-10 w-full shrink-0 @min-[420px]:w-56 @3xl:w-full"
+        className="h-10 w-full shrink-0 @min-[460px]:w-56 @3xl:w-full"
         onError={props.missing}
       />
     );
@@ -134,7 +134,7 @@ function Preview(props: { file: Entry; open: () => void; missing: () => void }) 
         {f.url && <style>{`@font-face{font-family:"${font}";src:url("${f.url}")}`}</style>}
         <p
           aria-hidden
-          className="flex shrink-0 items-center overflow-hidden rounded-md border bg-card px-3 py-4 text-2xl leading-snug whitespace-nowrap @min-[420px]:w-56 @3xl:w-full"
+          className="flex shrink-0 items-center overflow-hidden rounded-md border bg-card px-3 py-4 text-2xl leading-snug whitespace-nowrap @min-[460px]:w-56 @3xl:w-full"
           style={{ fontFamily: `"${font}", ui-sans-serif, system-ui, sans-serif` }}
         >
           Aa Bb Cc 123
@@ -148,7 +148,7 @@ function Preview(props: { file: Entry; open: () => void; missing: () => void }) 
       type="button"
       onClick={props.open}
       aria-label={`${video ? "Play" : "Open"} ${f.name}`}
-      className="relative flex aspect-video max-h-44 w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-md bg-viewer text-on-viewer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background @min-[420px]:w-44 @3xl:w-full"
+      className="relative flex aspect-video w-full max-w-[min(19.5rem,44cqh)] shrink-0 items-center justify-center self-start overflow-hidden rounded-md bg-viewer text-on-viewer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background @min-[460px]:w-44 @3xl:w-full @3xl:max-w-none"
     >
       <Thumb file={f} className="object-contain" />
       {video && (

@@ -21,7 +21,7 @@ const counts = (page: Page) =>
 const pick = async (page: Page, title: string, name: string) => {
   const group = `${LIB}.querySelector('[data-group="${title}"]')`;
   await page.eval(`${group}.ariaExpanded === "true" || ${group}.querySelector(".row").click()`);
-  const row = `[...${group}.querySelectorAll("[data-file]")].find((r) => r.title === ${JSON.stringify(name)})`;
+  const row = `[...${group}.querySelectorAll("[data-file]")].find((r) => r.querySelector("[title]").title === ${JSON.stringify(name)})`;
   await page.until(row);
   await page.eval(`${row}.focus(), ${row}.click()`);
   await page.until(`${DETAIL}.innerText.includes(${JSON.stringify(name)})`);
@@ -270,6 +270,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     // Nothing is picked, and the keyboard is on the row that took its place.
     expect(await detail()).toBe("Pick a file to see it here.");
     await page.until(`document.activeElement.dataset.key === "music/street ambience.wav"`);
+    // Enter there picks that sound and plays it, in one press.
+    await page.eval(
+      `HTMLMediaElement.prototype.play = async function () { window.played = this.ariaLabel; }`,
+    );
+    await page.key("Enter");
+    await page.until(`window.played === "Play street ambience.wav"`);
 
     // Footage a video uses can't go, and the dialog says which video.
     await pick(page, "Footage", "interview.mov");

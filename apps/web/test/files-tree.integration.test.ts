@@ -182,11 +182,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
 
   test("each kind has its preview: a font in itself, a sound's player, a finished video to save", async () => {
     const page = await open({ width: 1440, height: 900 });
-    for (const g of ["fonts", "music", "finished"])
-      await click(page, g).then(() =>
-        page.eval(`${row(g)}.ariaExpanded === "true" || ${row(g)}.querySelector(".row").click()`),
-      );
-    await page.until(`!!${row("music/soft piano.mp3")}`);
+    // A screen reader presses the item itself, not the words in it.
+    for (const g of ["fonts", "music", "finished"]) {
+      await click(page, g);
+      expect(await page.eval<string>(`${row(g)}.ariaExpanded`)).toBe("true");
+    }
     await click(page, "fonts/Inter-Bold.ttf");
     expect(
       await page.eval<string>(`${DETAIL}.querySelector("[style]").style.fontFamily`),
@@ -206,6 +206,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
     expect(await page.eval<boolean>(`!!${DETAIL}.querySelector('[aria-label^="More for"]')`)).toBe(
       false,
     );
+  }, 30_000);
+
+  /** Removes the picked file `name` through its menu, opened with a real press. */
+  const remove = async (page: Page, name: string) => {
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = ${DETAIL}.querySelector('button[aria-label="More for ${name}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    await page.click("Remove from the library", '[role="menuitem"]');
+    await page.until(VIEWER);
+    await page.click("Remove", '[role="dialog"] button');
+    await page.until(`!${VIEWER}`);
+  };
+
+  test("a removed file leaves the keyboard on the row after it, or with no rows left on Clear the search", async () => {
+    const page = await open({ width: 1440, height: 900 });
+    await click(page, "pictures");
+    await click(page, "pictures/logo.png");
+    // The group above it is shut, so it has moved up, and the keyboard is elsewhere.
+    await click(page, "footage");
+    await remove(page, "logo.png");
+    await page.until(`document.activeElement.dataset.key === "pictures/map of the city.jpg"`);
+
+    await page.eval(`${SEARCH}.focus()`);
+    await page.text("piano");
+    await page.until(row("music/soft piano.mp3"));
+    await click(page, "music/soft piano.mp3");
+    await remove(page, "soft piano.mp3");
+    await page.until(`!${TREE}`);
+    await page.until(`document.activeElement.innerText === "Clear the search"`);
   }, 30_000);
 
   test("a file added to a shut group shows, its search let go", async () => {
@@ -257,6 +288,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
       await page.close();
     }
   }, 60_000);
+
+  test("a sound's player and its button fit every width, and a short panel keeps rows of the tree", async () => {
+    const page = await open({ width: 1440, height: 900, panel: 360 });
+    for (const panel of [360, 400, 421, 434, 459, 460, 484]) {
+      await page.eval(
+        `(() => { const s = document.querySelector("#review-panel").style; s.width = s.maxWidth = s.minWidth = "${panel}px"; })()`,
+      );
+      await click(page, "footage/voiceover.wav");
+      const over = await page.eval<number>(`${DETAIL}.scrollWidth - ${DETAIL}.clientWidth`);
+      expect({ panel, over }).toEqual({ panel, over: 0 });
+      // The picture's button has the picture's shape, with no bars beside it.
+      await click(page, INTERVIEW);
+      const shape = await page.eval<number>(
+        `(() => { const r = ${DETAIL}.querySelector("button").getBoundingClientRect(); return r.width / r.height; })()`,
+      );
+      expect(shape).toBeCloseTo(16 / 9, 1);
+    }
+    // As short as the panel is over the open bottom pane.
+    await page.eval(
+      `(() => { document.querySelector("#review-panel").style.width = document.querySelector("#review-panel").style.maxWidth = document.querySelector("#review-panel").style.minWidth = "360px"; ${TAB}.style.flex = "none"; ${TAB}.style.height = "500px"; })()`,
+    );
+    const rows = await page.eval<number>(
+      `${TREE}.parentElement.clientHeight / ${row(INTERVIEW)}.getBoundingClientRect().height`,
+    );
+    console.log(`360 by 500 px: ${rows.toFixed(1)} rows of the tree in sight`);
+    expect(rows).toBeGreaterThan(5.5);
+    await shot(page, "files-360-short");
+  }, 30_000);
 
   test("on a phone every control is a finger's height", async () => {
     const page = await open({ width: 390, height: 844 });

@@ -73,8 +73,8 @@ export function groupsOf(library: Library, query = ""): FileGroup[] {
 
 /** The file whose preview shows, by its key. `gone`: it left the library while it was picked. */
 export type Picked = { key: string; gone?: true };
-/** A rename or a remove made here, with the names its kind had before. */
-export type Changing = { key: string; to?: string; before: string[] };
+/** A rename or a remove made here, with the names its kind had before. `done`: the server has made it. */
+export type Changing = { key: string; to?: string; before: string[]; done?: true };
 
 /**
  * What's picked once the library has been read again. A file renamed here stays

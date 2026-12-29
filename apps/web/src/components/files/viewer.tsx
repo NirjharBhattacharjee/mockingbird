@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRefocus } from "@/lib/layout";
 import type { Entry } from "@/lib/library";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 
@@ -14,13 +15,16 @@ export function Viewer(props: {
 }) {
   const { file } = props;
   const [broken, setBroken] = useState(false);
+  // A player that had the keyboard goes when it can't play. Kept here, or the library's dialog under this one takes it.
+  const box = useRef<HTMLDivElement>(null);
+  useRefocus(broken, () => box.current);
   const failed = () => {
     setBroken(true);
     props.missing();
   };
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent className="max-w-3xl gap-3 p-4" aria-describedby={undefined}>
+      <DialogContent ref={box} className="max-w-3xl gap-3 p-4" aria-describedby={undefined}>
         <DialogTitle className="truncate pr-8 text-base">{file.name}</DialogTitle>
         {broken ? (
           // Gone from the disk, or a kind the library takes and the browser can't show, such as MKV or HEIC.
