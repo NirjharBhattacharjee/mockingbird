@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
@@ -16,6 +8,7 @@ import {
   initSteps,
   projectIdSteps,
   projectOfSteps,
+  removeAll,
   runInRepo,
   runSync,
   type Steps,
@@ -72,7 +65,7 @@ const TOO_LONG = "That name is too long. Use a shorter one.";
 /** Takes away what a project that couldn't be made left. One that won't go never hides why it couldn't. */
 export const undo = (path: string) => {
   try {
-    rmSync(path, { recursive: true, force: true });
+    removeAll(path);
   } catch {
     // Still there: the reason the project wasn't made is what the user is told.
   }
