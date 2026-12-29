@@ -129,12 +129,14 @@ export const Versions = memo(function Versions(props: {
     const a = asking;
     setAsking(undefined);
     if (!a) return;
-    kept.current = a.kind === "keep";
-    await w.run(() =>
-      a.kind === "back"
-        ? w.t.back(thread.id, { version: a.version.id })
-        : w.t.keep(thread.id, leave),
-    );
+    // With a video left out, the bar stays for that one.
+    kept.current = a.kind === "keep" && !leave.length;
+    const done = await w.run(async () => {
+      if (a.kind === "back") await w.t.back(thread.id, { version: a.version.id });
+      else await w.t.keep(thread.id, leave);
+      return true;
+    });
+    if (!done) kept.current = false;
     props.reload();
   };
 
