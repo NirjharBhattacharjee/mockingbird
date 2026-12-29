@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { WorkspaceProject, WorkspaceThread } from "@mockingbird/store";
-import { removeThread, removeThreadFolder } from "@mockingbird/versions";
+import { NoGit, removeThread, removeThreadFolder } from "@mockingbird/versions";
 import type { Drafts } from "./draft.ts";
 import { threadsHome } from "./projects.ts";
 import { copiesDone } from "./renders.ts";
@@ -118,6 +118,7 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
           else if (own && !own.startsWith("..") && !isAbsolute(own))
             await removeThreadFolder(t.dir);
         } catch (error) {
+          if (error instanceof NoGit) throw error; // it says what to install (#1361)
           console.error(`mockingbird: deleting a thread: ${(error as Error).message}`);
           throw new Refuse(409, "The thread couldn't be fully deleted. Try again.");
         }

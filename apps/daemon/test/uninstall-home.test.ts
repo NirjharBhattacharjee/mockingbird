@@ -490,6 +490,37 @@ describe("the real command, in a throwaway home", () => {
     expect(m.there(OURS)).toEqual(OURS);
   }, 30_000);
 
+  test.skipIf(process.platform === "win32")(
+    "finds its clone with a git too old for projects (#1361)",
+    () => {
+      const m = used();
+      const git = Bun.which("git") ?? "";
+      const inClone = (...args: string[]) => {
+        const who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        const r = Bun.spawnSync([git, ...who, ...args], { stderr: "pipe" });
+        if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+      };
+      const origin = join(temp("origin"), "origin.git");
+      inClone("init", "-q", "--bare", origin);
+      inClone("init", "-q", m.root);
+      inClone("-C", m.root, "add", "-A");
+      inClone("-C", m.root, "commit", "-q", "-m", "release");
+      inClone("-C", m.root, "remote", "add", "origin", origin);
+      inClone("-C", m.root, "push", "-q", "origin", "HEAD:main");
+      const code = `the code: ${m.root}`;
+      expect(run(m, []).said).not.toContain(code); // none to ask, so it may hold work
+      const path = temp("path");
+      const asked = join(temp("asked"), "asked");
+      const old = `case "$1" in --version) echo "git version 2.25.1";; *) echo "$*" >> "${asked}"; exec "${git}" "$@";; esac`;
+      put(join(path, "git"), `#!/bin/sh\n${old}\n`);
+      chmodSync(join(path, "git"), 0o755);
+      // `git submodule` is a shell script, which needs the system's own programs.
+      expect(run(m, [], `${path}:/usr/bin:/bin`).said).toContain(code);
+      expect(readFileSync(asked, "utf8")).toContain("status --porcelain");
+    },
+    30_000,
+  );
+
   // Not on Windows, where --yes would open the real user's PATH.
   test.skipIf(process.platform === "win32")(
     "finishes without zsh or git, and neither starts an agent nor edits its settings (#933)",

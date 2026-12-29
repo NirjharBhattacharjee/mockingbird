@@ -23,6 +23,7 @@ import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
 import { lutOf } from "./grade.ts";
 import { hand, type Probe } from "./hand.ts";
+import type { needs } from "./needs.ts";
 import { prefs } from "./prefs.ts";
 import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { rooms } from "./room.ts";
@@ -47,6 +48,7 @@ export function api(
   turns: Runs,
   drafts: Drafts,
   about: AgentsView,
+  needed: ReturnType<typeof needs>,
 ) {
   const { ws } = ctx;
   const side = video(ctx, turns, drafts);
@@ -76,7 +78,11 @@ export function api(
     ...(t.side && { side: t.side }),
   });
 
-  const state = (): State => ({
+  const state = (): State => {
+    const missing = needed.now();
+    return { ...lists(), ...(missing && { needs: missing }) };
+  };
+  const lists = (): State => ({
     projects: ws.projects(true).map((p) => {
       let list: ReturnType<typeof videos> = [];
       try {
@@ -323,6 +329,7 @@ export function api(
             removed: await discardUpload(ctx.home, ws, (body as { path?: unknown }).path),
           });
         }
+        if (url.pathname === "/api/needs/install") return Response.json(await needed.install());
         if (col) {
           const t = findThread(decodeURIComponent(col[1] as string));
           gone.check(t.id);

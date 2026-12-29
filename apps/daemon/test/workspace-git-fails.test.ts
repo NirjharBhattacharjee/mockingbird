@@ -44,16 +44,8 @@ const workspace = () => {
   open.push(ws);
   return ws;
 };
-/**
- * Every repository is another account's, to git, until the end of the block. The computer's own
- * settings are left out: GitHub's machines have one that lets git read them all the same.
- */
-function anothers() {
-  const vars = {
-    GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: join(temp(), "none"),
-  };
+/** Sets variables until the end of the block. */
+function env(vars: Record<string, string>) {
   const was = Object.keys(vars).map((k) => [k, process.env[k]] as const);
   Object.assign(process.env, vars);
   return {
@@ -65,6 +57,16 @@ function anothers() {
     },
   };
 }
+/**
+ * Every repository is another account's, to git, until the end of the block. The computer's own
+ * settings are left out: GitHub's machines have one that lets git read them all the same.
+ */
+const anothers = () =>
+  env({
+    GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: join(temp(), "none"),
+  });
 
 test("a file an older version may use isn't removed or renamed, and the library still lists", async () => {
   const s = await setup();
@@ -108,11 +110,35 @@ test("a file an older version may use isn't removed or renamed, and the library 
     expect(await names()).toContain("logo.png");
     expect(existsSync(logo)).toBe(true);
   }
+  {
+    // With none on the computer, it's what to install, as the page says it (#1361).
+    const none = temp();
+    using _ = env({ PATH: none, ProgramFiles: none, LOCALAPPDATA: none });
+    for (const what of ["remove", "rename"]) {
+      const [, said] = await changed(what);
+      expect(said).toStartWith("Projects and versions need");
+    }
+    expect(existsSync(logo)).toBe(true);
+  }
   // git is back, and says which.
   expect(await changed("remove")).toEqual([
     409,
     "logo.png can't be removed while an older version of Old uses it.",
   ]);
+});
+
+test("a thread that can't be deleted for want of git says what to install, and stays", async () => {
+  const s = await setup();
+  const none = temp();
+  {
+    using _ = env({ PATH: none, ProgramFiles: none, LOCALAPPDATA: none });
+    const { status, json } = await s.call(`/api/threads/${s.thread}/delete`, {});
+    expect(status).toBe(400);
+    expect(json.error).toStartWith("Projects and versions need");
+  }
+  expect(existsSync(s.file)).toBe(true);
+  expect((await s.call(`/api/threads/${s.thread}/delete`, {})).status).toBe(200);
+  expect(existsSync(s.dir)).toBe(false);
 });
 
 test("a thread's versions that can't be read are said as that, not as none", async () => {

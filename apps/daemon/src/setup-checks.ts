@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { look } from "@mockingbird/versions";
 import { playbooks } from "./guide.ts";
 import { findChrome } from "./install/chrome.ts";
 import { MODEL_FILES } from "./install/download.ts";
@@ -19,8 +20,8 @@ export type Check = {
   detail: string;
   fix?: string;
   needed: boolean;
-  /** What setup can do about it by itself: `models pull` it, or `brew install` it. */
-  install?: "pull" | "brew";
+  /** What setup can do about it by itself: `models pull` it, `brew install` it, or open Apple's installer. */
+  install?: "pull" | "brew" | "apple";
 };
 
 export type SetupDeps = {
@@ -69,56 +70,19 @@ export function modelThere(mb: string, file: string): boolean {
   }
 }
 
-/**
- * git, which only the workspace needs: it keeps projects' versions (#910). A Mac always has
- * /usr/bin/git, and without Apple's command line tools running it opens their install window.
- * `xcode-select -p` never does, so that git runs only once the tools behind it are found.
- */
-function gitCheck(
-  which: (name: string) => string | null,
-  run: NonNullable<SetupDeps["run"]>,
-  platform: string,
-): Check {
-  const git = which("git");
-  let broken: string | undefined;
-  let fix =
-    platform === "darwin"
-      ? "`xcode-select --install`"
-      : platform === "win32"
-        ? "`winget install Git.Git`, then open a new terminal"
-        : "install git with your system's package manager, for example `sudo apt install git`";
-  if (git === "/usr/bin/git" && platform === "darwin") {
-    const tools = run(["xcode-select", "-p"], 10_000);
-    const at = tools.out.trim();
-    // DEVELOPER_DIR may name Xcode.app itself, which `-p` prints as it is.
-    const there = ["usr/bin/git", "Contents/Developer/usr/bin/git"].some((p) =>
-      existsSync(join(at, p)),
-    );
-    if (tools.code !== 0 || !at) broken = "Apple's command line tools aren't installed";
-    else if (!there) {
-      broken = `Apple's command line tools aren't at ${at}`;
-      fix += ", then `sudo xcode-select --reset`";
-    }
-  }
-  if (git && !broken) {
-    const r = run([git, "--version"], 10_000);
-    if (r.code !== 0) broken = why(r);
-    // Xcode's git won't run until its licence is accepted, and installing again doesn't do that.
-    if (broken && platform === "darwin" && /license/i.test(r.out)) {
-      fix = "`sudo xcodebuild -license`";
-    }
-  }
-  const without = "the workspace can't make projects or keep versions; everything else works";
+/** git, which only the workspace needs: it keeps projects' versions (#910). The reason is the one the page gives (#1361). */
+function gitCheck(deps: SetupDeps, run: NonNullable<SetupDeps["run"]>): Check {
+  const found = deps.which && [deps.which("git")].filter((at) => at !== null);
+  const got = look(run, { platform: deps.platform, gits: found });
+  if (typeof got === "string") return { name: "git", needed: false, ok: true, detail: got };
+  const why = got.why ? ` (${got.why})` : "";
   return {
     name: "git",
     needed: false,
-    ok: !!git && !broken,
-    detail: !git
-      ? `missing: ${without}`
-      : broken
-        ? `${git} won't run (${broken}): ${without}`
-        : git,
-    fix,
+    ok: false,
+    detail: `${got.what}${why} Everything else works.`,
+    fix: got.fix,
+    ...(got.reason === "tools" && { install: "apple" as const }),
   };
 }
 
@@ -324,7 +288,7 @@ export function checks(deps: SetupDeps = {}): Check[] {
       fix: OLD_PLUGIN_FIX,
     });
   }
-  list.push(gitCheck(which, run, deps.platform ?? process.platform));
+  list.push(gitCheck(deps, run));
   list.push(tesseractCheck(which));
   return list;
 }

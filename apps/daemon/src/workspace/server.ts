@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Agent, claude, gemini, opencode, scripted } from "@mockingbird/agents";
+import { type Pace, watchGit } from "@mockingbird/versions";
 import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
 import { clearLeftoversSoon } from "../leftovers.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -12,6 +13,7 @@ import { drafts, type StartDraft } from "./draft.ts";
 import { type AskEngine, engineCalls } from "./engine.ts";
 import type { Probe } from "./hand.ts";
 import { sweep } from "./library.ts";
+import { needs, type OpenInstaller } from "./needs.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
 import { tidied, tidyAll } from "./room.ts";
@@ -37,6 +39,12 @@ export type ServerOptions = {
   ask?: AskEngine;
   /** How long a word fix may take before it's stopped, when not a minute: a test's short one. */
   fixLimitMs?: number;
+  /** The desktop app started this, so its page is on this computer (`needs.ts`). */
+  ownWindow?: boolean;
+  /** What opens Apple's installer, when not `xcode-select`: a test's stand-in. */
+  openInstaller?: OpenInstaller;
+  /** How often a missing git is looked for, and how long one has to answer: a test's short ones. */
+  gitPace?: Pace;
 };
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
@@ -58,6 +66,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const home = o.home ?? mockingbirdHome();
   const dir = o.page ?? PAGE;
   const token = randomBytes(32).toString("hex");
+  // Before anything here needs git, and before it listens: from then on no request waits for a missing one (#1361).
+  const unwatch = await watchGit(() => ctx.changed(), o.gitPace);
   const ws = workspaceDb(home);
   for (const p of ws.projects()) sweep(p.dir);
   noteCopies(ws);
@@ -92,7 +102,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     { ...ctx, running: turns.running, projectDir: (id) => ws.project(id)?.dir },
     o.draft,
   );
-  const routes = api(ctx, turns, making, about);
+  const routes = api(ctx, turns, making, about, needs(o.ownWindow === true, o.openInstaller));
   turns.recover();
 
   server = Bun.serve<undefined>({
@@ -191,6 +201,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     port,
     token,
     async stop() {
+      unwatch();
       await turns.close();
       await making.close();
       await calls.close();

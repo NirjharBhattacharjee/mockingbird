@@ -446,17 +446,25 @@ test("doctor and setup check git, without failing over it (#910)", () => {
   ] as const) {
     const missing = git(platform, none);
     expect(missing).toMatchObject({ ok: false, needed: false });
-    expect(missing?.detail).toContain("can't make projects or keep versions");
+    expect(missing?.detail).toStartWith("Projects and versions need");
+    expect(missing?.detail).toEndWith("Everything else works.");
     expect(missing?.fix).toContain(fix);
   }
   const at = (n: string) => (n === "git" ? "/opt/git" : null);
   expect(git("linux", at, "git version 2.50")).toMatchObject({ ok: true, detail: "/opt/git" });
-  expect(git("linux", at, "bad image", 1)?.detail).toContain("/opt/git won't run (bad image)");
+  expect(git("linux", at, "bad image", 1)?.detail).toContain("won't start. (/opt/git: bad image)");
+  // The reason is the page's own (#1361).
+  expect(git("linux", at, "git version 2.25.1")?.detail).toContain(
+    "need Git 2.29 or later. This computer has 2.25.",
+  );
 });
 
 test("a Mac's own git isn't run until Apple's tools are found, so no install window opens (#910)", () => {
   const h = home();
-  const mac = (tools: { code: number; out: string }, version = { code: 0, out: "git version" }) => {
+  const mac = (
+    tools: { code: number; out: string },
+    version = { code: 0, out: "git version 2.50.1 (Apple Git-155)" },
+  ) => {
     const ran: string[] = [];
     const check = checks({
       platform: "darwin",
@@ -478,13 +486,47 @@ test("a Mac's own git isn't run until Apple's tools are found, so no install win
   });
   expect(none.ranGit).toBe(false);
   expect(none.check).toMatchObject({ ok: false, needed: false, fix: "`xcode-select --install`" });
-  // The folder is still chosen, but an upgrade of macOS emptied it.
-  const emptied = mac({ code: 0, out: `${h}\n` });
-  expect(emptied.ranGit).toBe(false);
-  expect(emptied.check?.fix).toContain("xcode-select --reset");
   mkdirSync(join(h, "usr/bin"), { recursive: true });
   writeFileSync(join(h, "usr/bin/git"), "");
   expect(mac({ code: 0, out: `${h}\n` })).toMatchObject({ ranGit: true, check: { ok: true } });
   const licence = { code: 69, out: "You have not agreed to the Xcode license agreements." };
   expect(mac({ code: 0, out: h }, licence).check?.fix).toBe("`sudo xcodebuild -license`");
+});
+
+test("setup opens Apple's installer on a yes, and only on a Mac without the tools (#1361)", async () => {
+  const run = async (platform: string, yes: boolean, code = 0, args: string[] = []) => {
+    const h = home();
+    const ran: string[] = [];
+    const said: string[] = [];
+    await setup(args, {
+      platform,
+      arch: "arm64",
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which: (n) => (n === "git" || n === "brew" ? null : `/bin/${n}`),
+      run: (argv) => {
+        ran.push(argv.join(" "));
+        const out = argv[0] === "ffmpeg" ? ffmpegLists() : "";
+        return { code: argv[0] === "xcode-select" ? code : 0, out };
+      },
+      ask: (q) => q.includes("Apple's") && yes,
+      pull: async () => 0,
+      log: (l) => said.push(l),
+    });
+    return { opened: ran.includes("xcode-select --install"), said: said.join("\n") };
+  };
+  const yes = await run("darwin", true);
+  expect(yes.opened).toBe(true);
+  expect(yes.said).toContain("which aren't on this Mac.");
+  expect(yes.said).toContain("When it's done, run `mockingbird setup` again.");
+  expect((await run("darwin", true, 1)).said).toContain("Apple's installer didn't open");
+  expect((await run("darwin", false)).opened).toBe(false);
+  // An agent runs `--yes` once the person has agreed to be asked no more about something else.
+  const unasked = await run("darwin", true, 0, ["--yes"]);
+  expect(unasked.opened).toBe(false);
+  expect(unasked.said).toContain("Skipped Apple's command line tools (`xcode-select --install`).");
+  const linux = await run("linux", true);
+  expect(linux.opened).toBe(false);
+  expect(linux.said).toContain("sudo apt install git");
 });

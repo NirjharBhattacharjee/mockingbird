@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
+import { gitAny } from "@mockingbird/versions";
 import { readNotes } from "./colour/notes/notes.ts";
 import { noteLine } from "./colour/notes/words.ts";
 import { retireDictation } from "./retire.ts";
@@ -360,6 +361,8 @@ export function uninstallCommand(args: string[]): Promise<number> {
       return undefined;
     }
   };
+  // Looked for once, when it's first asked: an old one still says whether the clone holds work.
+  let git: string | undefined;
   return uninstall(args, {
     mockingbirdHome: mockingbirdHome(),
     root:
@@ -369,7 +372,10 @@ export function uninstallCommand(args: string[]): Promise<number> {
     ask: (question) => prompt(question),
     log: (message) => console.error(message),
     retire: () => retireDictation(),
-    git: (args) => out(["git", ...args]),
+    git: (args) => {
+      git ??= gitAny() ?? "";
+      return git ? out([git, ...args]) : undefined;
+    },
     unpath: removeFromPath,
     // biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JS.
     zdotdir: out(["zsh", "-c", 'printf %s "${ZDOTDIR:-$HOME}"']),

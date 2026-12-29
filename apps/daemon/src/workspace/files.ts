@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
-import { Told } from "@mockingbird/versions";
+import { NoGit, Told } from "@mockingbird/versions";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { isHeif } from "../inspect/photo.ts";
 import { seekable } from "../inspect/stream.ts";
@@ -208,7 +208,8 @@ export function files(ctx: Context & { home: string }) {
     // Refused, never warned: each would stop working (#440), and the sentence says what to change.
     // Asked again after the wait for older versions: an edit here may have used the file in it.
     const inUse = await usedBy(p.dir, threads, path as string).catch((error) => {
-      if (!(error instanceof Told)) throw error;
+      // With no git at all, it says what to install (#1361).
+      if (!(error instanceof Told) || error instanceof NoGit) throw error;
       // Nobody can say an older version doesn't need it, so it stays (#1355).
       throw new Refuse(
         409,

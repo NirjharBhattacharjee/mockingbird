@@ -48,7 +48,7 @@ export async function main(args: string[]): Promise<number> {
     console.error(`${values.port} isn't a port.\n\n${USAGE}`);
     return 2;
   }
-  const running = await startServer({ port });
+  const running = await startServer({ port, ownWindow: values.json === true });
   if (values.json) {
     // stdout carries this one line and nothing else: the desktop app reads it.
     process.stdout.write(
