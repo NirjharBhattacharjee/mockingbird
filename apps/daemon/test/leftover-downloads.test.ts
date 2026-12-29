@@ -111,22 +111,26 @@ test("the build MOCKINGBIRD_WHISPER_SERVER names stays", () => {
   expect(readdirSync(bin).sort()).toEqual(names);
 });
 
-test("the workspace server's start clears the temp folder, after it's answering", () => {
+test("the workspace server's start clears the temp folder, after it's answering, with no project yet", () => {
   const temp = dir();
   const stale = join(temp, "mockingbird-render-Abc123");
   mkdirSync(stale);
   const old = new Date(Date.now() - 3 * 86_400_000);
   fs.utimesSync(stale, old, old);
-  const library = resolve(import.meta.dir, "../src/workspace/library.ts");
+  const server = resolve(import.meta.dir, "../src/workspace/server.ts");
+  const options = { home: join(temp, "home"), page: temp, agents: [] };
   const script = `
-    const { sweep } = await import(${JSON.stringify(library)});
-    sweep(${JSON.stringify(temp)});
-    console.log(require("node:fs").existsSync(${JSON.stringify(stale)}));
+    const { startServer } = await import(${JSON.stringify(server)});
+    const { url, token, stop } = await startServer(${JSON.stringify(options)});
+    const headers = { authorization: "Bearer " + token };
+    const { status } = await fetch(new URL("/api/state", url), { headers });
+    console.log(status, require("node:fs").existsSync(${JSON.stringify(stale)}));
     await Bun.sleep(3000);
+    await stop();
   `;
   const run = Bun.spawnSync([process.execPath, "-e", script], {
     env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp },
   });
-  expect(run.stdout.toString().trim()).toBe("true"); // not before the server is up
+  expect(run.stdout.toString().trim()).toBe("200 true"); // it answers, and nothing's gone yet
   expect(existsSync(stale)).toBe(false);
 });
