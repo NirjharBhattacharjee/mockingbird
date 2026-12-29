@@ -40,7 +40,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("look review", () => {
     const late = `<script>
       const set = Element.prototype.setAttribute;
       HTMLVideoElement.prototype.setAttribute = function (name, to) {
-        setTimeout(() => set.call(this, name, to), name === "src" ? 1000 : 0);
+        if (name !== "src") return set.call(this, name, to);
+        set.call(this, name, URL.createObjectURL(new MediaSource())); // nothing comes from it
+        setTimeout(() => set.call(this, name, to), 1000);
       };
     </script>`;
     const html = join(slow, "index.html");

@@ -15,8 +15,11 @@ const STILL = `(() => {
     constructor(...a) { super(...(a.length ? a : [now])); }
     static now() { return now; }
   };
-  // The demo records its clip on every page, so its length is never quite the same.
-  Object.defineProperty(HTMLVideoElement.prototype, "duration", { get: () => 2 });
+  // The demo records its clip on every page, so its length, once it's known, is never quite the same.
+  const { get: length } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "duration");
+  Object.defineProperty(HTMLVideoElement.prototype, "duration", {
+    get() { return Number.isFinite(length.call(this)) ? 2 : length.call(this); },
+  });
   let seed = 1;
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   addEventListener("DOMContentLoaded", () => {
@@ -63,7 +66,7 @@ const VIDEOS = `[...document.querySelectorAll("video, canvas[data-live]")]
 
 /** Two pictures of a page still loading are the same too. */
 const LOADED = `!document.querySelector(".skeleton") && [...document.querySelectorAll("video")]
-  .every((v) => v.readyState >= 2 || v.error || v.preload === "none" || !v.checkVisibility())`;
+  .every((v) => v.readyState >= 2 || !v.src || v.error || v.preload === "none" || !v.checkVisibility())`;
 
 /**
  * Shoots the page built in `dist` into `to`, on as many Chromes at once as `hands`. Beside each
