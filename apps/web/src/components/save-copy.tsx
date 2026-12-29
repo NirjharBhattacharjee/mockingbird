@@ -24,8 +24,11 @@ export function SaveCopy({
   /** Beside other buttons: only the icon where the panel is narrow. */
   tight?: boolean;
 }) {
-  const words = tight ? "@max-xl:sr-only" : undefined;
-  const size = tight ? "@max-xl:px-2 max-lg:h-10 pointer-coarse:h-10" : undefined;
+  const words = tight ? "@max-2xl:sr-only" : undefined;
+  // First on its line in the narrowest: its icon is in line with the words over it.
+  const size = tight
+    ? "@max-2xl:px-2 @max-[440px]:-ml-2 max-lg:h-10 pointer-coarse:h-10"
+    : undefined;
   const d = desktop();
   const { say } = useWorkspace();
   const [refused, setRefused] = useState(false);

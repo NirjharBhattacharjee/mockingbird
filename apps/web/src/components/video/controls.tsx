@@ -10,9 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { frameOn } from "@/lib/keys";
 import { clamp } from "@/lib/layout";
 import { getPref, setPref } from "@/lib/prefs";
-import { clock } from "@/lib/video";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { tenths } from "./graded";
 
@@ -40,12 +41,24 @@ export function playOrPause(v: HTMLVideoElement | null) {
 }
 
 /**
- * The keys of the picture and the bar under it, as the browser's own player had them: Space plays
- * and pauses, Left and Right go a hundredth of the video, Home and End to its ends, and Up and
- * Down change the volume. The page's keys leave these controls alone (`OWN` in lib/keys.ts), so
- * none acts twice. A button keeps its Space, and the marks and the speed menu all their keys.
+ * Fills the screen with `frame`, or leaves it. `then` gets the keyboard after: a click leaves it on
+ * the button pressed, where Space would go straight back instead of playing.
  */
-export function playerKeys(e: KeyboardEvent, v: HTMLVideoElement | null) {
+export function fullScreen(frame: HTMLElement | null, then?: HTMLElement | null) {
+  const done = document.fullscreenElement
+    ? document.exitFullscreen()
+    : frame?.requestFullscreen?.();
+  done?.then(() => then?.focus()).catch(() => {});
+}
+
+/**
+ * The keys of the picture and the bar under it: Space plays and pauses, Home and End go to the
+ * video's ends, and Up and Down change the volume. Left and Right step a frame on the picture, as
+ * the timeline's do, and go a hundredth of the video on the bar, as the browser's own player did.
+ * The page's keys leave these controls alone (`OWN` in lib/keys.ts), so none acts twice. A button
+ * keeps its Space, and the marks and the speed menu all their keys.
+ */
+export function playerKeys(e: KeyboardEvent, v: HTMLVideoElement | null, fps?: number) {
   const on = e.target as HTMLElement;
   if (!v || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (on.closest("[data-picture], select")) return;
@@ -54,15 +67,21 @@ export function playerKeys(e: KeyboardEvent, v: HTMLVideoElement | null) {
     if (length) v.currentTime = clamp(to, 0, length);
   };
   const by = (share: number) => seek(v.currentTime + length * share);
+  const step = (n: 1 | -1) => {
+    v.pause();
+    seek(frameOn(v.currentTime, fps, n));
+  };
   const louder = (n: number) => {
     v.volume = clamp(v.volume + n, 0, 1);
-    v.muted = false;
+    if (n > 0) v.muted = false;
   };
   const scrub = on.role === "slider";
   if (e.key === " ") {
     if (on.closest("button")) return;
     if (!e.repeat) playOrPause(v);
   } else if (on.matches("input")) return;
+  else if (e.key === "ArrowLeft" && on === v) step(-1);
+  else if (e.key === "ArrowRight" && on === v) step(1);
   else if (e.key === "ArrowLeft" || (scrub && e.key === "ArrowDown")) by(-0.01);
   else if (e.key === "ArrowRight" || (scrub && e.key === "ArrowUp")) by(0.01);
   else if (e.key === "ArrowUp") louder(0.05);
@@ -76,6 +95,9 @@ export function playerKeys(e: KeyboardEvent, v: HTMLVideoElement | null) {
 }
 
 const BUTTON = "text-muted-foreground max-lg:size-10 max-md:size-10 pointer-coarse:size-10";
+/** Half the track's knob, in px: it stops inside the track at both ends. */
+const KNOB = 6;
+const AT = `calc(${KNOB}px + (100% - ${2 * KNOB}px) * var(--at, 0))`;
 
 /**
  * The player's controls, under the picture and never over it, where the browser's own covered
@@ -103,7 +125,7 @@ export const Controls = memo(function Controls(props: {
   const now = useRef<HTMLSpanElement>(null);
   const total = useRef<HTMLSpanElement>(null);
   /** The track is held: the video that was showing, and whether it goes on playing once let go. */
-  const held = useRef<{ v: HTMLVideoElement; playing: boolean }>(undefined);
+  const held = useRef<{ v: HTMLVideoElement; playing: boolean; by: number }>(undefined);
 
   // A new render plays as loud and as fast as the last one, from before its first frame.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new render is a new player in the same ref.
@@ -127,9 +149,9 @@ export const Controls = memo(function Controls(props: {
       if (!bar || !now.current || !total.current) return;
       const length = lengthOf(v);
       const at = Math.min(v.currentTime, length);
-      bar.style.setProperty("--at", `${length ? (at / length) * 100 : 0}%`);
+      bar.style.setProperty("--at", `${length ? at / length : 0}`);
       const time = tenths(at);
-      const of = clock(Math.round(length));
+      const of = tenths(length);
       if (said === time + of) return;
       said = time + of;
       now.current.textContent = time;
@@ -176,8 +198,9 @@ export const Controls = memo(function Controls(props: {
   const to = (e: PointerEvent<HTMLElement>) => {
     const v = player.current;
     const box = e.currentTarget.getBoundingClientRect();
-    if (v && lengthOf(v))
-      v.currentTime = clamp((e.clientX - box.left) / box.width, 0, 1) * lengthOf(v);
+    // The knob's middle goes from KNOB in to KNOB short of the end, so it's the knob the pointer has.
+    const at = (e.clientX - box.left - KNOB) / (box.width - 2 * KNOB);
+    if (v && lengthOf(v)) v.currentTime = clamp(at, 0, 1) * lengthOf(v);
   };
   const silent = sound.muted || sound.volume === 0;
 
@@ -191,16 +214,17 @@ export const Controls = memo(function Controls(props: {
         aria-valuemin={0}
         aria-valuemax={0}
         aria-valuenow={0}
-        className="group relative h-6 cursor-pointer touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10"
+        className="group relative h-6 cursor-pointer touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10"
         onPointerDown={(e) => {
           const v = player.current;
-          if (e.button !== 0 || !v) return;
+          // A second finger doesn't take it over: it would find the video paused, and leave it so.
+          if (e.button !== 0 || !v || held.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          held.current = { v, playing: !v.paused };
+          held.current = { v, playing: !v.paused, by: e.pointerId };
           v.pause();
           to(e);
         }}
-        onPointerMove={(e) => held.current && to(e)}
+        onPointerMove={(e) => held.current?.by === e.pointerId && to(e)}
         // Let go, or taken away: the system cancels a touch without a pointerup (#956).
         onLostPointerCapture={() => {
           const h = held.current;
@@ -209,14 +233,22 @@ export const Controls = memo(function Controls(props: {
         }}
       >
         <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted" />
-        <span className="absolute top-1/2 left-0 h-1 w-(--at) -translate-y-1/2 rounded-full bg-primary" />
-        <span className="absolute top-1/2 left-(--at) size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" />
+        <span
+          className="absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full bg-primary"
+          style={{ width: AT }}
+        />
+        <span
+          data-knob
+          className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+          style={{ left: AT }}
+        />
       </div>
       <div className="flex items-center gap-1">
         <Button
           variant="ghost"
           size="icon-sm"
-          className={BUTTON}
+          // Its icon, not its edge, is in line with the picture's.
+          className={cn(BUTTON, "-ml-1.5 max-lg:-ml-3 pointer-coarse:-ml-3")}
           aria-label={paused ? "Play the video" : "Pause the video"}
           title={paused ? "Play" : "Pause"}
           onClick={() => playOrPause(player.current)}
@@ -251,7 +283,7 @@ export const Controls = memo(function Controls(props: {
           step={0.05}
           value={sound.muted ? 0 : sound.volume}
           aria-valuetext={`${Math.round((sound.muted ? 0 : sound.volume) * 100)}%`}
-          className="h-6 w-16 min-w-8 cursor-pointer rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:@max-[440px]:hidden pointer-coarse:@max-[440px]:hidden"
+          className="h-6 w-16 min-w-8 cursor-pointer rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 max-lg:@max-[440px]:hidden pointer-coarse:@max-[440px]:hidden"
           onChange={(e) => {
             const v = player.current;
             if (!v) return;
@@ -266,7 +298,8 @@ export const Controls = memo(function Controls(props: {
           aria-label="Speed"
           title="Speed"
           value={speed}
-          className="h-7 rounded-md bg-transparent px-1 text-xs text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10"
+          // As wide as the speed it shows, not as the widest there is.
+          className="field-sizing-content h-7 rounded-md bg-transparent px-1 text-xs text-muted-foreground outline-none hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10"
           onChange={(e) => {
             const to = Number(e.target.value);
             setPref("player.speed", to);
@@ -285,18 +318,11 @@ export const Controls = memo(function Controls(props: {
           <Button
             variant="ghost"
             size="icon-sm"
-            className={BUTTON}
+            className={cn(BUTTON, "-mr-1.5 max-lg:-mr-3 pointer-coarse:-mr-3")}
             aria-label={full ? "Leave full screen" : "Full screen"}
             title={full ? "Leave full screen" : "Full screen"}
-            onClick={(e) => {
-              if (full) return void document.exitFullscreen().catch(() => {});
-              // After a click, Space should play there and not leave again.
-              const clicked = e.detail > 0;
-              frame.current
-                ?.requestFullscreen()
-                .then(() => clicked && player.current?.focus())
-                .catch(() => {});
-            }}
+            // Pressed by a key, the button keeps the keyboard.
+            onClick={(e) => fullScreen(frame.current, e.detail > 0 ? player.current : undefined)}
           >
             {full ? <Minimize /> : <Maximize />}
           </Button>

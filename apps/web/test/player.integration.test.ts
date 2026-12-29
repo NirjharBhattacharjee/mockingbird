@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { launch, Page } from "./browser.ts";
+import { type launch, type Page, pickIn } from "./browser.ts";
+import { fill, pick, rows, saved, versions } from "./hand-page.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -32,6 +33,8 @@ const speed = (page: Page, to: number) =>
   page.eval(
     `(() => { const s = ${control("Speed")}; s.value = "${to}"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`,
   );
+/** Every control of the bar and the row that's on screen. */
+const CONTROLS = `[...document.querySelectorAll("[data-controls], [data-render-row]")].flatMap((r) => [...r.querySelectorAll('button, select, a, input, [role="slider"]')]).filter((e) => e.offsetParent)`;
 /** Counts plays and pauses from now on. */
 const count = (page: Page) =>
   page.eval(
@@ -82,12 +85,55 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     // Read in one frame: the track is where the video is.
     await page.until(`${VIDEO}.currentTime > 0.3`);
     const off = await page.eval<number>(`new Promise((done) => requestAnimationFrame(() =>
-      done(Math.abs(parseFloat(${TRACK}.style.getPropertyValue("--at")) / 100 - ${VIDEO}.currentTime / ${VIDEO}.duration))))`);
+      done(Math.abs(parseFloat(${TRACK}.style.getPropertyValue("--at")) - ${VIDEO}.currentTime / ${VIDEO}.duration))))`);
     expect(off).toBeLessThan(0.06);
     await press(page, control("Pause the video"));
     await page.until(`${VIDEO}.paused && ${control("Play the video")}`);
-    expect(await page.eval<string>(`${BAR}.innerText`)).toMatch(/0:0\d\.\d \/ 0:02/);
-    expect(await page.eval<string>(`${TRACK}.ariaValueText`)).toMatch(/^0:0\d\.\d of 0:02$/);
+    expect(await page.eval<string>(`${BAR}.innerText`)).toMatch(/0:0\d\.\d \/ 0:02\.\d/);
+    expect(await page.eval<string>(`${TRACK}.ariaValueText`)).toMatch(/^0:0\d\.\d of 0:02\.\d$/);
+    // At both ends the knob is inside the track, in line with the picture, and the time isn't past the length.
+    for (const [k, at] of [
+      ["Home", 0],
+      ["End", 1],
+    ] as const) {
+      await key(page, TRACK, k);
+      await page.until(`parseFloat(${TRACK}.style.getPropertyValue("--at")) === ${at}`);
+      const knob = await rect(page, `${TRACK}.querySelector("[data-knob]")`);
+      const track = await rect(page, TRACK);
+      expect(knob.x).toBeGreaterThanOrEqual(track.x - 0.5);
+      expect(knob.x + knob.w).toBeLessThanOrEqual(track.x + track.w + 0.5);
+      const [now, of] = (await page.eval<string>(`${TRACK}.ariaValueText`)).split(" of ");
+      expect(at === 1 ? now : "0:00.0").toBe(at === 1 ? (of as string) : (now as string));
+    }
+  }, 30_000);
+
+  test("it's followed once a frame however it's paused, and one that breaks part way stops", async () => {
+    const page = await open();
+    await ready(page);
+    await page.eval(`${VIDEO}.loop = true`);
+    await press(page, control("Play the video"));
+    await page.until(`!${VIDEO}.paused && ${VIDEO}.currentTime > 0`);
+    /** Frames asked for while ten are drawn. */
+    const asked = () =>
+      page.eval<number>(`(async () => {
+        const real = window.requestAnimationFrame;
+        let n = 0;
+        window.requestAnimationFrame = (f) => (n++, real(f));
+        for (let i = 0; i < 10; i++) await new Promise((done) => real(done));
+        window.requestAnimationFrame = real;
+        return n;
+      })()`);
+    const before = await asked();
+    expect(before).toBeGreaterThan(5);
+    await page.eval(
+      `for (let i = 0; i < 5; i++) { ${VIDEO}.pause(); ${VIDEO}.play().catch(() => {}); } 0`,
+    );
+    await page.until(`!${VIDEO}.paused`);
+    await Bun.sleep(100);
+    expect(await asked()).toBeLessThan(before + 10);
+    // The browser says a video broke without saying it stopped.
+    await page.eval(`${VIDEO}.dispatchEvent(new Event("error"))`);
+    await page.until(`${VIDEO}.paused && ${control("Play the video")}`);
   }, 30_000);
 
   test("the track is dragged by the mouse, and plays on after if it was playing", async () => {
@@ -156,17 +202,65 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await Bun.sleep(100);
     expect(await page.eval<string>("acts.join()")).toBe("play,pause,play");
     await page.eval(`${VIDEO}.pause()`);
-    // The arrows on the picture: along it, and the volume.
+    // The arrows on the picture: a frame at a time, as on the timeline, and the volume.
     await key(page, VIDEO, "Home");
     await near(0);
+    // The fake's timeline has 60 a second.
+    const at = (n: number) => page.until(`Math.abs(${VIDEO}.currentTime * 60 - ${n}) < 0.1`);
     await key(page, VIDEO, "ArrowRight");
-    await near(0.01);
+    await at(1);
+    await key(page, VIDEO, "ArrowRight");
+    await at(2);
+    await key(page, VIDEO, "ArrowLeft");
+    await at(1);
     await key(page, VIDEO, "ArrowDown");
     await page.until(`Math.abs(${VIDEO}.volume - 0.95) < 0.001`);
+    // Turned down while muted, it stays muted; turned up, it's heard.
+    await page.eval(`${VIDEO}.muted = true`);
+    await key(page, VIDEO, "ArrowDown");
+    await page.until(`Math.abs(${VIDEO}.volume - 0.9) < 0.001`);
+    expect(await page.eval<boolean>(`${VIDEO}.muted`)).toBe(true);
+    await key(page, VIDEO, "ArrowUp");
+    await page.until(`!${VIDEO}.muted`);
     // With the keyboard nowhere, Space is still the timeline's.
     await page.eval("acts.length = 0; document.activeElement.blur()");
     await key(page, "document.body", " ");
     await page.until(`acts.join() === "play"`);
+  }, 30_000);
+
+  test("Space pressed on each control does its own job, once", async () => {
+    const page = await open();
+    await ready(page);
+    await count(page);
+    const acts = async (el: string, want: string) => {
+      await page.eval(`acts.length = 0; ${el}.focus()`);
+      await page.key(" ");
+      if (want) await page.until(`acts.join() === "${want}"`);
+      await Bun.sleep(100);
+      expect(await page.eval<string>("acts.join()")).toBe(want);
+    };
+    await acts(control("Play the video"), "play");
+    await acts(control("Pause the video"), "pause");
+    await acts(TRACK, "play");
+    await acts(control("Volume"), "pause");
+    await acts(VIDEO, "play");
+    await acts(control("Mute"), "");
+    expect(await page.eval<boolean>(`${VIDEO}.muted`)).toBe(true);
+    await acts(VIDEO, "pause");
+  }, 30_000);
+
+  test("S splits at the player after a click on the picture", async () => {
+    const page = await open();
+    await ready(page);
+    await press(page, VIDEO, 0.1);
+    await page.until(`!${VIDEO}.paused && ${VIDEO}.currentTime > 0.5`);
+    await press(page, VIDEO, 0.1);
+    await page.until(`${VIDEO}.paused && document.activeElement === ${VIDEO}`);
+    const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
+    const had = await page.eval<number>(clips);
+    expect(had).toBeGreaterThan(0);
+    await key(page, VIDEO, "s");
+    await page.until(`${clips} === ${had + 1}`);
   }, 30_000);
 
   test("a click on a mark picks it and doesn't play", async () => {
@@ -178,6 +272,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.until(
       `document.querySelector('[data-mark="captions"]').getAttribute("aria-pressed") === "true"`,
     );
+    // Dragged and let go over the picture, it's still only the mark's.
+    const r = await rect(page, `document.querySelector('[data-mark="captions"]')`);
+    await page.mouse("down", r.x + r.w / 2, r.y + r.h / 2);
+    await page.mouse("move", r.x + r.w / 2, r.y - 20);
+    await page.mouse("move", r.x + r.w / 2, r.y - 40);
+    await page.mouse("up", r.x + r.w / 2, r.y - 40);
     await Bun.sleep(100);
     expect(await page.eval<number>("acts.length")).toBe(0);
   }, 30_000);
@@ -223,8 +323,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await shot(page, "full-screen");
     await press(page, control("Play the video"));
     await page.until(`!${VIDEO}.paused`);
+    // Clicked in or out of it, Space plays and pauses, and doesn't go back.
+    await page.key(" ");
+    await page.until(`${VIDEO}.paused`);
     await press(page, control("Leave full screen"));
     await page.until(`!document.fullscreenElement && ${control("Full screen")}`);
+    await page.until(`document.activeElement === ${VIDEO}`);
+    await page.key(" ");
+    await page.until(`!${VIDEO}.paused`);
+    expect(await page.eval<boolean>("!document.fullscreenElement")).toBe(true);
+    // A double click on the picture, as in the browser's own player.
+    const twice = () =>
+      page.eval(`${VIDEO}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    await page.until(control("Pause the video"));
+    await press(page, control("Pause the video")); // the page has to have been used
+    await twice();
+    await page.until(`document.fullscreenElement?.contains(${BAR})`);
+    await twice();
+    await page.until("!document.fullscreenElement");
 
     const none = await open(
       {},
@@ -283,9 +399,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
         page.eval<{ h: number; tops: number; out: boolean }>(`(() => {
           const r = ${ROW}.getBoundingClientRect();
           const on = [...${ROW}.children].map((e) => Math.round(e.getBoundingClientRect().top));
-          const out = [...${ROW}.querySelectorAll("a, button, [role=progressbar]")].some((e) => {
+          // The bar is in the gap under the row, 4 px of the 8 there are.
+          const out = [...${ROW}.querySelectorAll("a, button, span, [role=progressbar]")].some((e) => {
             const b = e.getBoundingClientRect();
-            return b.left < r.left - 9 || b.right > r.right + 1;
+            if (e.closest(".sr-only") || !b.width) return false;
+            return b.left < r.left - 9 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 4.5;
           });
           return { h: r.height, tops: new Set(on).size, out };
         })()`);
@@ -306,20 +424,48 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
       await page.until(`!${ROW}.querySelector('[role="progressbar"]')`);
       expect(await look()).toEqual(idle);
       expect(await page.eval<boolean>(`document.activeElement.matches("[data-make]")`)).toBe(true);
+
+      await page.eval("window.holdFake = true");
+      await page.click("Render the full video", "#review-panel button:not(:disabled)");
+      await page.until(`${ROW}.innerText.includes("Making the full video, 80%")`);
+      // A change made meanwhile has more to say, all of it in sight and clear of the bar.
+      await rows(page);
+      const start = await versions(page);
+      await pick(page, "Text", "Episode 12");
+      await fill(page, "Size", "2");
+      await saved(page, start);
+      const waits = `[...${ROW}.querySelectorAll("span")].find((s) => s.textContent.endsWith("Your change will show when the render finishes.") && !s.querySelector("span"))`;
+      await page.until(waits);
+      expect(await look()).toEqual(idle);
+      expect(await page.eval<boolean>(`${waits}.scrollHeight <= ${waits}.clientHeight + 1`)).toBe(
+        true,
+      );
+      await shot(page, `row-${panel}-waiting`);
+      // Stopped, the change's preview starts at once, and the keyboard is still in the row.
+      await page.eval(`${stop}.focus(); ${stop}.click()`);
+      await page.until(`${ROW}.innerText.includes("Making a preview")`);
+      expect(await page.eval<boolean>(`${ROW}.contains(document.activeElement)`)).toBe(true);
       await page.eval("delete window.holdFake");
+      await page.until(`!${ROW}.querySelector('[role="progressbar"]')`);
     }, 30_000);
   }
 
-  test("every control is 40 px under 1024 px, and nothing goes past the panel", async () => {
-    const page = await open({ width: 360, height: 740 });
-    await ready(page);
-    const short = await page.eval<string[]>(
-      `[...${BAR}.querySelectorAll("button, select"), ...${ROW}.querySelectorAll("button")].filter((b) => b.offsetHeight < 40).map((b) => b.ariaLabel ?? b.innerText)`,
-    );
-    expect(short).toEqual([]);
-    const out = await page.eval<boolean>(
-      `[...${BAR}.querySelectorAll("button, select"), ...${ROW}.querySelectorAll("button")].some((b) => b.getBoundingClientRect().right > innerWidth - 15)`,
-    );
-    expect(out).toBe(false);
-  }, 30_000);
+  for (const width of [360, 900]) {
+    test(`every control is 40 px at ${width} px, and none goes past the panel`, async () => {
+      const page = await open({ width, height: 740 });
+      await ready(page);
+      // The full video, which can be saved as well.
+      await pickIn(page, '[data-render-row] [aria-haspopup="menu"]', "Final");
+      await page.until(`${ROW}.querySelector("a[download]")`);
+      const found = await page.eval<{ name: string; h: number; left: number; right: number }[]>(
+        `${CONTROLS}.map((e) => { const b = e.getBoundingClientRect(); return { name: e.ariaLabel ?? e.innerText, h: b.height, left: b.left, right: b.right }; })`,
+      );
+      expect(found.length).toBeGreaterThan(6);
+      expect(found.filter((e) => e.h < 40)).toEqual([]);
+      const panel = await rect(page, `document.querySelector("#review-panel")`);
+      expect(
+        found.filter((e) => e.left < panel.x || e.right > panel.x + panel.w).map((e) => e.name),
+      ).toEqual([]);
+    }, 30_000);
+  }
 });

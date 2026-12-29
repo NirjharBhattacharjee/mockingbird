@@ -19,6 +19,8 @@ export const overlayOpen = () =>
 const OWN = 'button, a[href], summary, video, [role="slider"], [role="separator"], [role="tab"]';
 /** The timeline's own bars and rows button, which a click leaves focused. */
 const TIMELINE = "[data-bar], [data-rows]";
+/** Where S still splits: a click on the picture, to pause at the cut, leaves the keyboard there too. */
+const SPLITS = `${TIMELINE}, [data-player] video`;
 
 /**
  * Where one frame on from `time` is, `by` 1 or -1: the frame next to the
@@ -56,10 +58,11 @@ export type TimelineKeys = {
  * inspector's buttons don't: its split would be of the timeline as it was
  * (#559). They stay off while the person is typing, while a
  * dialog or a menu is open, with a modifier held, and on a control (a
- * button, a slider, a link) that has focus. S still works on the timeline's
- * own bars and rows button, which a click leaves focused. So do Space and
- * the arrows there until Tab is pressed (#559): the person clicked a clip,
- * and isn't driving that button from the keyboard. Once Tab has moved the
+ * button, a slider, a link) that has focus. S still works on the player's
+ * picture, and on the timeline's own bars and rows button, which a click
+ * leaves focused. On those bars and that button so do Space and the arrows,
+ * until Tab is pressed (#559): the person clicked a clip, and isn't driving
+ * that button from the keyboard. Once Tab has moved the
  * focus, Space presses the button it's on, until the pointer is used again.
  */
 export function useTimelineKeys(keys: TimelineKeys, busy: string) {
@@ -86,7 +89,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
         player?.current?.pause();
         const to = frameOn(time, tl.fps, e.key === "ArrowRight" ? 1 : -1);
         onSeek(Math.min(Math.max(to, 0), tl.length));
-      } else if (onOps && e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
+      } else if (onOps && e.key.toLowerCase() === "s" && (!own || own.closest(SPLITS))) {
         if (working) say(busy);
         else if (!saving) {
           const clip = clipAt(tl.clips, time);

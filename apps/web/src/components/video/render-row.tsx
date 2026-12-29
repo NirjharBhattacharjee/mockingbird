@@ -12,8 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 
-/** A line of the row: as tall as its buttons, whatever is in it. */
-const LINE = "flex h-8 min-w-0 items-center max-lg:h-10 pointer-coarse:h-10";
+/** A line of the row: as tall as its buttons, whatever is in it, short of three lines of words. */
+const LINE = "flex min-h-8 min-w-0 items-center max-lg:min-h-10 pointer-coarse:min-h-10";
 
 /**
  * Under the player: which render shows, a menu when there are others, and the buttons that make
@@ -37,7 +37,8 @@ export function RenderRow(props: {
     () => right.current?.querySelector<HTMLElement>("[data-make]:not(:disabled)") ?? right.current,
     [],
   );
-  useRefocus(!!making, find);
+  // Stopped with a change waiting, its preview is made at once: Stop goes, and the progress stays.
+  useRefocus(making && (props.stop ? "stoppable" : "making"), find);
   const name = (
     <span className="truncate" title={`${kindSaid(shown)}, ${madeWhen(shown, now)}`}>
       <span className="font-medium text-foreground">{kindSaid(shown)}</span>
@@ -48,7 +49,7 @@ export function RenderRow(props: {
   return (
     <div
       data-render-row
-      className="flex items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @max-[440px]:flex-col @max-[440px]:items-stretch"
+      className="flex shrink-0 items-center gap-x-2 gap-y-1 text-xs @max-lg:gap-x-1 text-muted-foreground @max-[440px]:flex-col @max-[440px]:items-stretch"
     >
       <div className={cn(LINE, "flex-1 @max-[440px]:flex-none")}>
         {outputs.length > 1 ? (
@@ -57,7 +58,7 @@ export function RenderRow(props: {
               <Button
                 variant="ghost"
                 size="sm"
-                className="-ml-2 min-w-0 shrink px-2 text-muted-foreground max-lg:h-10 pointer-coarse:h-10"
+                className="-ml-2 min-w-0 shrink gap-1 pr-1 pl-2 text-muted-foreground max-lg:h-10 pointer-coarse:h-10"
                 title="Other renders"
               >
                 {name} <ChevronDown />
@@ -81,13 +82,13 @@ export function RenderRow(props: {
         tabIndex={-1}
         className={cn(
           LINE,
-          "gap-2 outline-none @max-[440px]:gap-1",
+          "gap-2 outline-none @max-lg:gap-1",
           making && "max-w-md flex-2 @max-[440px]:max-w-none @max-[440px]:flex-none",
         )}
       >
         {props.save}
         {making ? (
-          <span className="relative flex h-full min-w-0 flex-1 items-center">
+          <span className="relative flex min-w-0 flex-1 items-center self-stretch">
             <Making {...making} stop={props.stop} bar="absolute inset-x-0 -bottom-1 bg-muted" />
           </span>
         ) : (
@@ -112,12 +113,14 @@ export function Making({
   const pct =
     fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   const what = full ? "Making the full video" : "Making a preview";
+  // With a change waiting there's more to say, in the same two lines.
+  const words = !queued ? what : full ? "Full video" : "Preview";
   return (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        {/* The sentence about a waiting change is read whole, so it wraps. */}
-        <span className={queued ? "text-pretty" : "truncate"}>
-          {what}
+        {/* The sentence about a waiting change is read whole, so it wraps, two lines to the row. */}
+        <span className={queued ? "text-pretty leading-4" : "truncate"}>
+          {words}
           {pct !== undefined && `, ${pct}%`}
           {queued && ". Your change will show when the render finishes."}
         </span>

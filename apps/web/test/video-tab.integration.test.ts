@@ -121,6 +121,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     }
   }
 
+  test("a panel too short for the least picture scrolls, with room under the buttons", async () => {
+    const page = await open("16x9", "t2", [1280, 520]);
+    await page.until(`document.querySelector("#review-panel video")?.readyState >= 1`);
+    await dockShows(page, "Timeline");
+    await page.until(`document.querySelector("#dock").offsetHeight >= 170`);
+    const { scroll } = await fit(page, "#review-panel");
+    expect(scroll).toBeGreaterThan(0);
+    await page.eval(
+      `(() => { const t = document.querySelector('#review-panel section[aria-label="Video"]'); t.scrollTop = t.scrollHeight; })()`,
+    );
+    const { past } = await fit(page, "#review-panel");
+    expect(past).toBeLessThanOrEqual(-8);
+    expect((await measure(page, "#review-panel")).box[1]).toBeGreaterThan(60);
+  }, 30_000);
+
   test("a video with nothing but clips has one line where the empty rows were", async () => {
     // The fake's t5 is a rough cut: no text, overlay or sound.
     const page = await open("16x9", "t5", NARROW);

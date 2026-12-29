@@ -33,8 +33,10 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
       )}
     >
       {/* As tall as the panel, so the picture gives way to what's under it and nothing scrolls. Under
-          1024 px the timeline is under it too, and the panel scrolls. */}
-      <div className="flex min-w-0 flex-col gap-2 p-4 lg:h-[100cqh]">
+          1024 px the timeline is under it too, and the panel scrolls. In one too short even for the
+          least picture it scrolls as well, so the room at the foot is an item of its own: padding
+          would be scrolled over. A short one has thinner edges, for a larger picture. */}
+      <div className="flex min-w-0 flex-col gap-2 p-4 lg:h-[100cqh] lg:pb-0 lg:after:h-2 lg:after:shrink-0 lg:after:content-[''] lg:[@container(max-height:24rem)]:px-2 lg:[@container(max-height:24rem)]:pt-2 lg:[@container(max-height:24rem)]:after:h-px">
         <p role="status" className="sr-only">
           {said}
         </p>
@@ -132,18 +134,24 @@ function EditorTrouble() {
 function Loading(props: { wide: boolean }) {
   return (
     <div aria-hidden className="contents">
-      <div
-        className="skeleton skeleton-dark min-h-24 rounded-lg max-lg:max-h-[min(50vh,28rem)]"
-        style={{ flexBasis: tall(16 / 9) }}
-      />
-      <div className="skeleton my-2.5 h-1 shrink-0 rounded-full" />
-      <div className="flex h-7 shrink-0 items-center gap-2 max-lg:h-10 pointer-coarse:h-10">
-        <div className="skeleton size-7 rounded-md" />
-        <div className="skeleton h-3 w-20 rounded-full" />
-        <div className="skeleton ml-auto h-7 w-28 rounded-md" />
+      <div data-loading-frame className="flex min-h-40 flex-col">
+        <div
+          className="skeleton skeleton-dark min-h-0 rounded-lg max-lg:max-h-[min(50vh,28rem)]"
+          style={{ flexBasis: tall(16 / 9) }}
+        />
+        <div className="flex h-6 shrink-0 items-center max-lg:h-10 pointer-coarse:h-10">
+          <div className="skeleton h-1 w-full rounded-full" />
+        </div>
+        <div className="flex h-7 shrink-0 items-center gap-2 max-lg:h-10 pointer-coarse:h-10">
+          <div className="skeleton size-7 rounded-md" />
+          <div className="skeleton h-3 w-20 rounded-full" />
+          <div className="skeleton ml-auto h-7 w-28 rounded-md" />
+        </div>
       </div>
       <div className="flex h-8 shrink-0 items-center gap-2 max-lg:h-10 pointer-coarse:h-10 @max-[440px]:h-17 @max-[440px]:max-lg:h-21 @max-[440px]:pointer-coarse:h-21 @max-[440px]:flex-wrap">
-        <div className="skeleton h-3 w-24 rounded-full @max-[440px]:mr-auto" />
+        <div className="@max-[440px]:w-full">
+          <div className="skeleton h-3 w-24 rounded-full" />
+        </div>
         <div className="skeleton ml-auto h-8 w-28 rounded-md @max-[440px]:ml-0" />
         <div className="skeleton h-8 w-32 rounded-md" />
       </div>

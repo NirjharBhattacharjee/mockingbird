@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { emptied, kindSaid } from "@/lib/video";
 import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
-import { Controls, keptSpeed, playerKeys, playOrPause } from "./controls";
+import { Controls, fullScreen, keptSpeed, playerKeys, playOrPause } from "./controls";
 import { Graded } from "./graded";
 import { type Hand, Picture } from "./picture";
 import { Making, RenderRow } from "./render-row";
@@ -69,9 +69,17 @@ export function Player(props: {
     state.rendering?.full && (() => void w.t.stopRender(thread.id).catch(() => undefined));
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
+  // Nor may its last frame's time be taken for the new one's.
+  const following = useRef(0);
   const playingKey = shown && shown.url + shown.name;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
-  useEffect(() => () => viewer.set({ playing: false, rate: keptSpeed() }), [playingKey]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(following.current);
+      viewer.set({ playing: false, rate: keptSpeed() });
+    },
+    [playingKey],
+  );
 
   const start = (whole: boolean) => {
     setFull(whole);
@@ -96,7 +104,7 @@ export function Player(props: {
         size="sm"
         data-make
         variant={shown ? "outline" : "secondary"}
-        className="max-lg:h-10 pointer-coarse:h-10 @max-xl:px-2"
+        className="max-lg:h-10 pointer-coarse:h-10 @max-xl:px-2 @max-lg:px-1.5"
         disabled={working || !!making}
         title={working ? "Wait for the agent to finish." : undefined}
         onClick={() => start(whole)}
@@ -163,10 +171,12 @@ export function Player(props: {
     );
   }
 
-  // Follows the playhead every frame while playing; timeupdate alone moves it in jumps.
+  // Follows the playhead every frame while playing; timeupdate alone moves it in jumps. Paused and
+  // played again within a frame, it's still followed once.
   const follow = (v: HTMLVideoElement) => {
+    cancelAnimationFrame(following.current);
     props.onTime(v.currentTime);
-    if (!v.paused) requestAnimationFrame(() => follow(v));
+    if (!v.paused) following.current = requestAnimationFrame(() => follow(v));
   };
 
   const key = shown.url + shown.name;
@@ -177,7 +187,7 @@ export function Player(props: {
         ref={frame}
         data-frame
         className="flex min-h-40 flex-col bg-background [&:fullscreen]:gap-1 [&:fullscreen]:p-4"
-        onKeyDown={(e) => playerKeys(e, props.player.current)}
+        onKeyDown={(e) => playerKeys(e, props.player.current, of?.fps)}
       >
         <Stage ratio={ratio(shape) ?? 16 / 9}>
           {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
@@ -191,7 +201,12 @@ export function Player(props: {
             aria-label={kindSaid(shown) === "Final" ? "Final video" : kindSaid(shown)}
             className="block size-full object-contain outline-none"
             onClick={(e) => !held && playOrPause(e.currentTarget)}
-            onError={() => setBroken(key)}
+            onDoubleClick={() => fullScreen(frame.current)}
+            onError={(e) => {
+              setBroken(key);
+              // One that breaks part way still counts as playing, until it's paused.
+              e.currentTarget.pause();
+            }}
             onLoadedMetadata={(e) => {
               setBroken(undefined);
               const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
