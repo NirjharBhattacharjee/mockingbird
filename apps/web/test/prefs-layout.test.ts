@@ -1,6 +1,15 @@
 import { beforeEach, expect, test } from "bun:test";
-import { DOCK, INITIAL, layoutOf, savedLayout, saveLayout } from "../src/lib/layout.ts";
-import { loadPrefs, resetPrefs, SAVE_AFTER } from "../src/lib/prefs.ts";
+import {
+  DOCK,
+  INITIAL,
+  type Layout,
+  layoutOf,
+  savedLayout,
+  saveLayout,
+  settleOld,
+} from "../src/lib/layout.ts";
+import { getPref, loadPrefs, resetPrefs, SAVE_AFTER, setPref } from "../src/lib/prefs.ts";
+import { keepChat } from "../src/lib/surfaces.ts";
 
 /** Two windows keep one layout between them: each saves the fields it changed, not its whole copy. */
 
@@ -75,4 +84,46 @@ test("tabs saved while they could be opened and closed are read, and never writt
   await later(SAVE_AFTER + 50);
   // A window with the older page still has its own list, and an id it can look for in it.
   expect(held).toEqual({ "layout.tabs": was, "layout.picked": "library" });
+});
+
+/** Shows `chat` in `project`, as picking it from the Side chat tab's menu does. */
+const show = (l: Layout, project: string, chat: string) => {
+  const next = { ...l, ...keepChat(l, project, chat) };
+  saveLayout(l, next);
+  return next;
+};
+
+test("the side chat an older page had open doesn't come back over one picked since", () => {
+  const tabs = [
+    { kind: "chat", id: "c1", project: "p1" },
+    { kind: "review", id: "review" },
+  ];
+  // Picked by its id, or with nothing picked the first of the list.
+  for (const picked of ["c1", undefined]) {
+    resetPrefs();
+    setPref("layout.tabs", tabs);
+    if (picked) setPref("layout.picked", picked);
+    const first = savedLayout();
+    expect([first.picked, first.chats]).toEqual(["chat", { p1: "c1" }]);
+    settleOld(first);
+    show(first, "p1", "c2");
+    const again = savedLayout();
+    expect([again.picked, again.chats]).toEqual(["chat", { p1: "c2" }]);
+    // The older page still has its list, and what this one saved is left alone from then on.
+    expect(getPref("layout.tabs")).toEqual(tabs);
+    settleOld(first);
+    expect(savedLayout().chats).toEqual({ p1: "c2" });
+  }
+});
+
+test("two windows on two projects each keep the side chat they show", () => {
+  const start = show(savedLayout(), "p3", "old");
+  const [one, two] = [start, start];
+  show(one, "p1", "a");
+  // The second window read the settings before the first changed them.
+  show(two, "p2", "b");
+  expect(savedLayout().chats).toEqual({ p3: "old", p1: "a", p2: "b" });
+  // On the same project, the last one picked is kept.
+  show(two, "p1", "c");
+  expect(savedLayout().chats).toMatchObject({ p1: "c" });
 });

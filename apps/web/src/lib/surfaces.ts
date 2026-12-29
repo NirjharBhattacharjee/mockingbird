@@ -60,6 +60,25 @@ export function keepChat(s: Pick<Surfaces, "chats">, project: string, chat: stri
   return { chats: Object.fromEntries([...rest.slice(1 - KEPT), [project, chat]]) };
 }
 
+/** The side chats kept in `saved`, which can be anything. */
+export const chatsIn = (saved: unknown): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {}).filter(
+      ([, id]) => typeof id === "string",
+    ),
+  );
+
+/**
+ * What this window changed between `was` and `next`, on top of what's `saved` now: another
+ * window may have kept a chat of another project since this one read them.
+ */
+export function mergeChats(was: Surfaces["chats"], next: Surfaces["chats"], saved: unknown) {
+  let s = { chats: chatsIn(saved) };
+  for (const [project, chat] of Object.entries(next))
+    if (was[project] !== chat) s = keepChat(s, project, chat);
+  return s.chats;
+}
+
 /** Picks the Side chat tab, on `chat`. */
 export const openChat = (s: Surfaces, project: string, chat: string): Partial<Surfaces> => ({
   ...openTab("chat"),
@@ -104,13 +123,7 @@ export function surfacesOf(
       : typeof saved.picked === "string"
         ? (tabs.find((t) => t.id === saved.picked) ?? { kind: saved.picked as Kind, id: "" })
         : tabs[0];
-  const chats = Object.fromEntries(
-    Object.entries(
-      saved.chats && typeof saved.chats === "object" && !Array.isArray(saved.chats)
-        ? saved.chats
-        : {},
-    ).filter(([, id]) => typeof id === "string"),
-  );
+  const chats = chatsIn(saved.chats);
   return {
     picked: picked && KINDS.includes(picked.kind) ? picked.kind : "video",
     // Until #664 a chat's tab was `chat:` and its project's id, which names no chat.

@@ -385,6 +385,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
     await page.until(`${PICKED} === "Side chat"`);
     expect(await page.eval<string[]>(TABS)).toHaveLength(4);
+    // Saved as this page says it, so the next one picked isn't undone by a reload.
+    await page.until(`(() => {
+      const kept = JSON.parse(localStorage.getItem("mockingbird:prefs"));
+      return kept["layout.picked"] === "chat" && kept["layout.chats"].p1 === "c9";
+    })()`);
     // That chat is gone, and there's no other.
     await page.until(
       `document.querySelector("#side-chat").innerText.includes("No side chats yet")`,

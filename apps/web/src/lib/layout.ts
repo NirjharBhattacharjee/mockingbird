@@ -9,7 +9,7 @@ import {
 } from "react";
 import { overlayOpen } from "./keys";
 import { getPref, setPref } from "./prefs";
-import { type Kind, type Surfaces, surfacesOf, toggleDock } from "./surfaces";
+import { KINDS, type Kind, mergeChats, type Surfaces, surfacesOf, toggleDock } from "./surfaces";
 
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
@@ -113,24 +113,32 @@ export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   });
 }
 
-/** Saves what differs between two layouts, field by field. */
+/** Saves what differs between two layouts, field by field, and of the side chats one by one. */
 export function saveLayout(was: Layout, next: Layout): void {
   for (const k of Object.keys(next) as (keyof Layout)[]) {
-    if (next[k] !== was[k]) setPref(`layout.${k}`, next[k]);
+    if (next[k] === was[k]) continue;
+    const chats = k === "chats" && mergeChats(was.chats, next.chats, getPref("layout.chats"));
+    setPref(`layout.${k}`, chats || next[k]);
   }
+}
+
+/**
+ * Saves the tab, the side chat and the dock an older page left, as `l` has read them, in the
+ * shape they have now. Once: read again next time, they'd pick that tab, or that chat, over one
+ * picked since. The older page's own list, `tabs`, stays as it is.
+ */
+export function settleOld(l: Layout): void {
+  const listed = getPref("layout.tabs") !== undefined;
+  const picked = KINDS.includes(getPref("layout.picked") as Kind);
+  if (typeof getPref("layout.docked") !== "object" && !(listed && !picked)) return;
+  for (const k of ["picked", "chats", "docked"] as const) setPref(`layout.${k}`, l[k]);
 }
 
 /** The page's panel sizes and what's open, kept between visits. */
 export function useLayout() {
   const [layout, setLayout] = useState(savedLayout);
-  // What an older dock showed goes to the side panel once: read again next time, it would pick
-  // Video over a tab picked since.
   const first = useRef(layout);
-  useEffect(() => {
-    if (typeof getPref("layout.docked") !== "object") return;
-    for (const k of ["picked", "chats", "docked"] as const)
-      setPref(`layout.${k}`, first.current[k]);
-  }, []);
+  useEffect(() => settleOld(first.current), []);
   const set = useCallback((to: Partial<Layout> | ((l: Layout) => Partial<Layout>)) => {
     setLayout((l) => {
       const next = { ...l, ...(typeof to === "function" ? to(l) : to) };
