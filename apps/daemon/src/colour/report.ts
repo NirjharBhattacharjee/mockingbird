@@ -1,9 +1,11 @@
 /** A match's metrics in words (docs/COLOUR.md §9): what to read to decide whether to adjust. */
-import { GRADE_DEFAULTS, type Metrics, ZONES } from "@mockingbird/grade";
+import { correction, GRADE_DEFAULTS, type Metrics, ZONES } from "@mockingbird/grade";
 import {
   type FilmRead,
   pickFaces,
+  pool,
   readFilm,
+  readTones,
   sameLight,
   type Tones,
 } from "@mockingbird/grade/film-read";
@@ -12,6 +14,7 @@ import { gradeAll } from "@mockingbird/grade/solve";
 import { MANY } from "../inspect/samples.ts";
 import type { Graded, Scene } from "./grade.ts";
 import type { Order } from "./project.ts";
+import type { Seen } from "./see.ts";
 
 /** A delta of Oklab a, b or L as "0.02 redder", or nothing when it's under 0.005. */
 const by = (v: number, plus: string, minus: string) =>
@@ -86,9 +89,26 @@ function lightWords({ before, took, light, shots }: Scene): string {
   }${said}`;
 }
 
+/**
+ * How some clips read together through settings of their own, before `now`, the same clips with
+ * what a call said of their camera. Whose pixels are a face's is read off `now`: in a deep cast
+ * a face hasn't the colour of one.
+ */
+export function tonesBefore(clips: Seen[], now: Seen[]): Tones {
+  const [was, is] = [clips, now].map((all) =>
+    pool(all.map(({ px, base }) => ({ ...px, rgb: gradeAll(px.rgb, correction(base)) }))),
+  ) as [Seen["px"], Seen["px"]];
+  return readTones(was.rgb, was, pickFaces(is.rgb, is));
+}
+
+/** Skin's hue, chroma and luma in words. A red a hair past magenta is 0, not -0. */
+export const skinWords = ({ hue, chroma, luma }: NonNullable<Tones["skin"]>) =>
+  `${Math.round(hue) || 0}° ${chroma.toFixed(3)} ${luma.toFixed(2)}`;
+
 /** What a scene's grade measured and did (docs/COLOUR_FILM.md). `asked` is what the call asked for. */
 export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera">) {
-  const { before, after, strength } = scene;
+  const { after, strength } = scene;
+  const before = scene.was ?? scene.before;
   const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
   const doubts = doubtsOf(scene, asked);
   return {
@@ -98,11 +118,7 @@ export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera"
     colour: both((r) => r.chroma.toFixed(3)),
     ...(before.skin?.face && after.skin
       ? {
-          faces: both(({ skin }) =>
-            skin
-              ? `${skin.hue.toFixed(0)}° ${skin.chroma.toFixed(3)} ${skin.luma.toFixed(2)}`
-              : "none",
-          ),
+          faces: both(({ skin }) => (skin ? skinWords(skin) : "none")),
         }
       : {}),
     ...(doubts.length ? { doubts } : {}),
@@ -111,7 +127,7 @@ export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera"
 
 /** What only somebody who sees the picture can settle, and what to do about it. */
 function doubtsOf(
-  { before, after, took, shots, light }: Scene,
+  { before, was: came = before, after, took, shots, light }: Scene,
   { relight, camera }: Pick<Order, "relight" | "camera">,
 ): string[] {
   const out: string[] = [];
@@ -153,9 +169,9 @@ function doubtsOf(
       } A day shot too dark wants \`exposure\`, in stops, on these clips. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
     );
   const face = after.skin?.face ? after.skin : undefined;
-  if (face && before.skin && before.skin.luma > 0.78)
+  if (face && came.skin && came.skin.luma > 0.78)
     out.push(
-      `The faces came in burnt (luma ${before.skin.luma.toFixed(2)}): what's white in them has no colour left to bring back.`,
+      `The faces came in burnt (luma ${came.skin.luma.toFixed(2)}): what's white in them has no colour left to bring back.`,
     );
   if (face && relight === undefined && face.luma < 0.3 && (after.q[5] as number) > 0.6)
     out.push(

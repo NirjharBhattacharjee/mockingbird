@@ -181,6 +181,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     expect(of(file, "c1")).not.toHaveProperty("exposure");
   }, 60_000);
 
+  test("before is the clip as the call found it, as the sheet has it, and not with its cast and exposure in", async () => {
+    const file = projectOf("before", [{ path: blue }, { path: blue, from: 1, to: 2 }]);
+    const scenes = async (args: object) => (await grade({ project: file, ...args })).scenes;
+    const tones = (s: Record<string, string>) =>
+      [s.tone, s.colour].map((v) => v?.split(" > ")[0]) as [string, string];
+    const [came] = await scenes({});
+    const told = { clips: ["c1", "c2"], cast: { blue: 0.7 }, exposure: 0.8 };
+    const [once] = await scenes(told);
+    expect(tones(once)).toEqual(tones(came));
+    expect(Number(tones(came)[1])).toBeGreaterThan(0.02);
+    // They're the clip's own by the next call, which finds it a neutral grey and lit.
+    const [again] = await scenes(told);
+    expect(Number(tones(again)[1])).toBeLessThan(0.6 * Number(tones(came)[1]));
+    expect(Number(tones(again)[0].split(" ")[1])).toBeGreaterThan(
+      Number(tones(came)[0].split(" ")[1]) + 0.1,
+    );
+  }, 60_000);
+
   test("a window alone in a place leaves the grades there as they are", async () => {
     const file = projectOf("window", [{ path: room }, { path: blue }]);
     await grade({ project: file });

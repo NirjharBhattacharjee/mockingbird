@@ -16,7 +16,7 @@ import {
   forPeople,
   saidOf,
 } from "@mockingbird/grade/film";
-import { pool, sameLight } from "@mockingbird/grade/film-read";
+import { pool, sameLight, type Tones } from "@mockingbird/grade/film-read";
 import { FaceFinder } from "@mockingbird/matte/faces";
 import { callSignal } from "@mockingbird/motion/children";
 import { inBatches } from "../render/batch.ts";
@@ -43,6 +43,8 @@ export type Scene = Omit<FilmResult, "grade"> & {
   strength: number;
   light: FilmLight;
   shots: Graded[];
+  /** How they read before the call said anything of their camera: `before` has its `cast` and `exposure` in it. */
+  was?: Tones;
 };
 
 /** One for the process, loaded when it's first needed. It holds about 75 MB. */

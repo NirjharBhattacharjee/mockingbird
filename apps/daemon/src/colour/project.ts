@@ -23,7 +23,7 @@ import {
   type Scene,
   seeAll,
 } from "./grade.ts";
-import { APART, apartWords, NUMBERS, sceneWords } from "./report.ts";
+import { APART, apartWords, NUMBERS, sceneWords, tonesBefore } from "./report.ts";
 import type { Seen, Shot } from "./see.ts";
 import { sheets } from "./sheet.ts";
 import { isWindow, windowOn } from "./window.ts";
@@ -105,6 +105,13 @@ async function gradeSome(some: Seen[], order: Order, place: boolean): Promise<Do
   const scenes = onlyLight(order)
     ? undefined
     : await gradeAll(seen, { ...how, film: film as Film | undefined }, place);
+  // What the call says of a camera is its doing too: before it is as the sheet has it.
+  if (camera)
+    for (const scene of scenes ?? [])
+      scene.was = tonesBefore(
+        scene.shots.map(({ id }) => some.find((s) => s.id === id) as Seen),
+        scene.shots,
+      );
   const graded = scenes
     ? scenes.flatMap((s) => s.shots)
     : seen.map((s): Graded => ({ ...s, grade: s.base }));

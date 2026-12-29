@@ -10,7 +10,7 @@ import type { V3 } from "@mockingbird/grade/inputs";
 import { random } from "@mockingbird/grade/stats";
 import { gradeAll, type Scene } from "../src/colour/grade.ts";
 import { orderOf, placesOf } from "../src/colour/places.ts";
-import { apartWords, sceneWords } from "../src/colour/report.ts";
+import { apartWords, sceneWords, skinWords } from "../src/colour/report.ts";
 import type { Seen } from "../src/colour/see.ts";
 import { colourTools } from "../src/colour/tools.ts";
 
@@ -123,6 +123,12 @@ test("the light line says what was taken out as the camera's, and where", async 
   expect(light).toContain("(`cast`)");
   const [right] = await place([clip("c1", "a")], { cast: {}, film: "crisp" });
   expect(sceneWords(right as Scene, {}).light).toContain("taken out: nothing; now reads neutral");
+});
+
+test("a face's hue is never minus nothing", () => {
+  const skin = { rgb: [0.4, 0.4, 0.4] as V3, chroma: 0.026, luma: 0.39, face: 0.3 };
+  expect(skinWords({ ...skin, hue: -0.3 })).toBe("0° 0.026 0.39");
+  expect(skinWords({ ...skin, hue: -12.4 })).toBe("-12° 0.026 0.39");
 });
 
 test("a dark picture names both answers, until its exposure is said", async () => {
