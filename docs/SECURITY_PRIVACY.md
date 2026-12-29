@@ -78,7 +78,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, held to 512 MB |
 | Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB |
 | Baked grades: a settled grade's colour as a `.cube` LUT, no picture (one a control is moving through isn't kept) | Low | `~/.mockingbird/cache/grades/` | yes, held to 256 MB |
-| Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
+| Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp, or the workspace starts with them 30 days old |
 | A versioned project's history: every saved state of its project files, pages, styles, the small files beside a project file (a look, a graphic's source) and the pictures and other files its pages show, up to 5 MB each, never footage or a hidden file | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
@@ -410,7 +410,8 @@ flowchart LR
 
 1. **The agent sees what it asks for.** A transcript of a private recording
    goes to a cloud model if the agent uses one. Local-model agents avoid it.
-2. **Stills sit in temp folders** until macOS clears them.
+2. **Stills sit in temp folders** until macOS clears them, or the workspace
+   starts with them 30 days old.
 3. **Backups** (Time Machine, sync tools) copy `data.db` and renders like any
    other file.
 4. **`models pull` tells the host** (Hugging Face, GitHub, Google for Chrome) which file you
