@@ -249,6 +249,22 @@ export async function still(
   return file;
 }
 
+/**
+ * The still `make` takes of the file `find` gives. A file can go between the two (#1375), so with no
+ * picture it's looked for again, which refuses it as it does one that was gone from the start.
+ */
+export async function stillFrom(
+  find: () => string,
+  make: (real: string) => Promise<string | undefined>,
+): Promise<string | undefined> {
+  const jpg = await make(find()).catch((error) => {
+    find();
+    throw error;
+  });
+  if (!jpg) find();
+  return jpg;
+}
+
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 async function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);

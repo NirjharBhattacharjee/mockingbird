@@ -170,7 +170,8 @@ test("the page is told what a keep leaves, and which clip was made again", async
   expect(made.against).toEqual([{ text: '"videos/Film/title.mp4" made again', kind: "changed" }]);
   await post(`/api/threads/${two.id}/keep`, {});
   expect((await video(two.id)).current).toBe(true);
-}, 20_000);
+  // 9 to 14 s on GitHub's Windows, and more on a slow one.
+}, 60_000);
 
 test("the page is told when a clip made again replaces another thread's (#1168)", async () => {
   const { post, video, folder, make } = await shots();
