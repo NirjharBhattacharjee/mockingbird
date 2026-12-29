@@ -17,8 +17,9 @@ const files: Record<string, { size: string; pix: string; transfer?: string }> = 
   hdr: { size: UHD, pix: "yuv420p10le", transfer: "arib-std-b67" },
   // A graphic in ProRes 4444.
   graphic: { size: HD, pix: "yuva444p12le" },
-  sticker: { size: "64x64", pix: "rgba" },
-  photo: { size: "4032x3024", pix: "rgb24" },
+  "sticker.png": { size: "64x64", pix: "rgba" },
+  // 12 megapixels.
+  "photo.png": { size: "4032x3024", pix: "rgb24" },
 };
 /** The room on an 8-core computer with `gb` of memory. */
 const on = (gb: number, size = HD) => {
@@ -79,10 +80,12 @@ describe("the clips in a pass (#1356)", () => {
     const laid = (n: number, path: string, box?: Over["box"]) =>
       Array.from({ length: n }, () => ({ from: 0, to: 4, path, box }));
     near("graphics", hd.needs(cut(4, "hd"), laid(3, "graphic")), 1437);
-    const small = laid(20, "sticker", { w: 0.05, h: 0.09 });
+    const small = laid(20, "sticker.png", { w: 0.05, h: 0.09 });
     near("small stickers", hd.needs(cut(4, "hd"), small), 665);
-    near("a photo", hd.needs(cut(4, "hd"), laid(1, "photo")), 1158);
-    near("two that move", hd.needs(cut(4, "hd"), laid(2, "photo")), 1820);
+    // Read once, however long it shows (#1376). Moving, it's brought to size again for each frame.
+    near("a photo", hd.needs(cut(4, "hd"), laid(1, "photo.png")), 650, 1.55);
+    near("two that move", hd.needs(cut(4, "hd"), laid(2, "photo.png")), 842);
+    near("eight that move", hd.needs(cut(4, "hd"), laid(8, "photo.png")), 1471);
     // Several effects on a clip are about as much as the heaviest.
     const crop = { name: "crop", left: 0.1 };
     const more = [{ name: "sharpen" }, ...colour, crop, { name: "vignette" }];

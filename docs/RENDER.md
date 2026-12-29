@@ -43,7 +43,7 @@ takes, from the width times height of each picture:
 |---|---|
 | Any pass | 200 MB, and 90 bytes a pixel of the finished picture, and 12 more for each core up to 16 |
 | HDR in it | 64 bytes a pixel of the biggest HDR source |
-| Each clip and insert | 28 bytes a pixel of its source, 44 for a photo, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; twice that for a clip that comes in with a transition, and 8 more for one that `moves` |
+| Each clip and insert | 28 bytes a pixel of its source, 44 in RGB, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; twice that for a clip that comes in with a transition, and 8 more for one that `moves`. A photo is read once, so it's 4, or 8 in 16-bit |
 | A clip's effects, an insert, an adjustment layer | 48 bytes a pixel of what it's drawn on (an insert's box), and 28 for each mask; nothing for `vignette`, `sharpen`, `crop`, `freeze`, `stabilize`, `blur` without one |
 | A `grade` | 12 bytes a pixel, and for its finishing `sharpen` 24, `vignette` 36, `halation` 52, `diffusion` 64, `bloom` 84, `grain` 88 |
 | `reverse` | 1.6 bytes a pixel for each frame it plays; twice that with a mask or on a layer |
@@ -64,11 +64,14 @@ the high side of what was measured on an M3 with 8 cores, by up to 1.5 times:
 | 4 clips and 3 inserts | 1,630 | HDR, 3 clips graded | 3,865 |
 | 4 clips and 3 graphics in ProRes 4444 | 1,437 | HDR, 2 clips, 5 effects each | 3,051 |
 | 4 clips and 20 stickers in small boxes | 665 | HDR, 1 clip with grain, halation and a vignette | 3,517 |
-| 4 clips and a photo of 12 megapixels | 1,158 | HDR, 14 clips, before | 5,036 |
+| 4 clips and a photo of 12 megapixels | 650 | HDR, 14 clips, before | 5,036 |
 | 8 clips with grain, halation and a vignette | 3,540 | the same, in parts | 3,720 |
 | 4 clips with all six finishings | 3,520 | | |
 
 A draft, clips of a second and footage that's quick to decode can take half of the sum.
+A photo laid over the video is read and brought to size once, then repeated in the graph (`loop`).
+Read again for each frame, as ffmpeg's `-loop 1` does, that one took 1,158 MB, and four in a row
+2,586 MB and 5.0 s where they take 700 MB and 2.5 s now, with the same frames (#1376).
 Decoded in software, as where there's no hardware decoder, 4 clips of 4K HEVC took 2,559 MB and
 3 of HDR 2,675.
 

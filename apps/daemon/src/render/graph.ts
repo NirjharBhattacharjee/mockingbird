@@ -7,10 +7,14 @@ import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened, padded } from "./camera.ts";
 import { alike } from "./clip-sound.ts";
+import type { Read } from "./insert.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
 import { chainSounds, clipSound } from "./sound-graph.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
+
+/** What an insert's file says of how to read it. */
+type Picture = Pick<Read, "sdr" | "still" | "clear" | "rgb">;
 
 /** The captions file's name in render's temp folder. */
 export const CAPTIONS = "captions.srt";
@@ -54,7 +58,7 @@ export function renderGraph(
     burn?: boolean;
     captionsY?: number;
     overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean; top?: number })[];
-    inserts?: (Omit<Cue, "text"> & Look & { sdr?: string; clear?: boolean; rgb?: boolean })[];
+    inserts?: (Omit<Cue, "text"> & Look & Picture)[];
     /** Adjustment layers: effects on everything under the text for a stretch (#198). */
     adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
     sounds?: Sound[];
@@ -161,10 +165,8 @@ export function renderGraph(
     top?: number;
     input: number;
     kind: string;
-    sdr?: string;
-    clear?: boolean;
-    rgb?: boolean;
-  } & Look;
+  } & Look &
+    Picture;
   const layers: Layer[] = [
     ...inserts.map((cue, i) => ({
       ...cue,
@@ -210,12 +212,20 @@ export function renderGraph(
     const skip = Math.round((trimmed - drawnFrom - 1e-3) * 1e6) / 1e6;
     // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
     const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${num(end - start + 1 / fps)},setpts=PTS-STARTPTS,fps=${fps}`;
+    // A still is read and brought to size once, then repeated: read again for each frame, a photo of
+    // 12 megapixels took eight times the memory (#1376).
+    const sized = (to: string) => {
+      const filled = `${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, to)}`;
+      return `[${input}:v]${sdr}${layer.still ? `${filled},loop=-1:1,${cut}` : `${cut},${filled}`}`;
+    };
     // Its first frame lands at `start`, and once it runs out the picture underneath shows again.
     // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
     const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
     if (!box && !blend && !effects.length && !moves?.length) {
-      const shaped = `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
-      return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
+      return [
+        `${sized(out)},setsar=1,${placed}[i${i}]`,
+        `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
+      ];
     }
     // A box is a picture in the picture: the insert filled to the box, laid at its corner.
     const shape = box ? `${evenSize(box.w * W)}x${evenSize(box.h * H)}` : out;
@@ -225,7 +235,7 @@ export function renderGraph(
       : "";
     const blended = blend && blend !== "normal";
     const steps = [
-      `[${input}:v]${sdr}${cut},${SQUARE},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
+      `${sized(shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(
         effects,
         `[ib${i}]`,
