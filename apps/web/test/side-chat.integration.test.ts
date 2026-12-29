@@ -434,8 +434,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.until(
         `${CHAT} === "Ask me" && ${PANEL}.innerText.includes("Go ahead with Ask me?")`,
       );
-      expect(await page.eval<string>("document.activeElement.id")).toBe("side-tab-chat");
-      expect(await page.eval<boolean>(marked)).toBe(false);
+      await page.until(`document.activeElement.id === "side-tab-chat"`);
+      await page.until(`!${marked}`);
       await page.click("Second film", "#sidebar li button");
       await page.until(openIn("Second film"));
       await page.until(marked);
