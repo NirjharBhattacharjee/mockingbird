@@ -11,7 +11,7 @@ import type { Grid } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
-import { asOneClip, CLIPS_PER_PASS, sameSound, together } from "./batch.ts";
+import { asOneClip, type Fits, fewEnough, sameSound, together } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
@@ -23,6 +23,7 @@ import { outputFor } from "./output.ts";
 import { pieceRuns, readHeld } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
+import { fewest } from "./room.ts";
 import { ffmpeg, graphFile } from "./run.ts";
 import { ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
@@ -41,6 +42,7 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * can't be drawn as pictures here, or a segment comes out the wrong length:
  * render's own way handles those. A segment of more clips than one ffmpeg
  * should open, all under one layer, has them joined in batches first (#901).
+ * `fits` says how many that is, by the computer's memory (#1356).
  */
 export async function segmented(
   path: string,
@@ -49,6 +51,8 @@ export async function segmented(
     progress?: Fraction;
     /** Where a clip's source has its frames, to cut it in pieces. */
     grid?: (c: Shaped) => Grid | undefined;
+    /** How many clips go in one ffmpeg: see `batches`. */
+    fits?: Fits;
     /** The captions' language (a Whisper code), for the shapes Han characters take. */
     language?: string;
     audio: boolean;
@@ -94,6 +98,7 @@ export async function segmented(
     language: spoken,
     progress: told,
     grid,
+    fits = fewEnough,
     only,
     check = misfit,
     again = false,
@@ -110,8 +115,8 @@ export async function segmented(
     given,
     fps,
     grid ?? (() => undefined),
-    (cs) => segments(cs, [...inserts, ...adjust], fps),
-    CLIPS_PER_PASS,
+    (cs) => segments(cs, [...inserts, ...adjust], fps, fits),
+    fewest(given, fits),
   );
   const runs = only
     ? all.filter(({ clips: [a, ...rest] }) => {
@@ -235,6 +240,7 @@ export async function segmented(
         const tracks = captionTracks(said, { dir, fps, height, y: captionsY });
         const last = first + part.length;
         const look = { audio, size, fps, split };
+        const covering = [...shown, ...adjusting].map((l) => ({ ...l, from: l.start, to: l.end }));
         // Too many for one ffmpeg, all under one layer: half of its progress is joining them.
         const one = await asOneClip(
           path,
@@ -243,6 +249,8 @@ export async function segmented(
           look,
           (s) => encoded(from / fps + s / 2),
           first,
+          fits,
+          covering,
         );
         const done = one ? frames / fps / 2 : 0;
         const args = [
@@ -266,10 +274,14 @@ export async function segmented(
           ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
           ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
         ];
-        await together(first, one ? first : last, () =>
-          ffmpeg(args, `render clips ${first + 1}-${last} of ${named}`, (s) =>
-            encoded(from / fps + done + (one ? s / 2 : s)),
-          ),
+        await together(
+          first,
+          last,
+          () =>
+            ffmpeg(args, `render clips ${first + 1}-${last} of ${named}`, (s) =>
+              encoded(from / fps + done + (one ? s / 2 : s)),
+            ),
+          !one && part.length > 1 && !fits(part),
         );
         if (one) rmSync(one.path, { force: true });
         const why = await check(tmp, frames, fps, heards.at(-1));

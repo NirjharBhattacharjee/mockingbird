@@ -17,6 +17,7 @@ import type { Effect } from "../effects/catalog.ts";
 import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { spokenLanguage } from "../runtime.ts";
+import type { Fits } from "./batch.ts";
 import { seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { alike, soundOf } from "./clip-sound.ts";
@@ -28,7 +29,7 @@ import { atLevel, onTime, type Sound, soundFiles } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
-import { ffmpeg, graphFile, spawn } from "./run.ts";
+import { ffmpeg, graphFile, ranOut, spawn, whyStopped } from "./run.ts";
 import { SMALL } from "./segmented.ts";
 import { lineCache } from "./segments.ts";
 import { soundGraph } from "./sound-graph.ts";
@@ -65,7 +66,8 @@ async function drawLines(
 /**
  * Everything drawn over `clips` and their sounds mixed, in one ffmpeg, or
  * the clips copied where they can be; then the loudness, the file and what
- * render says of it.
+ * render says of it. Undefined, with no file made, if they were `onlyCopied`
+ * and couldn't be.
  */
 export async function onePass(
   path: string,
@@ -92,6 +94,8 @@ export async function onePass(
     progress,
     bare,
     probes,
+    fits,
+    onlyCopied = false,
   }: {
     audio: boolean;
     size: string;
@@ -116,8 +120,12 @@ export async function onePass(
     bare: boolean;
     /** What each source is, by its path. */
     probes: Map<string, Awaited<ReturnType<typeof probe>>>;
+    /** How many of the pieces beside the copied ones are encoded at once: see `batches`. */
+    fits?: Fits;
+    /** The clips are too much for one ffmpeg to encode, so they're copied or left (#1356). */
+    onlyCopied?: boolean;
   },
-): Promise<string> {
+): Promise<string | undefined> {
   const timed = await onTime(given);
   const text = captions?.trim();
   const cues = text ? parseSrt(text) : [];
@@ -190,7 +198,8 @@ export async function onePass(
     const unlevelled = join(dir, "unlevelled.mkv");
     // Nothing drawn over the picture, no split, and every clip played as it
     // was recorded: the stretches already in the output's codec, size and rate
-    // can be copied (#166). If copying fails, the whole picture is encoded.
+    // can be copied (#166). If copying fails, the whole picture is encoded, but not if the
+    // memory ran out: that takes more of it (#1356).
     const copied =
       bare &&
       (await copyRender(path, clips, dir, unlevelled, {
@@ -200,7 +209,12 @@ export async function onePass(
         sounds,
         probes,
         gain,
-      }).catch(() => false));
+        fits,
+      }).catch((error) => {
+        if (ranOut(error)) throw error;
+        return false;
+      }));
+    if (!copied && onlyCopied) return undefined;
     if (!copied) {
       const proc = spawn(
         [
@@ -232,9 +246,7 @@ export async function onePass(
       const length = framesOf(clips) / fps;
       await outTimes(proc.stdout, (s) => progress?.((s / length) * ENCODING));
       if ((await proc.exited) !== 0) {
-        throw new Error(
-          `ffmpeg couldn't render ${target}: ${(await new Response(proc.stderr).text()).trim()}`,
-        );
+        throw new Error(`ffmpeg couldn't render ${target}: ${await whyStopped(proc)}`);
       }
     }
     const loud = hasSound ? levelledNote(await level(unlevelled, target, undefined, loudness)) : "";

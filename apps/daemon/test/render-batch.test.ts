@@ -25,7 +25,9 @@ const N = CLIPS_PER_PASS;
 /** `n` clips, those at `joined` coming in with a transition. */
 const cut = (n: number, joined: (i: number) => boolean = () => false) =>
   Array.from({ length: n }, (_, i) =>
-    joined(i) ? { transition: { type: "fade", duration: 0.1 } } : {},
+    joined(i)
+      ? { from: 0, to: 1, transition: { type: "fade", duration: 0.1 } }
+      : { from: 0, to: 1 },
   );
 
 test("batches without transitions are as many clips as one pass opens", () => {
@@ -70,7 +72,7 @@ test("that many in one pass are refused by name only when the computer hasn't th
     "Error while opening decoder: Resource temporarily unavailable",
     "Error opening input: Too many open files",
     "Error reinitializing filters! Cannot allocate memory",
-    "it was stopped (SIGKILL)",
+    "it was stopped, most likely because this computer ran out of memory.",
   ]) {
     await expect(together(5, N + 20, fails(said))).rejects.toThrow(
       `Clips 6 to ${N + 20} are all joined by transitions, ${N + 15} in a row, and this computer hasn't the memory or open files to render that many at once. Take the transition off at least one of them.`,
@@ -78,5 +80,9 @@ test("that many in one pass are refused by name only when the computer hasn't th
     // The same from a pass that isn't too long, or anything else wrong, is ffmpeg's to say.
     await expect(together(0, N, fails(said))).rejects.toThrow("ffmpeg couldn't render");
   }
+  // Fewer can be more than there's memory for (#1356).
+  await expect(together(5, 9, fails("Cannot allocate memory"), true)).rejects.toThrow(
+    "Clips 6 to 9 are all joined by transitions, 4 in a row",
+  );
   await expect(together(5, N + 20, fails("No space left on device"))).rejects.toThrow("No space");
 });

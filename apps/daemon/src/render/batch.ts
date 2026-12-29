@@ -1,18 +1,28 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Effect } from "../effects/catalog.ts";
 import { seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { framesOf, type Placed } from "./place.ts";
-import { ffmpeg, graphFile, spawn } from "./run.ts";
+import { ffmpeg, graphFile, ranOut, spawn } from "./run.ts";
 import { soundGraph } from "./sound-graph.ts";
 import type { Area, Shaped } from "./types.ts";
 
 /**
- * The most clips one ffmpeg opens at once. Each is an input with its own
- * decoder, about 23 MB at 1080p, so 100 is about 2.3 GB. More are rendered
- * in batches and joined (#137).
+ * The most clips one ffmpeg opens at once, however small: each is an input with threads and files
+ * of its own. More are rendered in batches and joined (#137), and so are fewer that would take more
+ * memory than there is for them: see `room` (#1356).
  */
 export const CLIPS_PER_PASS = 100;
+
+/** What's laid over the cut, in seconds of it: an insert, with a `path`, or an adjustment layer. */
+export type Over = { from: number; to: number; path?: string; effects?: Effect[] };
+
+/** Whether one ffmpeg should open these clips together, with these layers over them. */
+export type Fits = (clips: Shaped[], over?: Over[]) => boolean;
+
+/** By their number alone. */
+export const fewEnough: Fits = (clips) => clips.length <= CLIPS_PER_PASS;
 
 /**
  * `run` over `items`, at most `n` at a time, in order of starting. Render
@@ -31,14 +41,15 @@ export async function inBatches<T>(
 
 /**
  * Where `clips` are cut into batches, as [first, end) indexes: each as long
- * as CLIPS_PER_PASS allows, but never ending where a transition joins two
- * clips, since both have to be in one ffmpeg to blend (#740). So more than
+ * as `fits` allows, one clip at least, but never ending where a transition joins
+ * two clips, since both have to be in one ffmpeg to blend (#740). So more than
  * that in a row, all joined, are one batch: see `together`.
  */
-export function batches(clips: Pick<Shaped, "transition">[]): [number, number][] {
+export function batches(clips: Shaped[], fits: Fits = fewEnough): [number, number][] {
   const runs: [number, number][] = [];
   for (let first = 0; first < clips.length; ) {
-    let end = Math.min(first + CLIPS_PER_PASS, clips.length);
+    let end = first + 1;
+    while (end < clips.length && fits(clips.slice(first, end + 1))) end++;
     while (end > first && clips[end]?.transition) end--;
     if (end === first) {
       const next = clips.findIndex((c, i) => i > first && !c.transition);
@@ -50,21 +61,24 @@ export function batches(clips: Pick<Shaped, "transition">[]): [number, number][]
   return runs;
 }
 
-/** What ffmpeg or the system says when a pass wants more memory, threads or open files than there are. */
-const TOO_MUCH =
-  /Resource temporarily unavailable|Cannot allocate memory|Not enough (space|memory)|Too many open files|SIGKILL/i;
+/** What ffmpeg says when a pass wants more threads or open files than there are. */
+const TOO_MANY = /Resource temporarily unavailable|Too many open files/i;
 
 /**
- * Runs `pass`, one ffmpeg over clips `first` up to `end` (from 0). More than
- * CLIPS_PER_PASS are only ever in one when transitions join them all. This
- * computer may have room for that, so it's tried, and refused in words the
- * user can act on only if it hasn't (#901).
+ * Runs `pass`, one ffmpeg over clips `first` up to `end` (from 0). `over`: they're more than fit,
+ * which is only so when transitions join them all. This computer may have room for that all the
+ * same, so it's tried, and refused in words the user can act on only if it hasn't (#901, #1356).
  */
-export async function together(first: number, end: number, pass: () => Promise<void>) {
+export async function together(
+  first: number,
+  end: number,
+  pass: () => Promise<void>,
+  over = end - first > CLIPS_PER_PASS,
+) {
   try {
     await pass();
   } catch (error) {
-    if (end - first <= CLIPS_PER_PASS || !TOO_MUCH.test((error as Error).message)) throw error;
+    if (!over || !(ranOut(error) || TOO_MANY.test((error as Error).message))) throw error;
     throw new Error(
       `Clips ${first + 1} to ${end} are all joined by transitions, ${end - first} in a row, and this computer hasn't the memory or open files to render that many at once. Take the transition off at least one of them.`,
       { cause: error },
@@ -122,7 +136,7 @@ export async function sameSound(files: string[], dir: string): Promise<string[]>
  * again. The sound is levelled after render's last pass, over all of it.
  * `heard`: the seconds of the cut made so far, over all batches. `number`:
  * the first clip's in the whole edit, from 0. `soundOnly`: the file has no
- * picture, and none is read or encoded for it (#906).
+ * picture, and none is read or encoded for it (#906). `fits`: see `batches`.
  */
 export async function joinBatches(
   path: string,
@@ -137,8 +151,9 @@ export async function joinBatches(
   },
   heard?: (seconds: number) => void,
   number = 0,
+  fits: Fits = fewEnough,
 ): Promise<string> {
-  const runs = batches(clips);
+  const runs = batches(clips, fits);
   // A J or L cut where two batches meet: one's sound is shorter than its
   // picture and the other's longer, and concat would start both of the next
   // file's streams after the longer. So the sound is kept and joined apart.
@@ -166,8 +181,16 @@ export async function joinBatches(
           ]),
     ];
     const [from, to] = [number + a, number + b];
-    await together(from, to, () =>
-      ffmpeg(args, `render clips ${from + 1}-${to} of ${path}`, heard && ((s) => heard(done + s))),
+    await together(
+      from,
+      to,
+      () =>
+        ffmpeg(
+          args,
+          `render clips ${from + 1}-${to} of ${path}`,
+          heard && ((s) => heard(done + s)),
+        ),
+      batch.length > 1 && !fits(batch),
     );
     const seconds = framesOf(batch) / look.fps;
     done += seconds;
@@ -208,8 +231,8 @@ export async function joinBatches(
 
 /**
  * A segment's `clips`, placed from its start, joined into one file in `dir` when they're more than
- * one ffmpeg should open: the file, the one clip it is, and the look that's left to give it.
- * Undefined when they're not too many, or transitions join them all and nothing can part them.
+ * one ffmpeg should open with `over` over them: the file, the one clip it is, and the look that's
+ * left to give it. Undefined when they fit, or transitions join them all and nothing can part them.
  */
 export async function asOneClip(
   path: string,
@@ -218,9 +241,11 @@ export async function asOneClip(
   look: Parameters<typeof joinBatches>[3],
   heard: (seconds: number) => void,
   number: number,
+  fits: Fits,
+  over: Over[],
 ) {
-  if (clips.length <= CLIPS_PER_PASS || batches(clips).length === 1) return;
-  const file = await joinBatches(path, clips, dir, look, heard, number);
+  if (fits(clips, over) || batches(clips, fits).length === 1) return;
+  const file = await joinBatches(path, clips, dir, look, heard, number, fits);
   const frames = framesOf(clips);
   // An L cut on the last clip plays on past the picture (#853).
   const to = clips.at(-1)?.heard.to ?? frames;
