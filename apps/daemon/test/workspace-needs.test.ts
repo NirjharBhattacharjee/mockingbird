@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import type { State } from "@mockingbird/wire";
 import { type Running, type ServerOptions, startServer } from "../src/workspace/server.ts";
@@ -45,65 +45,56 @@ test("with a git that works, nothing is needed", async () => {
   expect("needs" in (await state())).toBe(false);
 });
 
-unix(
-  "one put on the PATH while the server runs is found with no restart",
-  async () => {
-    const bin = temp();
-    process.env.PATH = bin;
-    const { s, state, post } = await start();
-    const needs = (await state()).needs;
-    expect(needs?.said).toStartWith("Projects and versions need");
-    // What needs git is refused in the same words; the list and the settings still answer.
-    const refused = await post("/projects", { name: "Film" });
-    expect(refused).toEqual({ status: 400, error: needs?.said });
-    const told: State[] = [];
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/api/ws`, {
-      headers: { authorization: `Bearer ${s.token}` },
-    } as never);
-    ws.onmessage = (m) => told.push(JSON.parse(String(m.data)).state);
-    await until(async () => told.length === 1);
-    expect(told[0]?.needs).toEqual(needs);
-    symlinkSync(git, join(bin, "git"));
-    const from = performance.now();
-    await until(async () => told.length === 2, 10_000);
-    expect(performance.now() - from).toBeLessThan(10_000);
-    expect(told[1]).not.toHaveProperty("needs");
-    ws.close();
-    expect((await post("/projects", { name: "Film" })).status).toBe(200);
-  },
-  30_000,
-);
+unix("one put on the PATH while the server runs is found with no restart", async () => {
+  const bin = temp();
+  process.env.PATH = bin;
+  const { s, state, post } = await start({ gitPace: { every: 100 } });
+  const needs = (await state()).needs;
+  expect(needs?.said).toStartWith("Projects and versions need");
+  // What needs git is refused in the same words; the list and the settings still answer.
+  const refused = await post("/projects", { name: "Film" });
+  expect(refused).toEqual({ status: 400, error: needs?.said });
+  const told: State[] = [];
+  const ws = new WebSocket(`ws://127.0.0.1:${s.port}/api/ws`, {
+    headers: { authorization: `Bearer ${s.token}` },
+  } as never);
+  ws.onmessage = (m) => told.push(JSON.parse(String(m.data)).state);
+  await until(async () => told.length === 1);
+  expect(told[0]?.needs).toEqual(needs);
+  symlinkSync(git, join(bin, "git"));
+  await until(async () => told.length === 2);
+  expect(told[1]).not.toHaveProperty("needs");
+  ws.close();
+  expect((await post("/projects", { name: "Film" })).status).toBe(200);
+});
 
-unix(
-  "a git that never answers holds no request while it's looked at",
-  async () => {
-    const bin = temp();
-    const asked = join(temp(), "asked");
-    writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> "${asked}"\nexec /bin/sleep 60\n`, {
-      mode: 0o755,
-    });
-    process.env.PATH = [bin].join(delimiter);
-    const sync = spyOn(Bun, "spawnSync");
-    try {
-      const { state, post } = await start(); // looks once, for the ten seconds it's given
-      const looks = async () => (await Bun.file(asked).text()).trim().split("\n").length;
-      expect(await looks()).toBe(1);
-      await until(async () => (await looks()) === 2, 8000);
-      for (let i = 0; i < 20; i++) {
-        const from = performance.now();
-        expect((await state()).needs?.reason).toBe("broken");
-        expect(performance.now() - from).toBeLessThan(100);
-      }
+unix("a git that never answers holds no request while it's looked at", async () => {
+  const bin = temp();
+  const asked = join(temp(), "asked");
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> "${asked}"\nexec /bin/sleep 60\n`, {
+    mode: 0o755,
+  });
+  process.env.PATH = bin;
+  const sync = spyOn(Bun, "spawnSync");
+  try {
+    // Looks once, for as long as it's given, then again and again.
+    const { state, post } = await start({ gitPace: { every: 50, ms: 1500 } });
+    const looks = async () => (await Bun.file(asked).text()).trim().split("\n").length;
+    expect(await looks()).toBe(1);
+    await until(async () => (await looks()) === 2);
+    for (let i = 0; i < 20; i++) {
       const from = performance.now();
-      expect((await post("/projects", { name: "Slow" })).error).toContain("won't start");
-      expect(performance.now() - from).toBeLessThan(500);
-      expect(sync).not.toHaveBeenCalled();
-    } finally {
-      sync.mockRestore();
+      expect((await state()).needs?.reason).toBe("broken");
+      expect(performance.now() - from).toBeLessThan(100);
     }
-  },
-  40_000,
-);
+    const from = performance.now();
+    expect((await post("/projects", { name: "Slow" })).error).toContain("won't start");
+    expect(performance.now() - from).toBeLessThan(500);
+    expect(sync).not.toHaveBeenCalled();
+  } finally {
+    sync.mockRestore();
+  }
+});
 
 // The tools are only ever a Mac's.
 const mac = test.skipIf(process.platform !== "darwin");

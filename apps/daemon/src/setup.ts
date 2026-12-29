@@ -25,7 +25,7 @@ models, the headless Chrome that captions and motion draw in, on a Mac
 Apple's command line tools for the workspace's versions, and tesseract for
 screen_privacy), then adds
 mockingbird to the coding agents on this computer. It asks before each step;
---yes answers yes to all of them.`;
+--yes answers yes to all of them but Apple's tools, which open a window.`;
 
 export const DOCTOR_USAGE = `usage: mockingbird doctor [--json]
 
@@ -209,7 +209,9 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
   if (git?.install === "apple") {
     // Only the workspace needs them, so a no or a failure carries on. Anywhere else git's `fix:` below is the command.
     log(git.detail);
-    if (ask("Install Apple's command line tools? A window of Apple's opens. [y/N]", false)) {
+    // Not for `--yes`: an agent runs that once the person has agreed to something else.
+    const question = "Install Apple's command line tools? A window of Apple's opens. [y/N]";
+    if (!yes && ask(question, false)) {
       const r = run(["xcode-select", "--install"]);
       log(
         r.code === 0

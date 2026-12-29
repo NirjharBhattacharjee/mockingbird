@@ -13,10 +13,6 @@ export type Reason = "none" | "tools" | "licence" | "old" | "broken";
 /** Why there's no git to run. */
 export type Missing = {
   reason: Reason;
-  /** The version there is, when it's too old. */
-  version?: string;
-  /** What to type to mend it. */
-  command?: string;
   /** What the user is told, by the page and by everything that needed git: the same words wherever they're read. */
   said: string;
   /** `said` on the computer itself, without how to mend it. */
@@ -35,8 +31,9 @@ export type LookOptions = {
   gits?: string[];
   /** Any version does: for taking mockingbird off a computer with an old one. */
   any?: boolean;
-  /** Where Apple's own git is. */
+  /** Where Apple's stand-in is, and the folder its installer fills. */
   apples?: string;
+  tools?: string;
 };
 
 /** The first with `worktree repair` (2.29): without it a project that was moved loses its threads. */
@@ -53,19 +50,34 @@ const isProgram = (path: string) => {
   }
 };
 
-/** Every git on the PATH as it is now, then where Git for Windows is put: a PATH `winget` changed isn't this process's. */
+/**
+ * Every git on the PATH as it is now, then where Git for Windows is put, for everyone or for one
+ * user: a PATH `winget` changed isn't this process's.
+ */
 export function gitsHere(platform: string = process.platform, env = process.env): string[] {
   const windows = platform === "win32";
-  const dirs = (env.PATH ?? "").split(delimiter).filter(Boolean);
+  const path = env.PATH ?? "";
+  // Windows takes a folder in quotes too.
+  const dirs = (windows ? path.replaceAll('"', "") : path).split(delimiter).filter(Boolean);
   const all = dirs.map((dir) => resolve(dir, windows ? "git.exe" : "git"));
-  if (windows && env.ProgramFiles) all.push(join(env.ProgramFiles, "Git", "cmd", "git.exe"));
+  if (windows) {
+    const own = env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs");
+    for (const top of [env.ProgramFiles, own]) {
+      if (top) all.push(join(top, "Git", "cmd", "git.exe"));
+    }
+  }
   return [...new Set(all)].filter(isProgram);
 }
 
 const NEED = "Projects and versions need";
 const INSTALL = "xcode-select --install";
 
-function missingFor(reason: Reason, platform: string, more: Partial<Missing> = {}): Missing {
+function missingFor(
+  reason: Reason,
+  platform: string,
+  more: Pick<Partial<Missing>, "why" | "fix"> = {},
+  version = "",
+): Missing {
   const mac = platform === "darwin";
   const windows = platform === "win32";
   const on = mac ? "this Mac" : "this computer";
@@ -78,7 +90,6 @@ function missingFor(reason: Reason, platform: string, more: Partial<Missing> = {
     const tools = `${NEED} Apple's command line tools, which aren't on`;
     return {
       reason,
-      command: INSTALL,
       what: `${tools} ${on}.`,
       // Read on another device too, where "this Mac" would be the wrong one.
       said: `${tools} the Mac that runs mockingbird. Run \`${INSTALL}\` in Terminal there.`,
@@ -90,27 +101,28 @@ function missingFor(reason: Reason, platform: string, more: Partial<Missing> = {
     const command = "sudo xcodebuild -license";
     const what = `${NEED} Apple's command line tools, and their licence hasn't been accepted on ${on}.`;
     const said = `${what} Run \`${command}\` in Terminal.`;
-    return { reason, command, what, said, fix: `\`${command}\``, ...more };
+    return { reason, what, said, fix: `\`${command}\``, ...more };
   }
   if (reason === "none") {
     const what = `${NEED} a free program called Git, which isn't on ${on}.`;
-    const command = windows ? "winget install Git.Git" : "sudo apt install git";
     const how = windows
-      ? `Run \`${command}\` in PowerShell.`
-      : `Install it with your system's package manager, for example \`${command}\`.`;
-    return { reason, command, what, said: `${what} ${how}`, fix: install, ...more };
+      ? "Run `winget install Git.Git` in PowerShell."
+      : "Install it with your system's package manager, for example `sudo apt install git`.";
+    return { reason, what, said: `${what} ${how}`, fix: install, ...more };
   }
   if (reason === "old") {
-    const what = `${NEED} Git ${NEEDS.join(".")} or later. This computer has ${more.version}.`;
+    const what = `${NEED} Git ${NEEDS.join(".")} or later. This computer has ${version}.`;
+    const how = windows
+      ? "Run `winget upgrade Git.Git` in PowerShell."
+      : "There's a newer one at git-scm.com.";
     const fix = windows
       ? "`winget upgrade Git.Git`"
       : "install a newer git: git-scm.com has one for each system";
-    return { reason, what, said: what, fix, ...more };
+    return { reason, what, said: `${what} ${how}`, fix, ...more };
   }
-  const command = "mockingbird doctor";
   const what = `${NEED} a program called Git, and the one on ${on} won't start.`;
-  const said = `${NEED} a program called Git, and the one on this computer won't start. Run \`${command}\` to see why.`;
-  return { reason, command, what, said, fix: `install it again: ${install}`, ...more };
+  const said = `${NEED} a program called Git, and the one on this computer won't start. Run \`mockingbird doctor\` to see why.`;
+  return { reason, what, said, fix: `install it again: ${install}`, ...more };
 }
 
 const lastLine = (r: Ran) =>
@@ -119,51 +131,55 @@ const lastLine = (r: Ran) =>
     : r.out.trim().split("\n").at(-1) || `exit ${r.code}`;
 
 /**
- * Why Apple's own git can't be run, if it can't. A Mac always has one, and without the command
- * line tools running it opens their install window, each time. `xcode-select -p` never does.
+ * The git to run where Apple's stand-in was found, or why there's none. A Mac always has the
+ * stand-in, and without the command line tools running it opens their install window, each time.
+ * `xcode-select -p` never does.
  */
-function* noTools(platform: string): Generator<string[], Missing | undefined, Ran> {
+function* behind(
+  standIn: string,
+  platform: string,
+  tools = "/Library/Developer/CommandLineTools",
+): Generator<string[], string | Missing, Ran> {
   const r = yield ["xcode-select", "-p"];
   const at = r.out.trim();
   if (r.code !== 0 || !at) return missingFor("tools", platform);
+  const has = (path: string) => existsSync(join(at, path));
   // DEVELOPER_DIR may name Xcode.app itself, which `-p` prints as it is.
-  if (
-    ["usr/bin/git", "Contents/Developer/usr/bin/git"].some((name) => existsSync(join(at, name)))
-  ) {
-    return;
-  }
-  // The folder is still chosen, but an upgrade of macOS emptied it.
+  if (has("usr/bin/git") || has("Contents/Developer/usr/bin/git")) return standIn;
+  // That folder is still chosen, but an upgrade of macOS emptied it, or it was an Xcode that's been
+  // deleted. Apple's installer fills its own folder and leaves the choice, so the one there is run.
+  const own = join(tools, "usr/bin/git");
+  if (existsSync(own)) return own;
   return missingFor("tools", platform, {
     why: `they aren't at ${at}`,
     fix: `\`${INSTALL}\`, then \`sudo xcode-select --reset\``,
   });
 }
 
+/** Apple's words from an Xcode whose licence hasn't been accepted: its git won't run until then. */
+const LICENCE = /to the Xcode\b.*\blicense|xcodebuild -license/i;
+
 /** Looks for the first git that counts, and says why the first there is doesn't when none do. */
 function* looking(o: LookOptions = {}): Generator<string[], string | Missing, Ran> {
   const platform = o.platform ?? process.platform;
   const mac = platform === "darwin";
   let first: Missing | undefined;
-  for (const at of o.gits ?? gitsHere(platform)) {
-    if (mac && isApples(at, o.apples)) {
-      const none = yield* noTools(platform);
-      if (none) {
-        first ??= none;
-        continue;
-      }
+  for (const found of o.gits ?? gitsHere(platform)) {
+    const at = mac && isApples(found, o.apples) ? yield* behind(found, platform, o.tools) : found;
+    if (typeof at !== "string") {
+      first ??= at;
+      continue;
     }
     const r = yield [at, "--version"];
     const [, major, minor] = r.out.match(/^git version (\d+)\.(\d+)/m) ?? [];
     if (r.code !== 0 || !major) {
-      // Xcode's git won't run until its licence is accepted, and installing again doesn't do that.
-      const licence = mac && /license/i.test(r.out);
-      const why = `${at}: ${lastLine(r)}`;
-      first ??= missingFor(licence ? "licence" : "broken", platform, { why });
+      const reason = mac && LICENCE.test(r.out) ? "licence" : "broken";
+      first ??= missingFor(reason, platform, { why: `${at}: ${lastLine(r)}` });
       continue;
     }
     const newer = Number(major) - NEEDS[0] || Number(minor) - NEEDS[1];
     if (o.any || newer >= 0) return at;
-    first ??= missingFor("old", platform, { version: `${major}.${minor}`, why: at });
+    first ??= missingFor("old", platform, { why: at }, `${major}.${minor}`);
   }
   // A Mac with none has a PATH without Apple's folder: the tools are still what it needs.
   return first ?? missingFor(mac ? "tools" : "none", platform);
@@ -186,11 +202,11 @@ export function look(run: (argv: string[], ms: number) => Ran, o?: LookOptions):
   return s.value;
 }
 
-/** `look` without holding the thread; `signal` ends the program it's asking. */
-async function lookAside(signal: AbortSignal): Promise<string | Missing> {
+/** `look` without holding the thread; `signal` ends the program it's asking, and any after it. */
+async function lookAside(signal: AbortSignal, ms: number): Promise<string | Missing> {
   const steps = looking();
   let s = steps.next();
-  while (!s.done) s = steps.next(await runAside(s.value, signal));
+  while (!s.done) s = steps.next(await runAside(s.value, signal, ms));
   return s.value;
 }
 
@@ -200,7 +216,6 @@ const how = () => ({
   stdin: "ignore" as const,
   stdout: "pipe" as const,
   stderr: "pipe" as const,
-  timeout: ANSWER_MS,
   killSignal: "SIGKILL" as const,
 });
 const unstarted = (error: unknown): Ran => ({
@@ -210,7 +225,7 @@ const unstarted = (error: unknown): Ran => ({
 
 function runHere(argv: string[]): Ran {
   try {
-    const r = Bun.spawnSync(argv, how());
+    const r = Bun.spawnSync(argv, { ...how(), timeout: ANSWER_MS });
     return {
       code: r.exitCode ?? 1,
       out: `${r.stdout}${r.stderr}`,
@@ -221,12 +236,14 @@ function runHere(argv: string[]): Ran {
   }
 }
 
-async function runAside(argv: string[], signal: AbortSignal): Promise<Ran> {
+async function runAside(argv: string[], signal: AbortSignal, ms: number): Promise<Ran> {
+  // Not told by how it ended: macOS kills one it won't run the same way, and Windows names no signal.
+  const late = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
   try {
-    const p = Bun.spawn(argv, { ...how(), signal });
+    const p = Bun.spawn(argv, { ...how(), signal: late });
     const code = await p.exited;
     // Ended by us: what it started can still hold its outputs open, so they aren't read.
-    if (p.signalCode === "SIGKILL") return { code: 1, out: "", timedOut: true };
+    if (late.aborted) return { code: 1, out: "", timedOut: true };
     const out = await Promise.all([p.stdout, p.stderr].map((s) => new Response(s).text()));
     return { code, out: out.join("") };
   } catch (error) {
@@ -237,24 +254,25 @@ async function runAside(argv: string[], signal: AbortSignal): Promise<Ran> {
 /** What the last look found. It's of one PATH, and a test's changes. */
 type Known = { path: string; at: number; git?: string; missing?: Missing };
 let known: Known | undefined;
-/** How many servers are looking by themselves, so nothing else in this process does. */
+/** How often what's missing has changed, for a server to tell its pages. */
+let changes = 0;
+/** How many servers look by themselves for a git that's missing, so no request does. */
 let watching = 0;
 /** How long a missing git is remembered, so one just installed is found without a restart. */
 const AGAIN_MS = 5000;
 
 const pathNow = () => process.env.PATH ?? "";
 const learn = (path: string, got: string | Missing): Known => {
-  known = {
-    path,
-    at: performance.now(),
-    ...(typeof got === "string" ? { git: got } : { missing: got }),
-  };
+  const now = typeof got === "string" ? { git: got } : { missing: got };
+  if (JSON.stringify(now.missing) !== JSON.stringify(known?.missing)) changes++;
+  known = { path, at: performance.now(), ...now };
   return known;
 };
 
 function current(): Known {
   const path = pathNow();
-  // On a server a look would hold every request, up to 10 s for a git that hangs: it does its own.
+  // On a server a look would hold every request, up to 10 s for a git that hangs, so it does its own
+  // while there's none. Only a git that was there and has gone is looked for here, once.
   if (known?.path === path) {
     if (known.git || watching || performance.now() - known.at < AGAIN_MS) return known;
   }
@@ -281,10 +299,7 @@ export function gitAny(): string | undefined {
 }
 
 function forget(git: string): void {
-  if (known?.git !== git) return;
-  if (watching)
-    learn(known.path, missingFor("broken", process.platform)); // until its next look
-  else known = undefined;
+  if (known?.git === git) known = undefined;
 }
 
 /** The codes a program that's gone, or can't be run any more, is refused with. Not EAGAIN or EMFILE: that's the computer's. */
@@ -303,33 +318,41 @@ export function withGit<T>(run: (git: string) => T): T {
 }
 
 /** Forgets `git` when `err`, what it said as it failed, is Apple's word that it can't run: its tools went, or a new Xcode has a licence to accept. */
-export function heard(git: string | undefined, err: string): void {
-  if (git && /^xcode-select: |xcodebuild -license/m.test(err)) forget(git);
+export function heard(git: string, err: string): void {
+  if (LICENCE.test(err) || /^(xcode-select|xcrun): /m.test(err)) forget(git);
 }
+
+/** How often a server looks, and how long each git has to answer: a test's are short. */
+export type Pace = { every?: number; ms?: number };
 
 /**
  * Looks once, and then, while git is missing, every `every` ms without holding the thread;
- * `changed` is called when the answer changes. Until it's stopped nothing else here looks.
+ * `changed` is called when what's missing has changed, whoever found out.
  */
-export async function watchGit(changed: () => void, every = AGAIN_MS): Promise<() => void> {
+export async function watchGit(
+  changed: () => void,
+  { every = AGAIN_MS, ms = ANSWER_MS }: Pace = {},
+): Promise<() => void> {
   watching++;
   const ended = new AbortController();
-  const again = async () => {
+  const again = async (signal = ended.signal) => {
     const path = pathNow();
-    const got = await lookAside(ended.signal);
+    const got = await lookAside(signal, ms);
     if (!ended.signal.aborted) learn(path, got);
   };
-  if (!(known?.git && known.path === pathNow())) await again();
-  const now = () => JSON.stringify(known?.missing);
-  let told = now();
+  // The start waits for this one, so however many gits hang, for no longer than two of them.
+  if (!(known?.git && known.path === pathNow())) {
+    await again(AbortSignal.any([ended.signal, AbortSignal.timeout(2 * ms)]));
+  }
+  let told = changes;
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      if (known?.missing) await again();
-      if (ended.signal.aborted || now() === told) return;
-      told = now();
+      if (!known?.git) await again();
+      if (ended.signal.aborted || changes === told) return;
+      told = changes;
       changed();
     } catch (error) {
       console.error(`mockingbird: looking for git: ${(error as Error).message}`);

@@ -486,10 +486,6 @@ test("a Mac's own git isn't run until Apple's tools are found, so no install win
   });
   expect(none.ranGit).toBe(false);
   expect(none.check).toMatchObject({ ok: false, needed: false, fix: "`xcode-select --install`" });
-  // The folder is still chosen, but an upgrade of macOS emptied it.
-  const emptied = mac({ code: 0, out: `${h}\n` });
-  expect(emptied.ranGit).toBe(false);
-  expect(emptied.check?.fix).toContain("xcode-select --reset");
   mkdirSync(join(h, "usr/bin"), { recursive: true });
   writeFileSync(join(h, "usr/bin/git"), "");
   expect(mac({ code: 0, out: `${h}\n` })).toMatchObject({ ranGit: true, check: { ok: true } });
@@ -498,11 +494,11 @@ test("a Mac's own git isn't run until Apple's tools are found, so no install win
 });
 
 test("setup opens Apple's installer on a yes, and only on a Mac without the tools (#1361)", async () => {
-  const run = async (platform: string, yes: boolean, code = 0) => {
+  const run = async (platform: string, yes: boolean, code = 0, args: string[] = []) => {
     const h = home();
     const ran: string[] = [];
     const said: string[] = [];
-    await setup([], {
+    await setup(args, {
       platform,
       arch: "arm64",
       home: h,
@@ -515,6 +511,7 @@ test("setup opens Apple's installer on a yes, and only on a Mac without the tool
         return { code: argv[0] === "xcode-select" ? code : 0, out };
       },
       ask: (q) => q.includes("Apple's") && yes,
+      pull: async () => 0,
       log: (l) => said.push(l),
     });
     return { opened: ran.includes("xcode-select --install"), said: said.join("\n") };
@@ -525,6 +522,10 @@ test("setup opens Apple's installer on a yes, and only on a Mac without the tool
   expect(yes.said).toContain("When it's done, run `mockingbird setup` again.");
   expect((await run("darwin", true, 1)).said).toContain("Apple's installer didn't open");
   expect((await run("darwin", false)).opened).toBe(false);
+  // An agent runs `--yes` once the person has agreed to be asked no more about something else.
+  const unasked = await run("darwin", true, 0, ["--yes"]);
+  expect(unasked.opened).toBe(false);
+  expect(unasked.said).toContain("Skipped Apple's command line tools (`xcode-select --install`).");
   const linux = await run("linux", true);
   expect(linux.opened).toBe(false);
   expect(linux.said).toContain("sudo apt install git");

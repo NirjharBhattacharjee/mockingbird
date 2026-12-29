@@ -39,8 +39,6 @@ export function needs(ownWindow: boolean, open = openInstaller) {
       const install = ownWindow && m.reason === "tools";
       return {
         reason: m.reason,
-        ...(m.version && { version: m.version }),
-        ...(m.command && { command: m.command }),
         said: install ? m.what : m.said,
         ...(install && { install }),
       };
@@ -48,7 +46,7 @@ export function needs(ownWindow: boolean, open = openInstaller) {
     async install(): Promise<Record<string, never>> {
       if (!ownWindow) throw new Refuse(403, HERE_ONLY);
       if (lastMissing()?.reason !== "tools") {
-        throw new Refuse(409, "Apple's command line tools are on this Mac already.");
+        throw new Refuse(409, "Apple's command line tools aren't missing here.");
       }
       const at = performance.now();
       if (at - asked < TWICE_MS) {

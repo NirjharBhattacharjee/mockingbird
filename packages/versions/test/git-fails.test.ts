@@ -497,7 +497,7 @@ test.skipIf(process.platform === "win32")(
 
 test("git is looked for on the PATH as it is now, not as it was at the start", () => {
   const [dir, none] = [temp(), temp()];
-  using _ = env({ PATH: none, ProgramFiles: none });
+  using _ = env({ PATH: none, ProgramFiles: none, LOCALAPPDATA: none });
   expect(projectOf(dir)).toBeUndefined();
   expect(() => initProject(dir)).toThrow(NoGit);
 });

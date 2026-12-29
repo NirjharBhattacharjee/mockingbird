@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Agent, claude, gemini, opencode, scripted } from "@mockingbird/agents";
-import { watchGit } from "@mockingbird/versions";
+import { type Pace, watchGit } from "@mockingbird/versions";
 import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
 import { clearLeftoversSoon } from "../leftovers.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -43,6 +43,8 @@ export type ServerOptions = {
   ownWindow?: boolean;
   /** What opens Apple's installer, when not `xcode-select`: a test's stand-in. */
   openInstaller?: OpenInstaller;
+  /** How often a missing git is looked for, and how long one has to answer: a test's short ones. */
+  gitPace?: Pace;
 };
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
@@ -64,8 +66,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const home = o.home ?? mockingbirdHome();
   const dir = o.page ?? PAGE;
   const token = randomBytes(32).toString("hex");
-  // Before anything here needs git, and before it listens: from then on a request never waits for a look (#1361).
-  const unwatch = await watchGit(() => ctx.changed());
+  // Before anything here needs git, and before it listens: from then on no request waits for a missing one (#1361).
+  const unwatch = await watchGit(() => ctx.changed(), o.gitPace);
   const ws = workspaceDb(home);
   for (const p of ws.projects()) sweep(p.dir);
   noteCopies(ws);

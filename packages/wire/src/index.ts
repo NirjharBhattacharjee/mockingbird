@@ -103,10 +103,6 @@ export type Project = {
 /** What projects and versions need that this computer hasn't got (#1361). Gone as soon as it has. */
 export type Needs = {
   reason: "none" | "tools" | "licence" | "old" | "broken";
-  /** The version there is, when it's too old. */
-  version?: string;
-  /** What to type to mend it. */
-  command?: string;
   /** What to tell the user, a command in it in backticks. */
   said: string;
   /** The page is on the Mac that needs it, so it can open Apple's installer. */

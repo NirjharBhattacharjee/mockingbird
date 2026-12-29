@@ -15,10 +15,12 @@ import {
   gitPath,
   gitsHere,
   heard,
+  lastMissing,
   look,
   type Missing,
   missingGit,
   type Ran,
+  watchGit,
   withGit,
 } from "../src/program.ts";
 import { NoGit } from "../src/told.ts";
@@ -83,11 +85,19 @@ describe.skipIf(process.platform === "win32")("each git that can't be used", () 
         "linux",
         [says("2.25.1")],
         "old",
-        "Projects and versions need Git 2.29 or later. This computer has 2.25.",
+        "Projects and versions need Git 2.29 or later. This computer has 2.25. There's a newer one at git-scm.com.",
+      ],
+      [
+        "win32",
+        [says("2.28.0.windows.1")],
+        "old",
+        "Projects and versions need Git 2.29 or later. This computer has 2.28. Run `winget upgrade Git.Git` in PowerShell.",
       ],
       ["linux", [made("echo 'bad image' >&2; exit 1")], "broken", broken],
       ["linux", [made("echo hello")], "broken", broken],
       ["darwin", [made("kill -9 $$")], "broken", broken],
+      // Not Apple's words about its licence, only a path with that word in it.
+      ["darwin", [made("echo '/opt/license-tools/git: bad image' >&2; exit 1")], "broken", broken],
     ];
     for (const [platform, gits, reason, said] of cases) {
       expect(on(platform, ...gits)).toMatchObject({ reason, said });
@@ -111,7 +121,7 @@ describe.skipIf(process.platform === "win32")("each git that can't be used", () 
   test("is passed over for a later one that counts, and the first one's reason is given", () => {
     const [old, bad, good] = [says("2.28.1"), made("exit 1"), says("2.29.0")];
     expect(on("linux", old, bad, good)).toBe(good);
-    expect(on("linux", old, bad)).toMatchObject({ reason: "old", version: "2.28" });
+    expect(on("linux", old, bad)).toMatchObject({ reason: "old" });
     expect(on("linux", bad, old)).toMatchObject({ reason: "broken" });
     const next = says("3.0.0.windows.1");
     expect(on("win32", next)).toBe(next);
@@ -125,12 +135,19 @@ describe.skipIf(process.platform === "win32")("each git that can't be used", () 
     const tools = temp();
     const select = made(`echo "${tools}"`, "xcode-select");
     const good = says("2.52.0");
-    const mac = (...gits: string[]) => look(running(), { platform: "darwin", apples, gits });
+    const own = join(temp(), "CommandLineTools");
+    const mac = (...gits: string[]) =>
+      look(running(), { platform: "darwin", apples, gits, tools: own });
     process.env.PATH = `${join(select, "..")}:${PATH}`;
-    // An upgrade of macOS emptied the folder that's chosen.
+    // An upgrade of macOS emptied the folder that's chosen, or it was an Xcode that's been deleted.
     for (const git of [apples, other]) expect(mac(git)).toMatchObject({ reason: "tools" });
     expect((mac(apples) as Missing).fix).toContain("xcode-select --reset");
     expect(mac(apples, good)).toBe(good);
+    // Apple's installer fills its own folder and leaves the choice as it was.
+    mkdirSync(join(own, "usr", "bin"), { recursive: true });
+    symlinkSync(good, join(own, "usr", "bin", "git"));
+    expect(mac(apples)).toBe(join(own, "usr", "bin", "git"));
+    rmSync(own, { recursive: true });
     writeFileSync(
       select,
       "#!/bin/sh\necho 'error: unable to get active developer directory' >&2; exit 2\n",
@@ -207,13 +224,101 @@ describe.skipIf(process.platform === "win32")("each git that can't be used", () 
   });
 });
 
-test("on Windows, the folder Git for Windows is put in is looked in after the PATH", () => {
-  const [onPath, programs] = [temp(), temp()];
-  mkdirSync(join(programs, "Git", "cmd"), { recursive: true });
-  const [a, b] = [join(onPath, "git.exe"), join(programs, "Git", "cmd", "git.exe")];
-  for (const at of [a, b]) writeFileSync(at, "", { mode: 0o755 });
-  const env = { PATH: [onPath, onPath].join(delimiter), ProgramFiles: programs };
-  expect(gitsHere("win32", env)).toEqual([a, b]);
-  expect(gitsHere("win32", { ...env, PATH: "" })).toEqual([b]);
-  expect(gitsHere("linux", env)).toEqual([]);
+test("on Windows, the folders Git for Windows is put in are looked in after the PATH", () => {
+  const [onPath, programs, own] = [temp(), temp(), temp()];
+  const cmd = (top: string) => join(top, "Git", "cmd");
+  const gits = [onPath, cmd(programs), cmd(join(own, "Programs"))].map((dir) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "git.exe"), "", { mode: 0o755 });
+    return join(dir, "git.exe");
+  });
+  // A folder can stand on the PATH in quotes there.
+  const env = {
+    PATH: [`"${onPath}"`, `"${onPath}"`].join(delimiter),
+    ProgramFiles: programs,
+    LOCALAPPDATA: own,
+  };
+  expect(gitsHere("win32", env)).toEqual(gits);
+  expect(gitsHere("win32", { ...env, PATH: "" })).toEqual(gits.slice(1));
+  expect(gitsHere("win32", { PATH: "" })).toEqual([]);
+  expect(gitsHere("linux", { ...env, PATH: "" })).toEqual([]);
+});
+
+// Made-up gits are shell scripts.
+describe.skipIf(process.platform === "win32")("while a server runs", () => {
+  const stops: (() => void)[] = [];
+  afterEach(() => {
+    for (const stop of stops.splice(0)) stop();
+  });
+  /** A server's watch, looking every 50 ms; how often it said something changed. */
+  const watch = async (ms = 5000) => {
+    let told = 0;
+    stops.push(await watchGit(() => told++, { every: 50, ms }));
+    return () => told;
+  };
+  const until = async (check: () => boolean) => {
+    const end = Date.now() + 5000;
+    while (!check()) {
+      if (Date.now() > end) throw new Error(`waited 5 s for ${check}`);
+      await Bun.sleep(5);
+    }
+  };
+  /** Starts `git` as a request does. */
+  const used = () =>
+    withGit((git) => {
+      Bun.spawnSync([git, "--version"]);
+      return git;
+    });
+  const onPath = (...gits: string[]) => {
+    process.env.PATH = gits.map((g) => join(g, "..")).join(delimiter);
+  };
+
+  test("a git that goes is followed by the next on the PATH, and no page hears of it", async () => {
+    const [first, second] = [says("2.40.0"), says("2.41.0")];
+    onPath(first, second);
+    const told = await watch();
+    expect(used()).toBe(first);
+    rmSync(first); // as an update does for a moment
+    expect(used()).toBe(second);
+    await Bun.sleep(150);
+    expect(lastMissing()).toBeUndefined();
+    expect(told()).toBe(0);
+  });
+
+  test("a page told by a request that there's none hears when there is one again", async () => {
+    const only = says("2.40.0");
+    onPath(only);
+    const told = await watch();
+    rmSync(only);
+    // Found out by a request, and there again before the server's own next look.
+    expect(used).toThrow(NoGit);
+    expect(lastMissing()).toBeDefined();
+    symlinkSync(says("2.41.0"), only);
+    await until(() => told() === 1);
+    expect(lastMissing()).toBeUndefined();
+    expect(used()).toBe(only);
+  });
+
+  test("what Apple says of its own git is looked into, and nothing is said till then", async () => {
+    const git = says("2.40.0");
+    onPath(git);
+    const told = await watch();
+    writeFileSync(git, `#!/bin/sh\necho "${LICENCE}" >&2; exit 69\n`);
+    heard(git, `${LICENCE} Please run 'sudo xcodebuild -license' from within a Terminal window.`);
+    expect(lastMissing()).toBeUndefined();
+    await until(() => told() === 1);
+    expect(lastMissing()?.reason).toBe(process.platform === "darwin" ? "licence" : "broken");
+  });
+
+  test("three gits that hang hold the start up for as long as two", async () => {
+    onPath(...[1, 2, 3].map(() => made("exec /bin/sleep 60")));
+    const started = spyOn(Bun, "spawn");
+    try {
+      await watch(200);
+      expect(started.mock.results.map((r) => r.type)).toEqual(["return", "return", "throw"]);
+    } finally {
+      started.mockRestore();
+    }
+    expect(lastMissing()?.reason).toBe("broken");
+  });
 });

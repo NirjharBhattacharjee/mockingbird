@@ -153,7 +153,8 @@ answering (#1077).
   one on the PATH that runs and is 2.29 or later, never Apple's stand-in, which
   opens an install window each time it's run. The server looks once before it
   listens, then every five seconds while there's none, so installing it needs no
-  restart. Until then the page says what's missing, what needs versions is refused
+  restart. One that goes meanwhile is looked for again at once, as another may be
+  there. With none, the page says what's missing, what needs versions is refused
   in the same words, and a video in no project is edited as ever (#1361).
 - Full renders are the user's and are never removed. Only files `render`
   named as drafts are.

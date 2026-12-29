@@ -113,7 +113,7 @@ test("a file an older version may use isn't removed or renamed, and the library 
   {
     // With none on the computer, it's what to install, as the page says it (#1361).
     const none = temp();
-    using _ = env({ PATH: none, ProgramFiles: none });
+    using _ = env({ PATH: none, ProgramFiles: none, LOCALAPPDATA: none });
     for (const what of ["remove", "rename"]) {
       const [, said] = await changed(what);
       expect(said).toStartWith("Projects and versions need");
@@ -125,6 +125,20 @@ test("a file an older version may use isn't removed or renamed, and the library 
     409,
     "logo.png can't be removed while an older version of Old uses it.",
   ]);
+});
+
+test("a thread that can't be deleted for want of git says what to install, and stays", async () => {
+  const s = await setup();
+  const none = temp();
+  {
+    using _ = env({ PATH: none, ProgramFiles: none, LOCALAPPDATA: none });
+    const { status, json } = await s.call(`/api/threads/${s.thread}/delete`, {});
+    expect(status).toBe(400);
+    expect(json.error).toStartWith("Projects and versions need");
+  }
+  expect(existsSync(s.file)).toBe(true);
+  expect((await s.call(`/api/threads/${s.thread}/delete`, {})).status).toBe(200);
+  expect(existsSync(s.dir)).toBe(false);
 });
 
 test("a thread's versions that can't be read are said as that, not as none", async () => {
