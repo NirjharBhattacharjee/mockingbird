@@ -13,7 +13,6 @@ import {
   reviewWidth,
   type SetLayout,
 } from "@/lib/layout";
-import { closeTab } from "@/lib/surfaces";
 import { narrowAsks } from "@/lib/use-chats";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -41,14 +40,20 @@ export function ThreadView(props: {
   onMenu: () => void;
   layout: Layout;
   setLayout: SetLayout;
+  /** Below 1024 px, whether the conversation or the side panel fills the page. */
+  view: "chat" | "tabs";
+  setView: (v: "chat" | "tabs") => void;
   /** At 1024 px and wider: the panels resize and the dock opens. */
   wide: boolean;
 }) {
-  const { project, thread, setLayout, wide } = props;
-  // Colour is a side panel tab only where there's no dock for it. One left from a narrow window is
-  // out of sight here, and there again when the window is narrow.
+  const { project, thread, setLayout, view, setView, wide } = props;
+  // Colour is a side panel tab only where there's no dock for it. Picked in a narrow window, it's
+  // Video here, and Colour again when the window is narrow.
   const layout = useMemo(
-    () => (wide ? { ...props.layout, ...closeTab(props.layout, "colour") } : props.layout),
+    () =>
+      wide && props.layout.picked === "colour"
+        ? { ...props.layout, picked: "video" as const }
+        : props.layout,
     [wide, props.layout],
   );
   const w = useWorkspace();
@@ -65,7 +70,6 @@ export function ThreadView(props: {
   // On a wide window the side panel sits beside the conversation and can be hidden, or fill the
   // window; on a narrow one the two take turns filling it.
   const shown = layout.panel;
-  const [view, setView] = useState<"chat" | "tabs">("chat");
   const panel = !!thread && !video.missing;
   const big = panel && shown && layout.big;
   const asks = narrowAsks(layout, project, view === "tabs");
@@ -228,7 +232,6 @@ export function ThreadView(props: {
                 project={project}
                 state={video}
                 wide={wide}
-                showing={wide ? shown : view === "tabs"}
                 className={cn(
                   "flex lg:row-span-2 lg:row-start-1 max-lg:flex-1",
                   big ? "lg:col-start-1" : "lg:col-start-2 lg:border-l",

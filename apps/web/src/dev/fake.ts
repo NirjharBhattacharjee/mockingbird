@@ -255,6 +255,11 @@ export function fake(
             ? s.text.slice(0, 48)
             : find(id).title,
       });
+      if (s.text === "Ask me") {
+        // A turn that stops to ask, for a test to look at a thread or a side chat that waits.
+        add(id, { kind: "question", title: "Go ahead with it?", tool: "render", input: {} });
+        return change(id, { waiting: true });
+      }
       reply(
         id,
         `On it. Here's my plan for **${s.text}**:\n\n1. Watch the footage\n2. Make the edit\n3. Show you the result`,

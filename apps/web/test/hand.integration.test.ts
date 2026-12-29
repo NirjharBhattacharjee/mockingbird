@@ -492,20 +492,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
     await page.click("Add from the library", "#dock button");
-    const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    const add = `document.querySelector('#side-library button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(add);
     await shot(page, "add-library");
     // A large recording takes a while to read, and the library says it's being added (#1233).
     await page.eval(`window.slowFake = 2000; ${add}.click()`);
     await page.until(`${add}.innerText === "Adding"`);
-    expect(
-      await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`),
-    ).toContain(
+    expect(await page.eval<string>(`document.querySelector("#side-library").innerText`)).toContain(
       "Adding tram on the hill.mp4 to the timeline. A large recording can take a minute.",
     );
     await shot(page, "add-waiting");
     await page.eval("delete window.slowFake");
-    await page.until(`!document.querySelector('[role="dialog"]')`);
     await page.until(q('[data-row="Clips"] button'));
     expect(await clips(page)).toEqual(["tram on the hill.mp4"]);
     expect(await versions(page)).toBe(1);

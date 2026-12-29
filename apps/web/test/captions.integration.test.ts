@@ -9,6 +9,7 @@ import {
   launch,
   removeDir,
   sideShows,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 import { shot } from "./serve.ts";
@@ -109,6 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         );
         await shot(page, "before");
 
+        await startChanges(page);
         const versions = `${versionsIn(PANEL)}`;
         const before = await page.eval<number>(versions);
         await page.eval(`${word("Mocking")}.click()`);
@@ -120,8 +122,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // After: one version more, saying what changed, and the word fixed where it's said.
         await page.until(word("Mockingbird"));
         await page.until(`${versions} === ${before + 1}`);
-        // The version's note is on the Review tab, where a person reads it.
-        await sideShows(page, "Review");
+        // The version's note is on the Changes tab, where a person reads it.
+        await sideShows(page, "Changes");
         expect(await page.eval<string>(`${PANEL}.innerText`)).toContain(
           'A word in the captions now reads "Mockingbird"',
         );

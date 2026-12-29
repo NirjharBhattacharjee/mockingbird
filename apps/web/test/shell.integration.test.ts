@@ -135,7 +135,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     const page = await open();
     const tabs = () =>
       page.eval<string[]>(
-        `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`,
+        `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.firstChild.textContent)`,
       );
     const inDock = () =>
       page.eval<string>(
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
     // The dock is open on the timeline, and the player is in the side panel.
-    expect(await tabs()).toEqual(["Video", "Review"]);
+    expect(await tabs()).toEqual(["Video", "Files", "Side chat", "Changes"]);
     expect(await inDock()).toBe("Timeline");
     await page.until(`document.querySelector('#dock-panel [data-row="Clips"]')`);
     expect(await page.eval<number>(`document.querySelectorAll("#review-panel video").length`)).toBe(
@@ -168,8 +168,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
 
     // A grading page in the timeline's place takes nothing from the side panel.
     await dockShows(page, "Finish");
-    expect(await tabs()).toEqual(["Video", "Review"]);
-    await sideShows(page, "Review");
+    expect(await tabs()).toEqual(["Video", "Files", "Side chat", "Changes"]);
+    await sideShows(page, "Changes");
     expect(await inDock()).toBe("Finish");
     if (shots) await page.shot(join(shots, "shell-colour.png"));
 
@@ -182,7 +182,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
     await page.until(`document.querySelector("#dock [role=tab]")`);
     expect(await inDock()).toBe("Finish");
-    expect(await tabs()).toEqual(["Video", "Review"]);
+    expect(await tabs()).toEqual(["Video", "Files", "Side chat", "Changes"]);
     await chord(page, "b");
     await page.until(`document.querySelector("#sidebar").offsetWidth === 338`);
     await chord(page, "j");

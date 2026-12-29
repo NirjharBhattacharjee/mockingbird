@@ -149,7 +149,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
       `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
     );
     await page.click("Add from the library", "#dock button");
-    const lib = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+    const lib = `document.querySelector("#side-library")`;
     const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
     await page.until(add);
     await page.eval(`${add}.click()`);

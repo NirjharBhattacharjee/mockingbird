@@ -50,7 +50,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
     await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
-    await sideShows(page, "Review");
+    await sideShows(page, "Changes");
     return page;
   };
   const shots = async (page: Page, name: string) => {

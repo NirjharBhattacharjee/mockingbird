@@ -1,0 +1,144 @@
+import type { Project, Thread } from "@mockingbird/wire";
+import { ChevronDown, MessagesSquare, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/lib/context";
+import { type Layout, type SetLayout, useRefocus } from "@/lib/layout";
+import { keepChat, openChat } from "@/lib/surfaces";
+import { chatOf, chatsOf, useNewChat } from "@/lib/use-chats";
+import { AgentLogo } from "../agent-logo";
+import { Confirm, failed } from "../confirm";
+import { Empty } from "../conversation";
+import { chatName, NeedsYou, SideChat } from "../side-chat";
+import { useStaying } from "../staying";
+import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+
+const USAGE =
+  "Each side chat has its own copy of the edit and its own agent session, so several running at once use your plan faster.";
+
+/**
+ * The Side chat tab: every side chat of the project (#664), one at a time.
+ * Its name is a menu of them all, where one is picked or deleted, and New
+ * chat starts another.
+ */
+export function ChatTab(props: { project: Project; layout: Layout; set: SetLayout }) {
+  const { project, layout, set } = props;
+  const w = useWorkspace();
+  const chats = chatsOf(project);
+  const chat = chatOf(layout, project);
+  const row = useRef<HTMLDivElement>(null);
+  const newChat = useNewChat(
+    project,
+    useCallback((id: string) => set((l) => openChat(l, project.id, id)), [set, project.id]),
+  );
+  // The latest shows until one is picked, and then stays when another one answers.
+  const id = chat?.id;
+  useEffect(() => {
+    if (id && layout.chats[project.id] !== id) set((l) => keepChat(l, project.id, id));
+  }, [set, id, layout.chats, project.id]);
+  const [doomed, setDoomed] = useState<Thread>();
+  // Asked once the menu has shut and given the keyboard back to its button, which is then where
+  // it goes when the dialog shuts.
+  const next = useRef<Thread>(undefined);
+  // The chat that had the keyboard was deleted, here or in another window: it goes to the row's
+  // first button, the menu or, with no chat left, New chat. The server may say it's gone before
+  // the dialog that deleted it shuts, so that counts too.
+  useRefocus(
+    `${id} ${!!doomed}`,
+    useCallback(() => row.current?.querySelector("button") ?? null, []),
+  );
+  const staying = useStaying(doomed?.id, "delete");
+  const agent = (t: Thread) => w.state.agents.find((a) => a.id === t.agent)?.name ?? t.agent;
+
+  return (
+    <>
+      <div ref={row} data-chats className="flex shrink-0 items-center gap-2 border-b px-2 py-1">
+        {chat && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-w-0 shrink px-2 max-lg:h-10 pointer-coarse:h-10"
+                aria-label={`Side chat: ${chatName(chat, chats)}`}
+              >
+                <span className="truncate">{chatName(chat, chats)}</span>
+                <ChevronDown className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-80"
+              onCloseAutoFocus={() => {
+                if (next.current) setDoomed(next.current);
+                next.current = undefined;
+              }}
+            >
+              <DropdownMenuRadioGroup
+                value={chat.id}
+                onValueChange={(to) => set((l) => openChat(l, project.id, to))}
+              >
+                {chats.map((t) => (
+                  <div key={t.id} className="flex items-center">
+                    <DropdownMenuRadioItem value={t.id} className="min-w-0 flex-1 max-lg:min-h-10">
+                      <AgentLogo id={t.agent} name={agent(t)} />{" "}
+                      <span className="truncate">{chatName(t, chats)}</span>
+                      {t.waiting && <NeedsYou className="inline-block shrink-0" />}
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuItem
+                      aria-label={`Delete ${chatName(t, chats)}`}
+                      title="Delete"
+                      className="shrink-0 max-lg:min-h-10 max-lg:min-w-10 max-lg:justify-center pointer-coarse:min-w-11 pointer-coarse:justify-center"
+                      onSelect={() => {
+                        next.current = t;
+                      }}
+                    >
+                      <Trash2 aria-hidden />
+                    </DropdownMenuItem>
+                  </div>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">{USAGE}</p>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto px-2 max-lg:h-10 pointer-coarse:h-10"
+          // A double click's second click makes nothing: it made two side chats (#954).
+          onClick={(e) => e.detail < 2 && newChat()}
+        >
+          <Plus /> New chat
+        </Button>
+      </div>
+      {chat ? (
+        <SideChat key={chat.id} thread={chat} project={project} />
+      ) : (
+        <Empty icon={<MessagesSquare />} title="No side chats yet" text={USAGE} />
+      )}
+      <Confirm
+        open={!!doomed}
+        onOpenChange={(o) => !o && setDoomed(undefined)}
+        title={`Delete ${chatName(doomed, chats)}?`}
+        action="Delete"
+        danger
+        more={staying.list}
+        wait={!staying.asked}
+        onConfirm={async () => (doomed ? failed(() => w.t.deleteThread(doomed.id)) : undefined)}
+      >
+        Its messages and its copy of the edit are deleted for good. The video and the other chats
+        stay.
+      </Confirm>
+    </>
+  );
+}

@@ -82,7 +82,8 @@ export async function checkFiles(web: WebContents, picks: Picks): Promise<void> 
   const idle = () => until("Add files to be ready", `!__smoke.button("Add files").disabled`);
 
   // Add files: the dialog answers with the test's two files.
-  await click(`Library of ${project.name}`);
+  // The project has no thread open yet, so its files show in the dialog, not in the Files tab.
+  await click(`Files of ${project.name}`);
   await click("Add files");
   await inLibrary(picks.files.map((f) => basename(f)));
   await idle();

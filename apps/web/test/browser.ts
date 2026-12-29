@@ -505,16 +505,14 @@ export const saveGrade = (page: Page) =>
 export const SETTLED = `!/Saving|Unsaved|agent is working/.test(document.querySelector("#dock [role=status]")?.textContent ?? "")`;
 
 /**
- * Opens the dock if it's shut (Cmd or Ctrl+J) and picks a tab in it: "Video" (or "Timeline") for
- * the timeline, "Colour" for the grading page used last, or a page by its name. "Review" and
- * "Library" are the side panel's: the dock goes to its timeline and they open there.
+ * Opens the dock if it's shut (Cmd or Ctrl+J) and picks a tab in it: "Timeline", "Colour" for the
+ * grading page used last, or a page by its name.
  */
 export async function dockShows(page: Page, name: string) {
-  const beside = name === "Review" || name === "Library";
   const tab =
     name === "Colour"
       ? `document.querySelector('#dock [data-view="' + (sessionStorage.getItem("mockingbird:colour-view") ?? "basic") + '"]')`
-      : `[...document.querySelectorAll('#dock [data-view]')].find((t) => t.firstChild.textContent === ${JSON.stringify(beside || name === "Video" ? "Timeline" : name)})`;
+      : `[...document.querySelectorAll('#dock [data-view]')].find((t) => t.firstChild.textContent === ${JSON.stringify(name)})`;
   await page.until(`document.querySelector("#dock")`);
   await page.eval(
     `void (document.querySelector('#dock[data-open="true"]') || document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "j", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) })))`,
@@ -522,29 +520,44 @@ export async function dockShows(page: Page, name: string) {
   await page.until(tab);
   await page.eval(`${tab}.click()`);
   await page.until(`${tab}.getAttribute("aria-selected") === "true"`);
-  if (beside) await sideShows(page, name);
 }
 
-/** Picks the side panel's tab `name`, opening it from the picker if it isn't open. */
+/** A side panel tab by the name it shows, whatever count or mark is beside it. */
+export const sideTab = (name: string) =>
+  `[...document.querySelectorAll('#side-tabs [role="tab"]')].find((t) => t.firstChild.textContent === ${JSON.stringify(name)})`;
+
+/** Picks the side panel's tab `name`: Video, Files, Side chat, Changes, or below 1024 px Colour. */
 export async function sideShows(page: Page, name: string) {
-  const tab = `[...document.querySelectorAll('#side-tabs [role="tab"]')].find((t) => t.textContent.trim() === ${JSON.stringify(name)})`;
-  if (!(await page.eval<boolean>(`!!${tab}`))) {
-    await page.eval(`document.querySelector('#review-panel [aria-label="Open a tab"]').click()`);
-    await page.click(name, "#review-panel [data-picker] button");
-  }
+  const tab = sideTab(name);
   await page.until(tab);
   await page.eval(`${tab}.click()`);
   await page.until(`${tab}.getAttribute("aria-selected") === "true"`);
 }
 
 /**
+ * Starts the Changes tab, which isn't on the page until it's first picked, and goes back to the
+ * tab that was: from then on a test can read the versions there with another tab in sight.
+ */
+export async function startChanges(page: Page) {
+  const there = `document.querySelector("#side-review [data-versions]")`;
+  if (await page.eval<boolean>(`!!${there}`)) return;
+  const picked = `document.querySelector('#side-tabs [aria-selected="true"]')`;
+  await page.until(picked);
+  const was = await page.eval<string>(`${picked}.id`);
+  await sideShows(page, "Changes");
+  await page.until(there);
+  await page.eval(`document.getElementById("${was}").click()`);
+  await page.until(`${picked}.id === "${was}"`);
+}
+
+/**
  * The innerText of what `el` (a page expression) finds, the side panel's
- * hidden tabs in it too: the versions are on the Review tab (#663), beside
- * the Video tab, where the tests before the tabs read them.
+ * hidden tabs in it too: the versions are on the Changes tab (#663), beside
+ * the Video tab, once `startChanges` or a pick has put them on the page.
  */
 export const allText = (el: string) =>
   `((el) => { const hid = [...document.querySelectorAll('[role="tabpanel"][hidden]')]; for (const p of hid) p.hidden = false; try { return el?.innerText ?? ""; } finally { for (const p of hid) p.hidden = true; } })(${el})`;
 
-/** How many versions the Review tab under `root` lists (#666): its rows fold neighbours, so they aren't counted. */
+/** How many versions the Changes tab under `root` lists (#666): its rows fold neighbours, so they aren't counted. */
 export const versionsIn = (root: string) =>
   `Number(${root}.querySelector("[data-versions]")?.dataset.versions ?? 0)`;

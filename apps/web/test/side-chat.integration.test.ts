@@ -3,17 +3,27 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, GIT_WORDS, launch, openIn, type Page, removeDir } from "./browser.ts";
+import {
+  buildPage,
+  GIT_WORDS,
+  launch,
+  openIn,
+  type Page,
+  pickIn,
+  removeDir,
+  sideShows,
+} from "./browser.ts";
+import { CHAT, MENU, NEW, openMenu } from "./chat-page.ts";
 
 /**
  * Side chats (#540, #664) against the real workspace server and the scripted
- * agent: any number, each a tab in the side panel; two answer at once while
- * the open thread's agent works; a closed tab keeps its chat, listed in the
- * picker; one waiting on an answer marks its tab, or the side panel's icon
- * when its tab is closed; and both are back after the engine restarts on the
- * same home; below 1024 px, where the side panel's icon is hidden, the Tabs switch
- * carries the mark instead (#677). With MOCKINGBIRD_SHOTS set to a folder, it saves stills of the
- * two tabs, the picker's list and the mark.
+ * agent: any number, all in the side panel's Side chat tab; two answer at once
+ * while the open thread's agent works; one waiting on an answer and not on
+ * screen marks the tab, or the side panel's icon while it's shut; and both are
+ * back after the engine restarts on the same home; below 1024 px, where the
+ * side panel's icon is hidden, the Tabs switch carries the mark instead (#677).
+ * With MOCKINGBIRD_SHOTS set to a folder, it saves stills of a chat, the menu
+ * and the mark. What the tab does by itself is in chat-tab.integration.test.ts.
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-side-"));
@@ -35,16 +45,15 @@ const script: Script = function* (turn, _n, answers) {
   yield { type: "text", id: "t1", delta: `Side answer: ${turn.text}` };
 };
 
-const PANEL = `document.querySelector('#review-panel [role="tabpanel"]:not([hidden])')`;
+const PANEL = `document.querySelector('#review-panel > [role="tabpanel"]:not([hidden])')`;
 const MAIN = `document.querySelector('main [role="log"]')`;
-const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
-const ICON = `document.querySelector('#review-panel [aria-controls="review-panel"]').getAttribute("aria-label")`;
+/** The Side chat tab as it's read out, with its mark. */
+const TAB = `document.querySelector("#side-tab-chat").textContent`;
+const ICON = `document.querySelector('[aria-controls="review-panel"]:not([role])').getAttribute("aria-label")`;
 const LOADED = `document.querySelector('#review-panel section[aria-label="Video"]') && !document.querySelector("#review-panel .skeleton")`;
 /** The narrow layout's two switches, by their words. */
 const SWITCH = (name: string) =>
   `[...document.querySelectorAll("fieldset button")].find((b) => b.textContent.trim().startsWith("${name}"))`;
-const PLUS = `document.querySelector('#review-panel [aria-label="Open a tab"]').click()`;
-
 /** A still in Mocha and in Latte, `<name>-mocha.png` and `<name>-latte.png`. */
 const shot = async (page: Page, name: string) => {
   const to = process.env.MOCKINGBIRD_SHOTS;
@@ -59,20 +68,15 @@ const shot = async (page: Page, name: string) => {
   await page.eval(`document.documentElement.dataset.theme = "${was}"`);
 };
 
-/** A new side chat from the picker's S, and a message sent in it. */
+/** A new side chat, and a message sent in it, which names it. */
 async function chat(page: Page, text: string) {
-  // The side panel is mounted again once the video has loaded, which shuts a picker opened before.
   await page.until(LOADED);
-  const before = await page.eval<number>(`${TABS}.length`);
-  await page.eval(PLUS);
-  // S from the page, as when the keyboard is on nothing in particular.
-  await page.until(`document.querySelector("[data-picker]")`);
-  await page.eval(
-    `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`,
-  );
-  await page.until(`${TABS}.length === ${before + 1} && ${PANEL}?.querySelector("#side-message")`);
-  await page.type(`#review-panel [role="tabpanel"]:not([hidden]) #side-message`, text);
-  await page.click("Send", '#review-panel [role="tabpanel"]:not([hidden]) section button');
+  await sideShows(page, "Side chat");
+  await page.click("New chat", NEW);
+  await page.until(`${CHAT}?.startsWith("New chat") && ${PANEL}?.querySelector("#side-message")`);
+  await page.type("#side-chat #side-message", text);
+  await page.click("Send", "#side-chat section button");
+  await page.until(`${CHAT} === ${JSON.stringify(text)}`);
 }
 
 async function serve(home: string) {
@@ -83,7 +87,7 @@ async function serve(home: string) {
 }
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)", () => {
-  test("two answer at once, a closed one waits in the picker, and both are back after a restart", async () => {
+  test("two answer at once, one waits in the menu, and both are back after a restart", async () => {
     const home = join(root, "home");
     let server = await serve(home);
     const chrome = await launch();
@@ -108,43 +112,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await chat(page, "What next?");
       await page.until(`${PANEL}.innerText.includes("Side answer: What next?")`);
       expect(await page.eval<string>(`${MAIN}.innerText`)).not.toContain("Side answer");
-      // Named by their first messages; the waiting one marked.
-      await page.until(`${TABS}.includes("What next?")`);
-      expect(await page.eval<string[]>(TABS)).toEqual([
-        "Video",
-        "Review",
-        "Ask me needs you",
-        "What next?",
-      ]);
+      // The waiting one isn't on screen, so the tab is marked.
+      expect(await page.eval<string>(TAB)).toBe("Side chat needs you");
       const state = async () =>
-        page.eval<{ title: string; running: boolean }[]>(
+        page.eval<{ id: string; title: string; running: boolean }[]>(
           `(async () => (await (await fetch("/api/state")).json()).projects[0].threads.filter((t) => t.side))()`,
         );
       expect((await state()).find((t) => t.title === "Ask me")?.running).toBe(true);
-      await shot(page, "side-chats-two-tabs");
+      // The side panel shut, its icon says so.
+      expect(await page.eval<string>(ICON)).toBe("Side panel");
+      await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
+      await page.until(`${ICON} === "Side panel, a side chat needs you"`);
+      await page.eval(`document.querySelector('[aria-label^="Side panel, "]').click()`);
+      await page.until(`${ICON} === "Side panel"`);
 
-      // Closed, the waiting chat marks the side panel's icon and waits in the picker.
-      await page.eval(
-        `document.querySelector('#side-tabs button[aria-label="Close Ask me"]').click()`,
+      await openMenu(page);
+      const list = await page.eval<string[]>(
+        `[...document.querySelectorAll('[role="menuitemradio"]')].map((m) => m.textContent.trim())`,
       );
-      await page.until(`!${TABS}.some((t) => t.startsWith("Ask me"))`);
-      expect(await page.eval<string>(ICON)).toBe("Side panel, a side chat needs you");
-      await page.eval(PLUS);
-      await page.until(`document.querySelector("[data-picker] section")`);
-      const list = await page.eval<string>(
-        `document.querySelector("[data-picker] section").innerText`,
-      );
-      expect(list).toContain("Ask me");
-      expect(list).toContain("What next?");
-      expect(list).toContain("use your plan faster");
-      await shot(page, "side-chats-picker");
-      await page.click("Ask me", "[data-picker] section button");
+      expect(list).toEqual(["What next?", "Ask me needs you"]);
+      expect(
+        await page.eval<string>(`document.querySelector('[role="menu"]').innerText`),
+      ).toContain("use your plan faster");
+      await shot(page, "side-chats-menu");
+      await page.key("Escape");
+      await page.until(`!document.querySelector('[role="menu"]')`);
+      await pickIn(page, MENU, "Ask me");
       await page.until(`${PANEL}?.innerText.includes("Go ahead with Ask me?")`);
+      expect(await page.eval<string>(TAB)).toBe("Side chat");
       expect(await page.eval<string>(ICON)).toBe("Side panel");
       await shot(page, "side-chats-needs-you");
       await page.click(
         "Allow",
-        `#review-panel [role="tabpanel"]:not([hidden]) section[aria-label="A question for you"] button`,
+        `#review-panel > [role="tabpanel"]:not([hidden]) section[aria-label="A question for you"] button`,
       );
       await page.until(`${PANEL}.innerText.includes("Went ahead.")`);
       expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
@@ -154,11 +154,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       expect(list2).not.toContain("What next?");
 
       // The engine restarts on the same home: both chats are there with what they said.
-      // The open tabs are saved to the engine a moment after they change.
-      const saved = `(async () => JSON.stringify((await (await fetch("/api/prefs")).json())["layout.tabs"] ?? []))()`;
-      for (let i = 0; i < 100 && (await page.eval<string>(saved)).split('"chat"').length < 3; i++) {
-        await Bun.sleep(50);
-      }
+      // Which one shows is saved to the engine a moment after it changes.
+      const ask = (await state()).find((t) => t.title === "Ask me")?.id ?? "";
+      await page.until(
+        `(async () => JSON.stringify((await (await fetch("/api/prefs")).json())["layout.chats"] ?? {}).includes("${ask}"))()`,
+      );
       await server.stop();
       server = await serve(home);
       await page.goto(server.url);
@@ -166,8 +166,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.until(`document.querySelector("#side-tabs")`);
       const back = await state();
       expect(back.map((t) => t.title).sort()).toEqual(["Ask me", "What next?"]);
-      await page.until(`${TABS}.includes("What next?")`);
-      await page.click("What next?", '#side-tabs [role="tab"]');
+      // The one that showed still does.
+      await page.until(`${PANEL}?.innerText.includes("Went ahead.")`);
+      await pickIn(page, MENU, "What next?");
       await page.until(`${PANEL}?.innerText.includes("Side answer: What next?")`);
     } finally {
       await chrome.close();
@@ -175,7 +176,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
     }
   }, 90_000);
 
-  test("a message whose send fails while its chat is closed is back when it's opened again (#675)", async () => {
+  test("a message whose send fails while another chat shows is back when its own does (#675)", async () => {
     const server = await serve(join(root, "home-move"));
     const chrome = await launch();
     try {
@@ -188,15 +189,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.click("Create", '[role="dialog"] button');
       await page.until(`document.body.innerText.includes("What should we do with your video?")`);
       await page.until(`document.querySelector("#side-tabs")`);
-      // The side panel is mounted again once the video has loaded, which shuts a picker opened before.
-      await page.until(LOADED);
-      await page.eval(PLUS);
-      await page.until(`document.querySelector("[data-picker]")`);
-      await page.eval(
-        `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`,
-      );
-      await page.until(`${PANEL}?.querySelector("#side-message")`);
-      // The send fails, but only after the chat's tab has closed.
+      await chat(page, "Other");
+      await page.until(`${PANEL}.innerText.includes("Side answer: Other")`);
+      await page.click("New chat", NEW);
+      await page.until(`${CHAT} === "New chat"`);
+      // The send fails, but only after another chat shows.
       await page.eval(`(() => {
         const real = window.fetch;
         window.fetch = (url, o) =>
@@ -204,14 +201,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
             ? new Promise((_, no) => setTimeout(() => no(new TypeError("Failed to fetch")), 1500))
             : real(url, o);
       })()`);
-      await page.type(`#review-panel [role="tabpanel"]:not([hidden]) #side-message`, "Keep me");
-      await page.click("Send", '#review-panel [role="tabpanel"]:not([hidden]) section button');
-      await page.eval(
-        `document.querySelector('#side-tabs [aria-label="Close Side chat"]').click()`,
-      );
-      await page.until(`!document.querySelector("#side-message")`);
-      await page.eval(PLUS);
-      await page.click("Side chat", "[data-picker] section button");
+      await page.type(`#review-panel > [role="tabpanel"]:not([hidden]) #side-message`, "Keep me");
+      await page.click("Send", '#review-panel > [role="tabpanel"]:not([hidden]) section button');
+      await pickIn(page, MENU, "Other");
+      await page.until(`document.querySelector("#side-message")?.value === ""`);
+      await Bun.sleep(1600);
+      await pickIn(page, MENU, "New chat");
       await page.until(`document.querySelector("#side-message")?.value === "Keep me"`, 5000);
     } finally {
       await chrome.close();
@@ -219,7 +214,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
     }
   }, 60_000);
 
-  test("a side chat that couldn't be made says so, opens no tab, and S makes it next time", async () => {
+  test("a side chat that couldn't be made says so, shows none, and New chat makes it next time", async () => {
     const server = await serve(join(root, "home-retry"));
     const chrome = await launch();
     try {
@@ -243,24 +238,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
           return real(url, o);
         };
       })()`);
-      const S = `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`;
-      await page.eval(PLUS);
-      await page.until(`document.querySelector("[data-picker]")`);
-      await page.eval(S);
+      await sideShows(page, "Side chat");
+      await page.click("New chat", NEW);
       await page.until(`document.querySelector('main [role="alert"]')`);
       expect(await page.eval<boolean>("window.failedOnce")).toBe(true);
-      expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
-      await page.eval(PLUS);
-      await page.until(`document.querySelector("[data-picker]")`);
-      await page.eval(S);
-      await page.until(`${TABS}.length === 3 && ${PANEL}?.querySelector("#side-message")`);
+      expect(await page.eval<string>(`${PANEL}.innerText`)).toContain("No side chats yet");
+      await page.click("New chat", NEW);
+      await page.until(`${CHAT} === "New chat" && ${PANEL}.querySelector("#side-message")`);
     } finally {
       await chrome.close();
       await server.stop();
     }
   }, 60_000);
 
-  test("two side chats made before either is listed each get a tab", async () => {
+  test("two side chats made before either is listed are both in the menu, and both can be deleted", async () => {
     const server = await serve(join(root, "home-two"));
     const chrome = await launch();
     try {
@@ -287,13 +278,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
           return r;
         };
       })()`);
-      const S = `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`;
-      for (let i = 0; i < 2; i++) {
-        await page.eval(PLUS);
-        await page.until(`document.querySelector("[data-picker]")`);
-        await page.eval(S);
+      await sideShows(page, "Side chat");
+      for (let i = 0; i < 2; i++) await page.click("New chat", NEW);
+      await page.until(CHAT);
+      await openMenu(page);
+      const names = `[...document.querySelectorAll('[role="menuitemradio"]')].map((m) => m.textContent.trim()).sort().join()`;
+      await page.until(`${names} === "New chat,New chat 2"`);
+      await page.key("Escape");
+      await page.until(`!document.querySelector('[role="menu"]')`);
+
+      // Both deleted: the server says the last is gone before its dialog has shut, and the keyboard
+      // is on New chat all the same.
+      for (const name of ["New chat 2", "New chat"]) {
+        await pickIn(page, MENU, `Delete ${name}`);
+        await page.until(
+          `[...document.querySelectorAll('[role="dialog"] button')].some((b) => b.innerText === "Delete" && !b.disabled)`,
+        );
+        await page.click("Delete", '[role="dialog"] button');
+        await page.until(`!document.querySelector('[role="dialog"]')`);
       }
-      await page.until(`${TABS}.length === 4`);
+      await page.until(`${PANEL}.innerText.includes("No side chats yet")`);
+      await page.until(`document.activeElement.textContent.trim() === "New chat"`);
     } finally {
       await chrome.close();
       await server.stop();
@@ -318,7 +323,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.until(`document.querySelector("#side-tabs")`);
       await chat(page, "Ask me");
       await page.until(`${PANEL}.innerText.includes("Go ahead with Ask me?")`);
-      // Its tab is the one showing.
+      // It's the one showing.
       expect(await page.eval<string | null>(label)).toBeNull();
       // Back on the conversation, nothing else on screen says a chat waits.
       await page.eval(`${SWITCH("Conversation")}.click()`);
@@ -327,16 +332,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
         true,
       );
       await shot(page, "narrow-needs-you");
-      // On Tabs with another tab picked, its own tab holds the mark and the switch still says so.
+      // On Tabs with another tab picked, Side chat holds the mark and the switch still says so.
       await page.eval(`${SWITCH("Tabs")}.click()`);
       await page.until(`${label} === null`);
       await page.click("Video", '#side-tabs [role="tab"]');
       await page.until(`${label} === "Tabs, a side chat needs you"`);
-      await page.click("Ask me", '#side-tabs [role="tab"]');
+      await sideShows(page, "Side chat");
       await page.until(`${label} === null`);
       await page.click(
         "Allow",
-        `#review-panel [role="tabpanel"]:not([hidden]) section[aria-label="A question for you"] button`,
+        `#review-panel > [role="tabpanel"]:not([hidden]) section[aria-label="A question for you"] button`,
       );
       await page.until(`${PANEL}.innerText.includes("Went ahead.")`);
       await page.eval(`${SWITCH("Conversation")}.click()`);
@@ -348,7 +353,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
     }
   }, 60_000);
 
-  test("what's typed, a double click, two boxes and another project's waiting chat (#954)", async () => {
+  test("what's typed, a double click and another project's waiting chat (#954)", async () => {
     const server = await serve(join(root, "home-954"));
     const chrome = await launch();
     try {
@@ -373,14 +378,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.click("Cut the pauses and add captions", "main button");
       expect(await value("#message")).toBe("My brief\nCut the pauses and add captions");
 
-      // A double click's two clicks on Side chat make one.
-      await page.eval(PLUS);
-      await page.until(`document.querySelector("[data-picker]")`);
-      await page.eval(`(() => {
-        const b = [...document.querySelectorAll("[data-picker] button")].find((b) => b.textContent.includes("Side chat"));
-        for (const detail of [1, 2]) b.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
-      })()`);
-      const box = `#review-panel [role='tabpanel']:not([hidden]) #side-message`;
+      // A double click's two clicks on New chat make one.
+      await sideShows(page, "Side chat");
+      await page.eval(
+        `for (const detail of [1, 2]) document.querySelector("${NEW}").dispatchEvent(new MouseEvent("click", { bubbles: true, detail }))`,
+      );
+      const box = `#review-panel > [role='tabpanel']:not([hidden]) #side-message`;
       await page.until(`document.querySelector("${box}")`);
       const sides = () =>
         page.eval<number>(
@@ -391,18 +394,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.type(box, "Side brief");
       await page.click(
         "Suggest a title",
-        "#review-panel [role='tabpanel']:not([hidden]) section button",
+        "#review-panel > [role='tabpanel']:not([hidden]) section button",
       );
       expect(await value(box)).toBe("Side brief\nSuggest a title for this video");
 
-      // Each open chat's box has its own label.
       await chat(page, "Ask me");
       await page.until(`${PANEL}.innerText.includes("Go ahead with Ask me?")`);
-      expect(
-        await page.eval<(string | null)[]>(
-          `[...document.querySelectorAll("#review-panel textarea")].map((t) => t.getAttribute("aria-label"))`,
-        ),
-      ).toEqual(["Message", "Message"]);
 
       // The waiting chat's project is marked only while another project is open.
       const marked = `!!document.querySelector("#sidebar [data-side-chat]")?.innerText.includes("First film")`;

@@ -1,97 +1,111 @@
 import { expect, test } from "bun:test";
+import type { Project, Thread } from "@mockingbird/wire";
 import {
-  closeTab,
-  forget,
+  keepChat,
+  openChat,
   openTab,
-  pickNth,
   type Surfaces,
-  shown,
   showVideo,
-  surface,
   surfacesOf,
+  tabsAt,
   toggleDock,
   videoShows,
-  visible,
 } from "../src/lib/surfaces.ts";
+import { chatAsks, chatOf, chatsOf, narrowAsks, tabAsks } from "../src/lib/use-chats.ts";
 
-/** The side panel's tabs, and the dock's timeline and grading pages (#663). */
+/** The side panel's four tabs, its side chats, and the dock's timeline and grading pages (#663). */
 
-const S: Surfaces = {
-  tabs: [surface("video"), surface("review")],
-  picked: "video",
-  panel: true,
-  dock: false,
-  docked: "timeline",
-};
-const ids = (s: Partial<Surfaces>) => s.tabs?.map((t) => t.id);
-const after = (s: Surfaces, change: (s: Surfaces) => Partial<Surfaces>) => ({ ...s, ...change(s) });
+const S: Surfaces = { picked: "video", chats: {}, panel: true, dock: false, docked: "timeline" };
+const tab = (kind: string) => ({ kind, id: kind });
+const chatTab = (id: string, project = "p1") => ({ kind: "chat", id, project });
 
-test("opening a tab adds it and picks it; opening it again only picks it", () => {
-  const s = after(S, (s) => openTab(s, surface("library")));
-  expect(ids(s)).toEqual(["video", "review", "library"]);
-  expect(s.picked).toBe("library");
-  const again = after(s, (s) => openTab(s, surface("video")));
-  expect(ids(again)).toEqual(["video", "review", "library"]);
-  expect(again.picked).toBe("video");
+const thread = (id: string, updatedAt: number, more: Partial<Thread> = {}): Thread => ({
+  id,
+  project: "p1",
+  title: id,
+  agent: "claude",
+  running: false,
+  waiting: false,
+  archived: false,
+  updatedAt,
+  side: true,
+  ...more,
+});
+const project = (...threads: Thread[]): Project => ({
+  id: "p1",
+  name: "P",
+  dir: "/p",
+  videos: [],
+  archived: false,
+  threads,
 });
 
-test("opening a tab shows a hidden side panel", () => {
-  expect(openTab({ ...S, panel: false }, surface("review")).panel).toBe(true);
+test("four tabs in their order, and Colour a fifth where there's no dock", () => {
+  expect(tabsAt(true)).toEqual(["video", "library", "chat", "review"]);
+  expect(tabsAt(false)).toEqual(["video", "library", "chat", "review", "colour"]);
 });
 
-test("the dock opens and shuts by itself: the side panel keeps its tabs, its pick and whether it's shown", () => {
+test("a tab picked shows a hidden side panel, and so does the video", () => {
+  const away = { ...S, picked: "review", panel: false } as const;
+  expect(videoShows(away)).toBe(false);
+  expect(openTab("library")).toEqual({ picked: "library", panel: true });
+  expect(videoShows({ ...away, ...showVideo(away) })).toBe(true);
+  expect(videoShows({ ...S, panel: false })).toBe(false);
+});
+
+test("the dock opens and shuts by itself", () => {
   for (const s of [S, { ...S, panel: false }, { ...S, dock: true, docked: "colour" as const }]) {
-    expect(after(s, toggleDock)).toEqual({ ...s, dock: !s.dock });
+    expect({ ...s, ...toggleDock(s) }).toEqual({ ...s, dock: !s.dock });
   }
 });
 
-test("showing the video opens the side panel, opens its tab if it was closed, and picks it", () => {
-  expect(after(S, showVideo)).toEqual(S);
-  const away = { ...S, tabs: [surface("review")], picked: "review", panel: false };
-  const s = after(away, showVideo);
-  expect(ids(s)).toEqual(["review", "video"]);
-  expect([s.picked, s.panel, s.dock]).toEqual(["video", true, false]);
-  expect(videoShows(away)).toBe(false);
-  expect(videoShows(s)).toBe(true);
-  // One tab of it, however often it's asked for.
-  expect(
-    ids(
-      after(
-        after(S, (s) => ({ ...s, picked: "review" })),
-        showVideo,
-      ),
-    ),
-  ).toEqual(ids(S));
+test("each project keeps its own side chat; with none kept, or a deleted one, the latest shows", () => {
+  const p = project(
+    thread("a", 1),
+    thread("b", 3),
+    thread("t", 9, { side: false }),
+    thread("c", 2),
+  );
+  expect(chatsOf(p).map((t) => t.id)).toEqual(["b", "c", "a"]);
+  expect(chatOf(S, p)?.id).toBe("b");
+  let s = { ...S, ...openChat(S, "p1", "a") };
+  s = { ...s, ...keepChat(s, "p2", "z") };
+  expect(s).toEqual({ ...S, picked: "chat", chats: { p1: "a", p2: "z" } });
+  expect(chatOf(s, p)?.id).toBe("a");
+  expect(chatOf(s, project(thread("b", 3), thread("c", 2)))?.id).toBe("b");
+  expect(chatOf(s, project())).toBeUndefined();
 });
 
-test("closing the picked tab picks the one after it, or before it at the end; the last leaves none", () => {
-  const three = { ...S, tabs: [...S.tabs, surface("library")], picked: "review" };
-  expect(closeTab(three, "review").picked).toBe("library");
-  expect(closeTab({ ...three, picked: "library" }, "library").picked).toBe("review");
-  expect(closeTab(three, "video").picked).toBe("review");
-  const last = after({ ...S, tabs: [surface("video")] }, (s) => closeTab(s, "video"));
-  expect(last.tabs).toEqual([]);
-  expect(shown(last, "p1")).toBeUndefined();
-  expect(closeTab(S, "colour")).toEqual({});
+test("what's kept of side chats doesn't grow for ever: the engine takes 16 KB of settings", () => {
+  let s: Pick<Surfaces, "chats"> = { chats: {} };
+  for (let n = 0; n < 80; n++) s = keepChat(s, `p${n}`, `c${n}`);
+  // Kept again, the first of those left isn't the next to go.
+  s = keepChat(keepChat(s, "p30", "new"), "p80", "c80");
+  expect(Object.keys(s.chats)).toHaveLength(50);
+  expect([s.chats.p30, s.chats.p31, s.chats.p80]).toEqual(["new", undefined, "c80"]);
 });
 
-test("side chats can be any number, each shown only in its own project", () => {
-  let s = after(S, (s) => openTab(s, surface("chat", "p1", "a")));
-  s = after(s, (s) => openTab(s, surface("chat", "p1", "b")));
-  s = after(s, (s) => openTab(s, surface("chat", "p2", "c")));
-  expect(ids(s)).toEqual(["video", "review", "a", "b", "c"]);
-  expect(visible(s, "p1").map((t) => t.id)).toEqual(["video", "review", "a", "b"]);
-  expect(visible(s, "p2").map((t) => t.id)).toEqual(["video", "review", "c"]);
-  // Picked in p2, its chat isn't there in p1, which shows its first tab.
-  expect(shown(s, "p2")?.id).toBe("c");
-  expect(shown(s, "p1")?.id).toBe("video");
-  // Alt+3 is the third tab the project shows.
-  expect(pickNth(s, 2, "p2")).toEqual({ picked: "c", panel: true });
-  expect(pickNth(s, 3, "p2")).toEqual({});
+test("a waiting side chat is marked where it isn't on screen", () => {
+  const p = project(thread("a", 1, { waiting: true }), thread("b", 2));
+  const at = (l: Partial<Surfaces>) => {
+    const s = { ...S, ...l };
+    return [tabAsks(s, p), chatAsks(s, p), narrowAsks(s, p, true), narrowAsks(s, p, false)];
+  };
+  // The tab, the panel's icon, the Tabs switch with the tabs on screen, and with the conversation.
+  expect(at({})).toEqual([true, false, true, true]);
+  expect(at({ panel: false })).toEqual([true, true, true, true]);
+  expect(at({ picked: "chat" })).toEqual([true, false, true, true]);
+  expect(at({ picked: "chat", chats: { p1: "a" } })).toEqual([false, false, false, true]);
+  const quiet = project(thread("a", 1), thread("t", 2, { side: false, waiting: true }));
+  expect([tabAsks(S, quiet), chatAsks(S, undefined), narrowAsks(S, quiet, false)]).toEqual([
+    false,
+    false,
+    false,
+  ]);
 });
 
-test("a layout from before the tabs carries over: the panel's parts become Video and Review", () => {
-  const fresh = { tabs: S.tabs, picked: "video", docked: "timeline" } as const;
+test("nothing saved, and a layout from before the tabs, show Video", () => {
+  const fresh = { picked: "video", chats: {}, docked: "timeline" } as const;
   expect(surfacesOf({})).toEqual(fresh);
   expect(surfacesOf({ dock: true, tab: "timeline" })).toEqual(fresh);
   expect(surfacesOf({ dock: true, tab: "review" })).toEqual(fresh);
@@ -100,65 +114,65 @@ test("a layout from before the tabs carries over: the panel's parts become Video
   expect(surfacesOf({ dock: true, tab: "constructor" })).toEqual(fresh);
 });
 
-test("what an older dock showed goes back to the side panel, and the dock shows the timeline", () => {
-  const tabs = [surface("review")];
+test("what's saved now is read back, with anything that isn't it left out", () => {
+  expect(surfacesOf({ picked: "chat", chats: { p1: "a", p2: 3 }, docked: "colour" })).toEqual({
+    picked: "chat",
+    chats: { p1: "a" },
+    docked: "colour",
+  });
+  for (const picked of ["terminal", "constructor", 3, null]) {
+    expect(surfacesOf({ picked, chats: "x" })).toMatchObject({ picked: "video" });
+  }
+  for (const chats of [null, 3, []]) expect(surfacesOf({ chats }).chats).toEqual({});
+});
+
+test("tabs saved while they could be opened and closed: the pick is read, a closed one is back", () => {
+  const tabs = [tab("review"), chatTab("a"), chatTab("z", "p2")];
+  expect(surfacesOf({ tabs, picked: "review" }).picked).toBe("review");
+  // A side chat's own id: the Side chat tab, on that chat, over one kept before it.
+  expect(surfacesOf({ tabs, picked: "a", chats: { p1: "b", p3: "c" } })).toMatchObject({
+    picked: "chat",
+    chats: { p1: "a", p3: "c" },
+  });
+  // Before #664 a chat's tab named its project and no chat.
+  const old = surfacesOf({ tabs: [chatTab("chat:p1")], picked: "chat:p1" });
+  expect([old.picked, old.chats]).toEqual(["chat", {}]);
+  // Every tab closed, or an id that's in no tab, is Video; with no pick saved, the first tab.
+  expect(surfacesOf({ tabs: [] }).picked).toBe("video");
+  expect(surfacesOf({ tabs, picked: "gone" }).picked).toBe("video");
+  expect(surfacesOf({ tabs }).picked).toBe("review");
+  expect(surfacesOf({ tabs: [3, null, tab("terminal"), tab("library")] }).picked).toBe("library");
+});
+
+test("what an older dock showed", () => {
+  const tabs = [tab("review")];
   // The player was in the dock, on screen: it's the tab that shows.
-  expect(surfacesOf({ dock: true, docked: surface("video"), tabs, picked: "review" })).toEqual({
-    tabs: [surface("video"), surface("review")],
+  expect(surfacesOf({ dock: true, docked: tab("video"), tabs, picked: "review" })).toMatchObject({
     picked: "video",
     docked: "timeline",
   });
-  // Review, the library and a chat come back as tabs, and what was picked stays picked.
-  for (const was of [surface("library"), surface("chat", "p1", "a")]) {
-    expect(surfacesOf({ dock: true, docked: was, tabs: S.tabs, picked: "video" })).toEqual({
-      tabs: [...S.tabs, was],
-      picked: "video",
-      docked: "timeline",
-    });
+  // Anything else gives way to what's picked, and shows where nothing was.
+  for (const was of [tab("library"), chatTab("a")]) {
+    const saved = { dock: true, docked: was, tabs: [tab("video")], picked: "video" };
+    expect(surfacesOf(saved)).toMatchObject({ picked: "video", docked: "timeline" });
   }
-  const review = { dock: true, docked: surface("review"), tabs: [], picked: undefined };
-  expect(surfacesOf(review)).toEqual({ tabs, picked: "review", docked: "timeline" });
-  // Shut, the dock had handed its thing back already: one closed since stays closed.
-  const shut = { dock: false, docked: surface("library"), tabs: S.tabs, picked: "video" };
-  expect(ids(surfacesOf(shut))).toEqual(["video", "review"]);
+  expect(surfacesOf({ dock: true, docked: chatTab("a"), tabs: [] })).toEqual({
+    picked: "chat",
+    chats: { p1: "a" },
+    docked: "timeline",
+  });
+  // Shut, the dock had nothing on screen.
+  expect(surfacesOf({ dock: false, docked: tab("video"), tabs, picked: "review" }).picked).toBe(
+    "review",
+  );
   // Colour is still the dock's, saved the old way or this one.
-  for (const docked of [surface("colour"), "colour"]) {
-    expect(surfacesOf({ dock: true, docked, tabs, picked: "review" })).toEqual({
-      tabs,
+  for (const docked of [tab("colour"), "colour"]) {
+    expect(surfacesOf({ dock: true, docked, tabs, picked: "review" })).toMatchObject({
       picked: "review",
       docked: "colour",
     });
   }
-  // Anything else saved there is the timeline.
   for (const docked of ["timeline", "terminal", 3, null]) {
     expect(surfacesOf({ dock: true, docked }).docked).toBe("timeline");
   }
-});
-
-test("saved tabs that aren't tabs, or come twice, are dropped", () => {
-  const saved = {
-    tabs: [
-      surface("video"),
-      { kind: "terminal", id: "terminal" },
-      surface("video"),
-      3,
-      null,
-      surface("colour"),
-      { kind: "chat", id: "x" },
-    ],
-    picked: "video",
-  };
-  expect(surfacesOf(saved).tabs).toEqual([surface("video"), surface("colour")]);
-});
-
-test("a deleted side chat loses its tab (#664)", () => {
-  let s = after(S, (s) => openTab(s, surface("chat", "p1", "a")));
-  s = after(s, (s) => openTab(s, surface("chat", "p1", "b")));
-  s = after(s, (s) => openTab(s, surface("chat", "p2", "c")));
-  // A tab saved before #664 names the project, not a chat.
-  s = after(s, (s) => openTab(s, surface("chat", "p1")));
-  const left = after(s, (s) => forget(s, "p1", ["a"]));
-  expect(ids(left)).toEqual(["video", "review", "a", "c"]);
-  // Nothing gone, nothing changes.
-  expect(forget(left, "p1", ["a"])).toEqual({});
 });

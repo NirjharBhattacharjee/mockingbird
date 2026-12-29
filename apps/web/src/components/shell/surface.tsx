@@ -1,46 +1,33 @@
 import type { Project } from "@mockingbird/wire";
-import {
-  Clapperboard,
-  FolderOpen,
-  type LucideIcon,
-  MessagesSquare,
-  Palette,
-  Rows3,
-} from "lucide-react";
-import type { Kind, Surface } from "@/lib/surfaces";
+import type { Layout, SetLayout } from "@/lib/layout";
+import type { Kind } from "@/lib/surfaces";
 import type { VideoState } from "@/lib/use-video";
 import { ColourTab } from "../dock/colour-tab";
 import { ReviewTab } from "../dock/review-tab";
 import { LibraryView } from "../library";
-import { SideChat } from "../side-chat";
 import { VideoPanel } from "../video/panel";
-
-export const ICONS: Record<Kind, LucideIcon> = {
-  video: Clapperboard,
-  colour: Palette,
-  review: Rows3,
-  chat: MessagesSquare,
-  library: FolderOpen,
-};
+import { ChatTab } from "./chat-tab";
 
 /** A scrolling, padded body, for the tabs without their own. */
 const PAD = "min-h-0 flex-1 overflow-auto p-(--pad) text-(length:--text-panel)";
 
 /** What a side panel tab shows. */
 export function SurfaceBody(props: {
-  s: Surface;
+  kind: Kind;
   state: VideoState;
   project: Project;
-  /** The Video tab isn't on screen, so Colour shows its own picture. */
-  picture?: boolean;
+  layout: Layout;
+  set: SetLayout;
 }) {
-  switch (props.s.kind) {
+  const { project } = props;
+  switch (props.kind) {
     case "video":
       return <VideoPanel state={props.state} className="flex flex-1" />;
     case "colour":
       return (
         <div className={PAD}>
-          <ColourTab picture={props.picture} />
+          {/* The Video tab isn't on screen beside it, so it shows its own picture. */}
+          <ColourTab picture />
         </div>
       );
     case "review":
@@ -50,8 +37,8 @@ export function SurfaceBody(props: {
         </div>
       );
     case "chat":
-      return <SideChat project={props.project} thread={props.s.id} />;
+      return <ChatTab key={project.id} project={project} layout={props.layout} set={props.set} />;
     case "library":
-      return <LibraryView key={props.project.id} project={props.project} />;
+      return <LibraryView key={project.id} project={project} />;
   }
 }

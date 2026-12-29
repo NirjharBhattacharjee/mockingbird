@@ -25,8 +25,10 @@ export type Workspace = {
   close: (thread: string) => void;
   /** Starts a thread in a project with the agent, model and effort the last one used, and opens it. */
   newThread: (project: string) => Promise<void>;
-  /** Shows a project's library over whatever is open. */
+  /** Shows a project's files: the open project's in the Files tab, any other's over whatever is open. */
   library: (project: string) => void;
+  /** Opens a project on one of its side chats, beside the thread used there last. */
+  sideChat: (project: string, chat: string) => void;
   /** The thread that's open, if any. */
   current?: string;
   /** Whether mockingbird can be reached. Anything that asks it for a change waits while it can't (#414). */

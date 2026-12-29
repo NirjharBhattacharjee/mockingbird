@@ -11,7 +11,7 @@ import { Button } from "../ui/button";
  * the dock, the side panel. Each says what it is in a tooltip and to a
  * screen reader, and shows pressed while it's on. Below 1024 px there's
  * neither dock nor room, so they're hidden. The side panel's is marked while
- * a side chat whose tab isn't open waits on an answer (#664).
+ * it's shut and a side chat waits on an answer (#664).
  */
 export function ShellIcons(props: { layout: Layout; set: SetLayout; project?: Project }) {
   const { layout, set } = props;

@@ -9,8 +9,8 @@ import { servePage, shot } from "./serve.ts";
  * refusal, a clip playing and an empty library.
  */
 
-/** The library, and the file being watched or looked at over it. */
-const LIB = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+/** The library, in the dialog or in the Files tab, and the file being watched or looked at over it. */
+const LIB = `[...document.querySelectorAll('[role="dialog"]'), ...document.querySelectorAll("#side-library")].find((d) => d.querySelector("[data-group]"))`;
 const VIEWER = `[...document.querySelectorAll('[role="dialog"]')].find((d) => !d.querySelector("[data-group]"))`;
 const text = (page: Page) => page.eval<string>(`${LIB}?.innerText ?? ""`);
 const counts = (page: Page) =>
@@ -46,10 +46,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await close?.();
   });
 
-  const open = async (o: { width: number; height: number; dark?: boolean }) => {
+  const open = async (o: { width: number; height: number; dark?: boolean }, at = "#t2") => {
     const page = await chrome.open("about:blank");
     await page.view(o);
-    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${at}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     return page;
   };
@@ -59,7 +59,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
     await showOnly(page, name);
     // Focused first, as a click or the keyboard leaves it, so closing can put focus back.
-    const button = `document.querySelector('nav button[aria-label="Library of ${name}"]')`;
+    const button = `document.querySelector('nav button[aria-label="Files of ${name}"]')`;
     await page.eval(`${button}.focus(), ${button}.click()`);
     await page.until(`${LIB}?.querySelector("[data-group]")`);
     await pictures(page);
@@ -69,10 +69,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
    * What a person does there: looks at what the project holds, adds files and
    * watches them come in, reads why one was refused, and plays a clip.
    */
-  const walk = async (o: { width: number; height: number; dark?: boolean }, name: string) => {
+  const walk = async (
+    o: { width: number; height: number; dark?: boolean },
+    name: string,
+    at: string,
+  ) => {
     const phone = o.width < 600;
-    const page = await open(o);
+    const page = await open(o, at);
     await library(page, "Lisbon interview", phone);
+    // The open project's are in its Files tab. Any other's are in a dialog over the thread.
+    expect(await page.eval<string>(`${LIB}.id`)).toBe(
+      at === "#t2" ? "side-library" : expect.stringContaining("radix"),
+    );
     expect(await counts(page)).toEqual({
       Footage: 4,
       Pictures: 2,
@@ -85,7 +93,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       expect(seen).toContain(words);
     }
     // The thread it was opened over is still the open one, with its conversation and its video.
-    expect(await page.eval<string>("location.hash")).toBe("#t2");
+    expect(await page.eval<string>("location.hash")).toBe(at);
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
     expect(await page.eval<boolean>(`!!document.querySelector('#review-panel')`)).toBe(true);
     // Nothing is wider than the window, and what's pressed is big enough for a finger.
@@ -155,12 +163,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
   };
 
   test("the library from the list: groups, adding files, a refusal, playing a clip", async () => {
-    const page = await walk({ width: 1440, height: 900 }, "light");
+    const page = await walk({ width: 1440, height: 900 }, "light", "#t4");
     // Escape closes it, and the thread underneath was never left.
     await pressEscape(page);
     await page.until(`!${LIB}`);
     expect(await page.eval<string>("document.activeElement?.getAttribute('aria-label')")).toBe(
-      "Library of Lisbon interview",
+      "Files of Lisbon interview",
     );
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
 
@@ -329,18 +337,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const add = `${LIB}.querySelector('button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(`${add} && !${add}.disabled`);
     await page.eval(`${add}.click()`);
-    await page.until(`!${LIB}`);
     await page.until(`${clips}.length > 0`);
     expect(await page.eval<string>(`${which}.innerText`)).toBe("Short");
     expect(await page.eval<string[]>(clips)).toEqual(["tram on the hill.mp4"]);
   }, 60_000);
 
-  test("the same in dark", async () => {
-    await walk({ width: 1440, height: 900, dark: true }, "dark");
+  test("the same in dark, in the open project's Files tab", async () => {
+    await walk({ width: 1440, height: 900, dark: true }, "dark", "#t2");
   }, 60_000);
 
   test("the same at phone width, from the drawer", async () => {
-    const page = await walk({ width: 390, height: 844 }, "phone");
+    const page = await walk({ width: 390, height: 844 }, "phone", "#t4");
     // It fills the window, and the drawer it was opened from is out of the way.
     const box = await page.eval<{ w: number; h: number }>(
       `(() => { const r = ${LIB}.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`,

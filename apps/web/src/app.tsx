@@ -8,8 +8,9 @@ import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
 import { type Workspace, WorkspaceContext } from "./lib/context";
 import { lastUsed } from "./lib/last";
-import { SIDE, useFolding, useLayout, useLayoutKeys, useWide } from "./lib/layout";
+import { focusTab, SIDE, useFolding, useLayout, useLayoutKeys, useWide } from "./lib/layout";
 import { pageTitle } from "./lib/questions";
+import { openChat, openTab } from "./lib/surfaces";
 import { DOWN, EXPIRED, type Link, type Transport } from "./lib/transport";
 import { useItems } from "./lib/use-items";
 import { cn } from "./lib/utils";
@@ -47,6 +48,8 @@ export function App({ transport: t }: { transport: Transport }) {
   const menu = useRef<HTMLButtonElement>(null);
   const [layout, setLayout] = useLayout();
   const wide = useWide();
+  /** Below 1024 px the conversation and the side panel take turns filling the page. */
+  const [view, setView] = useState<"chat" | "tabs">("chat");
   const rail = wide && layout.rail;
 
   useLayoutKeys(wide, setLayout);
@@ -160,7 +163,7 @@ export function App({ transport: t }: { transport: Transport }) {
 
   const w = useMemo<Workspace | undefined>(() => {
     if (!state) return undefined;
-    return {
+    const w: Workspace = {
       t,
       state,
       run,
@@ -180,8 +183,23 @@ export function App({ transport: t }: { transport: Transport }) {
         setDrawer(false);
       },
       library: (project) => {
-        setLibrary(project);
         setDrawer(false);
+        const open = state.projects.find((p) => p.id === project);
+        // The open project's is a tab beside its thread. A settled thread has no side panel, nor
+        // does an engine with no video side, so there it's the dialog as for any other project.
+        const here = open?.threads.some((x) => x.id === current);
+        if (!here || !document.getElementById("review-panel")) return setLibrary(project);
+        setLayout(openTab("library"));
+        setView("tabs");
+        focusTab("library");
+      },
+      sideChat: (project, chat) => {
+        setLayout((l) => openChat(l, project, chat));
+        setView("tabs");
+        const last = lastUsed(state.projects.filter((p) => p.id === project));
+        // With every thread there settled, there's none it can be beside until a new one starts.
+        if (last) w.open(last);
+        else w.newThread(project);
       },
       newThread: async (project) => {
         // A double click makes one conversation, not two.
@@ -200,7 +218,8 @@ export function App({ transport: t }: { transport: Transport }) {
         }
       },
     };
-  }, [t, state, run, current, link]);
+    return w;
+  }, [t, state, run, current, link, setLayout]);
 
   if (!w && error) {
     return (
@@ -332,6 +351,8 @@ export function App({ transport: t }: { transport: Transport }) {
               onMenu={() => setDrawer(true)}
               layout={layout}
               setLayout={setLayout}
+              view={view}
+              setView={setView}
               wide={wide}
             />
           </div>
