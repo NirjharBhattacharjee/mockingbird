@@ -87,7 +87,6 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1); /* leaving */
 
   /* Sizes, on a 4 px grid. */
-  --tabs: 40px;
   --pad: 16px;
 
   /* Type: fixed sizes. Labels are in sentence case, like the rest. */

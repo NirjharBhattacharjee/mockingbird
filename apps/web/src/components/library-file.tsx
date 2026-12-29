@@ -68,7 +68,7 @@ export function FileActions(props: { item: LibraryItem; change: ChangeFile; clas
               next.current = "remove";
             }}
           >
-            <Trash2 /> Remove from the library
+            <Trash2 /> Remove
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

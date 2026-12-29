@@ -36,7 +36,7 @@ test("only a file that didn't simply come in gets a sentence", () => {
     ]),
   ).toEqual({
     refused: ["mockingbird can't use notes.txt."],
-    already: ["logo.png was already in the library."],
+    already: ["logo.png was already in Files."],
   });
   expect(outcome([])).toEqual({ refused: [], already: [] });
 });

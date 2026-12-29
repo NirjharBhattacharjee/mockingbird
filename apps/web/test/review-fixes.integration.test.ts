@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, type launch } from "./browser.ts";
+import { allText, type launch, startChanges } from "./browser.ts";
 import { fill, history, PANEL, panelText, pick, q, rows, saved, versions } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
@@ -29,7 +29,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.view({ width: 1440, height: 900 });
       await page.goto(`http://127.0.0.1:${server.port}/?fake${query}#t2`);
       await page.until(`document.documentElement.dataset.ready === "true"`);
-      await page.until(`${q('[aria-label="What to show"]')}`);
+      await startChanges(page);
       return page;
     };
 

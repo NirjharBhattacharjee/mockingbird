@@ -14,9 +14,11 @@ import {
 import { useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { byUse, hints, type Listed, listed, waitingOn } from "@/lib/threads";
+import { chatsOf } from "@/lib/use-chats";
 import { useNow } from "@/lib/use-now";
 import { ALL, type usePicked } from "@/lib/use-picked";
 import { cn } from "@/lib/utils";
+import { chatName } from "./side-chat";
 import { type Ask, called, ProjectName, ThreadRow } from "./thread-row";
 import { Button } from "./ui/button";
 import {
@@ -66,13 +68,16 @@ export function ThreadList({
   const waiting = waitingOn(projects);
   const threads = listed(projects, only?.id);
 
-  // A side chat has no row of its own. The open project's is marked on the side panel's icon.
-  const chats = projects.filter(
-    (p) =>
-      p.threads.some((t) => t.side && t.waiting) &&
-      // A settled one has no side panel, though the page still counts it as open.
-      !p.threads.some((t) => t.id === w.current && !t.archived),
-  );
+  // A side chat has a row only while it waits. The open project's is marked on the side panel.
+  const chats = projects
+    // A settled thread has no side panel, though the page still counts it as open.
+    .filter((p) => !p.threads.some((t) => t.id === w.current && !t.archived))
+    .flatMap((project) => {
+      const all = chatsOf(project);
+      return all
+        .filter((t) => t.waiting)
+        .map((t) => ({ project, id: t.id, name: chatName(t, all) }));
+    });
   const row = (l: Listed) => (
     <ThreadRow
       key={l.thread.id}
@@ -145,8 +150,8 @@ export function ThreadList({
             </h2>
             <ul className="grid gap-0.5">
               {waiting.map(row)}
-              {chats.map((p) => (
-                <SideChatRow key={p.id} project={p} hint={hint.get(p.id)} />
+              {chats.map((c) => (
+                <SideChatRow key={c.id} {...c} hint={hint.get(c.project.id)} />
               ))}
             </ul>
           </section>
@@ -322,10 +327,10 @@ function ProjectBar({ project, onAsk }: { project: Project; onAsk: (a: Ask) => v
       <button
         type="button"
         className="row flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm text-muted-foreground max-md:min-h-11 pointer-coarse:min-h-11"
-        aria-label={`Library of ${project.name}`}
+        aria-label={`Files of ${project.name}`}
         onClick={() => w.library(project.id)}
       >
-        <Images className="size-4 shrink-0" aria-hidden /> Library
+        <Images className="size-4 shrink-0" aria-hidden /> Files
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -394,22 +399,23 @@ function Missing({
   );
 }
 
-/** A side chat that waits, in a project that isn't open: it goes to that project's last thread, beside which it is. */
-function SideChatRow({ project, hint }: { project: Project; hint?: string }) {
+/** A side chat that waits, in a project that isn't open: it opens that project on the chat. */
+function SideChatRow(props: { project: Project; id: string; name: string; hint?: string }) {
+  const { project } = props;
   const w = useWorkspace();
-  const last = lastUsed([project]);
   return (
     <li className="row flex min-w-0" data-side-chat={project.id}>
       <button
         type="button"
         className="grid min-w-0 flex-1 gap-1 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        disabled={!last && w.link !== "up"}
-        // With every thread there settled, there's none it can be beside until a new one starts.
-        onClick={() => (last ? w.open(last) : w.newThread(project.id))}
+        // It may take a new thread to open the project, which needs the engine.
+        disabled={!lastUsed([project]) && w.link !== "up"}
+        onClick={() => w.sideChat(project.id, props.id)}
       >
-        <span className="truncate text-sm">Side chat</span>{" "}
+        <span className="truncate text-sm">{props.name}</span>{" "}
         <span className="flex min-w-0 text-(length:--text-label) text-muted-foreground">
-          <ProjectName name={project.name} hint={hint} />
+          <span className="shrink-0 whitespace-pre">Side chat · </span>
+          <ProjectName name={project.name} hint={props.hint} />
         </span>
       </button>
     </li>

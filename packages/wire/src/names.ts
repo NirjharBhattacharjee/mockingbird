@@ -22,7 +22,7 @@ export function goneSaid(names: string[]): string {
 export function lutsGoneSaid(names: string[]): string {
   const quoted = [...new Set(names)].map((n) => `"${n}"`);
   const many = quoted.length > 1;
-  return `The LUT${many ? "s" : ""} ${listed(quoted, "LUT")} ${many ? "aren't" : "isn't"} in your library.`;
+  return `The LUT${many ? "s" : ""} ${listed(quoted, "LUT")} ${many ? "are" : "is"} missing.`;
 }
 
 function listed(names: string[], what: string): string {

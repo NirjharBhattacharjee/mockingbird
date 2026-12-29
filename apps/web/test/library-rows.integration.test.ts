@@ -24,11 +24,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library's rows (integ
   test("a music row with a long name stays inside a phone's screen, its menu in reach", async () => {
     const page = await chrome.open("about:blank");
     await page.view({ width: 390, height: 800 });
-    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t4`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
     await showOnly(page, "Lisbon interview");
-    await page.click("", 'nav button[aria-label="Library of Lisbon interview"]');
+    await page.click("", 'nav button[aria-label="Files of Lisbon interview"]');
     await page.until(`${LIB}?.querySelector("[data-group]")`);
     await page.eval(`(() => {
       const files = new DataTransfer();

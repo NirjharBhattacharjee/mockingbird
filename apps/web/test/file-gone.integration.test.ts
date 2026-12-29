@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, GIT_WORDS, launch, move, removeDir, sideShows } from "./browser.ts";
-import { bar, history, shot } from "./hand-page.ts";
+import { history, shot } from "./hand-page.ts";
 import { ffmpeg } from "./pixels.ts";
 
 /**
@@ -86,6 +86,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
           `[...document.querySelectorAll('${at} [role="alert"]')].map((a) => a.innerText)`,
         );
       const back = () => page.eval(`window.dispatchEvent(new Event("focus"))`);
+      // On a grading page, which says "Clip 1," first.
+      const clip = (name: string) =>
+        `document.querySelector('#dock [data-row="Clips"] button[aria-label*="${name}"]')`;
       const PANEL = `[...document.querySelectorAll('#review-panel [role="alert"]')]`;
       await dockShows(page, "Colour");
       await page.until(`document.querySelector('img[data-graded="after"]')`, 20_000);
@@ -99,9 +102,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       expect(await alerts("#review-panel")).toEqual([
         "clip-a.mp4 can't be found. It may have been moved, renamed or deleted. Put it back where it was to use it again.",
       ]);
-      expect(
-        await page.eval<string>(`${bar("Clips", "clip-a")}.getAttribute("aria-label")`),
-      ).toContain("its file can't be found");
+      expect(await page.eval<string>(`${clip("clip-a")}.getAttribute("aria-label")`)).toContain(
+        "its file can't be found",
+      );
       await page.until(`document.querySelector('#dock-panel [role="alert"]')`);
       expect(await alerts("#dock-panel")).toEqual([
         "clip-a.mp4 can't be found. Put it back where it was to grade this clip.",
@@ -129,7 +132,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       await page.until(`!document.querySelector('#dock-panel [role="alert"]')`, 20_000);
 
       // A clip that's only sound still says it has no picture.
-      await page.eval(`${bar("Clips", "voice")}.click()`);
+      await page.eval(`${clip("voice")}.click()`);
       await page.until(`document.querySelector('#dock-panel [role="alert"]')`, 20_000);
       expect(await alerts("#dock-panel")).toEqual([
         "This clip has no picture to show a grade on, so there is nothing to see here.",
@@ -147,7 +150,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       await page.until(`!document.querySelector("[data-gone]") && !(${refused})`);
 
       // The whole folder moved: Review doesn't say there never was a version.
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await history(page);
       await page.until(`/[1-9] versions?/.test(document.querySelector("#review-panel").innerText)`);
       await move(project, `${project} moved`);

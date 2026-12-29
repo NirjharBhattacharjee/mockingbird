@@ -82,7 +82,7 @@ export function findBun(path = process.env.PATH ?? "", versionOf = version): str
 }
 
 /** MOCKINGBIRD_ENGINE, a JSON array of argv, replaces the command (the smoke test uses it). */
-function command(repo: string): string[] {
+function command(repo: string, port: number): string[] {
   const override = process.env.MOCKINGBIRD_ENGINE;
   if (override) {
     const argv: unknown = JSON.parse(override);
@@ -91,7 +91,7 @@ function command(repo: string): string[] {
     }
     return argv;
   }
-  return [findBun(), join(repo, ENGINE_CLI), "workspace", "--port", "0", "--json"];
+  return [findBun(), join(repo, ENGINE_CLI), "workspace", "--port", String(port), "--json"];
 }
 
 /** The page may only be on this computer; a wrong line from the engine must not point the window elsewhere. */
@@ -105,13 +105,16 @@ function pageUrl(line: string): string {
   return url;
 }
 
-/** Starts the engine and waits for the line that says where it listens. Rejects with a sentence and the stderr tail. */
-export function startEngine(repo: string): Promise<Engine> {
+/**
+ * Starts the engine and waits for the line that says where it listens; any free `port` unless one
+ * is given. Rejects with a sentence and the stderr tail.
+ */
+export function startEngine(repo: string, port = 0): Promise<Engine> {
   return new Promise((resolve, reject) => {
     let child: ChildProcess;
     try {
       addToolDirs();
-      const [file, ...args] = command(repo);
+      const [file, ...args] = command(repo, port);
       // stdin stays an open pipe, never written to: the engine quits when it closes.
       child = spawn(file as string, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     } catch (e) {

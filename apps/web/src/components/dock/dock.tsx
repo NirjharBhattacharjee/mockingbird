@@ -1,101 +1,51 @@
-import type { Project } from "@mockingbird/wire";
-import { Check, ChevronDown, X } from "lucide-react";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { RotateCw, X } from "lucide-react";
+import { type CSSProperties, useRef, useState } from "react";
+import { storedView, storeView } from "@/lib/colour-view";
+import { useEditor } from "@/lib/editor";
+import { useGrading } from "@/lib/grade-draft";
 import {
-  colourTall,
   DOCK,
   dockBounds,
-  dockHeightOf,
   type Layout,
   type SetLayout,
   useFolding,
   useRefocus,
 } from "@/lib/layout";
-import {
-  KINDS,
-  type Kind,
-  NAMES,
-  type Surface,
-  surface,
-  toDock,
-  toggleDock,
-  videoShows,
-  visible,
-} from "@/lib/surfaces";
-import { useNewChat } from "@/lib/use-chats";
+import { showVideo, toggleDock, videoShows } from "@/lib/surfaces";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { Actions } from "../shell/actions";
+import { SaveGrade } from "../colour/save";
+import { pageOf, type Tab, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
 import { Splitter } from "../shell/splitter";
-import { ICONS, SurfaceBody } from "../shell/surface";
-import { chatName } from "../side-chat";
 import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { EditorTimeline } from "../video/panel";
+import { Shortcuts } from "../video/shortcuts";
+import { WhichVideo } from "../video/timeline";
+import { GradingPages } from "./colour-tab";
 
-const shown = () => document.querySelector<HTMLElement>('button[aria-controls="dock"]');
+const toggle = () => document.querySelector<HTMLElement>('button[aria-controls="dock"]');
 
 /**
- * The dock under the conversation and the side panel (#663). It shows one
- * thing at a time, picked from the menu in its corner, and what it shows
- * leaves the side panel. Closed, it folds to nothing and can't be tabbed
- * into. Its top edge drags between 180 px and 70% of the window, and leaves
- * the conversation above it its least height.
+ * The dock under the conversation and the side panel (#663): the timeline,
+ * and the grading pages with the same clips over them, as tabs in its one
+ * row. The player and the graded picture are the side panel's. Closed, it
+ * folds to nothing and can't be tabbed into. Its top edge drags between 180
+ * px and 70% of the window, and leaves the conversation above it its least
+ * height.
  */
 export function Dock(props: {
   layout: Layout;
   set: SetLayout;
-  project: Project;
   state: VideoState;
   className?: string;
 }) {
-  const { layout, set, project } = props;
-  const { docked } = layout;
-  // A side chat is its own project's: in another, the dock shuts and the chat waits as a tab there.
-  const elsewhere = docked.kind === "chat" && docked.project !== project.id;
-  const open = layout.dock && !elsewhere;
+  const { layout, set } = props;
+  const open = layout.dock;
   const box = useRef<HTMLElement>(null);
-  // Where a tab's own actions go, such as Colour's Save grade.
-  const [actions, setActions] = useState<HTMLElement | null>(null);
-  const height = dockHeightOf(layout);
-  const Icon = ICONS[docked.kind];
-  // New side chat in the menu makes one (#664) and shows it here.
-  const newChat = useNewChat(
-    project,
-    useCallback((s: Surface) => set((l) => toDock(l, s)), [set]),
-  );
-  const chat = (id: string) => project.threads.find((t) => t.id === id);
-  const name =
-    docked.kind === "chat" ? chatName(chat(docked.id), project.threads) : NAMES[docked.kind];
-  // The project's side chats open in a tab, and the one here, to move between the two.
-  const chats = [...visible(layout, project.id), docked].filter(
-    (t, n, all) => t.kind === "chat" && t.project === project.id && all.indexOf(t) === n,
-  );
-  const items = KINDS.flatMap((kind): { s?: Surface; kind: Kind; label: string }[] =>
-    kind === "chat"
-      ? [
-          ...chats.map((s) => ({ s, kind, label: chatName(chat(s.id), project.threads) })),
-          { kind, label: "New side chat" },
-        ]
-      : [{ s: surface(kind), kind, label: NAMES[kind] }],
-  );
-  // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
-  // A drag doesn't: it changes none.
-  useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
+  // Opening and shutting ease; a drag doesn't.
+  useFolding(box, open);
   // Closed from inside, the keyboard goes to the button that opens it again.
-  useRefocus(open, shown);
-  // The dock forgets it too, open or shut: kept there, ⌘J here would open it only to shut it.
-  useEffect(() => {
-    if (!elsewhere) return;
-    set((l) => ({
-      docked: surface("colour"),
-      ...(l.dock && { dock: false, tabs: toggleDock(l).tabs }),
-    }));
-  }, [elsewhere, set]);
+  useRefocus(open, toggle);
 
   return (
     <section
@@ -104,7 +54,7 @@ export function Dock(props: {
       aria-label="Dock"
       inert={!open}
       data-open={open}
-      style={{ "--dock-h": height } as CSSProperties}
+      style={{ "--dock-h": `${layout.dockHeight ?? DOCK.initial}px` } as CSSProperties}
       className={cn("dock relative flex min-h-0 flex-col bg-sidebar", props.className)}
     >
       {open && (
@@ -121,71 +71,104 @@ export function Dock(props: {
             commit={(px) => set({ dockHeight: px })}
             reset={() => set({ dockHeight: undefined })}
           />
-          <div className="flex h-(--tabs) shrink-0 items-center gap-1 border-b px-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  id="dock-menu"
-                  variant="ghost"
-                  size="sm"
-                  className="bg-muted"
-                  title="What the dock shows"
-                >
-                  <Icon aria-hidden />
-                  {name}
-                  <ChevronDown aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" aria-label="Show in the dock">
-                {items.map(({ s, kind, label }) => {
-                  const KindIcon = ICONS[kind];
-                  return (
-                    <DropdownMenuItem
-                      key={s?.id ?? "new"}
-                      onSelect={() => (s ? set((l) => toDock(l, s)) : newChat())}
-                    >
-                      <KindIcon aria-hidden />
-                      {label}
-                      {s?.id === docked.id && <Check className="ml-auto" aria-label="Showing" />}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* A tab's own actions, such as Colour's Save grade, in this row's free space. */}
-            <div
-              ref={setActions}
-              id="dock-actions"
-              className="ml-auto flex min-w-0 items-center gap-2"
-            />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="size-8"
-              aria-label="Close the dock"
-              title="Close the dock (⌘J or Ctrl+J)"
-              onClick={() => {
-                // To the dock's icon first, so the tab its thing comes back as doesn't take it.
-                shown()?.focus();
-                set(toggleDock);
-              }}
-            >
-              <X />
-            </Button>
-          </div>
-          <div id="dock-panel" className="flex min-h-0 flex-1 flex-col">
-            <Actions value={actions}>
-              <SurfaceBody
-                s={docked}
-                dock
-                state={props.state}
-                project={project}
-                picture={!videoShows(layout, project.id, true)}
-              />
-            </Actions>
-          </div>
+          <Panel layout={layout} set={set} state={props.state} />
         </>
       )}
     </section>
+  );
+}
+
+function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
+  const { layout, set } = props;
+  const e = useEditor();
+  const s = useGrading(e);
+  // The grading page used last, which opens again (`lib/colour-view.ts`).
+  const [page, setPage] = useState<View>(() => pageOf(storedView()));
+  const view: Tab = layout.docked === "timeline" ? "timeline" : page;
+  // Where the grading page puts its own buttons and Save grade.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Under the row: the agent's question about a grade not saved yet.
+  const [asks, setAsks] = useState<HTMLElement | null>(null);
+  const pick = (v: Tab) => {
+    if (v === "timeline") return set({ docked: v });
+    storeView(v);
+    setPage(v);
+    // A grade is judged by the picture, which is in the Video tab.
+    set((l) => ({ docked: "colour", ...showVideo(l) }));
+  };
+  const onPlay =
+    e?.play &&
+    (() => {
+      if (e.player.current?.paused !== false) set(showVideo);
+      e.play?.();
+    });
+
+  return (
+    <div id="dock-panel" className="@container/dock flex min-h-0 flex-1 flex-col">
+      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b pr-3 pl-4 @max-2xl/dock:gap-0.5 @max-2xl/dock:px-2">
+        <ViewTabs view={view} set={pick} g={s.g} dock />
+        <span className="flex-1" />
+        {view === "timeline" ? (
+          e && (
+            <>
+              <SaveGrade e={e} s={s} dock={{ asks, timeline: true }} />
+              <WhichVideo video={e.video} tl={e.tl} hand={e.hand} dock />
+              {!!e.tl?.length && <Shortcuts />}
+            </>
+          )
+        ) : (
+          <div ref={setSlot} id="dock-actions" className="contents" />
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="size-7 text-muted-foreground pointer-coarse:size-9"
+          aria-label="Close the dock"
+          title="Close the dock (⌘J or Ctrl+J)"
+          onClick={() => {
+            // To the dock's icon first, so nothing else takes the keyboard.
+            toggle()?.focus();
+            set(toggleDock);
+          }}
+        >
+          <X />
+        </Button>
+      </header>
+      <div ref={setAsks} className="contents" />
+      {!e && props.state.error ? (
+        <div
+          id="dock-page"
+          role="tabpanel"
+          aria-label={view === "timeline" ? "Timeline" : VIEW_NAMES[view]}
+          className="flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground"
+        >
+          <p>The video couldn't be loaded.</p>
+          <Button variant="outline" size="sm" onClick={props.state.reload}>
+            <RotateCw /> Try again
+          </Button>
+        </div>
+      ) : view !== "timeline" ? (
+        <GradingPages
+          e={e}
+          s={s}
+          view={view}
+          setView={pick}
+          dock={{ slot, asks, onPlay, onClip: () => set(showVideo) }}
+        />
+      ) : (
+        <div
+          id="dock-page"
+          role="tabpanel"
+          aria-label="Timeline"
+          className="isolate flex min-h-0 flex-1 flex-col"
+        >
+          {e ? (
+            <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout)} />
+          ) : (
+            <div aria-hidden className="skeleton mx-4 mt-9 ml-22 h-11 rounded-md" />
+          )}
+        </div>
+      )}
+    </div>
   );
 }

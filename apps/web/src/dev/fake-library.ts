@@ -140,7 +140,7 @@ export function fakeLibrary(o: {
     changeFile: async (project: string, what: "remove" | "rename", f: LibraryFile) => {
       const l = of(project);
       const i = l.items.find((x) => x.kind === f.kind && x.name === f.name);
-      if (!i) throw new Error("That file isn't in this project's library.");
+      if (!i) throw new Error("That file isn't in this project's Files.");
       if (i.name === "interview.mov") {
         const done = what === "remove" ? "removed" : "renamed";
         throw new Error(`interview.mov can't be ${done} while Interview uses it.`);

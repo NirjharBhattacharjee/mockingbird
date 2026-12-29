@@ -9,8 +9,8 @@ import { servePage, shot } from "./serve.ts";
  * refusal, a clip playing and an empty library.
  */
 
-/** The library, and the file being watched or looked at over it. */
-const LIB = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+/** The library, in the dialog or in the Files tab, and the file being watched or looked at over it. */
+const LIB = `[...document.querySelectorAll('[role="dialog"]'), ...document.querySelectorAll("#side-library")].find((d) => d.querySelector("[data-group]"))`;
 const VIEWER = `[...document.querySelectorAll('[role="dialog"]')].find((d) => !d.querySelector("[data-group]"))`;
 const text = (page: Page) => page.eval<string>(`${LIB}?.innerText ?? ""`);
 const counts = (page: Page) =>
@@ -56,10 +56,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await close?.();
   });
 
-  const open = async (o: { width: number; height: number; dark?: boolean }) => {
+  const open = async (o: { width: number; height: number; dark?: boolean }, at = "#t2") => {
     const page = await chrome.open("about:blank");
     await page.view(o);
-    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${at}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     return page;
   };
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
     await showOnly(page, name);
     // Focused first, as a click or the keyboard leaves it, so closing can put focus back.
-    const button = `document.querySelector('nav button[aria-label="Library of ${name}"]')`;
+    const button = `document.querySelector('nav button[aria-label="Files of ${name}"]')`;
     await page.eval(`${button}.focus(), ${button}.click()`);
     await page.until(`${LIB}?.querySelector("[data-group]")`);
     await pictures(page);
@@ -79,10 +79,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
    * What a person does there: looks at what the project holds, adds files and
    * watches them come in, reads why one was refused, and plays a clip.
    */
-  const walk = async (o: { width: number; height: number; dark?: boolean }, name: string) => {
+  const walk = async (
+    o: { width: number; height: number; dark?: boolean },
+    name: string,
+    at: string,
+  ) => {
     const phone = o.width < 600;
-    const page = await open(o);
+    const page = await open(o, at);
     await library(page, "Lisbon interview", phone);
+    // The open project's are in its Files tab. Any other's are in a dialog over the thread.
+    expect(await page.eval<boolean>(`${LIB}.id === "side-library"`)).toBe(at === "#t2");
     expect(await counts(page)).toEqual({
       Footage: 4,
       Pictures: 2,
@@ -91,11 +97,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       "Finished videos": 2,
     });
     const seen = await text(page);
-    for (const words of ["Library of Lisbon interview", "Add files", "interview.mov", "1:10:00"]) {
+    for (const words of ["Files of Lisbon interview", "Add files", "interview.mov", "1:10:00"]) {
       expect(seen).toContain(words);
     }
     // The thread it was opened over is still the open one, with its conversation and its video.
-    expect(await page.eval<string>("location.hash")).toBe("#t2");
+    expect(await page.eval<string>("location.hash")).toBe(at);
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
     expect(await page.eval<boolean>(`!!document.querySelector('#review-panel')`)).toBe(true);
     // Nothing is wider than the window, and what's pressed is big enough for a finger.
@@ -130,14 +136,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
 
     // The same file again isn't a second copy, and says so. A drop goes the same way as the picker.
     await give(page, ["beach.mp4", "evening.mp3"], "drop");
-    await page.until(`${LIB}.innerText.includes("beach.mp4 was already in the library.")`);
+    await page.until(`${LIB}.innerText.includes("beach.mp4 was already in Files.")`);
     await page.until(
       `${LIB}.querySelector('[data-group="Music"]').innerText.includes("evening.mp3")`,
     );
     expect(await counts(page)).toMatchObject({ Footage: 5, Music: 3 });
     expect(await page.eval<boolean>(`!!${LIB}.querySelector('[role="alert"]')`)).toBe(false);
     await page.eval(`${LIB}.querySelector('button[aria-label="Dismiss"]').click()`);
-    await page.until(`!${LIB}.innerText.includes("already in the library")`);
+    await page.until(`!${LIB}.innerText.includes("already in Files")`);
 
     // A clip plays over the library, with the browser's own controls.
     await pick(page, "Footage", "interview.mov");
@@ -178,12 +184,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
   };
 
   test("the library from the list: groups, adding files, a refusal, playing a clip", async () => {
-    const page = await walk({ width: 1440, height: 900 }, "light");
+    const page = await walk({ width: 1440, height: 900 }, "light", "#t4");
     // Escape closes it, and the thread underneath was never left.
     await pressEscape(page);
     await page.until(`!${LIB}`);
     expect(await page.eval<string>("document.activeElement?.getAttribute('aria-label')")).toBe(
-      "Library of Lisbon interview",
+      "Files of Lisbon interview",
     );
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
 
@@ -216,7 +222,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
   /** Picks `item` from the menu of the library file `name`, opened with a real press. */
   const menu = async (page: Page, name: string, item: string) => {
     const at = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = ${LIB}.querySelector('button[aria-label="More for ${name}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      `(() => { const b = ${LIB}.querySelector('button[aria-label="More for ${name}"]'); b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
     await page.mouse("down", at.x, at.y);
     await page.mouse("up", at.x, at.y);
@@ -312,8 +318,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const form = `document.querySelector("form")`;
     await page.until(`${form}.innerText.includes("with this message only")`);
     // Only the video has the button: a text file can't go in the library.
-    const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
-    expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
+    const buttons = `[...${form}.querySelectorAll('button[aria-label$="to Files"]')].map((b) => b.getAttribute("aria-label"))`;
+    expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to Files"]);
     await shot(page, "composer-attached");
     // Taken off, its uploaded copy is let go too (#570).
     await page.eval(`${form}.querySelector('button[aria-label="Remove notes.txt"]').click()`);
@@ -323,9 +329,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);
     // Send waits while it goes in: the copy the browser sent is removed once it's in.
     await page.eval("window.holdFake = true");
-    await page.eval(
-      `${form}.querySelector('button[aria-label="Add beach.mp4 to the library"]').click()`,
-    );
+    await page.eval(`${form}.querySelector('button[aria-label="Add beach.mp4 to Files"]').click()`);
     await page.until(`${send}.disabled`);
     await page.eval("delete window.holdFake");
     await page.until(`!${form}.innerText.includes("with this message only")`);
@@ -345,7 +349,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       input.files = files.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
-    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to the library"]')`;
+    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to Files"]')`;
     await page.until(addSurf);
     await page.eval("window.holdFake = true");
     await page.eval(`${addSurf}.click()`);
@@ -359,7 +363,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
 
   test("footage goes on the video picked in the timeline's menu (#460)", async () => {
     const page = await open({ width: 1440, height: 900 });
-    const panel = `document.querySelector('#review-panel')`;
+    const panel = `document.querySelector('#dock')`;
     const which = `${panel}.querySelector('[aria-label="Which video"]')`;
     const clips = `[...${panel}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`;
     await page.until(which);
@@ -375,18 +379,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const add = `${LIB}.querySelector('button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(`${add} && !${add}.disabled`);
     await page.eval(`${add}.click()`);
-    await page.until(`!${LIB}`);
     await page.until(`${clips}.length > 0`);
     expect(await page.eval<string>(`${which}.innerText`)).toBe("Short");
     expect(await page.eval<string[]>(clips)).toEqual(["tram on the hill.mp4"]);
   }, 60_000);
 
-  test("the same in dark", async () => {
-    await walk({ width: 1440, height: 900, dark: true }, "dark");
+  test("the same in dark, in the open project's Files tab", async () => {
+    await walk({ width: 1440, height: 900, dark: true }, "dark", "#t2");
   }, 60_000);
 
   test("the same at phone width, from the drawer", async () => {
-    const page = await walk({ width: 390, height: 844 }, "phone");
+    const page = await walk({ width: 390, height: 844 }, "phone", "#t4");
     // It fills the window, and the drawer it was opened from is out of the way.
     const box = await page.eval<{ w: number; h: number }>(
       `(() => { const r = ${LIB}.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`,

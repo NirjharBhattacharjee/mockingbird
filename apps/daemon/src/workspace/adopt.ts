@@ -18,6 +18,7 @@ import {
   kept,
   ownCopySteps,
   projectIdSteps,
+  projectOfSteps,
   putThreadsBack,
   relinkThreads,
   repoKey,
@@ -27,7 +28,7 @@ import {
   saveSteps,
   shared,
 } from "@mockingbird/versions";
-import { isA, undo, videos } from "./projects.ts";
+import { idOf, isA, undo, videos } from "./projects.ts";
 import { denied, UNREADABLE_FOLDER } from "./refuse.ts";
 import { Refuse } from "./runs.ts";
 
@@ -211,8 +212,10 @@ function* adoptSteps(
   find?: string,
 ): Steps<WorkspaceProject | string> {
   const real = realpathSync.native(folder);
-  if (find && (yield* projectIdSteps(real)) !== find) {
-    throw new Refuse(400, NOT_THAT_PROJECT);
+  if (find) {
+    // It says so when git won't read the folder: that may well be the project's (#1355).
+    yield* projectOfSteps(real);
+    if ((yield* projectIdSteps(real)) !== find) throw new Refuse(400, NOT_THAT_PROJECT);
   }
   // A project in the list, however deep in the folder: `initProject` looks three folders down.
   const holds = ws.projects(true).some((p) => {
@@ -251,7 +254,7 @@ function* adoptSteps(
     const known = ws.project(top);
     if (known) return known;
     putThreadsBack(top);
-    let id = yield* projectIdSteps(top);
+    let id = yield* idOf(top);
     const twin = ws.project(id);
     if (twin && !existsSync(twin.dir)) {
       relinkThreads(top);

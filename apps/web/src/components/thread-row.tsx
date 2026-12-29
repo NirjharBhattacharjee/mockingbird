@@ -156,7 +156,7 @@ export function ThreadRow({
             <Plus /> <span className="truncate">New thread in {project.name}</span>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => w.library(project.id)}>
-            <Images /> <span className="truncate">Library of {project.name}</span>
+            <Images /> <span className="truncate">Files of {project.name}</span>
           </DropdownMenuItem>
           {onOnly && (
             <DropdownMenuItem onSelect={onOnly}>

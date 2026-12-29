@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
@@ -16,10 +8,12 @@ import {
   initSteps,
   projectIdSteps,
   projectOfSteps,
+  removeAll,
   runInRepo,
   runSync,
   type Steps,
   saveSteps,
+  Told,
 } from "@mockingbird/versions";
 import { folderName } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
@@ -71,7 +65,7 @@ const TOO_LONG = "That name is too long. Use a shorter one.";
 /** Takes away what a project that couldn't be made left. One that won't go never hides why it couldn't. */
 export const undo = (path: string) => {
   try {
-    rmSync(path, { recursive: true, force: true });
+    removeAll(path);
   } catch {
     // Still there: the reason the project wasn't made is what the user is told.
   }
@@ -191,6 +185,15 @@ function* addVideoSteps(dir: string, clean: string): Steps<string> {
   return file;
 }
 
+/** The id of the project at `top`, to list it by. Never an empty one: every project without would be the same one (#1355). */
+export function* idOf(top: string): Steps<string> {
+  const id = yield* projectIdSteps(top);
+  if (id) return id;
+  throw new Told(
+    "That project's own settings can't be read, so it wasn't added. Run `mockingbird doctor` to see what's missing.",
+  );
+}
+
 /** A new project folder in `parent`, with its first video, versioned and listed. */
 export const createProject = (ws: Workspace, name: string, parent?: string) =>
   runSync(newProject(ws, name, parent));
@@ -244,7 +247,7 @@ function* newProject(
     for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
     const top = yield* initSteps(dir);
     yield* addVideoSteps(top, clean);
-    return ws.addProject({ id: yield* projectIdSteps(top), name: clean, dir: top });
+    return ws.addProject({ id: yield* idOf(top), name: clean, dir: top });
   } catch (error) {
     // Nothing was there before, so a project that couldn't be made leaves nothing: a folder
     // left half made would hold the name, and the next try would be told it's taken.

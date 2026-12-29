@@ -76,7 +76,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       const back = () => page.eval(`window.dispatchEvent(new Event("focus"))`);
       const said = (at: string) =>
         `[...document.querySelectorAll('${at} [role="alert"]')].map((a) => a.innerText).join("|")`;
-      const LUT = `The LUT "my-look" isn't in your library.`;
+      const LUT = `The LUT "my-look" is missing.`;
       const player = `The preview couldn't be made. ${LUT} Ask the agent to import it again, or change the grade, then try again.`;
 
       const LAST = `The graded picture didn't come, so the last one is showing. ${LUT} Ask the agent to import it again, or choose another.`;
@@ -160,7 +160,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       // Opened without it: not that the clip has no picture, and never the path.
       await page.eval("window.old = true; location.reload()");
       await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
-      await page.until(`document.querySelector("#dock-menu")`);
+      await page.until(`document.querySelector('#dock [role="tab"][aria-selected="true"]')`);
       await says("#dock-panel", NONE);
       expect(await page.eval<string>(`${LIVE}?.dataset.lut ?? ""`)).toBe("");
 

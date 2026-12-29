@@ -101,6 +101,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
     await page.view({ width, height: 900 });
     await page.eval("window.old = true; location.reload()");
     await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+    // The dock is kept on the tab the test before left it on.
+    if (width >= 1024) await dockShows(page, "Timeline");
   };
 
   /**
@@ -183,13 +185,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
 
       // The colour tab's strip.
       await dockShows(page, "Colour");
-      await page.until(`document.querySelectorAll('[aria-label="Clips"] li button').length === 7`);
+      await page.until(`document.querySelectorAll('[aria-label="Clips"] button').length === 7`);
       const strip: [number, string][] = [];
       for (const i of each) {
         await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 3}`);
-        await page.eval(
-          `document.querySelectorAll('[aria-label="Clips"] li button')[${i}].click()`,
-        );
+        await page.eval(`document.querySelectorAll('[aria-label="Clips"] button')[${i}].click()`);
         strip.push([await shown(i), await graded()]);
       }
       expect(strip).toEqual(each.map((i) => [i, `Colour of ${i}`]));
@@ -212,11 +212,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
       await page.until(`${CLIPS}.length === ${short.length} && ${rendered("")}`, 20_000);
       expect(await pressed()).toEqual({ key: each, first: each, last: each });
       await dockShows(page, "Colour");
-      await page.until(`document.querySelectorAll('[aria-label="Clips"] li button').length === 7`);
-      for (const how of [
-        `${CLIPS}`,
-        `document.querySelectorAll('[aria-label="Clips"] li button')`,
-      ]) {
+      await page.until(`document.querySelectorAll('[aria-label="Clips"] button').length === 7`);
+      for (const how of [`${CLIPS}`, `document.querySelectorAll('[aria-label="Clips"] button')`]) {
         const got: [number, string][] = [];
         for (const i of each) {
           await page.eval(`document.querySelector("video").currentTime = ${i ? 0.1 : 1.6}`);

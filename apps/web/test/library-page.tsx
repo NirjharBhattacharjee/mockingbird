@@ -45,7 +45,7 @@ const t = {
     asked.changes++;
     // The server looks at the disk: a file that's gone isn't in the library.
     if (!items.some((i) => i.name === f.name)) {
-      throw new Error("That file isn't in this project's library.");
+      throw new Error("That file isn't in this project's Files.");
     }
     // Any rename here is to the name it has, which changes nothing and tells nobody.
     if (what !== "remove") return;

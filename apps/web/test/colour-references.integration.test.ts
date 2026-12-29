@@ -122,7 +122,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's referenc
       window.real = window.fetch;
       window.fetch = (u, o) => /\\/colour$/.test(String(u)) ? Promise.reject(new TypeError("Failed to fetch")) : window.real(u, o);
     })()`);
-    await dockShows(page, "Review");
+    await dockShows(page, "Timeline");
     await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel section[aria-label=Match]")`);
     await Bun.sleep(300);

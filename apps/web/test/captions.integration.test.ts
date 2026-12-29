@@ -9,6 +9,7 @@ import {
   launch,
   removeDir,
   sideShows,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 import { shot } from "./serve.ts";
@@ -43,7 +44,8 @@ const HEARD = (
   ] as const
 ).map(([word, middle]) => ({ word: ` ${word}`, start: middle - 0.05, end: middle + 0.05 }));
 
-const PANEL = `document.querySelector('#review-panel')`;
+/** The side panel and the dock, whose timeline this is. */
+const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const CAPTIONS = `document.querySelector('section[aria-label="Captions"]')`;
 const word = (w: string) => `${CAPTIONS}?.querySelector('[data-word="${w}"]')`;
 
@@ -100,7 +102,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.until(`!window.old && ${PANEL}?.querySelector('[data-row="Clips"] button')`);
 
         // Before: the captions selected show the words as heard, "Mockingbird" as "Mocking".
-        await page.click("All rows", "#review-panel button");
         await page.until(`${PANEL}.querySelector('[data-row="Captions"] button')`);
         await page.eval(`${PANEL}.querySelector('[data-row="Captions"] button').click()`);
         await page.until(word("Mocking"));
@@ -109,6 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         );
         await shot(page, "before");
 
+        await startChanges(page);
         const versions = `${versionsIn(PANEL)}`;
         const before = await page.eval<number>(versions);
         await page.eval(`${word("Mocking")}.click()`);
@@ -120,8 +122,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // After: one version more, saying what changed, and the word fixed where it's said.
         await page.until(word("Mockingbird"));
         await page.until(`${versions} === ${before + 1}`);
-        // The version's note is on the Review tab, where a person reads it.
-        await sideShows(page, "Review");
+        // The version's note is on the Changes tab, where a person reads it.
+        await sideShows(page, "Changes");
         expect(await page.eval<string>(`${PANEL}.innerText`)).toContain(
           'A word in the captions now reads "Mockingbird"',
         );
@@ -169,7 +171,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.eval("window.old = true; location.reload()");
         const row = `${PANEL}?.querySelector('[data-row="Captions"] button')`;
         await page.until(`!window.old && ${PANEL}?.querySelector('[data-row="Clips"] button')`);
-        await page.eval(`${row} || ${PANEL}.querySelector('[data-rows]').click()`);
         await page.until(row);
         await page.eval(`${row}.click()`);
         await page.until(word("dictation"));

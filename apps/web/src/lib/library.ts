@@ -168,7 +168,7 @@ export function outcome(results: Brought[]): { refused: string[]; already: strin
   const already: string[] = [];
   for (const r of results) {
     if ("error" in r) refused.push(r.error);
-    else if (r.already) already.push(`${r.name} was already in the library.`);
+    else if (r.already) already.push(`${r.name} was already in Files.`);
     else if (r.asked && r.asked !== r.name) already.push(`${r.asked} was added as ${r.name}.`);
   }
   return { refused, already };

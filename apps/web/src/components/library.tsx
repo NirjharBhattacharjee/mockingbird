@@ -63,9 +63,11 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
 /**
  * What a project holds as a tree of files, a preview of the one picked, and
  * the way to bring more files in: in the dialog over the page, or as the
- * Library tab (#663), which has no `onAdded` to close it.
+ * Files tab (#663), which has no `onAdded` to close it. Out of sight, as when
+ * another tab is picked (`showing`), a sound that's playing pauses.
  */
-export function LibraryView({ project, onAdded }: { project: Project; onAdded?: () => void }) {
+export function LibraryView(props: { project: Project; onAdded?: () => void; showing?: boolean }) {
+  const { project, onAdded, showing = true } = props;
   const w = useWorkspace();
   const [library, setLibrary] = useState<Library>();
   const [failed, setFailed] = useState<string>();
@@ -89,6 +91,9 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
   const [viewing, setViewing] = useState<Entry>();
   const root = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
+  useEffect(() => {
+    if (!showing) root.current?.querySelector("audio")?.pause();
+  }, [showing]);
   const find = (q: string) => {
     setQuery(q);
     setShut(new Set());
@@ -259,14 +264,14 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
         {onAdded ? (
           <div className="py-1 pr-10 pl-1">
             <DialogTitle className="break-words text-base font-semibold">
-              Library of {project.name}
+              Files of {project.name}
             </DialogTitle>
             <DialogDescription className="pb-1 text-xs">
               What this project's videos can use. Drop files here to add them.
             </DialogDescription>
           </div>
         ) : (
-          <h2 className="sr-only">Library of {project.name}</h2>
+          <h2 className="sr-only">Files of {project.name}</h2>
         )}
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -378,7 +383,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
           )}
           {!library && !failed && (
             <p className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the library
+              <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the files
             </p>
           )}
           {groups && groups.length > 0 && (
@@ -451,7 +456,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
       )}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/85 text-sm font-medium sm:rounded-lg">
-          Drop files to add them to the library
+          Drop files to add them
         </div>
       )}
     </div>

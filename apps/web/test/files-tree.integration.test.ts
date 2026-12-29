@@ -32,7 +32,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     if (o.width < 1024) await page.click("Tabs", "header button");
-    await sideShows(page, "Library");
+    await sideShows(page, "Files");
     if (o.panel) {
       // Held to the width asked for, whatever the panel's own least is.
       await page.eval(
@@ -82,7 +82,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
     const heading = await page.eval<{ text: string; w: number }>(
       `(() => { const h = ${TAB}.querySelector("h2"); return { text: h.textContent, w: h.getBoundingClientRect().width }; })()`,
     );
-    expect(heading).toEqual({ text: "Library of Lisbon interview", w: 1 });
+    expect(heading).toEqual({ text: "Files of Lisbon interview", w: 1 });
     // At the right end, how long it plays, or its size.
     expect(await page.eval<string>(`${row(INTERVIEW)}.innerText`)).toMatch(/1:10:00$/);
     // A sound has an icon in the place of a picture.
@@ -166,8 +166,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
 
   test("in the dialog, Escape clears the search first and closes the library next", async () => {
     const page = await open({ width: 1440, height: 900 });
-    await showOnly(page, "Lisbon interview");
-    await page.click("", 'nav button[aria-label="Library of Lisbon interview"]');
+    // Another project's files open over the page; the open one's are in the tab.
+    await showOnly(page, "Podcast episode 12");
+    await page.click("", 'nav button[aria-label="Files of Podcast episode 12"]');
     const field = `${VIEWER}?.querySelector('input[type="search"]')`;
     await page.until(field);
     await page.eval(`${field}.focus()`);
@@ -197,6 +198,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
         `!!${DETAIL}.querySelector('audio[aria-label="Play soft piano.mp3"]')`,
       ),
     ).toBe(true);
+    // Out of sight it's paused, as the video is, and it's still there on the way back.
+    await page.eval(
+      `(() => { window.sound = ${DETAIL}.querySelector("audio"); sound.pause = () => { window.hushed = true; }; })()`,
+    );
+    await sideShows(page, "Video");
+    await page.until("window.hushed");
+    await sideShows(page, "Files");
+    expect(await page.eval<boolean>(`sound === ${DETAIL}.querySelector("audio")`)).toBe(true);
     await page.eval(`${TREE}.querySelector('[data-key^="finished/"]').click()`);
     await page.until(`${DETAIL}.querySelector('a[download]')`);
     const seen = await page.eval<string>(`${DETAIL}.innerText`);
@@ -214,7 +223,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
     );
     await page.mouse("down", at.x, at.y);
     await page.mouse("up", at.x, at.y);
-    await page.click("Remove from the library", '[role="menuitem"]');
+    await page.click("Remove", '[role="menuitem"]');
     await page.until(VIEWER);
     await page.click("Remove", '[role="dialog"] button');
     await page.until(`!${VIEWER}`);
@@ -332,7 +341,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
     await page.view({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    await sideShows(page, "Library");
+    await sideShows(page, "Files");
     await page.until(`${TREE}?.querySelectorAll("[data-file]").length === 204`);
     // Pictures out of sight wait until they're scrolled to.
     expect(

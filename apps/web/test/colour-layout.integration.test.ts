@@ -23,7 +23,7 @@ const EMPTY = `(() => {
   return { page: p.getAttribute("aria-label"), width: Math.round(box.width), empty: Math.max(0, (box.right - right) / box.width) };
 })()`;
 
-/** How wide each colour wheel's master slider track is, in px. */
+/** How wide each hexagon's brightness track is, in px. */
 const TRACKS = `[...document.querySelectorAll('#dock-panel [role="slider"][aria-label$=" master"]')].map((el) => Math.round(el.getBoundingClientRect().width))`;
 
 /** What in the side panel's Colour tab is cut off: wider than its box, or past the panel's edges. */
@@ -71,10 +71,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
   };
   const tabs = (page: Page, where: string) =>
     page.eval<string[]>(
-      `[...document.querySelectorAll('${where} [aria-label="Colour controls"] [role="tab"]')].map((t) => t.textContent.trim())`,
+      `[...document.querySelectorAll('${where} [role="tab"][data-view]')].map((t) => t.firstChild.textContent).filter((t) => t !== "Timeline")`,
     );
   const pick = async (page: Page, where: string, name: string) => {
-    await page.click(name, `${where} [aria-label="Colour controls"] [role="tab"]`);
+    await page.click(name, `${where} [role="tab"][data-view]`);
     await page.until(
       `document.querySelector('${where} [role="tabpanel"][aria-label="${name}"]')?.querySelector("button, input, canvas")`,
     );
@@ -94,10 +94,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       for (const name of await tabs(page, "#dock-panel")) {
         await pick(page, "#dock-panel", name);
         found.push(await page.eval(EMPTY));
-        if (name === "Wheels") tracks = await page.eval(TRACKS);
+        if (name === "Hex") tracks = await page.eval(TRACKS);
       }
-      console.log(`wheel master tracks at ${width}: ${tracks.join(", ")} px`);
-      // Each wheel's master slider has room to be dragged.
+      console.log(`brightness tracks at ${width}: ${tracks.join(", ")} px`);
+      // Each hexagon's brightness has room to be dragged.
       expect(tracks.length).toBe(4);
       for (const t of tracks) expect(t).toBeGreaterThanOrEqual(80);
       console.log(
@@ -109,12 +109,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }, 60_000);
   }
 
-  test("in a 360 px side panel nothing is cut off, the picture is on top and Save grade at the bottom", async () => {
-    const page = await open(1440, 900);
+  test("in a 360 px window nothing is cut off, the picture is on top and Save grade at the bottom", async () => {
+    const page = await open(360, 900);
+    await page.click("Tabs", "header button");
     await sideShows(page, "Colour");
-    await page.eval(
-      `document.querySelector("#review-panel").parentElement.style.setProperty("--review", "360px")`,
-    );
     await page.until(`document.querySelector("#review-panel [aria-label='Clips']")`);
     const cut: Record<string, unknown> = {};
     for (const name of await tabs(page, "#review-panel")) {
@@ -122,9 +120,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       cut[name] = await page.eval(CUT);
       if (shots) await page.shot(join(shots, `side-360-${name.toLowerCase()}.png`));
     }
-    // Numbers open on Wheels: its tables (wheel R G B, zone a b, the CDL) fit too.
-    await pick(page, "#review-panel", "Wheels");
-    await page.eval(`document.querySelector("#review-panel details").open = true`);
+    // The numbers in the hexagons' place: their tables (R G B, zone a b, the CDL) fit too.
+    await pick(page, "#review-panel", "Hex");
+    await page.click("Show", "#review-panel [role=tabpanel] button");
     await Bun.sleep(300);
     cut.Numbers = await page.eval(CUT);
     if (shots) await page.shot(join(shots, "side-360-numbers.png"));
@@ -163,9 +161,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }
   }, 60_000);
 
-  test("below 1024 px a docked Video isn't on screen, so Colour draws its own picture", async () => {
+  test("a window made narrow: the dock goes, and Colour is a side panel tab with its own picture", async () => {
     const page = await open(1440, 900);
-    await dockShows(page, "Video");
+    await dockShows(page, "Colour");
     await page.view({ width: 900, height: 900 });
     await page.until(`!document.querySelector("#dock")`);
     await page.click("Tabs", "fieldset button");
@@ -177,34 +175,48 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     ).toBe(true);
   }, 60_000);
 
-  test("Numbers' CDL is cut off at no width from 360 to 1400 px", async () => {
+  test("Numbers' CDL is cut off, and the way back over it, at no width from 360 to 1400 px", async () => {
     const page = await open(1440, 900);
     await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
-    await pick(page, "#dock-panel", "Wheels");
-    await page.eval(`document.querySelector("#dock-panel details").open = true`);
+    await pick(page, "#dock-panel", "Hex");
+    await page.click("Show", "#dock-panel [role=tabpanel] button");
     await Bun.sleep(300);
-    const cut: Record<number, { clipped: string[]; cols: number; scrolls: boolean }> = {};
+    type Cut = { clipped: string[]; cols: number; scrolls: boolean; under: boolean };
+    const cut: Record<number, Cut> = {};
     for (let w = 360; w <= 1400; w += 40) {
       // The container's width alone changes: the dock's own box is set.
       cut[w] = await page.eval(`(() => {
-        const d = document.querySelector("#dock-panel details");
-        const box = d.parentElement;
+        const d = document.querySelector('#dock-panel [role="tabpanel"][aria-label="Hex"]').firstElementChild;
+        const box = d.closest("[data-colour]");
         box.style.width = "${w}px";
         box.style.maxWidth = "${w}px";
-        const grid = d.querySelector("div");
+        const grid = d.querySelector('[aria-label="CDL"]').parentElement;
         const r = d.getBoundingClientRect();
         const cdl = d.querySelector('[aria-label="CDL"]').getBoundingClientRect();
         const out = [...d.querySelectorAll("section")].filter((el) => {
           const b = el.getBoundingClientRect();
           return b.right > r.right + 1 || b.left < r.left - 1;
         }).map((el) => el.getAttribute("aria-label"));
+        // Every field with the longest number one can have in it.
+        const long = [...d.querySelectorAll("input")].filter((el) => {
+          const was = el.value;
+          el.value = "-0.4995";
+          const over = el.scrollWidth > el.clientWidth;
+          el.value = was;
+          return over;
+        }).map((el) => el.getAttribute("aria-label"));
+        // A number's box hangs 5 px past its column, so its digits end where the column does.
         const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-        return { clipped: out, cols, scrolls: grid.scrollWidth > grid.clientWidth + 1 || cdl.right > r.right + 1 };
+        // The way back to the hexagons is under every table's last number, and inside the page with it.
+        const last = Math.max(...[...d.querySelectorAll("input")].map((el) => el.getBoundingClientRect().bottom));
+        const back = [...d.querySelectorAll("button")].find((b) => b.textContent.includes("Back to hexagons")).getBoundingClientRect();
+        const under = back.top >= last - 1 && back.bottom <= r.bottom + 1;
+        return { under, clipped: [...out, ...long], cols, scrolls: grid.scrollWidth > grid.clientWidth + 6 || cdl.right > r.right + 1 };
       })()`);
       if (w === 800 && shots) {
         await page.eval(
-          `document.querySelector("#dock-panel details").scrollIntoView({ block: "start" })`,
+          `document.querySelector('#dock-panel [aria-label="Primaries"]').scrollIntoView({ block: "start" })`,
         );
         await Bun.sleep(200);
         await page.shot(join(shots, "numbers-800.png"));
@@ -212,10 +224,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }
     console.log(`numbers: ${JSON.stringify(cut)}`);
     for (const [w, c] of Object.entries(cut)) {
-      expect({ w, clipped: c.clipped, scrolls: c.scrolls }).toEqual({
+      expect({ w, clipped: c.clipped, scrolls: c.scrolls, under: c.under }).toEqual({
         w,
         clipped: [],
         scrolls: false,
+        under: true,
       });
       // The sections sit side by side where they fit, so a page of one column isn't what passes.
       expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });

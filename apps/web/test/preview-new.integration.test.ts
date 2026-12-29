@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, launch, removeDir, versionsIn } from "./browser.ts";
+import { buildPage, launch, removeDir, startChanges } from "./browser.ts";
 import { PANEL } from "./hand-page.ts";
 import { ffmpeg } from "./pixels.ts";
 
@@ -58,9 +58,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("each new preview (integra
         await page.click("New project");
         await page.type('[role="dialog"] input', "Previews");
         await page.click("Create", '[role="dialog"] button');
-        await page.until(
-          `${allText("document.body")}.includes("No versions yet") || ${versionsIn(PANEL)}`,
-        );
+        await startChanges(page);
         const threads = join(root, "home", "threads");
         const [rel] = new Bun.Glob("**/videos/*/project.json").scanSync(threads);
         const file = join(threads, rel ?? "");

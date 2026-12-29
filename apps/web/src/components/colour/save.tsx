@@ -1,12 +1,12 @@
-import { LoaderCircle } from "lucide-react";
-import { use, useState } from "react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspace } from "@/lib/context";
 import type { Editor } from "@/lib/editor";
 import type { useGrading } from "@/lib/grade-draft";
 import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
 import { ago } from "@/lib/video";
-import { Actions } from "../shell/actions";
 import { Button } from "../ui/button";
 import { Ask } from "../video/versions";
 
@@ -15,83 +15,164 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const clips = (ns: number[]) =>
   `clip${ns.length > 1 ? "s" : ""} ${ns.length > 1 ? `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}` : ns[0]}`;
 
+/** An icon in the dock's row, no taller than the row where a finger is what presses it. */
+export const ICON = "size-7 text-muted-foreground pointer-coarse:size-9";
+/** A button with words there. */
+const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5";
+
+/** What the dock's row gives Save grade. */
+export type InRow = {
+  /** Where the agent's question goes: after the row, so the keyboard gets to it in the order it's seen. */
+  asks: HTMLElement | null;
+  /** On the timeline, which has nothing of its own to save: it says so only while there is, or there just was. */
+  timeline?: boolean;
+};
+
 /**
- * The Colour tab's Save grade (#661): what's unsaved, saving or saved, the
- * buttons to save (Cmd/Ctrl+S) or discard it, the question when the agent
- * changed a clip under a grade not saved yet, and, once saved in a thread
- * whose edit isn't the video's yet, a way to keep it in the video. It's
- * drawn in the dock's header row (`#dock-actions`), or in the tab's own row in the side panel.
+ * Save grade (#661): what's unsaved, saving or saved, the buttons to save
+ * (Cmd/Ctrl+S) or discard it, the question when the agent changed a clip
+ * under a grade not saved yet, and, once saved in a thread whose edit isn't
+ * the video's yet, a way to keep it in the video. In the dock's row (`dock`)
+ * the note is cut short where there's no room for it, and words go from the
+ * buttons; the agent's question has a strip of its own under the row.
  */
-export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }) {
-  const { e, s } = props;
+export function SaveGrade(props: {
+  e: Editor;
+  s: ReturnType<typeof useGrading>;
+  dock?: InRow;
+  /** The grading page's own buttons, after the note. */
+  children?: ReactNode;
+}) {
+  const { e, s, dock } = props;
   const w = useWorkspace();
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
-  // It sits in the dock's header, where there's room; in the tab's own row without one.
-  const to = use(Actions);
   const { hand, thread, video } = e;
-  const text = s.off
-    ? "The agent is working. You can grade once it's done."
-    : hand.busy
-      ? "Saving…"
+  /** On the timeline with no grade to save: a change being made is one of its own, which this says nothing of. */
+  const idle = dock?.timeline && !s.unsaved.length;
+  const busy = hand.busy && !idle;
+  // Saved from the timeline, it says so there for a minute or two, and for as long as its question is open.
+  const quiet = idle && !keeping && !(s.savedTime && now - s.savedTime < 60_000);
+  /** The note, and the end of it, which goes first where the dock's row is short of room. */
+  const [text, more = ""] = s.off
+    ? ["The agent is working", ". You can grade once it's done."]
+    : busy
+      ? ["Saving…"]
       : s.conflicts.length
-        ? `${cap(clips(s.conflicts))} changed while yours was unsaved.`
+        ? [`${cap(clips(s.conflicts))} changed while yours was unsaved.`]
         : s.unsaved.length
-          ? `Unsaved on ${clips(s.unsaved)}`
+          ? ["Unsaved", ` on ${clips(s.unsaved)}`]
           : s.savedTime
-            ? `Saved ${ago(s.savedTime, now)}`
-            : undefined;
+            ? ["Saved", ` ${ago(s.savedTime, now)}`]
+            : [];
   const keep = async (leave: string[]) => {
     setKeeping(false);
     await w.run(() => w.t.keep(thread.id, leave));
     e.state.reload();
   };
 
-  const bar = (
+  const small = dock ? SMALL : undefined;
+  /** For a button with nothing to do now: gone where the row is short of room, which on the timeline is sooner. */
+  const shut = dock && (dock.timeline ? "@max-4xl/dock:hidden" : "@max-2xl/dock:hidden");
+  const asks = s.conflicts.length > 0 && !s.off;
+  const note = text && (
     <>
-      {text && (
-        <span
-          role="status"
-          className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
-        >
-          {hand.busy && !s.off && <LoaderCircle className="size-3.5 animate-spin" aria-hidden />}
-          {text}
-        </span>
+      {busy && !s.off && (
+        <LoaderCircle
+          className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+          aria-hidden
+        />
       )}
-      {s.conflicts.length > 0 && !s.off && (
-        <>
-          <Button size="sm" onClick={() => s.resolve(true)}>
-            Keep mine
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => s.resolve(false)}>
-            Use the agent's
-          </Button>
-        </>
-      )}
-      {!s.unsaved.length && !hand.busy && s.savedTime && video.canKeep && (
+      <span
+        role="status"
+        title={dock ? text + more : undefined}
+        className={cn(
+          "text-(length:--text-secondary) text-muted-foreground",
+          dock && !asks && "relative mr-1 min-w-0 shrink-[99] truncate",
+          // Discard and Save say it where there's no room for more; while it's saving, this does.
+          dock && !asks && !busy && "@max-2xl/dock:sr-only",
+          dock?.timeline && s.unsaved.length > 0 && !busy && "@max-4xl/dock:sr-only",
+        )}
+      >
+        {text}
+        {more && <span className={cn(dock && "@max-4xl/dock:sr-only")}>{more}</span>}
+      </span>
+    </>
+  );
+
+  const question = asks && (
+    <>
+      {note}
+      <span className={cn("flex gap-1", dock && "ml-auto")}>
+        <Button size="sm" className={small} onClick={() => s.resolve(true)}>
+          Keep mine
+        </Button>
+        <Button variant="outline" size="sm" className={small} onClick={() => s.resolve(false)}>
+          Use the agent's
+        </Button>
+      </span>
+    </>
+  );
+  const keeps = !s.unsaved.length && !busy && s.savedTime && video.canKeep;
+
+  if (quiet) return null;
+  return (
+    <>
+      {!asks && note}
+      {asks && !dock && question}
+      {asks &&
+        dock?.asks &&
+        createPortal(
+          <div
+            data-asks
+            className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5"
+          >
+            <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+            {question}
+          </div>,
+          dock.asks,
+        )}
+      {props.children}
+      {keeps && (
         <Button
           variant="outline"
           size="sm"
-          disabled={thread.running}
+          className={small}
+          disabled={thread.running || hand.busy}
           onClick={() => setKeeping(true)}
         >
-          Keep it in the video
+          <span>
+            Keep<span className="@max-4xl/dock:sr-only"> it</span> in
+            <span className="@max-4xl/dock:sr-only"> the</span> video
+          </span>
         </Button>
       )}
-      {s.unsaved.length > 0 && (
+      {s.unsaved.length > 0 && !(dock && asks) && (
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground"
+          className={cn("text-muted-foreground", small, hand.busy && shut)}
           disabled={s.off || hand.busy}
+          title="Discard what isn't saved"
           onClick={s.discard}
         >
           Discard
         </Button>
       )}
-      <Button size="sm" disabled={!s.canSave} title="Save grade (⌘S or Ctrl+S)" onClick={s.save}>
-        Save grade
-      </Button>
+      {!idle && (
+        <Button
+          size="sm"
+          // Shut with nothing to save, it gives its room to Keep, and while it's saving to the note.
+          className={cn(small, (keeps || hand.busy) && shut)}
+          disabled={!s.canSave}
+          title="Save grade (⌘S or Ctrl+S)"
+          onClick={s.save}
+        >
+          <span>
+            Save<span className="@max-4xl/dock:sr-only"> grade</span>
+          </span>
+        </Button>
+      )}
       <Ask
         thread={thread.id}
         asking={keeping ? { kind: "keep" } : undefined}
@@ -102,5 +183,4 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
       />
     </>
   );
-  return to ? createPortal(bar, to) : bar;
 }

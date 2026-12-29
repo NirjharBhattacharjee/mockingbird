@@ -6,6 +6,7 @@ import {
   newThreadIn,
   type Page,
   showOnly,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
@@ -19,12 +20,17 @@ import { servePage, shot } from "./serve.ts";
  */
 
 const PANEL = `document.querySelector('#review-panel')`;
+/** The timeline's place at 1024 px and wider. */
+const DOCK = `document.querySelector('#dock')`;
 const panelText = (page: Page) => page.eval<string>(`${allText(PANEL)}`);
 const count = (page: Page, selector: string) =>
-  page.eval<number>(`${PANEL}.querySelectorAll(${JSON.stringify(selector)}).length`);
+  page.eval<number>(`${DOCK}.querySelectorAll(${JSON.stringify(selector)}).length`);
 const visible = (page: Page, expression: string) =>
   page.eval<boolean>(`!!(${expression}) && (${expression}).getBoundingClientRect().width > 0`);
-const versions = (page: Page) => page.eval<number>(versionsIn(PANEL));
+const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -100,7 +106,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
 
   test("a thread's video from its last visit can't be changed until it's fetched again (#570)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
-    const clip = `${PANEL}?.querySelector('[data-row="Clips"] button')`;
+    const clip = `${DOCK}?.querySelector('[data-row="Clips"] button')`;
     await page.until(clip);
     await page.eval(`location.hash = "#t1"`);
     await page.until(`${PANEL}?.querySelector("video")`);
@@ -109,7 +115,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(clip);
     // Its clips show at once, and a clip picked can't be changed or dragged: its order may be old.
     await page.eval(`${clip}.click()`);
-    const card = `${PANEL}.querySelector('section[aria-label^="Clip: "]')`;
+    const card = `${DOCK}.querySelector('section[aria-label^="Clip: "]')`;
     await page.until(card);
     const off = `[...${card}.querySelectorAll("button")].every((b) => b.disabled)`;
     expect(await page.eval<boolean>(off)).toBe(true);
@@ -136,10 +142,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
   test("the player, the timeline and the versions, going back and keeping", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await page.until(`${PANEL}?.querySelector("video")`);
-    await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
+    await page.until(`${DOCK}.querySelector('[data-row="Clips"] button')`);
     expect(await count(page, '[data-row="Clips"] button')).toBe(5);
+    await startChanges(page);
     const text = await panelText(page);
-    for (const seen of ["Preview", "Timeline", "What changed", "History", "Keep this version"]) {
+    for (const seen of ["Preview", "What changed", "History", "Keep this version"]) {
       expect(text).toContain(seen);
     }
     await page.until(
@@ -147,13 +154,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     );
     await shot(page, "panel-light");
 
-    await page.click("All rows", "#review-panel button");
-    await page.until(`${PANEL}.querySelector('[data-row="Overlays"]')`);
     for (const row of ["Text", "Overlays", "Sound", "Captions"]) {
       expect(await count(page, `[data-row="${row}"]`)).toBe(1);
     }
-    expect(await panelText(page)).toContain("Captions on");
-    await shot(page, "timeline-open");
+    expect(await count(page, '[data-row="Captions"] button[aria-label^="Captions on"]')).toBe(1);
+    // The player's place has no timeline of its own.
+    expect(await page.eval<boolean>(`!${PANEL}.querySelector("[data-row]")`)).toBe(true);
 
     // History's newest row opens to its changes, each with its pictures in a wipe (#666).
     await page.click("History", "#review-panel button");
@@ -218,7 +224,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
     const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
-    await dark.until(`${PANEL}?.querySelector('[data-row="Clips"] button')`);
+    await dark.until(`${DOCK}?.querySelector('[data-row="Clips"] button')`);
     await dark.until(
       `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
     );
@@ -248,7 +254,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
 
     // A thread with no video at all has nothing to render, so it offers nothing.
     await newThreadIn(page, "Lisbon interview");
-    await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
+    await page.until(`${DOCK}?.innerText.includes("Nothing is on the timeline yet")`);
     expect(await panelText(page)).not.toContain("Render a preview");
   }, 30_000);
 
@@ -313,25 +319,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
   test("the timeline shows the video the picture is of, and a pick holds (#401)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t5");
     await page.until(`${PANEL}?.querySelector("video")`);
-    await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
-    const which = `${PANEL}.querySelector('[aria-label="Which video"]').innerText`;
+    await page.until(`${DOCK}.querySelector('[data-row="Clips"] button')`);
+    const which = `${DOCK}.querySelector('[aria-label="Which video"]').innerText`;
     // The first video has two clips; the one rendered, and shown, has one.
     expect(await page.eval<string>(which)).toBe("Episode 12 short");
     expect(await count(page, '[data-row="Clips"] button')).toBe(1);
     // The person picks the other video, and it stays picked while no newer render comes.
-    await page.eval(`${PANEL}.querySelector('[aria-label="Which video"]').click()`);
+    await page.eval(`${DOCK}.querySelector('[aria-label="Which video"]').click()`);
     await page.until(`document.querySelector('[role="option"]')`);
     await page.eval(
       `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Episode 12").click()`,
     );
-    await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 2`);
+    await page.until(`${DOCK}.querySelectorAll('[data-row="Clips"] button').length === 2`);
     await Bun.sleep(300);
     expect(await page.eval<string>(which)).toBe("Episode 12");
     // A clip picked there, whose id the other video's clip has too.
-    await page.click("All rows", "#review-panel button");
-    await page.until(`${PANEL}.querySelector('[data-row="Captions"]')`);
-    await page.eval(`${PANEL}.querySelector('[data-row="Clips"] button[title="Intro"]').click()`);
-    await page.until(`${PANEL}.querySelector('[role="tabpanel"] [aria-pressed="true"]')`);
+    await page.until(`${DOCK}.querySelector('[data-row="Captions"]')`);
+    await page.eval(`${DOCK}.querySelector('[data-row="Clips"] button[title="Intro"]').click()`);
+    await page.until(`${DOCK}.querySelector('[role="tabpanel"] [aria-pressed="true"]')`);
     // Picking a render then shows that render's video on the timeline, not the one picked before.
     // The menu opens on a real press, not a scripted click.
     const at = await page.eval<{ x: number; y: number }>(
@@ -341,7 +346,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.mouse("up", at.x, at.y);
     await page.until(`document.querySelectorAll('[role="menuitem"]').length === 2`);
     await page.eval(`document.querySelectorAll('[role="menuitem"]')[1].click()`);
-    await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 1`);
+    await page.until(`${DOCK}.querySelectorAll('[data-row="Clips"] button').length === 1`);
     expect(await page.eval<string>(which)).toBe("Episode 12 short");
     // The pick was of the other video, so nothing here is picked.
     expect(await count(page, '[role="tabpanel"] [aria-pressed="true"]')).toBe(0);
@@ -376,7 +381,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       // A new thread has nothing rendered: the empty player is what used to push the panel wide.
       await newThreadIn(page, "Lisbon interview");
       if (width < 1024) await page.click("Tabs", "header button");
-      await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
+      await page.until(`document.body.innerText.includes("Nothing is on the timeline yet")`);
       expect({ width, wide: await page.eval<boolean>(wide) }).toEqual({ width, wide: false });
     }
 
@@ -400,8 +405,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       expect(await size(phone, `aside [aria-label="${label}"]`)).toEqual([44, 44]);
     }
     expect((await size(phone, 'aside [aria-label="New thread in Lisbon interview"]'))[1]).toBe(44);
+    // Another project's files are in a dialog.
+    await showOnly(phone, "Podcast episode 12");
     await phone.eval(
-      `document.querySelector('[aria-label="Library of Lisbon interview"]').click()`,
+      `document.querySelector('[aria-label="Files of Podcast episode 12"]').click()`,
     );
     await phone.until(`document.querySelector('[role="dialog"]')`);
     expect(await size(phone, '[role="dialog"] > button:last-child')).toEqual([44, 44]);

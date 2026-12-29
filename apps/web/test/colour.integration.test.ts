@@ -6,7 +6,7 @@ import { servePage } from "./serve.ts";
 
 /**
  * The Colour tab (#539), in the pinned headless Chrome on the in-page fake
- * server (`?fake`): picking the input and a look, dragging a wheel, the
+ * server (`?fake`): picking the input and a look, dragging a hexagon, the
  * graded still in the player and the scopes drawn from it, hold to compare,
  * reset, Save grade, and the controls shut while the agent works. Each `grade` op the
  * page sends is read from `window.fakeGradeOps`. With MOCKINGBIRD_SHOTS set
@@ -36,6 +36,11 @@ const save = (page: Page) =>
   );
 const status = (page: Page) =>
   page.eval<string>(`document.querySelector("#dock [role=status]")?.textContent ?? ""`);
+/** Says the footage was shot in S-Log3. */
+const shotIn = (page: Page) =>
+  page.eval(
+    `(() => { const s = document.querySelector('#dock-panel select[aria-label="Shot in"]'); s.value = "slog3"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+  );
 const press = (page: Page, init: string, type = "keydown") =>
   page.eval(`document.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, ...${init} }))`);
 
@@ -66,7 +71,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     return page;
   };
 
-  test("the input and a look grade a clip, a wheel's drag sends one op, and the scopes follow the still", async () => {
+  test("the input and a look grade a clip, a hexagon's drag sends one op, and the scopes follow the still", async () => {
     const page = await open("t2");
     // The player shows the engine's still, and the scopes are drawn from it.
     await page.until(`document.querySelector('img[data-graded="after"]')`);
@@ -74,10 +79,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await Bun.sleep(300);
     const flat = await lit(page, "waveform");
     expect(flat).toBeGreaterThan(100);
+    const scope = (name: string) =>
+      page.click(name, "#dock-panel [role=toolbar][aria-label*=scope] button");
+    await scope("Vector");
+    await page.until(`document.querySelector('canvas[data-scope="vectorscope"]')`);
+    await Bun.sleep(300);
     expect(await lit(page, "vectorscope")).toBeGreaterThan(10);
+    await scope("Wave");
 
     // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.
-    await page.click("S-Log3", "#dock-panel button");
+    await shotIn(page);
     await page.click("Warm film", "#dock-panel button");
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, unsaved"]')`);
     expect(await status(page)).toBe("Unsaved on clip 1");
@@ -96,14 +107,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     );
     if (shots) await page.shot(join(shots, "colour-basic.png"));
 
-    // A wheel: dragging the gain puck towards red sends one op when it's let go.
-    await page.click("Wheels", '#dock-panel [role="tab"]');
+    // A hexagon: gain's puck dragged up, to red.
+    await page.click("Hex", '#dock-panel [role="tab"]');
     await page.until(`document.querySelector('[data-wheel="gain"]')`);
     const at = await centre(page, '[data-wheel="gain"]');
     await page.mouse("move", at.x, at.y);
     await page.mouse("down", at.x, at.y);
-    for (const dx of [10, 20, 30, 40]) await page.mouse("move", at.x + dx, at.y);
-    await page.mouse("up", at.x + 40, at.y);
+    for (const dy of [10, 20, 30, 40]) await page.mouse("move", at.x, at.y - dy);
+    await page.mouse("up", at.x, at.y - 40);
     // Letting go sends nothing; Cmd+S saves it.
     expect((await ops(page)).length).toBe(1);
     await press(page, `{ key: "s", metaKey: true }`);
@@ -117,9 +128,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     expect(g.gainG).toBeLessThan(1);
     expect(g.gainB).toBeLessThan(1);
     expect(g.gainG).toBeCloseTo(g.gainB as number, 3);
-    // What the server saved is what the numbers say.
-    await page.until(`document.querySelector('[aria-label="Gain red"]').value === "${g.gainR}"`);
-    if (shots) await page.shot(join(shots, "colour-wheels.png"));
+    // What the server saved is what the hexagon and the numbers say.
+    await page.until(
+      `document.querySelector('[data-wheel="gain"]').getAttribute("aria-valuetext") === "R ${g.gainR}, G ${g.gainG}, B ${g.gainB}"`,
+    );
+    await page.click("Show", "#dock-panel button");
+    await page.until(`document.querySelector('[aria-label="Gain red"]')?.value === "${g.gainR}"`);
+    await page.click("Back to hexagons", "#dock-panel button");
+    if (shots) await page.shot(join(shots, "colour-hex.png"));
 
     // Hold \ to see it as shot; let go for the grade again.
     await press(page, `{ key: "\\\\" }`);
@@ -131,28 +147,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`document.querySelector('[aria-label="Luma curve points"]')`);
     if (shots) await page.shot(join(shots, "colour-curves.png"));
 
-    // Reset all takes the grade off, once saved.
+    // Reset the whole grade takes it off, once saved.
     await page.until(
       `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
     );
-    await page.click("Reset all", "#dock-panel button");
+    // As the keyboard opens it: a scripted click doesn't.
+    await page.eval(
+      `document.querySelector('#dock [aria-label="More"]').dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
+    );
+    await page.click("Reset the whole grade", '[role="menuitem"]');
     await save(page);
     await page.until(`window.fakeGradeOps.length === 3`);
     expect((await ops(page))[2]).toEqual({ op: "grade", id: "c1", grade: null });
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
   }, 60_000);
 
-  test("at 1440 x 900 Basic, Wheels and Curves show whole, with no scrollbar", async () => {
+  test("at 1440 x 900 every page shows whole, with no scrollbar", async () => {
     const page = await open("t2", true, { width: 1440, height: 900 });
     await page.until(`!document.querySelector("#dock [role=status]")`);
-    for (const view of ["Basic", "Wheels", "Curves"]) {
+    for (const view of ["Basic", "Hex", "Curves", "Finish", "Match"]) {
       await page.click(view, '#dock-panel [role="tab"]');
       await Bun.sleep(300);
       if (shots) await page.shot(join(shots, `colour-1440-${view}.png`));
-      const [scroll, client] = await page.eval<number[]>(
-        `(() => { const p = document.querySelector("#dock-panel > div"); return [p.scrollHeight, p.clientHeight]; })()`,
+      const over = await page.eval<{ across: number; down: number }>(
+        `(() => { const p = document.querySelector("#dock-panel [role=tabpanel]").parentElement.parentElement; return { across: p.scrollWidth - p.clientWidth, down: p.scrollHeight - p.clientHeight }; })()`,
       );
-      expect({ view, scroll }).toEqual({ view, scroll: client as number });
+      expect({ view, ...over }).toEqual({ view, across: 0, down: 0 });
     }
     // The player above keeps a sensible height.
     expect(
@@ -218,7 +238,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     // before the input is saved, the exposure.
     await page.click("Warm film", "#dock-panel button");
     await save(page);
-    await page.click("S-Log3", "#dock-panel button");
+    await shotIn(page);
     await page.until(`window.fakeGradeOps.length >= 1`, 5_000);
     await Bun.sleep(300);
     await page.eval(`document.querySelector('[role="slider"][aria-label="Exposure"]').focus()`);
@@ -256,5 +276,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
         `document.querySelector('[role="slider"][aria-label="Exposure"]').getAttribute("aria-disabled")`,
       ),
     ).toBe("true");
+    // Words dimmed for it are part of something that says it's shut, not only hard to read.
+    const dim: Record<string, string[]> = {};
+    for (const name of ["Basic", "Hex", "Curves", "Finish", "Match"]) {
+      await dockShows(page, name);
+      dim[name] = await page.eval<string[]>(
+        `[...document.querySelectorAll("#dock-page *")].filter((el) => getComputedStyle(el).opacity === "0.5" && el.textContent.trim() && !el.closest('[aria-disabled="true"], :disabled') && !el.control?.disabled).map((el) => el.textContent.trim())`,
+      );
+    }
+    expect(dim).toEqual({ Basic: [], Hex: [], Curves: [], Finish: [], Match: [] });
   }, 30_000);
 });

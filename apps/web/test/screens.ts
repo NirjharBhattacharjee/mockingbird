@@ -1,4 +1,5 @@
-import { dockShows, type Page, showOnly, sideShows } from "./browser.ts";
+import { dockShows, type Page, pickIn, showOnly, sideShows } from "./browser.ts";
+import { CHAT, MENU, NEW, openMenu } from "./chat-page.ts";
 
 /**
  * The page's main screens and how to get to each on the fake (`?fake`), for the accessibility scan
@@ -22,16 +23,43 @@ export const dock = (name: string, shown: string) => async (page: Page) => {
   await dockShows(page, name);
   await page.until(`document.querySelector(${JSON.stringify(`#dock-panel ${shown}`)})`);
 };
+/** A side panel tab; on a phone, from the page's own switch to it. */
 const side = (name: string, shown: string) => async (page: Page) => {
-  await page.click("Tabs", "header button");
+  if (await page.eval<boolean>("innerWidth < 1024")) await page.click("Tabs", "header button");
+  else await page.until(`document.querySelector("#side-tabs [role=tab]")`);
   await sideShows(page, name);
   await page.until(
-    `document.querySelector('#review-panel [role="tabpanel"]:not([hidden]) ${shown}')`,
+    `document.querySelector('#review-panel > [role="tabpanel"]:not([hidden]) ${shown}')`,
   );
 };
 const dialog = (open: (page: Page) => Promise<void>) => async (page: Page) => {
   await open(page);
   await page.until(DIALOG);
+};
+
+/** Two side chats, one that waits on an answer and isn't on screen, and one with its reply in. */
+const chat = async (page: Page) => {
+  await side("Side chat", "h2")(page);
+  for (const [text, done] of [
+    ["Ask me", "Go ahead with it?"],
+    ["Suggest a title for this video", "Show you the result"],
+  ] as const) {
+    await page.click("New chat", NEW);
+    await page.until(`${CHAT} === "New chat" && document.querySelector("#side-message")`);
+    await page.type("#side-message", text);
+    await page.click("Send", "#side-chat section button");
+    await page.until(`document.querySelector("#side-chat").innerText.includes("${done}")`);
+  }
+};
+/** The first of the project's files picked, with its preview. */
+const file = async (page: Page) => {
+  await side("Files", "[data-file]")(page);
+  await page.eval(`document.querySelector("#review-panel [data-file]").click()`);
+  await page.until(`document.querySelector('[aria-label="Picked file"] button')`);
+};
+const files = async (page: Page) => {
+  await showOnly(page, "Podcast episode 12");
+  await press("Files of Podcast episode 12")(page);
 };
 
 export type Screen = {
@@ -45,10 +73,35 @@ export type Screen = {
 const DESK: Screen[] = [
   { name: "welcome", at: "" },
   { name: "conversation", at: "#t1" },
-  { name: "video", at: "#t2", go: dock("Video", '[data-row="Clips"] button') },
+  { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
-  { name: "review", at: "#t2", go: dock("Review", "button") },
-  { name: "library", at: "#t2", go: dock("Library", "button") },
+  { name: "hexagons", at: "#t2", go: dock("Hex", "[data-wheel]") },
+  { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
+  { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
+  { name: "match", at: "#t2", go: dock("Match", "[aria-label=Match]") },
+  { name: "changes", at: "#t2", go: side("Changes", "li") },
+  { name: "files", at: "#t2", go: side("Files", "img") },
+  { name: "a file picked", at: "#t2", go: file },
+  { name: "files of another project", at: "#t2", go: dialog(files) },
+  { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
+  { name: "side chat", at: "#t2", go: chat },
+  {
+    name: "side chat menu",
+    at: "#t2",
+    go: async (page) => {
+      await chat(page);
+      await openMenu(page);
+    },
+    within: '[role="menu"]',
+  },
+  {
+    name: "side chat delete",
+    at: "#t2",
+    go: dialog(async (page) => {
+      await chat(page);
+      await pickIn(page, MENU, "Delete Ask me");
+    }),
+  },
   { name: "settled", at: "#t2", go: press("Settled threads") },
   { name: "settings", at: "#t2", go: dialog(press("Settings")) },
   { name: "new project", at: "#t2", go: dialog((page) => page.click("New project")) },
@@ -71,11 +124,11 @@ const DESK: Screen[] = [
     within: "#sidebar",
   },
   {
-    name: "dock menu",
+    name: "grade menu",
     at: "#t2",
     go: async (page) => {
-      await dock("Video", "video")(page);
-      await menu("#dock-menu")(page);
+      await dock("Colour", "[aria-label=Clips]")(page);
+      await menu("#dock-actions [aria-label=More]")(page);
     },
     within: '[role="menu"]',
   },
@@ -85,8 +138,11 @@ const PHONE: Screen[] = [
   { name: "conversation", at: "#t1" },
   { name: "list", at: "#t2", go: press("Show projects") },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },
-  { name: "review", at: "#t2", go: side("Review", "li") },
-  { name: "library", at: "#t2", go: side("Library", "button") },
+  { name: "changes", at: "#t2", go: side("Changes", "li") },
+  { name: "files", at: "#t2", go: side("Files", "img") },
+  { name: "a file picked", at: "#t2", go: file },
+  { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
+  { name: "side chat", at: "#t2", go: chat },
   { name: "colour", at: "#t2", go: side("Colour", '[aria-label="Clips"]') },
   {
     name: "settings",

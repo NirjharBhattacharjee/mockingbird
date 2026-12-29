@@ -171,8 +171,8 @@ export function Composer(props: {
                 <button
                   type="button"
                   className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={`Add ${fileName(f)} to the library`}
-                  title="Add to the library"
+                  aria-label={`Add ${fileName(f)} to Files`}
+                  title="Add to Files"
                   disabled={sending || w.link !== "up"}
                   onClick={() => keep(f)}
                 >
@@ -206,7 +206,7 @@ export function Composer(props: {
       {files.some(loose) && (
         <p className="px-4 pt-1.5 text-xs text-muted-foreground">
           Attached files go with this message only. Press the folder on one to keep it in the
-          project's library.
+          project's Files.
         </p>
       )}
       {/* Always there, so a screen reader hears it change. */}

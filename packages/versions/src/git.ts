@@ -1,14 +1,15 @@
 import { existsSync, realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { type Change, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
 import { hadIn, isCopy } from "./had.ts";
-import { hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
+import { gitFolder, hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
+import { markedTop } from "./in-git.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { pictures, thisTime } from "./plays.ts";
 import { counted, fileChanges, isText, statusOf } from "./said.ts";
-import { exec, runSync, type Steps } from "./steps.ts";
-import { Told } from "./told.ts";
+import { complaints, exec, hasGit, runSync, type Steps, TooSlow } from "./steps.ts";
+import { Told, unreadable } from "./told.ts";
 
 export { gitRunning };
 
@@ -43,40 +44,48 @@ export function* mustSteps(dir: string, args: string[], stdin?: string): Steps<s
   );
 }
 
+/** The setting `key` of the project at `dir`, "" when it has none. Throws a `Told` when git can't say (#1355). */
 export const setting = (dir: string, key: string) => runSync(settingSteps(dir, key));
 
 export function* settingSteps(dir: string, key: string): Steps<string> {
-  return (yield { dir, args: ["config", "--get", key] }).out.trim();
+  const r = yield { dir, args: ["config", "--get", key] };
+  if (!r.ok && !r.no) throw unreadable(dir, r.err);
+  return r.out.trim();
 }
 
 /**
  * The top folder of the mockingbird project `dir` is in (the project folder
  * itself, or a thread's), or undefined when it isn't in one. A folder in
- * someone's own repository is never a project.
+ * someone's own repository is never a project. Throws a `Told` when git can't say and the folder
+ * has a project's mark (#1355): with that read as no project, its unsaved work wasn't saved, and
+ * going back wrote over it.
  */
 export const projectOf = (dir: string) => runSync(projectOfSteps(dir));
 
 export function* projectOfSteps(dir: string): Steps<string | undefined> {
-  if (!Bun.which("git") || !existsSync(dir)) return;
-  const top = yield { dir, args: ["rev-parse", "--show-toplevel"] };
-  if (!top.ok) return;
-  return yield* projectAt(realpathSync.native(top.out.trim()));
+  if (!existsSync(dir)) return;
+  let why = "there's no git to run";
+  if (hasGit()) {
+    const top = yield { dir, args: ["rev-parse", "--show-toplevel"] };
+    if (top.ok) return yield* projectAt(realpathSync.native(top.out.trim()));
+    why = top.err;
+  }
+  if (markedTop(dir)) throw unreadable(dir, why);
 }
 
 /** `folder`, a repository's top, when it's a project. */
 export function* projectAt(folder: string): Steps<string | undefined> {
-  return (yield* settingSteps(folder, "mockingbird.project")) === "true" ? folder : undefined;
+  const mark = yield { dir: folder, args: ["config", "--get", "mockingbird.project"] };
+  if (mark.out.trim() === "true") return folder;
+  if (!mark.ok && !mark.no && markedTop(folder)) throw unreadable(folder, mark.err);
 }
 
 /** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
 export const projectIdSteps = (dir: string) => settingSteps(dir, "mockingbird.id");
 export const projectId = (dir: string) => runSync(projectIdSteps(dir));
 
-/** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
-function show(dir: string, rev: string, name: string): string | undefined {
-  const r = git(dir, ["show", `${rev}:${name}`]);
-  return r.ok ? r.out : undefined;
-}
+/** A file's text at `rev` ("" for what's about to be saved), which has it. */
+const show = (dir: string, rev: string, name: string) => must(dir, ["show", `${rev}:${name}`]);
 
 const ID = /^[0-9a-f]{4,40}$/;
 
@@ -103,7 +112,10 @@ export function changes(
     files.flatMap(({ status, name }) => {
       if (!only(name, status)) return [];
       if (!isText(name)) return fileChanges(statusOf(dir, status, name), name);
-      return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
+      // Only an added file isn't there before, and only a deleted one after: any other that can't
+      // be read isn't "a file changed" (#1355).
+      const was = status === "A" ? undefined : show(dir, a, name);
+      return fileChanges(status, name, was, status === "D" ? undefined : show(dir, to, name));
     }),
   );
 }
@@ -133,8 +145,8 @@ export function* saveSteps(
     return yield* save(top, note, also);
   } catch (error) {
     if (!String((error as Error).cause).includes("index.lock")) throw error;
-    const lock = (yield { dir: top, args: ["rev-parse", "--git-path", "index.lock"] }).out.trim();
-    if (!unlock(resolve(top, lock), ps)) throw error;
+    const lock = yield* mustSteps(top, ["rev-parse", "--git-path", "index.lock"]);
+    if (!unlock(resolve(top, lock.trim()), ps)) throw error;
     return yield* save(top, note, also);
   }
 }
@@ -254,13 +266,14 @@ export type Unsaved = { status: string; name: string };
 
 /**
  * The files in the project or thread at `dir` whose changes no version has, each with git's two
- * letters for how (`asSaved`); undefined when git can't say.
+ * letters for how (`asSaved`). None when the folder is `gone`; throws a `Told` when git can't say,
+ * or a keep would say there's nothing to keep (#1355).
  */
-export function unsavedFiles(dir: string): Unsaved[] | undefined {
+export function unsavedFiles(dir: string): Unsaved[] {
   // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
   const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
   const r = git(dir, args);
-  if (!r.ok) return;
+  if (!r.ok && !gone(dir)) throw unreadable(dir, r.err);
   // Each entry is two letters and a space before its path.
   const all = r.out.split("\0").filter(Boolean);
   return asSaved(
@@ -280,26 +293,60 @@ export function asSaved(dir: string, said: Unsaved[]): Unsaved[] {
   const over = linked(dir);
   const kept = said.filter((f) => f.status !== "??" || !over(f.name));
   if (!linkedFolders(dir).length) return kept;
-  const tracked = git(dir, ["ls-files", "-z"]).out.split("\0");
-  const gone = new Set(tracked.filter((name) => name && over(name)));
-  const rest = kept.filter((f) => !gone.has(f.name));
-  return [...rest, ...[...gone].map((name) => ({ status: " D", name }))];
+  const tracked = must(dir, ["ls-files", "-z"]).split("\0");
+  const away = new Set(tracked.filter((name) => name && over(name)));
+  const rest = kept.filter((f) => !away.has(f.name));
+  return [...rest, ...[...away].map((name) => ({ status: " D", name }))];
 }
 
 /** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
-export const unsaved = (dir: string): boolean => !!unsavedFiles(dir)?.length;
+export const unsaved = (dir: string): boolean => unsavedFiles(dir).length > 0;
 
 export type Version = { id: string; time: number; title: string };
 
 /** A version with the tree of files it holds. */
 export type Walked = Version & { tree: string };
 
-/** The versions of the project or thread at `dir`, newest first, with their trees: one `git log`. */
+/**
+ * Whether the project `dir` is in has no version yet, asked once git has said it finds none
+ * (#1355): every other reason has to be told as one. Not `rev-parse --verify HEAD`, which says as
+ * little of a branch file a power cut emptied: this lists no branch and warns of a broken one. A
+ * log of saves with no branch is of one that was lost.
+ */
+export function* nothingSaved(dir: string): Steps<boolean> {
+  const r = yield { dir, args: ["for-each-ref", "--count=1", "refs/heads"] };
+  const broken = complaints(r.err).length > 0 || /^warning: .*\bbroken\b/m.test(r.err);
+  if (!r.ok || r.out || broken) return false;
+  return (yield { dir, args: ["reflog", "exists", "HEAD"] }).no;
+}
+
+/** Whether `dir`, or the project a thread there is of, was moved or deleted: whoever shows its versions says that (#415, #568). */
+function gone(dir: string): boolean {
+  if (!existsSync(dir)) return true;
+  try {
+    const own = gitFolder(dir); // a thread's is `<project>/.git/worktrees/<name>`
+    return own !== join(dir, ".git") && !existsSync(resolve(own, "..", "..", ".."));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The versions of the project or thread at `dir`, newest first, with their trees: one `git log`.
+ * None before the first is saved, or when the folder is `gone`; throws a `Told` when git can't say.
+ */
 export function walk(dir: string, limit?: number): Walked[] {
   const n = limit ? ["-n", String(limit)] : [];
-  const log = git(dir, ["log", ...n, "--format=%H%x09%T%x09%ct%x09%s"]);
-  if (!log.ok) return []; // nothing saved yet
-  return log.out
+  let out: string;
+  try {
+    const log = git(dir, ["log", ...n, "--format=%H%x09%T%x09%ct%x09%s"]);
+    if (!log.ok && !gone(dir) && !runSync(nothingSaved(dir))) throw new Error(log.err);
+    out = log.out;
+  } catch (error) {
+    if (error instanceof TooSlow) throw error;
+    throw unreadable(dir, error);
+  }
+  return out
     .trim()
     .split("\n")
     .filter(Boolean)
