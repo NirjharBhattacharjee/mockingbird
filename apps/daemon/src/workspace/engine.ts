@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ToolServer } from "@mockingbird/agents";
 import { killTree } from "@mockingbird/motion/children";
+import { WAITING } from "../turn.ts";
 
 /**
  * One call of an engine tool, made the way an agent makes it: over MCP on a
@@ -14,7 +15,7 @@ export const ENDED = "The engine stopped before it answered.";
 type Reply = {
   id?: number;
   method?: string;
-  params?: { progressToken?: unknown; progress?: unknown; total?: unknown };
+  params?: { progressToken?: unknown; progress?: unknown; total?: unknown; message?: unknown };
   result?: { content?: { text?: string }[]; isError?: boolean };
   error?: { message?: string };
 };
@@ -29,8 +30,8 @@ export function callTool(o: {
   name: string;
   args: Record<string, unknown>;
   env?: Record<string, string>;
-  /** Hears how far along it is, 0 to 1, under its own token. */
-  progress?: { token: string; on(fraction: number): void };
+  /** Hears how far along it is, 0 to 1, under its own token, and when it waits for its turn (#1360). */
+  progress?: { token: string; on(fraction: number): void; waiting?(): void };
 }): Call {
   const posix = process.platform !== "win32";
   const child = spawn(o.engine.command, o.engine.args ?? [], {
@@ -59,7 +60,8 @@ export function callTool(o: {
       const text = () => m.result?.content?.map((c) => c.text ?? "").join("\n") ?? "";
       if (m.method === "notifications/progress") {
         if (!o.progress || m.params?.progressToken !== o.progress.token) return;
-        const { progress: at, total } = m.params;
+        const { progress: at, total, message } = m.params;
+        if (message === WAITING) o.progress.waiting?.();
         if (typeof at === "number" && typeof total === "number" && total > 0) {
           o.progress.on(at / total);
         }
@@ -151,7 +153,10 @@ export function engineCalls(): { ask: AskEngine; close(): Promise<void> } {
   return {
     ask: async ({ limitMs, ...o }) => {
       if (closed) throw new Error(ENDED);
-      const call = callTool(o);
+      // The page waits for this one, so it doesn't wait long for its turn (#1360): that's no
+      // time run out, which is remembered, so the next ask tries again.
+      const wait = limitMs && { MOCKINGBIRD_TURN_WAIT_MS: String(Math.min(30_000, limitMs / 2)) };
+      const call = callTool({ ...o, ...(wait && { env: wait }) });
       open.add(call);
       let late = false;
       const timer =

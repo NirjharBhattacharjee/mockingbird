@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import type { Client } from "./client.ts";
 import type { Call, Message } from "./types.ts";
@@ -8,11 +9,27 @@ import type { Call, Message } from "./types.ts";
  */
 export const PICTURES = 700_000;
 
+/** Says something to whoever made the call this runs in. */
+const sayers = new AsyncLocalStorage<(text: string) => void>();
+
+/** Runs `run` so that `say` hears what it's told with `tell`, however deep (#1360). */
+export const telling = <T>(say: (text: string) => void, run: () => Promise<T>): Promise<T> =>
+  sayers.run(say, run);
+
+/** Tells the client `text` while its call runs. Outside a call it goes to stderr, only the `first` time. */
+export const tell = (text: string, first = true) => {
+  const say = sayers.getStore();
+  if (say) say(text);
+  else if (first) console.error(text);
+};
+
 /**
  * A call's progress as `notifications/progress` for its `progressToken`
  * (#320), each one further on than the last, as MCP requires. No token, no
  * notifications. `ask` is the client's, if it can ask the user (#321). What the tool
- * shows goes in `pictures`, as MCP image blocks (#969).
+ * shows goes in `pictures`, as MCP image blocks (#969). `wait` says why nothing is happening yet
+ * (#1360): with no `total`, so it's no share of the work, and no further on than it has to be, so
+ * the tool's own progress still counts after it.
  */
 export function callFor(
   message: Message,
@@ -20,10 +37,15 @@ export function callFor(
   client: Client,
   signal: AbortSignal,
   pictures: object[],
-): Call {
+): Call & { wait: (text: string) => void } {
   const progressToken = message.params?._meta?.progressToken;
   let last = Number.NEGATIVE_INFINITY;
   let left = PICTURES;
+  let logged = false;
+  const notify = (params: object) => {
+    const about = { progressToken, progress: last, ...params };
+    send({ jsonrpc: "2.0", method: "notifications/progress", params: about });
+  };
   return {
     ask: client.ask,
     show: (jpeg, label) => {
@@ -38,8 +60,17 @@ export function callFor(
     progress: (progress, total, text) => {
       if (progressToken === undefined || signal.aborted || !(progress > last)) return;
       last = progress;
-      const params = { progressToken, progress, total, ...(text ? { message: text } : {}) };
-      send({ jsonrpc: "2.0", method: "notifications/progress", params });
+      notify({ total, ...(text ? { message: text } : {}) });
+    },
+    wait: (text) => {
+      if (signal.aborted) return;
+      if (progressToken === undefined) {
+        if (!logged) console.error(`mcp: ${text}`);
+        logged = true;
+        return;
+      }
+      last = Math.max(last, 0) + 1e-6;
+      notify({ message: text });
     },
   };
 }

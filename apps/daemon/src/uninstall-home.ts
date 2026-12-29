@@ -51,6 +51,7 @@ const FOLDERS: Record<string, (name: string) => boolean> = {
   "luts-pending": (n) => /^match-[0-9a-f]{12}\.cube/.test(n),
   // A finished one goes when what's in it is what the engine fetches (`isPinned`): anybody can name a file.
   models: (n) => HALF.test(n),
+  turns: (n) => /^turn-\d\.lock$/.test(n),
 };
 
 /** The user's own: what one is called, and how many levels down each is. */

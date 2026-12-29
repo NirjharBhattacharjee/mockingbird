@@ -21,9 +21,10 @@ async function until(check: () => boolean, ms = 2000) {
 
 /** Drafts on a stand-in engine: each start is listed, finished with `finish`, and says whether it was stopped. */
 function made() {
-  const started: { full: boolean; finish(): void; stopped: boolean }[] = [];
-  const start: StartDraft = ({ full }) => {
-    const one = { full: !!full, finish: () => {}, stopped: false };
+  type Started = Pick<Parameters<StartDraft>[0], "progress" | "waiting">;
+  const started: (Started & { full: boolean; finish(): void; stopped: boolean })[] = [];
+  const start: StartDraft = ({ full, progress, waiting }) => {
+    const one = { full: !!full, progress, waiting, finish: () => {}, stopped: false };
     started.push(one);
     return {
       done: new Promise<void>((r) => {
@@ -120,6 +121,23 @@ test("a change that leaves no clips drops the waiting preview, and the full vide
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a draft waiting for another video says so until it's under way (#1360)", async () => {
+  const { started, said, making } = made();
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 1);
+  const about = { type: "render", thread: "t1", video: "Film" } as const;
+  started[0]?.waiting?.();
+  started[0]?.waiting?.(); // the engine says it again every half a minute
+  expect(said).toEqual([about, { ...about, waiting: true }]);
+  // A page opened now is told too.
+  expect(making.rendering("t1")).toEqual({ video: "Film", waiting: true });
+  started[0]?.progress(0.1);
+  expect(said.at(-1)).toEqual({ ...about, fraction: 0.1 });
+  expect(making.rendering("t1")).toEqual({ video: "Film", fraction: 0.1 });
+  started[0]?.finish();
+  await until(() => making.rendering("t1") === undefined);
 });
 
 test("through the routes: a change during the full video waits, and stop-render ends it", async () => {

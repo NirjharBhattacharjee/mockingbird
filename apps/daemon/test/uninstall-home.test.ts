@@ -41,6 +41,7 @@ const OURS = [
   "fonts/licences/anton.txt",
   "logs/install-models.log",
   "luts-pending/match-0123456789ab.cube",
+  "turns/turn-0.lock",
   ".DS_Store",
 ];
 /** The user's own work. */
