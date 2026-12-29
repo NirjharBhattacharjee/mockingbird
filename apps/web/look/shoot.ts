@@ -15,6 +15,8 @@ const STILL = `(() => {
     constructor(...a) { super(...(a.length ? a : [now])); }
     static now() { return now; }
   };
+  // The demo records its clip on every page, so its length is never quite the same.
+  Object.defineProperty(HTMLVideoElement.prototype, "duration", { get: () => 2 });
   let seed = 1;
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   addEventListener("DOMContentLoaded", () => {
@@ -59,6 +61,10 @@ const VIDEOS = `[...document.querySelectorAll("video, canvas[data-live]")]
   .map((e) => e.getBoundingClientRect())
   .map((r) => ({ x: Math.floor(r.x * 2), y: Math.floor(r.y * 2), w: Math.ceil(r.width * 2) + 1, h: Math.ceil(r.height * 2) + 1 }))`;
 
+/** Two pictures of a page still loading are the same too. */
+const LOADED = `!document.querySelector(".skeleton") && [...document.querySelectorAll("video")]
+  .every((v) => v.readyState >= 2 || v.error || v.preload === "none" || !v.checkVisibility())`;
+
 /**
  * Shoots the page built in `dist` into `to`, on as many Chromes at once as `hands`. Beside each
  * picture goes a list of where it shows a video. Returns why each picture it couldn't take wasn't
@@ -84,8 +90,7 @@ export async function shoot(dist: string, to: string, { hands = 3, only = shots(
         await page.until(`document.documentElement.dataset.ready === "true"`);
         await page.eval("document.fonts.ready.then(() => 0)");
         await screen.go?.(page);
-        // Two pictures of a page still loading are the same too.
-        await page.until(`!document.querySelector(".skeleton")`);
+        await page.until(LOADED);
         writeFileSync(join(to, `${id}.png`), await settled(page));
         writeFileSync(join(to, `${id}.json`), JSON.stringify(await page.eval(VIDEOS)));
       } finally {

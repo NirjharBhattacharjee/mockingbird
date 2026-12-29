@@ -34,10 +34,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("look review", () => {
       join(other, css),
       `${readFileSync(join(other, css), "utf8")}\n@media (prefers-color-scheme: light) { #message { background: rgb(1 2 3) !important } }`,
     );
+    // The same page on a computer that takes a second to load its video.
+    const slow = join(root, "slow");
+    cpSync(dist, slow, { recursive: true });
+    const late = `<script>
+      const set = Element.prototype.setAttribute;
+      HTMLVideoElement.prototype.setAttribute = function (name, to) {
+        setTimeout(() => set.call(this, name, to), name === "src" ? 1000 : 0);
+      };
+    </script>`;
+    const html = join(slow, "index.html");
+    writeFileSync(html, readFileSync(html, "utf8").replace("<head>", `<head>${late}`));
     const failed = await Promise.all([
       shoot(dist, before, { hands: 1, only: some }),
       shoot(other, after, { hands: 1, only: some }),
-      shoot(dist, join(root, "again"), { hands: 1, only: some }),
+      shoot(slow, join(root, "again"), { hands: 1, only: some }),
     ]);
     expect(failed.map((f) => [...f])).toEqual([[], [], []]);
   }, 60_000);
