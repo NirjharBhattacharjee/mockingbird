@@ -11,6 +11,13 @@ const NAMED = 5;
 
 const count = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? "" : "s"}`] : []);
 
+/** What goes with it, by number: the only one it has needs none. */
+function goes(threads: number, chats: number): string {
+  if (threads + chats === 1) return `its ${chats ? "side chat" : "thread"} and its conversation`;
+  const both = [...count(threads, "thread"), ...count(chats, "side chat")];
+  return `its ${both.join(" and ")} and their conversations`;
+}
+
 /**
  * Takes a project whose folder was deleted off the list (#1362). Its versions went with its folder,
  * so nothing says which of its threads' edits were kept: the dialog says they all go, and names the
@@ -19,7 +26,7 @@ const count = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? "" : "
 export function RemoveProject({ project, onClose }: { project?: Project; onClose: () => void }) {
   const w = useWorkspace();
   const { t } = w;
-  const [said, setSaid] = useState<{ title: string; stays?: Stays }[]>([]);
+  const [said, setSaid] = useState<{ id: string; title: string; stays?: Stays }[]>([]);
   useEffect(() => {
     setSaid([]);
     let shut = false;
@@ -27,7 +34,7 @@ export function RemoveProject({ project, onClose }: { project?: Project; onClose
       project?.threads ?? [],
       async ({ id, title }) => {
         const stays = await t.stays(id, "delete").catch(() => undefined);
-        if (!shut) setSaid((all) => [...all, { title: title || "New thread", stays }]);
+        if (!shut) setSaid((all) => [...all, { id, title: title || "New thread", stays }]);
       },
       () => shut,
       1, // the server looks at one at a time, so more would only keep everything else waiting
@@ -40,9 +47,10 @@ export function RemoveProject({ project, onClose }: { project?: Project; onClose
   const threads = project?.threads ?? [];
   const asked = said.length >= threads.length;
   const chats = threads.filter((x) => x.side).length;
-  const whose = [...count(threads.length - chats, "thread"), ...count(chats, "side chat")];
   const files = said
-    .flatMap(({ title, stays }) => (stays?.files ?? []).map((f) => ({ ...f, under: title })))
+    .flatMap(({ id, title, stays }) =>
+      (stays?.files ?? []).map((f) => ({ ...f, under: title, of: id })),
+    )
     .sort((a, b) => b.bytes - a.bytes);
   const more =
     said.reduce((n, { stays }) => n + (stays?.more ?? 0), 0) + Math.max(0, files.length - NAMED);
@@ -53,13 +61,14 @@ export function RemoveProject({ project, onClose }: { project?: Project; onClose
       title={`Remove ${project?.name ?? ""} from the list?`}
       action="Remove"
       danger
+      next="#sidebar [data-new-thread]"
       wait={!asked}
       more={
         threads.length > 0 && (
           <div className="grid gap-2 text-sm">
             <p>
-              Every edit, video and file in them goes too, and may be nowhere else
-              {files.length > 0 ? ". Among them:" : "."}
+              Every edit, video and file in {threads.length === 1 ? "it" : "them"} goes too, and may
+              be nowhere else{files.length > 0 ? ". Among them:" : "."}
             </p>
             {files.length > 0 && <FileList files={files.slice(0, NAMED)} more={more} />}
             {!asked && <p className="text-muted-foreground">Checking what they hold…</p>}
@@ -80,7 +89,7 @@ export function RemoveProject({ project, onClose }: { project?: Project; onClose
     >
       Its folder isn't where it was. If you moved it, open it from its new place instead.{" "}
       {threads.length > 0
-        ? `Removing it deletes its ${whose.join(" and ")} and their conversations for good.`
+        ? `Removing it deletes ${goes(threads.length - chats, chats)} for good.`
         : "It has no threads, so nothing else is deleted."}
     </Confirm>
   );

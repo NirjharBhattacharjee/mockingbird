@@ -3,21 +3,24 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { size } from "@/lib/library";
 
-/** Files that would be lost, each with its size and a line `under` it if it has one, and how many `more`. */
+/**
+ * Files that would be lost, each with its size and a line `under` it if it has one, and how many
+ * `more`. `of` is the thread each is in, when they're of several.
+ */
 export function FileList(props: {
-  files: { name: string; bytes: number; under?: string }[];
+  files: { name: string; bytes: number; under?: string; of?: string }[];
   more?: number;
 }) {
   return (
     <ul className="grid gap-1.5 rounded-lg border bg-secondary px-3 py-2.5">
       {props.files.map((f) => (
-        <li key={`${f.under} ${f.name}`}>
+        <li key={`${f.of} ${f.name}`}>
           <span className="flex items-baseline gap-3">
-            <span className="min-w-0 flex-1 break-words">{f.name}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{f.name}</span>
             <span className="shrink-0 text-muted-foreground tabular-nums">{size(f.bytes)}</span>
           </span>
           {f.under && (
-            <span className="block break-words text-xs text-muted-foreground">{f.under}</span>
+            <span className="block wrap-anywhere text-xs text-muted-foreground">{f.under}</span>
           )}
         </li>
       ))}

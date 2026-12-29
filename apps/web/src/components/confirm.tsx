@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
@@ -21,6 +21,7 @@ export function Confirm({
   wait,
   action,
   danger,
+  next,
   onConfirm,
 }: {
   open: boolean;
@@ -34,13 +35,18 @@ export function Confirm({
   /** Left out when there's nothing to do but close it. */
   action?: string;
   danger?: boolean;
+  /** What has the keyboard once it's done, by selector, when the button that opened this goes with what's deleted (#1362). */
+  next?: string;
   /** Does it, and returns why it couldn't, if it couldn't. */
   onConfirm: () => Promise<string | undefined>;
 }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState<string>();
+  const to = useRef<string>(undefined);
   useEffect(() => {
-    if (open) setWhy(undefined);
+    if (!open) return;
+    setWhy(undefined);
+    to.current = undefined;
   }, [open]);
   return (
     <Dialog
@@ -50,9 +56,16 @@ export function Confirm({
         if (!busy) onOpenChange(o);
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          const found = to.current && document.querySelector<HTMLElement>(to.current);
+          if (!found) return;
+          e.preventDefault();
+          found.focus();
+        }}
+      >
         <div className="grid gap-1.5 pr-6">
-          <DialogTitle className="break-words">{title}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
           <DialogDescription>{children}</DialogDescription>
         </div>
         {more}
@@ -75,8 +88,9 @@ export function Confirm({
                 setBusy(true);
                 const no = await onConfirm();
                 setBusy(false);
-                if (no) setWhy(no);
-                else onOpenChange(false);
+                if (no) return setWhy(no);
+                to.current = next; // as it was asked: what opened this may forget it now
+                onOpenChange(false);
               }}
             >
               {action}

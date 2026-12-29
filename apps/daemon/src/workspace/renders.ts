@@ -151,8 +151,8 @@ export function render(dir: string, name: string): Found | undefined {
   return renders(dir).find((r) => r.name === name);
 }
 
-/** `look` names a look board `<look>-board-N.mp4`; render names a full render `<project>-render-N.mp4`. */
-const BOARD = /-board-\d+\.mp4$/i;
+/** `look` names a look board `<look>-board-N.mp4`, its stills beside it; render names a full render `<project>-render-N.mp4`. */
+const BOARD = /-board-\d+(\.mp4|-sheet\.jpg)$/i;
 const FINAL = /-render-\d+\.[^./]+$/i;
 
 /**

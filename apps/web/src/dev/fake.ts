@@ -244,10 +244,9 @@ export function fake(
     },
     size: async (id) => room.size(id),
     removeProject: async (id) => {
-      projects.splice(
-        projects.findIndex((p) => p.id === id && p.removable),
-        1,
-      );
+      const at = projects.findIndex((p) => p.id === id && p.removable);
+      if (at < 0) throw new Error("That project's folder is still there.");
+      projects.splice(at, 1);
       emit({ type: "state", state: snapshot() });
     },
     deleteThread: async (id, safe) => {

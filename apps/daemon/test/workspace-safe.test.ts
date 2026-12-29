@@ -31,8 +31,11 @@ const MP4 = "\0\0\0\x0cftypdraf\0\0\0\x08moov";
 async function open() {
   const s = await setup();
   const headers = { authorization: `Bearer ${s.r.token}`, "content-type": "application/json" };
-  const get = async <T>(path: string) =>
-    (await (await fetch(s.base + path, { headers })).json()) as T;
+  const get = async <T>(path: string) => {
+    const res = await fetch(s.base + path, { headers });
+    expect(res.status).toBe(200);
+    return (await res.json()) as T;
+  };
   const at = `/api/threads/${s.thread}`;
   const ws = workspaceDb(s.home);
   const project = ws.projects(true)[0]?.dir ?? "";
@@ -54,7 +57,8 @@ const HOLDS = { status: 409, json: { error: "It may hold something that isn't in
 test("a settled thread with nothing of its own is safe, and goes", async () => {
   const s = await open();
   // What's cleared or made again anyway isn't something to lose.
-  for (const name of ["project-draft-1.mp4", "warm-board-1.mp4"]) writeFileSync(s.film(name), MP4);
+  const again = ["project-draft-1.mp4", "project-draft-1.srt", "warm-board-1.mp4"];
+  for (const name of [...again, "warm-board-1-sheet.jpg"]) writeFileSync(s.film(name), MP4);
   expect(await s.stays()).toEqual({ files: [], safe: true });
   expect((await s.remove()).status).toBe(200);
   expect(existsSync(s.dir)).toBe(false);
@@ -98,11 +102,30 @@ test("a finished video the project hasn't got is named, whatever it's called, an
   }
 });
 
-test("a big file made in the thread is something to lose", async () => {
+test("any other file that's only in the thread is something to lose, big or small", async () => {
   const s = await open();
-  writeFileSync(s.film("scene.blend"), "");
-  truncateSync(s.film("scene.blend"), 6 << 20);
-  expect((await s.stays()).files.length).toBe(1);
+  const names = ["bed.wav", "captions.srt", "thumb.png", "talk-matte.mp4", "half-made.mp4"];
+  for (const name of [...names, "master.mkv", "scene.blend"]) {
+    writeFileSync(s.film(name), "only here");
+    if (name === "scene.blend") truncateSync(s.film(name), 6 << 20);
+    const { files, safe } = await s.stays();
+    expect([files.map((f) => f.name), safe]).toEqual([[`videos/Film/${name}`], undefined]);
+    expect(await s.remove()).toEqual(HOLDS);
+    rmSync(s.film(name));
+  }
+  expect((await s.stays()).safe).toBe(true);
+});
+
+test("a video a keep left out is something to lose", async () => {
+  const s = await open();
+  const other = join(s.dir, "videos", "Extra", "project.json");
+  edit(other, [{ op: "add", type: "text", text: "Extra", from: 0, to: 1 }]);
+  edit(s.film("project.json"), [{ op: "remove", id: "c2" }]);
+  saveNow(s.dir);
+  const kept = await s.call(`/api/threads/${s.thread}/keep`, { leave: ["videos/Extra"] });
+  expect(kept.status).toBe(200);
+  const { left, safe } = await s.stays();
+  expect([left, safe]).toEqual([["Extra"], undefined]);
   expect(await s.remove()).toEqual(HOLDS);
 });
 
@@ -115,10 +138,15 @@ test("a thread that can't be checked isn't safe", async () => {
     expect(await s.remove()).toEqual(HOLDS);
     renameSync(`${dir}-away`, dir);
   }
-  // Its versions can't be read.
+  // Its versions can't be read: what's in its folder is named all the same.
+  writeFileSync(s.film("project-render-1.mp4"), MP4);
   renameSync(join(s.project, ".git"), join(s.project, "gone"));
-  expect((await s.stays()).safe).toBeUndefined();
-  expect((await s.remove()).status).toBeGreaterThanOrEqual(400);
+  expect(await s.stays()).toEqual({
+    files: [{ name: "videos/Film/project-render-1.mp4", bytes: MP4.length }],
+    unsure: true,
+  });
+  expect(await s.remove()).toEqual(HOLDS);
+  rmSync(s.film("project-render-1.mp4"));
   renameSync(join(s.project, "gone"), join(s.project, ".git"));
   expect(existsSync(s.film("project.json"))).toBe(true);
   expect((await s.stays()).safe).toBe(true);

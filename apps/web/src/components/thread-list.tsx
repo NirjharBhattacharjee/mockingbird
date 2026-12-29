@@ -381,7 +381,7 @@ function Missing({
         {missing.some((p) => !p.removable) &&
           ` If ${missing.length === 1 ? "it's" : "one is"} on a drive, connect the drive.`}
       </p>
-      <ul className="grid max-h-40 gap-1 overflow-y-auto">
+      <ul className="grid max-h-40 gap-3 overflow-y-auto">
         {missing.map((p) => (
           <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 flex-1 font-medium">

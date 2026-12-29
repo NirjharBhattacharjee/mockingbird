@@ -151,10 +151,11 @@ export function fits(path: string): boolean {
 /** Whether the file at `path` can be a source: it fits, and is of no other kind. */
 const isSource = (path: string) => !NOT_SOURCE.test(path) && fits(path) && !isStream(path);
 
-const entries = (dir: string): Dirent[] => {
+const entries = (dir: string, unread?: () => void): Dirent[] => {
   try {
     return readdirSync(dir, { withFileTypes: true });
   } catch {
+    unread?.();
     return [];
   }
 };
@@ -233,14 +234,21 @@ export const tooBig = (top: string) =>
   });
 
 /** Every file in `folder` and below, but the edit's own types and what's hidden, linked or built. */
-function within(top: string, folder: string): string[] {
-  return entries(join(top, folder)).flatMap((e) => {
+function within(top: string, folder: string, unread?: () => void): string[] {
+  return entries(join(top, folder), unread).flatMap((e) => {
     if (hidden(e.name) || BUILT.test(e.name)) return [];
-    const name = `${folder}/${e.name}`;
-    if (on(join(top, name))?.isDirectory()) return within(top, name);
-    return isEdit(name) ? [] : [name];
+    const name = folder ? `${folder}/${e.name}` : e.name;
+    if (on(join(top, name))?.isDirectory()) return within(top, name, unread);
+    return isEdit(name) && !isLibrary(name) ? [] : [name];
   });
 }
+
+/** The same of all of the thread at `top`, but for empty files. `unread` hears of a folder that can't be read. */
+export const allIn = (top: string, unread: () => void) =>
+  within(top, "", unread).filter((name) => {
+    const s = on(join(top, name));
+    return !!s?.isFile() && s.size > 0;
+  });
 
 /** Every file where a source can be, but the edit's own types. */
 function beside(top: string): string[] {

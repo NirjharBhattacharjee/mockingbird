@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { keeping, leftOut, stays } from "@mockingbird/versions";
+import { keeping, leftOut, others, stays } from "@mockingbird/versions";
 import type { Stays } from "@mockingbird/wire";
 import { reading } from "./history.ts";
 import { videos } from "./projects.ts";
@@ -26,20 +26,22 @@ function unkept(dir: string, main: string): boolean | undefined {
 }
 
 /**
- * The finished videos in the thread at `dir` that the project at `main` hasn't got in its
- * `renders/`, by whatever name an agent gave them: only one `render` named itself is copied there
- * (#427). A preview and a look board can be made again. `unread` hears when there may be more.
+ * What of `found` in the thread at `dir` is only there, the biggest first: not a video the project
+ * at `main` has in its `renders/`, by whatever name (#427), nor a preview or a look board, which
+ * can be made again.
  */
-function finished(dir: string, main: string, unread: () => void): Stays["files"] {
-  const mine = renders(dir, unread).filter(({ name }) => {
-    const { draft, board } = kindOf(name);
-    return !draft && !board;
-  });
-  const have =
-    mine.length && existsSync(join(main, "renders")) ? renders(join(main, "renders")) : [];
-  return mine
-    .filter((o) => !have.some((h) => same(h, o)))
-    .map(({ name, bytes }) => ({ name, bytes }));
+function onlyThere(dir: string, main: string, found: Stays["files"]): Stays["files"] {
+  const out = join(main, "renders");
+  const have = existsSync(out) ? renders(out) : [];
+  const files = new Map<string, Stays["files"][number]>();
+  for (const f of found) {
+    const { draft, board } = kindOf(f.name);
+    if (draft || board || files.has(f.name)) continue;
+    const path = join(dir, f.name);
+    const at = lstatSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (!have.some((h) => same(h, { ...f, path, at }))) files.set(f.name, f);
+  }
+  return [...files.values()].sort((a, b) => b.bytes - a.bytes);
 }
 
 /**
@@ -57,18 +59,25 @@ export function staying(ctx: Context, t: WorkspaceThread, what: "keep" | "delete
   const there = existsSync(project);
   // Without the project's folder there's nothing to compare its edit with.
   let unsure = deleting && !there;
-  const { all, out, edit } = reading(t.dir, () => ({
-    all: stays(t.dir, project, !deleting),
+  const unread = () => {
+    unsure = true;
+  };
+  const ask = () => ({
+    all: [...stays(t.dir, project, !deleting), ...(deleting ? others(t.dir, project, unread) : [])],
     out: deleting && there ? leftOut(t.dir) : [],
     edit: deleting && there ? unkept(t.dir, project) : false,
-  }));
-  if (deleting) {
-    const more = finished(t.dir, project, () => {
-      unsure = true;
-    });
-    all.push(...more.filter((v) => !all.some((f) => f.name === v.name)));
-    all.sort((a, b) => b.bytes - a.bytes);
+  });
+  let told: ReturnType<typeof ask> = { all: [], out: [], edit: undefined };
+  try {
+    told = reading(t.dir, ask);
+  } catch (error) {
+    if (!deleting) throw error;
+    // Its versions can't be read, but its folder still can.
+    console.error(`mockingbird: what a thread holds: ${(error as Error).message}`);
   }
+  const { out, edit } = told;
+  const made = deleting ? renders(t.dir, unread).map(({ name, bytes }) => ({ name, bytes })) : [];
+  const all = deleting ? onlyThere(t.dir, project, [...told.all, ...made]) : told.all;
   unsure ||= edit === undefined;
   const more = all.length - NAMED;
   const left = out.flatMap((folder) =>

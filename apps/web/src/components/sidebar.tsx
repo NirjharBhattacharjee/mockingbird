@@ -13,7 +13,7 @@ import { DeleteSettled } from "./delete-settled";
 import { NameDialog } from "./name-dialog";
 import { RemoveProject } from "./remove-project";
 import { Settings } from "./settings";
-import { Settled } from "./settled";
+import { SETTLED, Settled } from "./settled";
 import { FOLD, Rail } from "./sidebar-rail";
 import { useStaying } from "./staying";
 import { ThreadList } from "./thread-list";
@@ -253,6 +253,9 @@ export function Sidebar({
         title={`Delete ${ask?.kind === "delete" ? ask.thread.title : ""}?`}
         action="Delete"
         danger
+        next={
+          ask?.kind === "delete" && ask.thread.archived ? SETTLED : "#sidebar [data-new-thread]"
+        }
         more={staying.list}
         wait={!staying.asked}
         onConfirm={async () => {

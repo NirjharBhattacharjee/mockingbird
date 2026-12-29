@@ -101,8 +101,8 @@ export type Keep = { leave?: string[] };
 /**
  * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted
  * (#1070, #1095): the biggest few files by their path in the thread, and how many `more` there
- * are. `page` is the graphic that needs the file to be drawn again. For a delete, the finished
- * videos the project hasn't got are among them.
+ * are. `page` is the graphic that needs the file to be drawn again. For a delete it's every file
+ * the project hasn't got, but for its edit, previews and look boards.
  */
 export type Stays = {
   files: { name: string; bytes: number; page?: string }[];

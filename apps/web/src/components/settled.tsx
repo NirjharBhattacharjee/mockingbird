@@ -6,6 +6,9 @@ import { useSizes } from "@/lib/use-sizes";
 import { type Ask, ProjectName } from "./thread-row";
 import { Button } from "./ui/button";
 
+/** The button that opens and shuts them, for what's outside: it's there however many are left. */
+export const SETTLED = '#sidebar [aria-label^="Settled threads:"]';
+
 /**
  * Every project's settled threads, in one place at the list's foot (#537):
  * a settled thread waits here, with its project's name, until it's brought

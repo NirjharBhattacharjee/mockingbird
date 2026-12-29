@@ -170,8 +170,12 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     // A frame drawn in Chrome can take over Bun's default 10 s on a loaded Windows runner (#750); 255 s is its most.
     // Only here, after the token check: a client that hasn't sent one mustn't hold a socket that long.
     // So can making PNGs of the photos in a drop, a library or an edit that has none yet (#898),
-    // and hearing words that aren't kept yet, which can wait for another video first (#1360).
-    if (/\/(captions|file|frame|library|still|thumb)$/.test(url.pathname)) srv.timeout(req, 255);
+    // hearing words that aren't kept yet, which can wait for another video first (#1360),
+    // and looking through a thread, or deleting one or a whole project's, on a slow disk (#1362).
+    const slow = /\/(captions|delete|file|frame|library|size|stays|still|thumb)$/.test(
+      url.pathname,
+    );
+    if (slow || req.method === "DELETE") srv.timeout(req, 255);
     if (url.pathname === "/api/ws") {
       return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
     }

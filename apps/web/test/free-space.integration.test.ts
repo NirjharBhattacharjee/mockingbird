@@ -186,10 +186,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("giving room back (integra
 
     test("a project whose folder was deleted can be taken off the list, and one whose drive is out can't", async () => {
       const gone = await project("b", "Harbour", ["Short", "Long"]);
+      const solo = await project("c", "Solo", ["Only"]);
       const out = await project("drive", "Wedding", ["Speeches"]);
       const [one] = gone.threads as [(typeof gone.threads)[0]];
       writeFileSync(join(one.dir, "videos", "Film", "project-render-1.mp4"), MP4);
-      rmSync(gone.folder, { recursive: true });
+      for (const { folder } of [gone, solo]) rmSync(folder, { recursive: true });
       renameSync(join(root, "drive"), join(root, "unplugged"));
 
       const page = await open();
@@ -201,8 +202,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("giving room back (integra
         page.eval<string[]>(
           `[...document.querySelectorAll('button[aria-label^="Remove from the list"]')].map((b) => b.ariaLabel)`,
         );
-      expect(await removes()).toEqual(["Remove from the list: Harbour"]);
+      const [harbour, alone] = ["Harbour", "Solo"].map((name) => `Remove from the list: ${name}`);
+      expect((await removes()).sort()).toEqual([harbour, alone]);
       await shot(page, "real-missing");
+      await press("Remove from the list: Solo")(page);
+      const single = await said(page);
+      expect(single).toContain("Removing it deletes its thread and its conversation for good.");
+      expect(single).toContain("Every edit, video and file in it goes too, and may be nowhere");
+      await page.click("Cancel", '[role="dialog"] button');
+      await page.until(`!${DIALOG}`);
       await press("Remove from the list: Harbour")(page);
       const question = await said(page);
       await shot(page, "real-remove");
@@ -219,11 +227,74 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("giving room back (integra
       expect(left).not.toContain(gone.id);
       expect(left).toContain(out.id);
       expect(existsSync(out.threads[0]?.dir ?? "")).toBe(true);
-      expect(await removes()).toEqual([]);
+      expect(await removes()).toEqual([alone]);
     }, 90_000);
   });
 
-  test("200 settled threads are asked about a few at a time, the page answers meanwhile, and shutting the question stops it", async () => {
+  describe("on the fake", () => {
+    let served: Awaited<ReturnType<typeof servePage>>;
+    beforeAll(async () => {
+      served = await servePage();
+    });
+    afterAll(() => served?.close());
+    const open = async (width: number, height: number, at: string) => {
+      const page = await served.chrome.open("about:blank");
+      await page.view({ width, height });
+      await page.goto(`http://127.0.0.1:${served.server.port}/?fake${at}`);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      return page;
+    };
+    /** Presses the button named `name` as the keyboard does, so it's what has the keyboard as a dialog opens. */
+    const key = (page: Page, name: string) =>
+      page.eval(
+        `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.ariaLabel?.startsWith(${JSON.stringify(name)}) && b.offsetParent); b.focus(); b.click(); })()`,
+      );
+    const has = (selector: string) =>
+      `document.activeElement?.matches(${JSON.stringify(selector)})`;
+
+    test("the keyboard has somewhere to go after each delete, and the count is read out", async () => {
+      const page = await open(1280, 900, "&missing#t2");
+      const settled = '[aria-label^="Settled threads:"]';
+      await key(page, "Settled threads");
+      await page.until(`${LIST}?.querySelectorAll("li").length === 2`);
+      await key(page, "Delete all settled threads");
+      await said(page);
+      expect(await page.eval(`${DIALOG}.querySelector("[aria-live]").textContent`)).toBe(
+        "Delete 1 settled thread? Its conversation, versions and previews go for good. 1 more holds videos, edits or files that aren't in the project. Delete that one by itself.",
+      );
+      await page.click("Delete", '[role="dialog"] button');
+      // The button it was opened with goes with the one it deleted, then the last one's own does.
+      await page.until(`!${DIALOG} && ${has(settled)}`);
+      await key(page, "Delete ");
+      await said(page);
+      await page.click("Delete", '[role="dialog"] button');
+      await page.until(`!${DIALOG} && ${has(settled)}`);
+      await key(page, "Remove from the list: Harbour walk");
+      await said(page);
+      await page.click("Remove", '[role="dialog"] button');
+      await page.until(`!${DIALOG} && ${has("[data-new-thread]")}`);
+      await page.close();
+    }, 30_000);
+
+    test("a long name stays in its box on a phone", async () => {
+      const page = await open(390, 844, "&missing#t2");
+      await key(page, "Show projects");
+      await key(page, "Remove from the list: Harbour walk");
+      await said(page);
+      const over = await page.eval<number>(`(() => {
+        const long = "Harbour_walk_at_dawn_".repeat(12);
+        const names = [...${DIALOG}.querySelectorAll("h2, li span:not(:has(span))")];
+        // All but the sizes, which are never long.
+        for (const e of names.filter((e) => !/^[\\d.]+ .?B$/.test(e.textContent))) e.textContent = long;
+        const edge = ${DIALOG}.getBoundingClientRect().right;
+        return Math.max(...[...${DIALOG}.querySelectorAll("h2, ul, li, li span")].map((e) => e.getBoundingClientRect().right - edge));
+      })()`);
+      expect(over).toBeLessThan(0);
+      await page.close();
+    }, 30_000);
+  });
+
+  test("200 settled threads are asked about a few at a time, the page answers meanwhile, and shutting the question or losing the connection stops it", async () => {
     const state = many();
     const [first] = state.projects;
     const settled = Array.from(
@@ -285,6 +356,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("giving room back (integra
       const longest = await page.eval<number>("window.longest");
       if (process.env.MOCKINGBIRD_SHOTS) console.log(`longest without drawing: ${longest} ms`);
       expect(longest).toBeLessThan(1000);
+      // The connection goes after two: it asks for no more, and says how far it got.
+      await page.eval(`(() => {
+        const real = window.fetch;
+        window.asked = 0;
+        window.fetch = async (...a) => {
+          if (!String(a[0]).endsWith("/delete")) return real(...a);
+          if (++window.asked > 2) throw new TypeError("no connection");
+          return Response.json({});
+        };
+      })()`);
+      await page.click("Delete", '[role="dialog"] button');
+      await page.until(`!${DIALOG}`);
+      expect(
+        await page.eval<string>(`document.querySelector('main [role="status"]').innerText`),
+      ).toStartWith("Deleted 2 of 201 threads. mockingbird isn't running.");
+      expect(await page.eval<number>("window.asked")).toBe(3);
     } finally {
       await served.close();
     }
