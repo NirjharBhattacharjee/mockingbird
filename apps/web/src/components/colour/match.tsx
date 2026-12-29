@@ -142,7 +142,7 @@ export function Match(props: {
                 >
                   <ImagePlus className="size-5" aria-hidden />
                 </span>
-                <span className={cn(NAME, "truncate")}>Add picture or video</span>
+                <span className={cn(NAME, "@4xl/colour:truncate")}>Add picture or video</span>
                 <input
                   type="file"
                   accept="image/*,video/*"

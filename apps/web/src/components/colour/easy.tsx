@@ -132,7 +132,13 @@ export function Easy(props: {
                     <img src={thumbs[l]} alt="" className="size-full object-cover" />
                   )}
                 </span>
-                <span className={cn("truncate text-(length:--text-label)", on ? SET : DIM)}>
+                <span
+                  className={cn(
+                    // Into the gap beside it, which a long name takes in a wide font.
+                    "truncate text-(length:--text-label) [button:not(:nth-child(3n))>&]:-mr-1.5",
+                    on ? SET : DIM,
+                  )}
+                >
                   {name}
                 </span>
               </button>

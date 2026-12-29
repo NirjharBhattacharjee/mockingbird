@@ -156,7 +156,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     );
     await page.mouse("move", at.x, at.y);
     await Bun.sleep(300);
-    expect((await look()).ring).toBe(true);
+    // A computer with no mouse, such as CI's Linux, has no hover styles.
+    const mouse = await page.eval<boolean>(`matchMedia("(hover: hover)").matches`);
+    expect((await look()).ring).toBe(mouse);
     await page.mouse("move", at.x, at.y - 300);
     await typeIn(page, "0.3");
     await Bun.sleep(300);
