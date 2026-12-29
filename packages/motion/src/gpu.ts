@@ -31,6 +31,8 @@ export const gpuWatch = (webgpu: boolean) => `
     const get = C.prototype.getContext;
     C.prototype.getContext = function (type, ...rest) {
       const c = get.call(this, type, ...rest);
+      // Told to the top page, from a frame too, for how many tabs draw it (#1357).
+      if (c && /webg/.test(type)) try { top.__mockingbirdGpu = true; } catch {}
       if (c && type === "webgpu" && !${webgpu}) gpuGone(${JSON.stringify(FOR_WEBGPU)});
       if (c && /webgl/.test(type) && !watched.has(c)) {
         watched.add(c);

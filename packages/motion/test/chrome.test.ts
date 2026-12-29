@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChrome, readable } from "../src/chrome.ts";
+import { wrap } from "./stand-in-chrome.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "readable-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -53,3 +54,27 @@ test("a Chrome that isn't there is named, with the next step (#518)", async () =
   expect((error as Error).message).toContain("mockingbird setup");
   expect((error as Error).message).toContain("MOCKINGBIRD_CHROME");
 });
+
+// Windows can't hand a Bun script the pipes.
+test.skipIf(process.platform === "win32")(
+  "a Chrome that ends by itself says it's most likely the memory, and one closed here doesn't (#1357)",
+  async () => {
+    for (const [how, what] of [
+      ["crashes", "one of Chrome's tabs"],
+      ["killed", "Chrome"],
+    ] as const) {
+      const chrome = await launchChrome(how, { wrap });
+      const said = await chrome.send("Runtime.evaluate").catch((e: Error) => e.message);
+      expect(said).toBe(
+        `${what} stopped working, most likely because the computer ran short of memory. Close other apps and try again`,
+      );
+      // Nothing after it waits either.
+      await expect(chrome.send("Browser.getVersion")).rejects.toThrow("ran short of memory");
+      await chrome.close();
+    }
+    const chrome = await launchChrome("crashes", { wrap });
+    await chrome.close();
+    const said = await chrome.send("Browser.getVersion").catch((e: Error) => e.message);
+    expect(said).toStartWith("Chrome stopped (SIGKILL)");
+  },
+);

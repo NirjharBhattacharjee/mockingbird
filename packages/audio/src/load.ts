@@ -1,6 +1,6 @@
 import { killOnAbort, ownGroup } from "./children.ts";
 import { onClock, soundInput, TRACK } from "./track.ts";
-import { type PcmAudio, readWavFile, WavFormatError } from "./wav.ts";
+import { type PcmAudio, readWavFile, WavFormatError, wavFormat } from "./wav.ts";
 
 export class AudioDecodeError extends Error {
   override name = "AudioDecodeError";
@@ -65,6 +65,11 @@ export async function loadAudio(path: string, options: DecodeOptions = {}): Prom
     head.toString("latin1", 0, 4) === "RIFF" &&
     head.toString("latin1", 8, 12) === "WAVE"
   ) {
+    // Its header says whether ffmpeg has to convert it, before all of it is read (#1357).
+    const format = await wavFormat(path);
+    if (format && !(format.mono16 && format.sampleRate === sampleRate)) {
+      return decodeWithFfmpeg(path, { ...options, sampleRate });
+    }
     try {
       const audio = await readWavFile(path);
       if (audio.sampleRate === sampleRate) return audio;
