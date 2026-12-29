@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { allText, type Page, versionsIn } from "./browser.ts";
 
 /**
- * The video panel's parts, as the page's browser tests of changes by hand
- * find and drive them. With MOCKINGBIRD_SHOTS set to a folder, `shot` saves
+ * The video's parts, as the page's browser tests of changes by hand find and
+ * drive them. With MOCKINGBIRD_SHOTS set to a folder, `shot` saves
  * a screenshot there.
  */
 
@@ -15,7 +15,8 @@ export const shot = async (page: Page, name: string) => {
   await page.shot(join(shots, `${name}.png`));
 };
 
-export const PANEL = `document.querySelector('#review-panel')`;
+/** What holds the side panel, with the player and the versions, and the dock, with the timeline. */
+export const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 export const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
 export const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 export const panelText = (page: Page) => page.eval<string>(allText(PANEL));
@@ -34,10 +35,10 @@ export const hand = (name: string) => q(`[data-hand="${name}"]`);
 export const focused = (page: Page) =>
   page.eval<string>(`document.activeElement?.dataset.hand ?? ""`);
 
-/** Opens the rows and waits for them. */
+/** Waits for the timeline's rows, opening them where they aren't always: in the narrow side panel. */
 export async function rows(page: Page) {
   await page.until(q('[data-row="Clips"] button'));
-  await page.click("All rows", "#review-panel button");
+  await page.eval(`${q('[data-rows][aria-expanded="false"]')}?.click()`);
   await page.until(q('[data-row="Captions"]'));
 }
 
@@ -57,7 +58,7 @@ export async function press(page: Page, name: string) {
 export async function fill(page: Page, name: string, value: string) {
   await page.until(`${hand(name)} && !${hand(name)}.disabled`);
   await page.eval(`${hand(name)}.select()`);
-  await page.type(`#review-panel [data-hand="${name}"]`, value);
+  await page.type(`[data-hand="${name}"]`, value);
   await page.eval(
     `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );

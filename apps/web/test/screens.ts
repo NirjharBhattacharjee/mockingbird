@@ -22,8 +22,10 @@ export const dock = (name: string, shown: string) => async (page: Page) => {
   await dockShows(page, name);
   await page.until(`document.querySelector(${JSON.stringify(`#dock-panel ${shown}`)})`);
 };
+/** A side panel tab; on a phone, from the page's own switch to it. */
 const side = (name: string, shown: string) => async (page: Page) => {
-  await page.click("Tabs", "header button");
+  if (await page.eval<boolean>("innerWidth < 1024")) await page.click("Tabs", "header button");
+  else await page.until(`document.querySelector("#side-tabs [role=tab]")`);
   await sideShows(page, name);
   await page.until(
     `document.querySelector('#review-panel [role="tabpanel"]:not([hidden]) ${shown}')`,
@@ -47,8 +49,12 @@ const DESK: Screen[] = [
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Video", '[data-row="Clips"] button') },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
-  { name: "review", at: "#t2", go: dock("Review", "button") },
-  { name: "library", at: "#t2", go: dock("Library", "button") },
+  { name: "wheels", at: "#t2", go: dock("Wheels", "[data-wheel]") },
+  { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
+  { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
+  { name: "match", at: "#t2", go: dock("Match", "[aria-label=Match]") },
+  { name: "review", at: "#t2", go: side("Review", "li") },
+  { name: "library", at: "#t2", go: side("Library", "button") },
   { name: "settled", at: "#t2", go: press("Settled threads") },
   { name: "settings", at: "#t2", go: dialog(press("Settings")) },
   { name: "new project", at: "#t2", go: dialog((page) => page.click("New project")) },
@@ -71,11 +77,11 @@ const DESK: Screen[] = [
     within: "#sidebar",
   },
   {
-    name: "dock menu",
+    name: "grade menu",
     at: "#t2",
     go: async (page) => {
-      await dock("Video", "video")(page);
-      await menu("#dock-menu")(page);
+      await dock("Colour", "[aria-label=Clips]")(page);
+      await menu("#dock-actions [aria-label=More]")(page);
     },
     within: '[role="menu"]',
   },

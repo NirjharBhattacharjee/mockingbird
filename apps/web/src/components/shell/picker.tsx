@@ -1,6 +1,7 @@
 import type { Project } from "@mockingbird/wire";
 import { useEffect, useRef } from "react";
 import { overlayOpen, typing } from "@/lib/keys";
+import { useWide } from "@/lib/layout";
 import { KEYS, KINDS, type Kind, NAMES } from "@/lib/surfaces";
 import { RecentChats } from "./recent-chats";
 import { ICONS } from "./surface";
@@ -18,8 +19,11 @@ export function Picker(props: {
   back?: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const now = useRef(props);
-  now.current = props;
+  // At 1024 px and wider the grading pages are in the dock.
+  const wide = useWide();
+  const kinds = wide ? KINDS.filter((k) => k !== "colour") : KINDS;
+  const now = useRef({ ...props, kinds });
+  now.current = { ...props, kinds };
 
   useEffect(() => {
     // The keyboard comes here, unless the person is typing.
@@ -27,7 +31,7 @@ export function Picker(props: {
     // Ahead of the page's own keys, so S opens a chat and doesn't split a clip.
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || overlayOpen()) return;
-      const kind = KINDS.find((k) => KEYS[k] === e.key.toLowerCase());
+      const kind = now.current.kinds.find((k) => KEYS[k] === e.key.toLowerCase());
       if (kind) now.current.open(kind);
       else if (e.key === "Escape" && now.current.back) now.current.back();
       else return;
@@ -42,7 +46,7 @@ export function Picker(props: {
     <div className="flex min-h-0 flex-1 overflow-auto p-(--pad)">
       <div ref={list} data-picker className="m-auto grid w-full max-w-xs gap-0.5">
         <h2 className="mb-2 text-center text-(length:--text-title) font-semibold">Open a tab</h2>
-        {KINDS.map((k) => {
+        {kinds.map((k) => {
           const Icon = ICONS[k];
           return (
             <button

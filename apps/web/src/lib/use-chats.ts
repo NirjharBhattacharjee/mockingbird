@@ -49,11 +49,7 @@ export function useForget(project: Project, set: SetLayout) {
 /** A side chat in `project` waits on an answer and its tab isn't open, so the side panel's icon says so. */
 export const chatAsks = (l: Surfaces, project?: Project) =>
   !!project?.threads.some(
-    (t) =>
-      t.side &&
-      t.waiting &&
-      !(l.panel && visible(l, project.id).some((x) => x.id === t.id)) &&
-      !(l.dock && l.docked.id === t.id),
+    (t) => t.side && t.waiting && !(l.panel && visible(l, project.id).some((x) => x.id === t.id)),
   );
 
 /**

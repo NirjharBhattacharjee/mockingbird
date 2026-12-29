@@ -10,9 +10,12 @@ import {
 } from "react";
 import { move, remove, SIZE, secondsOf, show, sizeTo, split, startSound, trimTo } from "@/lib/hand";
 import { whenAnswered } from "@/lib/use-change";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Field, TOUCH } from "./field";
 import { FontList } from "./text-style";
+
+const NO_CUT = "To split this clip, move the player to a moment inside it.";
 
 /** Words a save refused, by video and text id. */
 type Lost = Record<string, string | undefined>;
@@ -26,6 +29,15 @@ const NAMES: Record<Kind, string> = {
   overlay: "Overlay",
   sound: "Sound",
 };
+
+/** What a bar's seconds are counted in. */
+const SECONDS: Record<Kind, string> = {
+  clip: "In seconds of the footage.",
+  text: "In seconds of the video.",
+  overlay: "In seconds of the video.",
+  sound: "In seconds of the video.",
+};
+const SIZES = "A size of 1 is the captions' size, from 0.25 to 4.";
 
 /**
  * What can be done to the bar selected on the timeline. Each control makes
@@ -112,22 +124,29 @@ export function Inspector(props: {
     name: string,
     icon: ReactNode,
     ops: HandOp[],
-    more?: { describedBy?: string; waits?: boolean },
+    // `why`: what a press needs first, for the tooltip, which a shut button hasn't got.
+    more?: { describedBy?: string; waits?: boolean; why?: string },
   ) => (
-    <Button
-      variant="outline"
-      size="sm"
-      className={TOUCH}
-      data-hand={name}
-      disabled={locked || (disabled && (!fieldOut || more?.waits)) || ops.length === 0}
-      aria-describedby={more?.describedBy}
-      onClick={() => {
-        setFieldOut(false);
-        onOps(ops);
-      }}
-    >
-      {icon} {name}
-    </Button>
+    <span className="contents in-[.dock]:inline-flex" title={more?.why}>
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn(
+          TOUCH,
+          "in-[.dock]:h-7 in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:px-2 in-[.dock]:text-(length:--text-secondary) in-[.dock]:hover:bg-foreground/8",
+        )}
+        title={name}
+        data-hand={name}
+        disabled={locked || (disabled && (!fieldOut || more?.waits)) || ops.length === 0}
+        aria-describedby={more?.describedBy}
+        onClick={() => {
+          setFieldOut(false);
+          onOps(ops);
+        }}
+      >
+        {icon} <span className="@max-4xl/dock:sr-only">{name}</span>
+      </Button>
+    </span>
   );
 
   /** A field of seconds; an empty one changes nothing. */
@@ -141,6 +160,8 @@ export function Inspector(props: {
       number
       label={label}
       name={name}
+      hint={SECONDS[kind]}
+      unit="s"
       value={String(Number(value.toFixed(2)))}
       disabled={locked}
       {...flag(name ?? label)}
@@ -154,10 +175,17 @@ export function Inspector(props: {
   return (
     <section
       aria-label={`${NAMES[kind]}: ${bar.label}`}
-      className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground"
+      // In the dock, one line along the bottom: what's grouped in the side panel all wraps as one there.
+      className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground in-[.dock]:flex in-[.dock]:min-h-7 in-[.dock]:flex-wrap in-[.dock]:items-center in-[.dock]:gap-x-5 in-[.dock]:gap-y-2 in-[.dock]:rounded-none in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:p-0"
     >
-      <h3 className="flex min-w-0 items-baseline gap-2 text-sm font-medium">
-        <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+      <h3
+        className={cn(
+          "flex min-w-0 items-baseline gap-2 text-sm font-medium in-[.dock]:max-w-48 in-[.dock]:font-semibold",
+          // Its words are in the field beside it there.
+          kind === "text" && "in-[.dock]:sr-only",
+        )}
+      >
+        <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground in-[.dock]:hidden">
           {NAMES[kind]}
         </span>
         <span className="min-w-0 truncate">{bar.label}</span>
@@ -197,7 +225,7 @@ export function Inspector(props: {
           </span>
         </p>
       )}
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-2 in-[.dock]:contents">
         {kind === "clip" && bar.from !== undefined && bar.to !== undefined && (
           <>
             {seconds("Starts at", bar.from, (n) => trimTo(bar, "start", n, disabled))}
@@ -216,15 +244,16 @@ export function Inspector(props: {
           </>
         )}
         {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n, disabled))}
-        <p className="basis-full text-xs text-muted-foreground">
-          {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
+        <p className="basis-full text-xs text-muted-foreground in-[.dock]:sr-only">
+          {SECONDS[kind]}
         </p>
       </div>
       {kind === "text" && (
-        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2 in-[.dock]:contents">
           <Field
             number
             label="Size"
+            hint={SIZES}
             range={SIZE}
             value={String(bar.size ?? 1)}
             disabled={locked}
@@ -241,9 +270,7 @@ export function Inspector(props: {
               ask("Font", disabled || font !== bar.font ? [{ op: "set", id: bar.id, font }] : [])
             }
           />
-          <p className="basis-full text-xs text-muted-foreground">
-            A size of 1 is the captions' size, from 0.25 to 4.
-          </p>
+          <p className="basis-full text-xs text-muted-foreground in-[.dock]:sr-only">{SIZES}</p>
         </div>
       )}
       {why && (
@@ -264,12 +291,13 @@ export function Inspector(props: {
             : "To move it, drag it in the picture while it shows. Drag its corner to resize it."}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 in-[.dock]:ml-auto in-[.dock]:gap-1">
         {kind === "clip" && (
           <>
             {act("Split here", <Scissors />, cut, {
               describedBy: cut.length ? undefined : hint,
               waits: true,
+              why: cut.length ? undefined : NO_CUT,
             })}
             {act("Move earlier", <ArrowLeft />, move(tl.clips, bar.id, -1))}
             {act("Move later", <ArrowRight />, move(tl.clips, bar.id, 1))}
@@ -278,8 +306,8 @@ export function Inspector(props: {
         {act("Delete", <Trash2 />, remove(bar.id))}
       </div>
       {kind === "clip" && cut.length === 0 && (
-        <p id={hint} className="text-xs text-muted-foreground">
-          To split this clip, move the player to a moment inside it.
+        <p id={hint} className="text-xs text-muted-foreground in-[.dock]:sr-only">
+          {NO_CUT}
         </p>
       )}
     </section>

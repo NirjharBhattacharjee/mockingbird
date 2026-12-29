@@ -3,15 +3,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
-import {
-  buildPage,
-  dockShows,
-  GIT_WORDS,
-  launch,
-  openIn,
-  type Page,
-  removeDir,
-} from "./browser.ts";
+import { buildPage, GIT_WORDS, launch, openIn, type Page, removeDir } from "./browser.ts";
 
 /**
  * Side chats (#540, #664) against the real workspace server and the scripted
@@ -183,7 +175,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
     }
   }, 90_000);
 
-  test("a message whose send fails while its chat moves to the dock is back in the dock (#675)", async () => {
+  test("a message whose send fails while its chat is closed is back when it's opened again (#675)", async () => {
     const server = await serve(join(root, "home-move"));
     const chrome = await launch();
     try {
@@ -204,7 +196,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
         `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`,
       );
       await page.until(`${PANEL}?.querySelector("#side-message")`);
-      // The send fails, but only after the chat has moved.
+      // The send fails, but only after the chat's tab has closed.
       await page.eval(`(() => {
         const real = window.fetch;
         window.fetch = (url, o) =>
@@ -214,11 +206,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       })()`);
       await page.type(`#review-panel [role="tabpanel"]:not([hidden]) #side-message`, "Keep me");
       await page.click("Send", '#review-panel [role="tabpanel"]:not([hidden]) section button');
-      await dockShows(page, "Side chat");
-      await page.until(`document.querySelector("#dock #side-message")?.value === "Keep me"`, 5000);
-      expect(
-        await page.eval<boolean>(`!document.querySelector("#review-panel #side-message")`),
-      ).toBe(true);
+      await page.eval(
+        `document.querySelector('#side-tabs [aria-label="Close Side chat"]').click()`,
+      );
+      await page.until(`!document.querySelector("#side-message")`);
+      await page.eval(PLUS);
+      await page.click("Side chat", "[data-picker] section button");
+      await page.until(`document.querySelector("#side-message")?.value === "Keep me"`, 5000);
     } finally {
       await chrome.close();
       await server.stop();

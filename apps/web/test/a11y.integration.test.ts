@@ -95,7 +95,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
     expect(bad).toEqual([]);
     // Back at the first stop: nothing on the way kept the keyboard.
     expect(round).toBe(true);
-    expect(seen.size).toBeGreaterThan(90);
+    // A row of tabs or of choices, such as the looks, is one stop: the arrows go along it.
+    expect(seen.size).toBeGreaterThan(60);
   }, 60_000);
 
   for (const { width, height, screens } of SIZES) {

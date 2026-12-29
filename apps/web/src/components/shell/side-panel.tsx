@@ -213,7 +213,8 @@ export function SidePanel(props: {
               s={t}
               state={props.state}
               project={project}
-              picture={!videoShows(layout, project.id, wide)}
+              picture={!videoShows(layout, project.id)}
+              dock={layout.dock}
             />
           )}
         </div>

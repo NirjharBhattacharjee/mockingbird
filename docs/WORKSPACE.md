@@ -23,14 +23,17 @@ comments beside its code.
   current one.
 - **The preview.** The thread's video, where a caption, text or b-roll can be
   selected in the picture and changed there.
-- **The timeline.** A strip under the preview that opens into a full view:
-  add from the library, trim, split, reorder, delete.
+- **The bottom pane.** One row of tabs under the conversation: the timeline,
+  then a page for each part of a grade. Every tab has the clips in the same
+  place, and opening a grading page brings the preview up beside it.
+- **The timeline.** The clips, texts, overlays, sound and captions, each on its
+  row: add from the library, trim, split, reorder, delete.
 - **The library.** Each project's footage, pictures, music, fonts and finished
   videos.
 - **Agents.** The agent CLIs on this computer, and what they used.
 - **Side chats.** More conversations in a project, each with its own copy of
   the edit, answering while the open thread's agent works.
-- **The Colour tab.** The open clip's grade by hand, with a match to a
+- **The grading pages.** The open clip's grade by hand, with a match to a
   reference ([COLOUR.md §11](./COLOUR.md#11-the-colour-tab)).
 
 ## 2. Rules the workspace is built inside
@@ -149,7 +152,8 @@ answering (#1077).
   every project and thread.
 - The page never applies a change before the server says yes, and it can't
   approve a look. The button for the full video is the user's yes to it.
-- There's no dock below 1024 px.
+- There's no dock (the bottom pane) below 1024 px. There the timeline is under
+  the player, and Colour is a tab in the side panel.
 - A restarted engine has a new token, so an old page must be opened again from
   the printed link.
 

@@ -1,9 +1,16 @@
 import type { Bar } from "@mockingbird/wire";
-import { SplitSquareHorizontal } from "lucide-react";
+import { Ellipsis, SplitSquareHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { typing } from "@/lib/keys";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import { ICON } from "./save";
 
 /** A clip's frame; nothing at all when it has none, rather than a broken-image icon. */
 function Frame(props: { src: string }) {
@@ -20,7 +27,7 @@ function Frame(props: { src: string }) {
 }
 
 /**
- * The video's clips as frames: a full dot on each graded one, a hollow one on each with a grade
+ * The side panel's Colour tab's clips, as frames in a row: a full dot on each graded one, a hollow one on each with a grade
  * not saved yet. Picking one moves the playhead to it.
  */
 export function Clips(props: {
@@ -30,12 +37,7 @@ export function Clips(props: {
   onPick: (c: Bar) => void;
 }) {
   return (
-    <ol
-      aria-label="Clips"
-      // A row across the narrow column, or a column down the wide one's left edge, its height
-      // the page's: absolute, so a long list scrolls rather than making the tab taller.
-      className="flex gap-1.5 overflow-x-auto pb-1 @4xl/colour:absolute @4xl/colour:inset-0 @4xl/colour:grid @4xl/colour:content-start @4xl/colour:overflow-x-hidden @4xl/colour:overflow-y-auto @4xl/colour:pr-1 @4xl/colour:pb-0"
-    >
+    <ol aria-label="Clips" className="flex gap-1.5 overflow-x-auto p-0.5 pb-1">
       {props.clips.map((c, n) => {
         const on = c.id === props.picked;
         const unsaved = props.unsaved.has(c.id);
@@ -83,7 +85,13 @@ export function Clips(props: {
 }
 
 /** Hold to see the frame as shot: the button, or the \ key anywhere outside a text field. */
-export function Compare(props: { on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+export function Compare(props: {
+  on: boolean;
+  set: (on: boolean) => void;
+  disabled?: boolean;
+  /** The dock's row has room for its icon alone. */
+  dock?: boolean;
+}) {
   const { set } = props;
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -105,8 +113,8 @@ export function Compare(props: { on: boolean; set: (on: boolean) => void; disabl
   return (
     <Button
       variant={props.on ? "secondary" : "ghost"}
-      size="sm"
-      className="select-none"
+      size={props.dock ? "icon-sm" : "sm"}
+      className={cn("select-none", props.dock && ICON)}
       aria-pressed={props.on}
       aria-label="Hold to compare"
       disabled={props.disabled}
@@ -124,7 +132,40 @@ export function Compare(props: { on: boolean; set: (on: boolean) => void; disabl
         if (e.key === " " || e.key === "Enter") set(false);
       }}
     >
-      <SplitSquareHorizontal /> Compare
+      <SplitSquareHorizontal /> {!props.dock && "Compare"}
     </Button>
+  );
+}
+
+/** What's done to a whole page or grade at once, behind one button in the dock's row. */
+export function More(props: {
+  /** Puts the page's settings back; missing on Match, which has none. */
+  onPage?: () => void;
+  /** Puts every setting back; missing when nothing is set. */
+  onAll?: () => void;
+  /** Gives every clip this grade; missing with one clip. */
+  onEvery?: () => void;
+  disabled: boolean;
+}) {
+  const items = [
+    ["Reset this page", props.onPage],
+    ["Reset the whole grade", props.onAll],
+    ["Apply to every clip", props.onEvery],
+  ] as const;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className={ICON} aria-label="More" title="More">
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {items.map(([name, act]) => (
+          <DropdownMenuItem key={name} disabled={props.disabled || !act} onSelect={act}>
+            {name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

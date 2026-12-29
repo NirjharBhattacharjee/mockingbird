@@ -47,7 +47,7 @@ export function Shortcuts() {
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="text-muted-foreground"
+        className="text-muted-foreground in-[.dock]:size-7 in-[.dock]:pointer-coarse:size-9"
         aria-label="Keyboard shortcuts"
         aria-expanded={open}
         aria-controls={id}
@@ -59,7 +59,8 @@ export function Shortcuts() {
         <section
           id={id}
           aria-label="Keyboard shortcuts"
-          className="absolute right-0 z-30 mt-1 w-72 rounded-md border bg-popover p-3 text-sm text-popover-foreground shadow-md"
+          // Upwards from the dock, which can be shorter than it.
+          className="absolute right-0 z-30 mt-1 w-72 in-[.dock]:bottom-full in-[.dock]:mt-0 in-[.dock]:mb-1 rounded-md border bg-popover p-3 text-sm text-popover-foreground shadow-md"
         >
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
             {KEYS.map(([key, what]) => (

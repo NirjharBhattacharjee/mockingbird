@@ -71,10 +71,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
   };
   const tabs = (page: Page, where: string) =>
     page.eval<string[]>(
-      `[...document.querySelectorAll('${where} [aria-label="Colour controls"] [role="tab"]')].map((t) => t.textContent.trim())`,
+      `[...document.querySelectorAll('${where} [role="tab"][data-view]')].map((t) => t.firstChild.textContent).filter((t) => t !== "Timeline")`,
     );
   const pick = async (page: Page, where: string, name: string) => {
-    await page.click(name, `${where} [aria-label="Colour controls"] [role="tab"]`);
+    await page.click(name, `${where} [role="tab"][data-view]`);
     await page.until(
       `document.querySelector('${where} [role="tabpanel"][aria-label="${name}"]')?.querySelector("button, input, canvas")`,
     );
@@ -109,12 +109,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }, 60_000);
   }
 
-  test("in a 360 px side panel nothing is cut off, the picture is on top and Save grade at the bottom", async () => {
-    const page = await open(1440, 900);
+  test("in a 360 px window nothing is cut off, the picture is on top and Save grade at the bottom", async () => {
+    const page = await open(360, 900);
+    await page.click("Tabs", "header button");
     await sideShows(page, "Colour");
-    await page.eval(
-      `document.querySelector("#review-panel").parentElement.style.setProperty("--review", "360px")`,
-    );
     await page.until(`document.querySelector("#review-panel [aria-label='Clips']")`);
     const cut: Record<string, unknown> = {};
     for (const name of await tabs(page, "#review-panel")) {
@@ -163,9 +161,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }
   }, 60_000);
 
-  test("below 1024 px a docked Video isn't on screen, so Colour draws its own picture", async () => {
+  test("a window made narrow: the dock goes, and Colour is a side panel tab with its own picture", async () => {
     const page = await open(1440, 900);
-    await dockShows(page, "Video");
+    await dockShows(page, "Colour");
     await page.view({ width: 900, height: 900 });
     await page.until(`!document.querySelector("#dock")`);
     await page.click("Tabs", "fieldset button");

@@ -23,21 +23,22 @@ export const ICONS: Record<Kind, LucideIcon> = {
   library: FolderOpen,
 };
 
-/** The scrolling, padded body the dock gave its tabs, for the ones without their own. */
+/** A scrolling, padded body, for the tabs without their own. */
 const PAD = "min-h-0 flex-1 overflow-auto p-(--pad) text-(length:--text-panel)";
 
-/** What a tab shows, in the side panel or the dock. Each lays itself out to the room it has. */
+/** What a side panel tab shows. */
 export function SurfaceBody(props: {
   s: Surface;
-  dock?: boolean;
   state: VideoState;
   project: Project;
   /** The Video tab isn't on screen, so Colour shows its own picture. */
   picture?: boolean;
+  /** The dock is open under the side panel. */
+  dock?: boolean;
 }) {
   switch (props.s.kind) {
     case "video":
-      return <VideoPanel state={props.state} className="flex flex-1" />;
+      return <VideoPanel state={props.state} dock={props.dock} className="flex flex-1" />;
     case "colour":
       return (
         <div className={PAD}>

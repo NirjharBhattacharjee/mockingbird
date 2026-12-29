@@ -1,17 +1,19 @@
-import { GRADE_DEFAULTS, type Grade, goneSaid } from "@mockingbird/wire";
+import { type Bar, GRADE_DEFAULTS, type Grade, goneSaid, type Timeline } from "@mockingbird/wire";
 import { CircleAlert, Columns2, Palette, RotateCcw } from "lucide-react";
-import { use, useEffect, useRef, useState } from "react";
-import { clipAt } from "@/lib/clip-at";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { storedView, storeView } from "@/lib/colour-view";
-import { useEditor } from "@/lib/editor";
+import { type Editor, useEditor } from "@/lib/editor";
 import { same, sourceAt, stillAt } from "@/lib/grade";
 import { useGrading } from "@/lib/grade-draft";
+import { spanOf } from "@/lib/hand";
+import { useTimelineKeys } from "@/lib/keys";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
 import { useColour, usePreview, useReplaced, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { AWAY } from "@/lib/video";
-import { Clips, Compare } from "../colour/bar";
+import { Clips, Compare, More } from "../colour/bar";
 import { Curves } from "../colour/curves";
 import { Easy } from "../colour/easy";
 import { Finish } from "../colour/finish";
@@ -21,8 +23,10 @@ import { Scopes } from "../colour/scope";
 import { GROUPS, pageOf, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
 import { Wipe } from "../colour/wipe";
 import { WheelsPage } from "../colour/zones";
-import { Actions } from "../shell/actions";
 import { Button } from "../ui/button";
+import { EditorTrouble } from "../video/panel";
+import { Row } from "../video/row";
+import { Strip } from "../video/strip";
 
 function Empty(props: { children: string }) {
   return (
@@ -34,63 +38,90 @@ function Empty(props: { children: string }) {
   );
 }
 
-/** Narrow, a column; wide, three, with the page in the middle (#665). */
-const LAYOUT =
-  "flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[6rem_minmax(0,1fr)_auto] @4xl/colour:items-start @4xl/colour:gap-y-2";
-/** The wide grid's areas: a row only for what's there, so an empty one adds no gap. */
-function areas(picture?: boolean, save?: boolean) {
-  const rows = [
-    ["clips bar bar", "auto"],
-    ...(picture ? [["clips page pic", "auto"]] : []),
-    ["clips page side", "1fr"],
-    ...(save ? [["save save save", "auto"]] : []),
-  ];
-  return {
-    gridTemplateAreas: rows.map(([a]) => `"${a}"`).join(" "),
-    gridTemplateRows: rows.map(([, r]) => r).join(" "),
-  };
-}
+/** What the dock gives its grading pages, which the side panel's Colour tab has of its own. */
+export type InDock = {
+  /** Where Save grade and the page's own buttons go: the dock's one row. */
+  slot: HTMLElement | null;
+  /** Where the agent's question about an unsaved grade goes: a strip under that row. */
+  asks: HTMLElement | null;
+  /** Plays or pauses the video; missing with none. */
+  onPlay?: () => void;
+  /** A clip was clicked. */
+  onClip: () => void;
+};
 
 /**
- * The Colour tab: the grade of the clip under the playhead. Every move shows
- * the engine's graded still in the player and is held unsaved
+ * The grading pages: the grade of the clip under the playhead. Every move
+ * shows the engine's graded still in the player and is held unsaved
  * (`lib/grade-draft.ts`) until Save grade sends it as one version through
- * the `grade` op, the same grade the agent writes. `picture` when the Video
- * tab isn't on screen: the tab then shows the graded still itself.
+ * the `grade` op, the same grade the agent writes. `e` and `s` are the
+ * video open and its grades, `view` the page.
  */
-export function ColourTab(props: { picture?: boolean }) {
-  const e = useEditor();
-  if (!e) return <Empty>Grade each clip here once the video has loaded.</Empty>;
-  if (!e.video.looks) {
-    return <Empty>This copy of mockingbird can't grade yet. Update it to grade here.</Empty>;
-  }
-  if (!e.tl?.clips.length) {
-    return (
-      <Empty>
-        Once the video has clips, grade each one here: exposure, white balance, wheels and a look.
-      </Empty>
+export function GradingPages(props: {
+  e: Editor | undefined;
+  s: ReturnType<typeof useGrading>;
+  view: View;
+  setView: (v: View) => void;
+  dock?: InDock;
+  /** The Video tab isn't on screen, so the side panel's tab shows the graded still itself. */
+  picture?: boolean;
+}) {
+  const { e, s } = props;
+  const page = (what: ReactNode) => (
+    <div
+      id={props.dock && "dock-page"}
+      role="tabpanel"
+      aria-label={VIEW_NAMES[props.view]}
+      className={cn("min-h-0 flex-1", props.dock && "overflow-y-auto")}
+    >
+      {what}
+    </div>
+  );
+  const empty = (why: string) => page(<Empty>{why}</Empty>);
+  if (!e) return empty("Grade each clip here once the video has loaded.");
+  // Not a video still to be made: its files are gone, or can't be read.
+  if (!e.video.timelines.length && (e.video.missing || e.video.damaged?.length))
+    return page(
+      <div className={cn("grid gap-2", props.dock && "px-4 py-2")}>
+        <EditorTrouble />
+      </div>,
     );
-  }
-  return <Grading picture={props.picture} />;
+  if (!e.video.looks)
+    return empty("This copy of mockingbird can't grade yet. Update it to grade here.");
+  if (!e.tl || !s.clip)
+    return empty(
+      "Once the video has clips, grade each one here: exposure, white balance, colour and a look.",
+    );
+  return <Grading {...props} e={e} tl={e.tl} clip={s.clip} looks={e.video.looks} />;
 }
 
-function Grading(props: { picture?: boolean }) {
+/** The side panel's Colour tab, in a window too narrow for the dock. */
+export function ColourTab(props: { picture?: boolean }) {
   const e = useEditor();
-  if (!e?.tl || !e.video.looks) throw new Error("unreachable");
-  const { tl, hand, thread } = e;
-  const looks = e.video.looks;
-  const clip = clipAt(tl.clips, e.time);
-  if (!clip) throw new Error("unreachable");
-  const s = useGrading(e, tl, clip);
-  const { g, live, off } = s;
+  const s = useGrading(e);
   // The tab opens on the page used last; one of the nine pages before #665 opens where it went.
   const [view, pick] = useState<View>(() => pageOf(storedView()));
-  // In the dock, Save grade goes in its header row.
-  const docked = use(Actions) !== null;
   const setView = (v: View) => {
     storeView(v);
     pick(v);
   };
+  return <GradingPages e={e} s={s} view={view} setView={setView} picture={props.picture} />;
+}
+
+function Grading(props: {
+  e: Editor;
+  s: ReturnType<typeof useGrading>;
+  tl: Timeline;
+  clip: Bar;
+  looks: NonNullable<Editor["video"]["looks"]>;
+  view: View;
+  setView: (v: View) => void;
+  dock?: InDock;
+  picture?: boolean;
+}) {
+  const { e, s, tl, clip, looks, view, setView, dock } = props;
+  const { hand, thread } = e;
+  const { g, live, off } = s;
   const col = useColour(thread, tl.name, clip.id);
   // A move is saved by Save grade, not when it's let go.
   const commit = () => {};
@@ -101,6 +132,7 @@ function Grading(props: { picture?: boolean }) {
     if (!m) return;
     // The whole grade it found, in the player now and in the controls, unsaved like any move.
     live({ ...GRADE_DEFAULTS, ...m.grade });
+    if (dock) return;
     setWiping(true);
     setAgainst("reference");
   };
@@ -170,12 +202,72 @@ function Grading(props: { picture?: boolean }) {
     </div>
   );
 
+  const said = (
+    <>
+      {clip.masked && (
+        <p className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground">
+          <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+          This grade covers only part of the picture.{" "}
+          {clip.masked === "paused"
+            ? "While it plays, the preview shows it on all of it."
+            : "The preview shows it on all of it."}
+        </p>
+      )}
+      {(hand.error || preview.error || !clip.still) && (
+        <p
+          role="alert"
+          className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
+        >
+          <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
+          <span className="min-w-0 wrap-anywhere">
+            {hand.error ??
+              (clip.missing || preview.gone
+                ? e.video.away
+                  ? AWAY
+                  : `${clip.missing ? goneSaid([clip.missing]) : preview.error} Put it back where it was to grade this clip.`
+                : !clip.still || preview.missing
+                  ? "This clip has no picture to show a grade on, so there is nothing to see here."
+                  : `The graded picture didn't come${src ? ", so the last one is showing" : ""}. ${preview.error}`)}
+          </span>
+        </p>
+      )}
+    </>
+  );
+  const page = (
+    <div
+      id={dock && "dock-page"}
+      role="tabpanel"
+      aria-label={VIEW_NAMES[view]}
+      className="@container flex min-w-0"
+      // New for each clip too, and each video, whose first clips share an id: a number half typed
+      // for one clip is never saved to the next.
+      key={`${view}|${tl.name}|${clip.id}`}
+    >
+      {view === "basic" && (
+        <Easy
+          g={g}
+          looks={looks}
+          luts={col.luts}
+          still={clip.id === pausedOn.current ? clip.still : undefined}
+          onLive={live}
+          onCommit={commit}
+          disabled={off}
+        />
+      )}
+      {view === "wheels" && <WheelsPage g={g} onLive={live} onCommit={commit} disabled={off} />}
+      {view === "curves" && <Curves g={g} onLive={live} onCommit={commit} disabled={off} />}
+      {view === "finish" && <Finish g={g} onLive={live} onCommit={commit} disabled={off} />}
+      {view === "match" && <Match c={col} onMatch={match} disabled={off} />}
+    </div>
+  );
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the Match view has the same thing as a button.
     <div
       data-colour
       className={cn(
-        "@container/colour min-h-full rounded-md",
+        "@container/colour rounded-md",
+        dock ? "flex min-h-0 flex-1 flex-col" : "min-h-full",
         over && "outline-2 outline-primary outline-dashed",
       )}
       onDragOver={(ev) => {
@@ -196,12 +288,36 @@ function Grading(props: { picture?: boolean }) {
       }}
     >
       <h3 className="sr-only">Colour of {clip.label}</h3>
-      {/* Narrow, one column: the picture, the bar, the clips, the page, the scopes, Save grade.
-          Wide, the clips down the left, the page in the middle and the picture and scopes on the right. */}
-      <div className={LAYOUT} style={areas(props.picture, !docked)}>
-        {props.picture && (
-          <div className="[grid-area:pic] @4xl/colour:w-52">
-            {showing ? (
+      {dock ? (
+        <>
+          <GradingStrip e={e} s={s} tl={tl} clip={clip} dock={dock} />
+          <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4 pt-3.5 pb-4">
+            {said}
+            {/* The page on the left and the scope on the right, or one under the other in less room. */}
+            <div className="flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[minmax(0,1fr)_16.375rem] @4xl/colour:items-start @4xl/colour:gap-6">
+              {page}
+              <Scopes src={showing} one />
+            </div>
+          </div>
+          {dock.slot &&
+            createPortal(
+              <SaveGrade e={e} s={s} dock={{ asks: dock.asks }}>
+                <Compare on={compare} set={setCompare} disabled={!preview.src} dock />
+                <More
+                  onPage={view === "match" ? undefined : () => reset(GROUPS[view])}
+                  onAll={graded ? () => live(GRADE_DEFAULTS) : undefined}
+                  onEvery={tl.clips.length > 1 ? s.everyClip : undefined}
+                  disabled={off}
+                />
+              </SaveGrade>,
+              dock.slot,
+            )}
+        </>
+      ) : (
+        // One column: the picture, the bar, the clips, the page, the scopes, Save grade.
+        <div className="flex flex-col gap-(--pad)">
+          {props.picture &&
+            (showing ? (
               <img
                 data-colour-picture
                 src={showing}
@@ -210,124 +326,127 @@ function Grading(props: { picture?: boolean }) {
               />
             ) : (
               <div data-colour-picture className="aspect-video w-full rounded-md bg-(--viewer)" />
-            )}
-          </div>
-        )}
-        <div className="grid min-w-0 gap-2 [grid-area:bar]">
-          {clip.masked && (
-            <p className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground">
-              <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-              This grade covers only part of the picture.{" "}
-              {clip.masked === "paused"
-                ? "While it plays, the preview shows it on all of it."
-                : "The preview shows it on all of it."}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <ViewTabs view={view} set={setView} g={g} />
-            {/* One row that wraps as a whole, so a narrow panel spends one line on it. */}
-            <span className="ml-auto flex flex-wrap items-center gap-1.5">
-              {view !== "match" && (
+            ))}
+          <div className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <ViewTabs view={view} set={setView} g={g} />
+              {/* One row that wraps as a whole, so a narrow panel spends one line on it. */}
+              <span className="ml-auto flex flex-wrap items-center gap-1.5">
+                {view !== "match" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    disabled={off}
+                    onClick={() => reset(GROUPS[view])}
+                  >
+                    <RotateCcw /> Reset
+                    <span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
+                  </Button>
+                )}
+                <Button
+                  variant={wiping ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={wiping}
+                  onClick={() => setWiping(!wiping)}
+                >
+                  <Columns2 /> Wipe
+                </Button>
+                <Compare on={compare} set={setCompare} disabled={!preview.src} />
+                {tl.clips.length > 1 && (
+                  <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
+                    <span aria-hidden>Apply to all</span>
+                    <span className="sr-only">Apply to every clip</span>
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-muted-foreground"
-                  disabled={off}
-                  onClick={() => reset(GROUPS[view])}
+                  disabled={off || !graded}
+                  onClick={() => live(GRADE_DEFAULTS)}
                 >
-                  <RotateCcw /> Reset
-                  <span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
+                  Reset all
                 </Button>
-              )}
-              <Button
-                variant={wiping ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={wiping}
-                onClick={() => setWiping(!wiping)}
-              >
-                <Columns2 /> Wipe
-              </Button>
-              <Compare on={compare} set={setCompare} disabled={!preview.src} />
-              {tl.clips.length > 1 && (
-                <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
-                  <span aria-hidden>Apply to all</span>
-                  <span className="sr-only">Apply to every clip</span>
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                disabled={off || !graded}
-                onClick={() => live(GRADE_DEFAULTS)}
-              >
-                Reset all
-              </Button>
-            </span>
-          </div>
-          {(hand.error || preview.error || !clip.still) && (
-            <p
-              role="alert"
-              className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
-            >
-              <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
-              <span className="min-w-0 wrap-anywhere">
-                {hand.error ??
-                  (clip.missing || preview.gone
-                    ? e.video.away
-                      ? AWAY
-                      : `${clip.missing ? goneSaid([clip.missing]) : preview.error} Put it back where it was to grade this clip.`
-                    : !clip.still || preview.missing
-                      ? "This clip has no picture to show a grade on, so there is nothing to see here."
-                      : `The graded picture didn't come${src ? ", so the last one is showing" : ""}. ${preview.error}`)}
               </span>
-            </p>
-          )}
-        </div>
-        <div className="min-w-0 [grid-area:clips] @4xl/colour:relative @4xl/colour:self-stretch">
+            </div>
+            {said}
+          </div>
           <Clips
             clips={tl.clips}
             picked={clip.id}
             unsaved={s.unsavedIds}
             onPick={(c) => e.seek(onBar(c, c.start))}
           />
-        </div>
-        <div
-          role="tabpanel"
-          aria-label={VIEW_NAMES[view]}
-          className="@container flex min-w-0 [grid-area:page]"
-          // New for each clip too: a number half typed for one clip is never saved to the next.
-          key={`${view}|${clip.id}`}
-        >
-          {view === "basic" && (
-            <Easy
-              g={g}
-              looks={looks}
-              luts={col.luts}
-              still={clip.id === pausedOn.current ? clip.still : undefined}
-              onLive={live}
-              onCommit={commit}
-              disabled={off}
-            />
-          )}
-          {view === "wheels" && <WheelsPage g={g} onLive={live} onCommit={commit} disabled={off} />}
-          {view === "curves" && <Curves g={g} onLive={live} onCommit={commit} disabled={off} />}
-          {view === "finish" && <Finish g={g} onLive={live} onCommit={commit} disabled={off} />}
-          {view === "match" && <Match c={col} onMatch={match} disabled={off} />}
-        </div>
-        <div className="min-w-0 [grid-area:side]">
+          {page}
           {wipe || <Scopes src={showing} one={props.picture} />}
-        </div>
-        {/* In the dock Save grade sits in its header row; in the side panel, on its bottom edge:
-            stuck at minus the scroller's padding, so nothing scrolls by under it. */}
-        {docked ? (
-          <SaveGrade e={e} s={s} />
-        ) : (
-          <div className="sticky -bottom-(--pad) -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2 [grid-area:save]">
+          {/* On the side panel's bottom edge: stuck at minus the scroller's padding, so nothing
+              scrolls by under it. */}
+          <div className="sticky -bottom-(--pad) -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2">
             <SaveGrade e={e} s={s} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const NOTHING = () => {};
+
+/**
+ * The timeline's clips over a grading page, in the place they have there:
+ * the one being graded outlined, a full dot on each graded one and a hollow
+ * one on each with a grade not saved yet. They can't be moved or cut here.
+ */
+function GradingStrip(props: {
+  e: Editor;
+  s: ReturnType<typeof useGrading>;
+  tl: Timeline;
+  clip: Bar;
+  dock: InDock;
+}) {
+  const { e, s, clip, dock } = props;
+  const tl = { ...props.tl, length: spanOf(props.tl) };
+  const root = useRef<HTMLDivElement>(null);
+  useTimelineKeys(
+    {
+      tl,
+      time: e.time,
+      player: e.player,
+      onPlay: dock.onPlay ?? NOTHING,
+      onSeek: e.seek,
+      working: false,
+      saving: false,
+      say: NOTHING,
+      root,
+    },
+    "",
+  );
+  return (
+    <div ref={root} className="px-4 pt-2">
+      <Strip
+        key={tl.name}
+        thread={e.thread.id}
+        tl={tl}
+        time={e.time}
+        player={e.player}
+        onSeek={e.seek}
+        onPlay={dock.onPlay}
+        dock
+      >
+        <Row
+          name="Clips"
+          tl={tl}
+          bars={tl.clips}
+          tall
+          onSeek={e.seek}
+          onPick={dock.onClip}
+          grading={{
+            clip: clip.id,
+            mark: (c) => (s.unsavedIds.has(c.id) ? "unsaved" : c.grade ? "saved" : undefined),
+          }}
+        />
+      </Strip>
     </div>
   );
 }

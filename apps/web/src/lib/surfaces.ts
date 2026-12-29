@@ -1,10 +1,9 @@
 /**
- * What the side panel and the dock show (#663): the side panel's open tabs
- * and the one picked, and the one thing in the dock. Video, Colour, Review
- * and Library are each in one place: opening one in the dock takes it out
- * of the side panel, and the other way round. There's one player, so two
- * Video tabs would fight over it. Side chats can be any number, each in its
- * own project. Each function gives the layout fields it changes.
+ * What the side panel and the dock show (#663). The side panel has tabs:
+ * Video, Review, Library and any number of side chats, each chat in its own
+ * project. The dock under it has the timeline and the grading pages, and
+ * nothing the side panel has. Below 1024 px there's no dock, so Colour is a
+ * side panel tab there. Each function gives the layout fields it changes.
  */
 
 export const KINDS = ["video", "colour", "review", "chat", "library"] as const;
@@ -30,6 +29,9 @@ export const KEYS: Record<Kind, string> = {
 /** An open tab. Its id is its kind, but a side chat's is its own, and it names its project. */
 export type Surface = { kind: Kind; id: string; project?: string };
 
+/** The dock's timeline, or its grading pages. */
+export type Docked = "timeline" | "colour";
+
 export type Surfaces = {
   /** The side panel's tabs, in order. */
   tabs: Surface[];
@@ -39,8 +41,8 @@ export type Surfaces = {
   panel: boolean;
   /** The dock is open. */
   dock: boolean;
-  /** What the dock shows, kept while it's shut. */
-  docked: Surface;
+  /** What the dock shows, kept while it's shut: which grading page is `colour-view.ts`'s. */
+  docked: Docked;
 };
 
 /**
@@ -60,12 +62,9 @@ export function shown(s: Pick<Surfaces, "tabs" | "picked">, project?: string) {
   return tabs.find((t) => t.id === s.picked) ?? tabs[0];
 }
 
-/**
- * Whether the Video tab is on screen: in the open dock, or picked in the shown side panel. The dock
- * is only drawn at 1024 px and wider (`wide`), so narrower it shows nothing, open or not.
- */
-export const videoShows = (s: Surfaces, project: string | undefined, wide: boolean) =>
-  (wide && s.dock && s.docked.kind === "video") || (s.panel && shown(s, project)?.kind === "video");
+/** Whether the Video tab is the one the side panel shows, at any width. */
+export const videoShows = (s: Surfaces, project?: string) =>
+  s.panel && shown(s, project)?.kind === "video";
 
 /** The side panel without tab `id`. A picked tab closed hands the pick to its neighbour. */
 function without(s: Surfaces, id: string): Partial<Surfaces> {
@@ -75,28 +74,30 @@ function without(s: Surfaces, id: string): Partial<Surfaces> {
   return { tabs, picked: s.picked === id ? (tabs[at] ?? tabs[at - 1])?.id : s.picked };
 }
 
-/** Opens `t` in the side panel, or picks it if it's open. Out of the dock if it's there: the dock shuts. */
+/** Opens `t` in the side panel, or picks it if it's open. */
 export function openTab(s: Surfaces, t: Surface): Partial<Surfaces> {
   const there = s.tabs.some((x) => x.id === t.id);
   return {
     tabs: there ? s.tabs : [...s.tabs, t],
     picked: t.id,
     panel: true,
-    ...(s.dock && s.docked.id === t.id && { dock: false }),
   };
 }
 
+/**
+ * Puts the player on screen, for something in the dock that's judged by it:
+ * the side panel opens if it's hidden, and Video is opened and picked.
+ */
+export const showVideo = (s: Surfaces): Partial<Surfaces> => openTab(s, surface("video"));
+
 export const closeTab = (s: Surfaces, id: string) => without(s, id);
 
-/**
- * `project`'s side chats with none of `chats` left out: a deleted chat's tab
- * goes, and so does the dock's, which shuts.
- */
+/** `project`'s side chats with none of `chats` left out: a deleted chat's tab goes. */
 export function forget(s: Surfaces, project: string, chats: string[]): Partial<Surfaces> {
   const gone = (t: Surface) => t.kind === "chat" && t.project === project && !chats.includes(t.id);
   let out: Partial<Surfaces> = {};
   for (const t of s.tabs.filter(gone)) out = { ...out, ...without({ ...s, ...out }, t.id) };
-  return gone(s.docked) ? { ...out, docked: surface("colour"), dock: false } : out;
+  return out;
 }
 
 /** Picks the side panel's `n`th tab from 0 in `project`, if there's one. */
@@ -105,36 +106,7 @@ export function pickNth(s: Surfaces, n: number, project?: string): Partial<Surfa
   return t ? { picked: t.id, panel: true } : {};
 }
 
-/** `t` at the end of the side panel's tabs, unless it's there. */
-const withTab = (tabs: Surface[], t: Surface) =>
-  tabs.some((x) => x.id === t.id) ? tabs : [...tabs, t];
-
-/**
- * Shows `t` in the dock, opening it, and takes it out of the side panel.
- * What an open dock showed before goes to the side panel as a tab, not
- * picked, so a swap in the dock's menu never loses it.
- */
-export function toDock(s: Surfaces, t: Surface): Partial<Surfaces> {
-  const out = without(s, t.id);
-  const swapped = s.dock && s.docked.id !== t.id;
-  return {
-    ...out,
-    ...(swapped && { tabs: withTab(out.tabs ?? s.tabs, s.docked) }),
-    docked: t,
-    dock: true,
-  };
-}
-
-/**
- * Opens or shuts the dock. Opened, what it shows leaves the side panel;
- * shut, it goes back there as the picked tab and the side panel shows, so
- * the player never leaves the screen with it. Opening the dock again takes
- * it out.
- */
-export const toggleDock = (s: Surfaces): Partial<Surfaces> =>
-  s.dock
-    ? { dock: false, tabs: withTab(s.tabs, s.docked), picked: s.docked.id, panel: true }
-    : toDock(s, s.docked);
+export const toggleDock = (s: Surfaces): Partial<Surfaces> => ({ dock: !s.dock });
 
 const isSurface = (v: unknown): v is Surface => {
   const t = v as Surface;
@@ -144,27 +116,29 @@ const isSurface = (v: unknown): v is Surface => {
   return t.kind === "chat" ? typeof t.project === "string" : t.id === t.kind;
 };
 
-/** The dock's thing for each of the old dock's tabs. Its Timeline is the Video tab's now. */
-const OLD = { review: "review", timeline: "video", colour: "colour" } as const;
-
 /**
- * Saved tabs, with anything not a tab dropped and each id once. Before
- * #663 there were none: the side panel held the video, its timeline and its
- * versions, and the dock one of three tabs (`tab`), so those become the
- * Video and Review tabs and what the dock shows.
+ * Saved tabs, with anything not a tab dropped and each id once. The dock
+ * could once show any one of them, saved as `docked`, and that one wasn't a
+ * side panel tab while the dock was open. So a saved one that isn't Colour
+ * goes back to the side panel, and the dock shows the timeline. Before #663
+ * there were no tabs at all, and the dock had one of three of its own (`tab`).
  */
 export function surfacesOf(
   saved: Record<string, unknown>,
 ): Pick<Surfaces, "tabs" | "picked" | "docked"> {
-  // Own keys only: a saved "constructor" isn't a tab.
-  const tab = typeof saved.tab === "string" && Object.hasOwn(OLD, saved.tab) ? saved.tab : "";
-  const was = OLD[tab as keyof typeof OLD];
-  const docked = isSurface(saved.docked) ? saved.docked : surface(was ?? "colour");
-  const tabs = Array.isArray(saved.tabs)
+  const old = isSurface(saved.docked) ? saved.docked : undefined;
+  const docked =
+    saved.docked === "colour" || (old ? old.kind : !saved.docked && saved.tab) === "colour"
+      ? "colour"
+      : "timeline";
+  const tabs: Surface[] = Array.isArray(saved.tabs)
     ? saved.tabs.filter((t, n, all) => isSurface(t) && all.findIndex((x) => x?.id === t.id) === n)
     : [surface("video"), surface("review")];
   const picked = typeof saved.picked === "string" ? saved.picked : tabs[0]?.id;
-  const s = { tabs, picked, docked, dock: saved.dock === true, panel: true };
-  // One place, whatever was saved: an open dock's thing isn't a tab too.
-  return { tabs, picked, docked, ...(s.dock && without(s, docked.id)) };
+  const back = saved.dock === true && old && old.kind !== "colour" ? old : undefined;
+  if (!back || tabs.some((t) => t.id === back.id)) return { tabs, picked, docked };
+  // The player was on screen in the dock, so it's the tab that shows; anything else waits.
+  return back.kind === "video"
+    ? { tabs: [back, ...tabs], picked: back.id, docked }
+    : { tabs: [...tabs, back], picked: picked ?? back.id, docked };
 }

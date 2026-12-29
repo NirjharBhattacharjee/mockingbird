@@ -20,8 +20,7 @@ const click = async (page: Page, expression: string) => {
   await page.mouse("up", at.x, at.y);
 };
 /** Where the marker is along the Clips row, in %. */
-const marker = (page: Page) =>
-  page.eval<number>(`parseFloat(${q('[data-row="Clips"] > span.bg-destructive')}.style.left)`);
+const marker = (page: Page) => page.eval<number>(`parseFloat(${q("[data-playhead]")}.style.left)`);
 /** Sends a pointer event of the mouse's id to a clip's handle, `dx` px from its middle. */
 const pointer = (page: Page, type: string, dx: number, o: object = {}) =>
   page.eval(`(() => {
@@ -149,7 +148,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     await page.eval(
       `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
     );
-    await page.click("Add from the library", "#review-panel button");
+    await page.click("Add from the library", "#dock button");
     const lib = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
     const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
     await page.until(add);
@@ -158,7 +157,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
       && ${which}.innerText === "Short" && ${q('[data-row="Clips"] button')}`);
     await page.until(`${PANEL}.querySelector("video").readyState >= 1
       && !${PANEL}.querySelector('[role="progressbar"]')`);
-    await page.until(`parseFloat(${q('[data-row="Clips"] > span.bg-destructive')}.style.left) < 1`);
+    await page.until(`parseFloat(${q("[data-playhead]")}.style.left) < 1`);
   }, 30_000);
 
   test("a drag in the picture that a window switch ends is dropped (#957)", async () => {
@@ -331,7 +330,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     }
     // Scrolled along, in and back out.
     await turn(view.x, -100);
-    await page.eval(`${scroller}.scrollLeft += 120`);
+    await page.eval(`${scroller}.scrollBy(120, 0)`);
     expect(await turn(view.x, -50)).toBeLessThan(1);
     expect(await turn(view.x, 50)).toBeLessThan(1);
   }, 30_000);

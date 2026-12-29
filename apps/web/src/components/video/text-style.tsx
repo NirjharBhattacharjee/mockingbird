@@ -42,7 +42,7 @@ export function FontList(props: {
     props.font && !props.fonts.includes(props.font) ? [...props.fonts, props.font] : props.fonts;
 
   return (
-    <div className="grid min-w-0 gap-1">
+    <div className="grid min-w-0 gap-1 in-[.dock]:flex in-[.dock]:items-center in-[.dock]:gap-2">
       {files && files.length > 0 && (
         <style>
           {files
@@ -62,7 +62,7 @@ export function FontList(props: {
           id={id}
           data-hand="Font"
           className={cn(
-            "h-9 w-48 border border-input bg-background px-3 text-sm text-foreground shadow-xs",
+            "h-9 w-48 border border-input bg-background px-3 text-sm text-foreground shadow-xs in-[.dock]:h-7 in-[.dock]:w-40 in-[.dock]:shadow-none",
             props.className,
           )}
         >

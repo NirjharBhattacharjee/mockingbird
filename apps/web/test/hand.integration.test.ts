@@ -144,10 +144,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await saved(page, start + 6);
     expect(await clips(page)).toHaveLength(5);
     expect(await page.eval<boolean>(`!${q('section[aria-label^="Clip:"]')}`)).toBe(true);
-    // With its control gone, the keyboard goes to the rows' button.
-    expect(await page.eval<string>(`document.activeElement?.innerText ?? ""`)).toContain(
-      "Fewer rows",
-    );
+    // With its control gone, the keyboard goes to the first clip.
+    expect(await page.eval<string>(`document.activeElement?.title ?? ""`)).toBe("Opening line");
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
@@ -292,7 +290,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
   }, 30_000);
 
   test("a refusal clears when something else is selected or the rows are shut (#416)", async () => {
-    const page = await open({ width: 1440, height: 900 }, "#t2");
+    // The rows shut only where the timeline is in the side panel.
+    const page = await open({ width: 900, height: 900 }, "#t2");
+    await page.click("Tabs", "header button");
     await rows(page);
     await pick(page, "Clips", "Why Lisbon");
     const refused = `${allText("document.body")}.includes("past the end of the footage")`;
@@ -486,12 +486,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await page.eval<boolean>(wide)).toBe(false);
   }, 30_000);
 
-  test("footage goes on an empty timeline from the library, and a clip clicked opens the rows (#407)", async () => {
+  test("footage goes on an empty timeline from the library, and a clip clicked shows its controls (#407)", async () => {
     const page = await open({ width: 1440, height: 900 }, "");
     await newThreadIn(page, "Lisbon interview");
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
-    await page.click("Add from the library", "#review-panel button");
+    await page.click("Add from the library", "#dock button");
     const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(add);
     await shot(page, "add-library");
@@ -510,11 +510,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await clips(page)).toEqual(["tram on the hill.mp4"]);
     expect(await versions(page)).toBe(1);
 
-    // On the short timeline, a click selects the clip and opens the rows with its controls.
-    expect(await page.eval<boolean>(`!${q('[data-row="Sound"]')}`)).toBe(true);
+    // The dock has every row, filled or not, and a click shows the clip's controls under them.
+    expect(await page.eval<boolean>(`!!${q('[data-row="Sound"]')}`)).toBe(true);
     await pick(page, "Clips", "tram on the hill.mp4");
     await page.until(q('section[aria-label="Clip: tram on the hill.mp4"]'));
-    expect(await panelText(page)).toContain("Fewer rows");
     await shot(page, "add-picked");
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 30_000);

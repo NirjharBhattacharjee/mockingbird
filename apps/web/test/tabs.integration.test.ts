@@ -1,21 +1,20 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { launch, Page } from "./browser.ts";
+import { dockShows, type launch, type Page } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
- * The side panel's tabs and the dock's one thing (#663), in the pinned
- * headless Chrome on the in-page fake server (`?fake`): each of the five
- * opens in both places, one place at a time; all of it from the keyboard;
- * the tabs kept over a reload; and below 1024 px no dock. With
- * MOCKINGBIRD_SHOTS set to a folder, it saves the picker, the dock's menu and
- * a tab moved to the dock and back.
+ * The side panel's tabs (#663), in the pinned headless Chrome on the in-page
+ * fake server (`?fake`): Colour is one of them only below 1024 px, where
+ * there's no dock; all of it from the keyboard; and the tabs, and the dock's,
+ * kept over a reload. With MOCKINGBIRD_SHOTS set to a folder, it saves the
+ * picker at both widths.
  */
 
 const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
 const PICKED = `document.querySelector('#side-tabs [role="tab"][aria-selected="true"]')?.textContent.trim()`;
-const DOCKED = `document.querySelector("#dock-menu")?.textContent.trim()`;
+const DOCKED = `document.querySelector('#dock [role="tab"][aria-selected="true"]')?.dataset.view`;
 /** A key pressed wherever the keyboard is, as a person would. */
 const press = (page: Page, init: string) =>
   page.eval(
@@ -48,7 +47,7 @@ const altOnce = async (page: Page, n: number, name: string) => {
 const mod = (letter: string) =>
   `{ key: "${letter}", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) }`;
 
-describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel and the dock", () => {
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let close: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof Bun.serve>;
@@ -81,68 +80,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.until(`document.querySelector('[data-row="Clips"]')`);
     return page;
   };
-  /**
-   * The dock opened with Cmd+J if it's shut, and its menu walked from the keyboard to `name`.
-   * New side chat makes a chat (#664), which the dock then shows as Side chat.
-   */
-  const dockMenu = async (page: Page, name: string) => {
-    const shows = name === "New side chat" ? "Side chat" : name;
-    if (!(await page.eval<boolean>(`!!document.querySelector("#dock-menu")`))) {
-      await press(page, mod("j"));
-      await page.until(`document.querySelector("#dock-menu")`);
-    }
-    await page.eval(`document.querySelector("#dock-menu").focus()`);
-    await press(page, `{ key: "Enter" }`);
-    await page.until(`document.activeElement?.getAttribute("role") === "menuitem"`);
-    for (let i = 0; i < 8; i++) {
-      if (await page.eval<boolean>(`document.activeElement.textContent.trim() === "${name}"`))
-        break;
-      await press(page, `{ key: "ArrowDown" }`);
-    }
-    await press(page, `{ key: "Enter" }`);
-    await page.until(`${DOCKED} === "${shows}"`);
-  };
+  test("Colour is in the side panel's picker only below 1024 px, where there's no dock", async () => {
+    const offered = `[...document.querySelectorAll("[data-picker] > button")].map((b) => b.firstElementChild.nextSibling.textContent)`;
+    const plus = `document.querySelector('[aria-label="Open a tab"]').click()`;
+    const wide = await open();
+    await wide.eval(plus);
+    await wide.until(`document.activeElement?.closest("[data-picker]")`);
+    expect(await wide.eval<string[]>(offered)).toEqual(["Video", "Review", "Side chat", "Library"]);
+    await shot(wide, "tabs-picker.png");
+    // Its key does nothing there.
+    await press(wide, `{ key: "c" }`);
+    expect(await wide.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+    expect(await wide.eval<boolean>(`!!document.querySelector("[data-picker]")`)).toBe(true);
 
-  test("one place: Colour opened in the side panel, then in the dock, leaves the side panel, and back", async () => {
-    const page = await open();
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
-    // + and C open Colour in the side panel.
-    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
-    await page.until(`document.querySelector("[data-picker]")`);
-    await shot(page, "tabs-picker.png");
-    await press(page, `{ key: "c" }`);
-    await page.until(`${PICKED} === "Colour"`);
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Colour"]);
-    await shot(page, "tabs-colour-side.png");
-
-    // Cmd+J opens the dock on Colour, its default: it leaves the side panel.
-    await press(page, mod("j"));
-    await page.until(`${DOCKED} === "Colour"`);
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
-    expect(
-      await page.eval<number>(
-        `document.querySelectorAll("#dock-panel [aria-label='Clips']").length + document.querySelectorAll("#review-panel [aria-label='Clips']").length`,
-      ),
-    ).toBe(1);
-    await shot(page, "tabs-colour-dock.png");
-
-    // Opened in the side panel again, it leaves the dock, which shuts.
-    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
-    await press(page, `{ key: "c" }`);
-    await page.until(`${PICKED} === "Colour"`);
-    await page.until(`document.querySelector("#dock").dataset.open === "false"`);
-
-    // Each of the five in the dock, and each out of the side panel while it's there.
-    for (const name of ["Video", "Colour", "Review", "New side chat", "Library"]) {
-      await dockMenu(page, name);
-      expect(await page.eval<string[]>(TABS)).not.toContain(name);
-    }
-    // The dock's menu, open.
-    await page.eval(`document.querySelector("#dock-menu").focus()`);
-    await press(page, `{ key: "Enter" }`);
-    await page.until(`document.querySelector('[role="menuitem"]')`);
-    await shot(page, "tabs-dock-menu.png");
-    await press(page, `{ key: "Escape" }`);
+    const narrow = await open({ width: 900, height: 800 });
+    await narrow.click("Tabs", "header button");
+    await narrow.eval(plus);
+    await narrow.until(`document.activeElement?.closest("[data-picker]")`);
+    expect(await narrow.eval<string[]>(offered)).toContain("Colour");
+    await shot(narrow, "tabs-picker-narrow.png");
+    await press(narrow, `{ key: "c" }`);
+    await narrow.until(`${PICKED} === "Colour"`);
+    await narrow.until(`document.querySelector("#review-panel [aria-label='Clips']")`);
   }, 60_000);
 
   test("from the keyboard: the picker's keys, Escape, Alt+digits and closing the last tab", async () => {
@@ -169,24 +128,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await press(page, `{ key: "s" }`);
     await page.until(`${PICKED} === "Side chat"`);
     await page.until(`document.querySelector("#review-panel #side-message")`);
-    for (const key of ["l", "v", "r", "c"]) {
+    for (const key of ["l", "v", "r"]) {
       await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
       await press(page, `{ key: "${key}" }`);
     }
-    expect(await page.eval<string[]>(TABS)).toEqual([
-      "Video",
-      "Review",
-      "Side chat",
-      "Library",
-      "Colour",
-    ]);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Side chat", "Library"]);
     expect(await page.eval<number>(clips)).toBe(before);
     // Alt+4 is the fourth tab.
     await alt(page, 4);
     await page.until(`${PICKED} === "Library"`);
 
     // Closing every tab from its own button leaves the keyboard on the next, then the picker.
-    for (let left = 5; left > 0; left--) {
+    for (let left = 4; left > 0; left--) {
       await page.eval(
         `document.querySelector('#side-tabs [role="tab"][aria-selected="true"]').nextElementSibling.click()`,
       );
@@ -208,14 +161,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     const page = await open();
     await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
     await press(page, `{ key: "l" }`);
-    await dockMenu(page, "Review");
     await page.until(`${PICKED} === "Library"`);
+    // A grading page brings up the player, so Library is picked again after it.
+    await dockShows(page, "Wheels");
+    await page.until(`${PICKED} === "Video"`);
+    await altOnce(page, 3, "Library");
     await Bun.sleep(500); // the settings save a moment after the last change
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
-    await page.until(`${DOCKED} === "Review"`);
-    // The dock opened on Colour, and Review in its place sent Colour to the side panel.
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Library", "Colour"]);
+    await page.until(`${DOCKED} === "wheels"`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Library"]);
     expect(await page.eval<string>(PICKED)).toBe("Library");
 
     const conversation = `document.querySelector("#message").offsetWidth`;
@@ -236,38 +191,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     );
   }, 60_000);
 
-  test("the dock's ✕ gives its thing back as the picked tab; a hidden tab does nothing", async () => {
+  test("the dock's ✕ shuts it and leaves the side panel alone, and it opens again on its tab", async () => {
     const page = await open();
-    const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
-    const before = await page.eval<number>(clips);
-    // Video in the dock, then shut from its ✕: Video is back, picked, with the player.
-    await dockMenu(page, "Video");
-    expect(await page.eval<string[]>(TABS)).toEqual(["Review", "Colour"]);
+    await dockShows(page, "Curves");
+    await alt(page, 2);
+    await page.until(`${PICKED} === "Review"`);
     await page.eval(`document.querySelector('#dock button[aria-label="Close the dock"]').click()`);
     await page.until(`document.querySelector("#dock").dataset.open === "false"`);
-    await page.until(`${PICKED} === "Video"`);
-    expect(await page.eval<string[]>(TABS)).toEqual(["Review", "Colour", "Video"]);
-    expect(
-      await page.eval<number>(`document.querySelector("#review-panel video").offsetWidth`),
-    ).toBeGreaterThan(0);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+    expect(await page.eval<string>(PICKED)).toBe("Review");
+    await press(page, mod("j"));
+    await page.until(`document.querySelector("#dock").dataset.open === "true"`);
+    await page.until(`${DOCKED} === "curves"`);
+    expect(await page.eval<string>(PICKED)).toBe("Review");
+  }, 60_000);
 
-    // Colour open but not picked isn't drawn, so it can't drive the player's picture.
-    const colour = `document.querySelectorAll("#review-panel [aria-label='Clips']").length`;
-    expect(await page.eval<number>(colour)).toBe(0);
-    await alt(page, 2);
-    await page.until(`${PICKED} === "Colour"`);
-    await page.until(`${colour} === 1`);
-
-    // With Review picked, the hidden timeline's S splits nothing and Space plays nothing,
-    // with the player a few seconds into a clip, where S on screen would split it.
-    await alt(page, 3);
-    await page.until(`${PICKED} === "Video"`);
+  // Below 1024 px, where the timeline is under the player and so can be hidden with it.
+  test("a hidden tab does nothing", async () => {
+    const page = await open({ width: 900, height: 800 });
+    const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
+    await page.click("Tabs", "header button");
+    await page.until(`document.querySelector('[data-row="Clips"]').offsetWidth > 0`);
+    const before = await page.eval<number>(clips);
+    // A few seconds into a clip, where S on screen would split it.
+    await page.eval(`document.querySelector('[data-row="Clips"]').scrollIntoView()`);
     const row = await page.eval<{ x: number; y: number; w: number; h: number }>(
       `(() => { const r = document.querySelector('[data-row="Clips"]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`,
     );
     await page.mouse("down", row.x + row.w * 0.03, row.y + row.h / 2);
     await page.mouse("up", row.x + row.w * 0.03, row.y + row.h / 2);
-    await alt(page, 1);
+    await page.click("Review", '#side-tabs [role="tab"]');
     await page.until(`${PICKED} === "Review"`);
     await page.eval("document.activeElement?.blur()");
     await press(page, `{ key: "s" }`);
@@ -277,35 +230,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     expect(await page.eval<boolean>(`document.querySelector("#review-panel video").paused`)).toBe(
       true,
     );
-  }, 60_000);
-
-  test("a side chat docked in one project leaves another's dock working", async () => {
-    // t2 is in the first project, t4 in the second.
-    const go = async (page: Page, thread: string) => {
-      await page.eval(`location.hash = "#${thread}"`);
-      await page.until(`document.querySelector('[data-row="Clips"], [data-picker], #side-tabs')`);
-    };
-    const shut = `document.querySelector("#dock").dataset.open === "false"`;
-    // With the dock left open on the chat, then shut on it.
-    for (const close of [false, true]) {
-      const page = await open();
-      await dockMenu(page, "New side chat");
-      if (close) {
-        await press(page, mod("j"));
-        await page.until(shut);
-      }
-      await go(page, "t4");
-      await page.until(`${shut} && !${TABS}.includes("Side chat")`);
-      // A tab opened after the chat came back, to show the chat keeps its place before it.
-      await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
-      await press(page, `{ key: "l" }`);
-      await page.until(`${PICKED} === "Library"`);
-      await press(page, mod("j"));
-      await page.until(`${DOCKED} === "Colour"`);
-      await go(page, "t2");
-      await page.until(`${TABS}.includes("Side chat")`);
-      expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Side chat", "Library"]);
-    }
   }, 60_000);
 
   test("Home and End on the tab switch go to the first and last tab", async () => {

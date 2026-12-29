@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { dockShows, type launch, type Page, SETTLED } from "./browser.ts";
+import { dockShows, type launch, type Page, SETTLED, sideShows } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -150,15 +150,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
     expect(Number(contrast.left)).toBeGreaterThan(1.8);
     expect(contrast.after).toBe(contrast.left);
 
-    await page.click("Wipe", "#dock-panel button");
-    await page.until(`document.querySelectorAll("[data-wipe] img").length === 2`);
-    const wipe = await cancel(
-      `document.querySelector("[data-wipe]")`,
-      `document.querySelector("[data-wipe-handle]").getAttribute("aria-valuenow")`,
-    );
-    expect(Number(wipe.left)).toBeGreaterThan(65);
-    expect(wipe.after).toBe(wipe.left);
-
     await view(page, "Wheels");
     const gain = `document.querySelector('[data-wheel="gain"]')`;
     const wheel = await cancel(
@@ -174,6 +165,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
     );
     expect(curve.left).not.toBe("");
     expect(curve.after).toBe(curve.left);
+
+    // The wipe is on the side panel's Colour tab, below 1024 px.
+    await page.view({ width: 1000, height: 1000, dark: true });
+    await page.click("Tabs", "header button");
+    await sideShows(page, "Colour");
+    await page.click("Wipe", "#review-panel button");
+    await page.until(`document.querySelectorAll("[data-wipe] img").length === 2`);
+    const wipe = await cancel(
+      `document.querySelector("[data-wipe]")`,
+      `document.querySelector("[data-wipe-handle]").getAttribute("aria-valuenow")`,
+    );
+    expect(Number(wipe.left)).toBeGreaterThan(65);
+    expect(wipe.after).toBe(wipe.left);
   }, 60_000);
 
   test("playing across a cut asks for no look's picture until it's paused", async () => {

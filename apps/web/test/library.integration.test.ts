@@ -314,7 +314,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
 
   test("footage goes on the video picked in the timeline's menu (#460)", async () => {
     const page = await open({ width: 1440, height: 900 });
-    const panel = `document.querySelector('#review-panel')`;
+    const panel = `document.querySelector('#dock')`;
     const which = `${panel}.querySelector('[aria-label="Which video"]')`;
     const clips = `[...${panel}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`;
     await page.until(which);
