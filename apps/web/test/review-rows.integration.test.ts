@@ -228,24 +228,71 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
     expect(await page.eval<number>(`${figure}.clientWidth`)).toBeGreaterThanOrEqual(220);
   }, 30_000);
 
-  test("a row the user shuts stays shut as new data for the same changes arrives", async () => {
+  test("a row the user shuts stays shut after a look at History", async () => {
     const page = await open(false);
     const list = rows("#review-panel", "What changed");
     await page.until(`${list}[0]?.querySelector('[role="slider"]')`);
     const line = `${list}[0].querySelector("button[aria-expanded]")`;
     await page.eval(`${line}.click()`);
     await page.until(`${line}.getAttribute("aria-expanded") === "false"`);
-    // A look at History and back draws the rows again.
     await page.click("History", "#review-panel button");
     await page.until(`${rows("#review-panel", "History")}.length > 0`);
     await page.click("What changed", "#review-panel button");
     await page.until(`${list}.length > 0`);
     expect(await page.eval<string>(`${line}.getAttribute("aria-expanded")`)).toBe("false");
-    // The video read again, as after a change: the same rows, still shut.
-    await page.click("Keep this version", "#review-panel button");
-    await page.click("Cancel", '[role="dialog"] button');
-    expect(await page.eval<string>(`${line}.getAttribute("aria-expanded")`)).toBe("false");
   }, 30_000);
+
+  const KEEP = `[...document.querySelectorAll("#review-panel button")].find((b) => b.innerText === "Keep this version")`;
+
+  test("once it's kept, the Keep bar goes and the keyboard is on the view that shows", async () => {
+    const page = await open(false);
+    await page.until(KEEP);
+    await page.eval(`${KEEP}.focus(), ${KEEP}.click()`);
+    const yes = `[...document.querySelectorAll('[role="dialog"] button')].find((b) => /^Keep/.test(b.innerText) && !b.disabled)`;
+    await page.until(yes);
+    await page.eval(`${yes}.click()`);
+    await page.until(`!${KEEP}`);
+    await page.until(`document.activeElement.dataset.view === "history"`);
+  }, 30_000);
+
+  test("a row the keyboard goes to is clear of the Keep bar", async () => {
+    const page = await open(false);
+    await page.view({ width: 1440, height: 600 });
+    const last = `${rows("#review-panel", "What changed")}.at(-1)?.querySelector("button")`;
+    await page.until(last);
+    await page.eval(`${last}.focus()`);
+    await page.eval("new Promise((r) => requestAnimationFrame(() => r()))");
+    const over = await page.eval<number>(
+      `${last}.getBoundingClientRect().bottom - ${KEEP}.parentElement.getBoundingClientRect().top`,
+    );
+    expect(over).toBeLessThanOrEqual(1);
+  }, 30_000);
+
+  test("on a phone the Keep bar's words have the whole width, and every control is a finger's height", async () => {
+    const page = await open(false);
+    await page.view({ width: 360, height: 900 });
+    await page.click("Tabs", "header button");
+    await sideShows(page, "Review");
+    await page.until(KEEP);
+    const bar = await page.eval<{ high: number; under: boolean }>(`(() => {
+      const keep = ${KEEP}, bar = keep.parentElement;
+      return { high: bar.offsetHeight, under: keep.getBoundingClientRect().top >= bar.querySelector("p").getBoundingClientRect().bottom };
+    })()`);
+    expect(bar.under).toBe(true);
+    // It was 122 px with the words squeezed beside the button, over 16 px of gap.
+    expect(bar.high).toBeLessThanOrEqual(110);
+    const small = `[...document.querySelectorAll("#review-panel [data-versions] button")].filter((b) => b.offsetHeight < 40).map((b) => b.innerText)`;
+    expect(await page.eval<string[]>(small)).toEqual([]);
+    await shots(page, "changes-360");
+    await page.click("History", "#review-panel button");
+    await page.until(`${rows("#review-panel", "History")}.length > 0`);
+    expect(await page.eval<string[]>(small)).toEqual([]);
+    await shots(page, "history-360");
+    await page.view({ width: 484, height: 900 });
+    await shots(page, "history-484");
+    await page.click("What changed", "#review-panel button");
+    await shots(page, "changes-484");
+  }, 60_000);
 
   test.each([
     ["dock", true, "#dock-panel"],
@@ -262,7 +309,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
       const gap = `(() => {
         const root = ${root}, box = root.parentElement;
         const bar = [...root.querySelectorAll("button")].find((b) => b.innerText === "Keep this version").parentElement;
-        return box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom) - bar.getBoundingClientRect().bottom;
+        // On the very edge, so no row shows under it.
+        return box.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom;
       })()`;
       if (!dock) expect(Math.abs(await page.eval<number>(gap))).toBeLessThanOrEqual(1);
       // Short of room, it stays in sight.

@@ -1,14 +1,16 @@
 import type { Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { CircleCheck, History } from "lucide-react";
-import { type KeyboardEvent, memo, useEffect, useId, useMemo, useState } from "react";
+import { type KeyboardEvent, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { useRefocus } from "@/lib/layout";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { AWAY, ago, fold, UNSAVED } from "@/lib/video";
+import { AWAY, ago, fold, idsOf, opensOn, UNSAVED } from "@/lib/video";
 import { useStaying } from "../staying";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
-import { BUSY, ChangeRow, HistoryRow, Large, pictured } from "./review-rows";
+import { TOUCH } from "./field";
+import { BUSY, ChangeRow, HistoryRow, Large } from "./review-rows";
 
 /** History lists older versions by itself until it has this many rows, or has them all (#666). */
 const ROWS = 10;
@@ -56,7 +58,7 @@ export const Versions = memo(function Versions(props: {
   const w = useWorkspace();
   const [asking, setAsking] = useState<Asking>();
   const [picked, setPicked] = useState<View>();
-  // The rows the user opened or shut, by their words, so new data leaves them as they were.
+  // The rows the user opened or shut, by name, so new data leaves them as they were.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const id = useId();
   const now = useNow();
@@ -65,9 +67,12 @@ export const Versions = memo(function Versions(props: {
   const against = video.against ?? [];
   const view = picked ?? (against.length > 0 ? "changes" : "history");
   const rows = useMemo(() => fold(video.versions), [video.versions]);
+  const ids = idsOf(against);
   // Its before and after is seen at once.
-  const first = against.findIndex(pictured);
+  const first = opensOn(against);
   const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
+    // With one of these it's the browser's key, such as Back.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const at = VIEWS.indexOf(view);
     const to =
       e.key === "ArrowRight" || e.key === "ArrowLeft"
@@ -91,10 +96,28 @@ export const Versions = memo(function Versions(props: {
     if (view === "history" && more && rows.length < ROWS && loaded < MOST) older?.();
   }, [view, more, rows.length, loaded, older]);
 
+  // Keep this version goes once it's kept, and Show older once every version is listed, each with the
+  // keyboard on it. It moves on only after such a press: a save of the agent's doesn't take it.
+  const kept = useRef(false);
+  const from = useRef<number>(undefined);
+  const list = useRef<HTMLDivElement>(null);
+  useRefocus(!!video.canKeep, () =>
+    kept.current && !video.canKeep ? document.getElementById(`${id}-${view}`) : null,
+  );
+  // The first of the rows that came, or the last when they only lengthened its fold.
+  useRefocus(more, () =>
+    from.current === undefined
+      ? null
+      : (list.current?.querySelector<HTMLElement>(
+          `ol > li:nth-child(${from.current + 1}) button, ol > li:last-child button`,
+        ) ?? null),
+  );
+
   const confirm = async (leave: string[]) => {
     const a = asking;
     setAsking(undefined);
     if (!a) return;
+    kept.current = a.kind === "keep";
     await w.run(() =>
       a.kind === "back"
         ? w.t.back(thread.id, { version: a.version.id })
@@ -124,6 +147,7 @@ export const Versions = memo(function Versions(props: {
               onClick={() => setPicked(v)}
               className={cn(
                 "rounded-md px-3 py-1 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                TOUCH,
                 view === v && "bg-background font-medium text-foreground shadow-sm",
               )}
             >
@@ -157,7 +181,14 @@ export const Versions = memo(function Versions(props: {
       {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
       {/* A group, not a tabpanel: the side panel's own tabpanel holds it, and is found by that role. */}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls. */}
-      <div role="group" id={`${id}-panel`} aria-labelledby={`${id}-${view}`} className="grid gap-3">
+      <div
+        ref={list}
+        role="group"
+        id={`${id}-panel`}
+        aria-labelledby={`${id}-${view}`}
+        // Tab scrolls to what it lands on, clear of the Keep bar over the foot of the rows.
+        className="grid gap-3 [&_:is(button,[role=slider])]:scroll-mb-28"
+      >
         {video.versions.length === 0 ? (
           <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
             {video.away
@@ -170,13 +201,11 @@ export const Versions = memo(function Versions(props: {
           against.length > 0 ? (
             <ul aria-label="What changed">
               {against.map((c, n) => {
-                const key = `${thread.id} ${c.text}`;
+                const key = ids[n] ?? c.text;
                 const open = toggled[key] ?? n === first;
                 return (
                   <ChangeRow
-                    // Changes have no id of their own, and their order never changes for one answer.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-                    key={n}
+                    key={key}
                     change={c}
                     open={open}
                     onToggle={() => setToggled((t) => ({ ...t, [key]: !open }))}
@@ -225,7 +254,15 @@ export const Versions = memo(function Versions(props: {
             <p>
               The newest {video.versions.length} of {video.count} versions.
             </p>
-            <Button variant="outline" size="sm" onClick={older}>
+            <Button
+              variant="outline"
+              size="sm"
+              className={TOUCH}
+              onClick={() => {
+                from.current = rows.length;
+                older();
+              }}
+            >
               <History /> Show older
             </Button>
           </div>
@@ -242,14 +279,20 @@ export const Versions = memo(function Versions(props: {
         </p>
       )}
       {video.canKeep && (
-        // Under both lists, and in sight however far they scroll.
-        <div className="sticky bottom-0 z-30 mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary px-3 py-2.5 text-sm">
-          <p className="min-w-0 flex-1">
+        // Under both lists, and in sight however far they scroll: on the tab's bottom edge, at minus
+        // the scroller's padding, so no row shows under it.
+        <div className="sticky -bottom-(--pad) z-30 -mx-(--pad) mt-auto -mb-(--pad) flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-(--pad) py-2 text-sm">
+          <p className="min-w-0 flex-1 basis-60">
             {replaces
               ? "The video's current version is newer than this thread's start. Keeping this one replaces it."
               : "This thread's edit isn't the video's current one yet."}
           </p>
-          <Button size="sm" disabled={busy} onClick={() => setAsking({ kind: "keep" })}>
+          <Button
+            size="sm"
+            className={TOUCH}
+            disabled={busy}
+            onClick={() => setAsking({ kind: "keep" })}
+          >
             Keep this version
           </Button>
         </div>

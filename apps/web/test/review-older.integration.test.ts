@@ -2,7 +2,15 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, removeDir, versionsIn } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  removeDir,
+  sideShows,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Review past its first page of versions, and a thread whose files are gone
@@ -58,9 +66,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         await page.until(`${allText("document.body")}.includes("The newest 30 of")`);
         expect(await body()).toContain(`The newest 30 of ${all} versions.`);
         expect(await page.eval<number>(items)).toBe(30);
-        await page.click("Show older", "#review-panel button");
+        await sideShows(page, "Review");
+        const older = `[...document.querySelectorAll("#review-panel button")].find((b) => b.innerText === "Show older")`;
+        await page.eval(`${older}.focus(), ${older}.click()`);
         await page.until(`${items} === ${all}`);
         expect(await body()).not.toContain("The newest");
+        // Show older has gone, and the keyboard is on the first of the rows it brought.
+        await page.until(`!${older}`);
+        expect(
+          await page.eval<number>(
+            `[...document.querySelectorAll('#review-panel [aria-label="History"] > li')].findIndex((li) => li.contains(document.activeElement))`,
+          ),
+        ).toBe(30);
 
         // A page that only lengthens the one fold keeps paging until there are 10 rows (#686):
         // 70 saves of one title fill two pages, and the 20 titles before them make the rows.

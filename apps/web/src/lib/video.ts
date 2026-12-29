@@ -149,6 +149,27 @@ export const UNSAVED =
 /** Whether a version's change says only what its heading already does: its one change, said once (#406). */
 export const echoes = (v: VersionInfo) => v.changes.length === 1 && v.changes[0]?.text === v.title;
 
+/** A frame of the composed video, made on the spot in seconds (#608), so only a row that's opened by hand asks for one. */
+export const slow = (src?: string) => !!src?.includes("/frame?");
+export const pictured = (c: Changed) => !!(c.before || c.after);
+/** Which change What changed opens on: the first whose pictures are there at once, or -1. */
+export const opensOn = (changes: Changed[]) =>
+  changes.findIndex((c) => pictured(c) && !slow(c.before) && !slow(c.after));
+
+/** A name for each change by its words, and by its turn where several say the same: they have no id. */
+export function idsOf(changes: Changed[]): string[] {
+  const met = new Map<string, number>();
+  return changes.map(({ text }) => {
+    const n = met.get(text) ?? 0;
+    met.set(text, n + 1);
+    return `${n} ${text}`;
+  });
+}
+
+/** Whether a History row has more to show: earlier saves, a picture, or words it doesn't already say. */
+export const unfolds = ([v, ...rest]: VersionInfo[]) =>
+  rest.length > 0 || !!v?.changes.some(pictured) || (!!v?.changes.length && !echoes(v));
+
 /** A render's address that saves it under its video's name rather than playing it (#427). */
 export const saveUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}download`;
 

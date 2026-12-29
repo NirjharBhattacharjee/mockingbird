@@ -104,6 +104,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await panelText(page)).not.toContain("Nothing differs");
     }, 60_000);
 
+    test("a change added above the rows leaves each as it was: shut, or open with its wipe where it is", async () => {
+      const page = await open();
+      await rows(page);
+      const start = await versions(page);
+      const list = `[...${PANEL}.querySelectorAll('[aria-label="What changed"] > li')]`;
+      const row = (words: string) => `${list}.find((li) => li.innerText.includes("${words}"))`;
+      const line = (words: string) => `${row(words)}.querySelector("button[aria-expanded]")`;
+      const slider = `${row("Clip 5")}.querySelector('[role="slider"]')`;
+      await sideShows(page, "Review");
+      await page.until(`${row("Clip 1")}?.querySelector('[role="slider"]')`);
+      await page.eval(`${line("Clip 1")}.click(), ${line("Clip 5")}.click()`);
+      await page.until(slider);
+      await page.eval(
+        `${slider}.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }))`,
+      );
+      await page.until(`${slider}.ariaValueNow === "0"`);
+
+      await sideShows(page, "Video");
+      await pick(page, "Clips", "Why Lisbon");
+      await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
+      await fill(page, "Ends at", "51");
+      await saved(page, start);
+      await sideShows(page, "Review");
+      await page.until(`${list}.length === 8`);
+      expect(await page.eval<string>(`${line("Clip 1")}.ariaExpanded`)).toBe("false");
+      expect(await page.eval<string>(`${line("Clip 5")}.ariaExpanded`)).toBe("true");
+      expect(await page.eval<string>(`${slider}.ariaValueNow`)).toBe("0");
+      await sideShows(page, "Video");
+    }, 60_000);
+
     test("an open fold stays open when another save of its name arrives", async () => {
       const page = await open();
       await rows(page);

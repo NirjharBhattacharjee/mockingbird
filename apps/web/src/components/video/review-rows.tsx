@@ -2,10 +2,11 @@ import type { Changed, VersionInfo } from "@mockingbird/wire";
 import { ChevronRight, History, Minus, Pencil, Plus } from "lucide-react";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { AGAIN_MS, ago, echoes, markOf, shapeOf } from "@/lib/video";
+import { AGAIN_MS, ago, echoes, markOf, pictured, shapeOf, slow, unfolds } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Badge } from "./badge";
 import { Tag, Wipe } from "./compare";
+import { TOUCH } from "./field";
 
 /**
  * The Review tab's rows (#666): pictures first, then the words. A row of What
@@ -14,8 +15,6 @@ import { Tag, Wipe } from "./compare";
  */
 
 type Kind = NonNullable<Changed["kind"]>;
-
-export const pictured = (c?: Changed) => !!(c?.before || c?.after);
 
 /** As wide as 16rem tall makes it, but a vertical video's still wide enough to see. */
 const WIDE = "w-[min(100%,max(14rem,calc(16rem*var(--shape))))]";
@@ -52,8 +51,8 @@ function Mark(props: { kind: Kind }) {
   );
 }
 
-/** A frame of the composed video is made on the spot (#608): a closed row doesn't ask for one. */
-const quick = (src?: string) => (src?.includes("/frame?") ? undefined : src);
+/** A closed row doesn't ask for a frame that has to be made (#608). */
+const quick = (src?: string) => (slow(src) ? undefined : src);
 
 /**
  * The small picture at a row's start: before beside after, or the one there is. With none to
@@ -257,13 +256,13 @@ export function HistoryRow(props: {
     v.changes.find((c) => quick(c.after) || quick(c.before)) ??
     v.changes.find(pictured) ??
     v.changes[0];
-  // Earlier saves, a picture, or words the row doesn't already say.
-  const opens = rest.length > 0 || v.changes.some(pictured) || !echoes(v);
+  const opens = unfolds(all);
   const go = (x: VersionInfo) =>
     props.back(x) && (
       <Button
         variant="outline"
         size="sm"
+        className={TOUCH}
         disabled={props.busy}
         title={props.busy ? BUSY : undefined}
         onClick={() => props.onBack(x)}
@@ -281,7 +280,7 @@ export function HistoryRow(props: {
         end={go(v)}
       >
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="font-medium">{v.title}</span>
+          <span className="min-w-0 font-medium">{v.title}</span>
           {rest.length > 0 && <span className="text-muted-foreground">{all.length} saves</span>}
           {/* The thread's own newest, and the one the video is: not always the same (#441). */}
           {props.latest && <Badge>Latest</Badge>}
