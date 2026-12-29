@@ -135,7 +135,7 @@ export function Strip(props: {
             {/* The button is under its icon and the time, so its name isn't a new one each tenth. */}
             <span
               className={cn(
-                "relative -ml-1 flex h-6 items-center gap-1 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
+                "relative -ml-1 flex h-6 items-center gap-0.5 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
                 props.onPlay ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -148,7 +148,7 @@ export function Strip(props: {
                 className="absolute inset-0 rounded-sm outline-none enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               />
               {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-              <span>{tenths(time)}</span>
+              <span className="tracking-tight">{tenths(time)}</span>
             </span>
           </span>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the arrows step the player from the keyboard. */}
