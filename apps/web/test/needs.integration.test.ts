@@ -3,8 +3,12 @@ import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPage, launch, type Page, removeDir } from "./browser.ts";
+import { servePage } from "./serve.ts";
 
-/** The bar that says what projects and versions need (#1361), on the real server with no git on its PATH. */
+/**
+ * The bar that says what projects and versions need (#1361), on the real server with no git on its
+ * PATH, and on the fake (`?fake`) for how it sits in the page.
+ */
 
 const root = mkdtempSync(join(tmpdir(), "web-needs-"));
 afterAll(() => removeDir(root));
@@ -62,6 +66,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         process.env.PATH = PATH;
         await server.stop();
         await chrome.close();
+      }
+    }, 60_000);
+
+    test("keeps a message off the header, and out of Tab's way behind the open list", async () => {
+      const { server, chrome, close } = await servePage();
+      const open = async (width: number, height: number) => {
+        const page = await chrome.open("about:blank");
+        await page.view({ width, height });
+        await page.goto(`http://127.0.0.1:${server.port}/?fake&needs=tools#t2`);
+        await page.until(`document.querySelector("[data-needs] button")`);
+        return page;
+      };
+      try {
+        const wide = await open(1440, 900);
+        // A folder that's open already gets a note, in the place an error has too.
+        await wide.click("Open a folder");
+        await wide.type('[role="dialog"] input', "/Users/me/Movies/Podcast 12");
+        await wide.click("Open", '[role="dialog"] button');
+        await wide.until(`document.querySelector('main > div > [role="status"]')`);
+        const [header, note] = await wide.eval<[number, number]>(
+          `[document.querySelector("main header").getBoundingClientRect().bottom, document.querySelector('main > div > [role="status"]').getBoundingClientRect().top]`,
+        );
+        expect(note).toBeGreaterThanOrEqual(header);
+
+        const phone = await open(390, 844);
+        const behind = `!!document.querySelector("[data-needs] button").closest("[inert]")`;
+        expect(await phone.eval(behind)).toBe(false);
+        await phone.click("", 'button[aria-label="Show projects"]');
+        await phone.until(`document.querySelector("#sidebar").getBoundingClientRect().left === 0`);
+        expect(await phone.eval(behind)).toBe(true);
+      } finally {
+        await close();
       }
     }, 60_000);
   },
