@@ -78,7 +78,8 @@ export function ViewTabs<T extends Tab>(props: {
       aria-label={dock ? "Dock" : "Colour controls"}
       className={
         dock
-          ? "flex shrink-0 items-center gap-0.5 @max-4xl/dock:gap-0"
+          ? // In a font too wide for the row the tabs scroll, and the buttons after them stay in sight.
+            "flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] @max-4xl/dock:gap-0"
           : "flex flex-wrap rounded-md bg-muted p-0.5"
       }
     >
@@ -108,7 +109,7 @@ export function ViewTabs<T extends Tab>(props: {
           className={cn(
             "h-7 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
             dock
-              ? "relative rounded-md px-2.5 hover:text-foreground pointer-coarse:h-9 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5"
+              ? "relative shrink-0 rounded-md px-2.5 ring-inset hover:text-foreground pointer-coarse:h-9 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5 @max-[37rem]/dock:px-1"
               : "rounded-sm px-2 max-lg:h-9 pointer-coarse:h-9",
             view === v &&
               (dock
