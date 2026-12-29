@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -35,7 +36,8 @@ afterEach(async () => {
 });
 
 const MP4 = "\0\0\0\x0cftypdraf\0\0\0\x08moov";
-const DRIVE_OUT = "That project's folder is on a drive that isn't connected. Connect it first.";
+const MAYBE_OUT =
+  "That project's folder can't be found. If it's on a drive, connect the drive first. If not, archive the project instead.";
 type Set = Awaited<ReturnType<typeof setup>>;
 
 /** `setup`, with a request of any kind, and the rows as they are now. */
@@ -168,6 +170,15 @@ test.skipIf(!lockable)("an edit that can't be read may name any still, so all st
   expect(stills()).toEqual(all);
 });
 
+test("a still the edit uses through a link stays", async () => {
+  const s = await open();
+  const { stills } = fill(s.dir);
+  const still = join(s.dir, ".stills", "frames-Free01");
+  symlinkSync(still, join(s.dir, "videos", "Film", "opening"), "junction");
+  expect((await s.settle()).status).toBe(200);
+  expect(stills()).toEqual(["frames-Free01", ...KEPT]);
+});
+
 test("stills behind a link stay", async () => {
   const s = await open();
   fill(s.dir);
@@ -219,12 +230,17 @@ test("a project whose folder was deleted leaves the list, with its threads and w
   ]);
   const drive = dirname(dir);
   renameSync(drive, `${drive}-out`);
-  expect(await remove()).toEqual({ status: 409, json: { error: DRIVE_OUT } });
+  expect(await remove()).toEqual({ status: 409, json: { error: MAYBE_OUT } });
+  // The folder a drive is plugged into can stay behind, with nothing in it.
+  mkdirSync(drive);
+  expect(await remove()).toEqual({ status: 409, json: { error: MAYBE_OUT } });
+  rmdirSync(drive);
   renameSync(`${drive}-out`, drive);
   expect(s.rows((ws) => ws.threads(id).length)).toBe(2);
   expect(existsSync(s.dir)).toBe(true);
 
   rmSync(dir, { recursive: true });
+  writeFileSync(join(drive, "notes.txt"), "something else in that folder");
   expect((await remove()).status).toBe(200);
   expect((await remove()).status).toBe(404);
   s.rows((ws) => {
@@ -266,10 +282,11 @@ test("a project whose folder comes back, or was opened from its new place, part 
 test("only a folder that's gone from one that's there was deleted, and not where a drive may be out", () => {
   const top = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-drive-")));
   try {
+    expect(folderDeleted(join(top, "p"))).toBe(false); // the folder it was in has nothing in it
+    writeFileSync(join(top, "file"), "");
     expect(folderDeleted(join(top, "p"))).toBe(true);
     expect(folderDeleted(top)).toBe(false);
     expect(folderDeleted(join(top, "drive", "p"))).toBe(false);
-    writeFileSync(join(top, "file"), "");
     expect(folderDeleted(join(top, "file", "p"))).toBe(false);
     symlinkSync(join(top, "nowhere"), join(top, "link"), "junction");
     expect(folderDeleted(join(top, "link"))).toBe(false);

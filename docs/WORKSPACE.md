@@ -105,7 +105,7 @@ In `apps/web/src/lib`, read these first:
 |---|---|
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
 | A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
-| Versions | a git repository inside the project folder. What only a deleted thread's versions held is cleared an hour after they were saved: when the thread is deleted, or at the next start (#1362) |
+| Versions | a git repository inside the project folder. What only a deleted thread's versions held is cleared once it's an hour old, with anything else no version names any more: when a thread is deleted, or at the next start. Thousands of files of versions are packed into one then too. git's own tidying is off, since it can forget a thread whose folder is away (#1362) |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames`, and the pictures `scopes` and `color_grade` make for it to look at, are in its hidden `.stills/`, where it can open them without asking the user: in no version, and all but the newest 10 calls' go once an hour old, unless the edit uses them (#969). Settling a thread, or archiving its project, clears its previews and every still the edit doesn't use; a full render stays (#1362) |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |

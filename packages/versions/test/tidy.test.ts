@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  type Mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -10,7 +19,6 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
-  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -120,7 +128,14 @@ async function made(packed = false) {
     expect(unsaved(away)).toBe(true);
     renameSync(away, `${away} elsewhere`);
   };
-  return { dir, one, whole };
+  const refs = raw(dir, "for-each-ref");
+  /** That all there was is there, in a few runs of git, for a test that asks many times. */
+  const sound = () => {
+    expect(raw(dir, "for-each-ref")).toBe(refs);
+    expect(raw(dir, "fsck", "--connectivity-only", "--no-dangling")).toBe("");
+    expect([STAGED, AWAY].map((t) => holds(dir, t))).toEqual([true, true]);
+  };
+  return { dir, one, whole, sound };
 }
 /** What a deleted thread left in `dir`, over an hour ago. */
 function leftIn(dir: string, packed: boolean) {
@@ -244,17 +259,35 @@ describe("nothing goes", () => {
     expect([GONE, STAGED, AWAY].map((t) => holds(dir, t))).toEqual([true, true, true]);
   });
 
-  test("when a power cut emptied a thread's branch, or a file about to be saved can't be told", async () => {
-    for (const file of ["refs/heads/one", "worktrees/one/index", "refs/heads/main"]) {
+  test("when a power cut emptied a branch, garbled what's about to be saved, or lost a saved file", async () => {
+    const id = idOf(json({}));
+    const saved = `objects/${id.slice(0, 2)}/${id.slice(2)}`; // git itself would clear past this one
+    for (const file of ["refs/heads/one", "worktrees/one/index", "refs/heads/main", saved]) {
       const { dir } = await made();
       age(dir);
-      truncateSync(join(dir, ".git", file), 0);
-      if (file.endsWith("index")) writeFileSync(join(dir, ".git", file), "not an index at all");
+      const path = join(dir, ".git", file);
+      if (file === saved) rmSync(path);
+      else writeFileSync(path, file.endsWith("index") ? "not an index at all" : "");
       await tidy(dir);
       expect([file, holds(dir, GONE), holds(dir, STAGED)]).toEqual([file, true, true]);
       expect(log).toHaveBeenCalled();
       expect(readFileSync(join(dir, ".git", "mockingbird-tidy"), "utf8")).not.toContain("Infinity");
     }
+  });
+
+  test("on a disk whose clock is hours behind, which makes what was saved just now look old", async () => {
+    const { dir } = await made();
+    age(dir);
+    setSystemTime(new Date(now() + 2 * 3_600_000));
+    try {
+      await tidy(dir);
+    } finally {
+      setSystemTime();
+    }
+    expect(holds(dir, GONE)).toBe(true);
+    expect(log.mock.calls.join()).toContain("disk is off");
+    await tidy(dir);
+    expect(holds(dir, GONE)).toBe(false);
   });
 
   test("to a thread whose branch was deleted some other way", async () => {
@@ -308,13 +341,12 @@ case "$*" in *"${what}"*) now "$@"; ${end};; esac
 
   for (const [packed, how] of [
     [false, "before"],
-    [true, "before"],
     [true, "after"],
     [true, 10],
   ] as const) {
     const when = typeof how === "number" ? `${how} ms into it` : `${how} it`;
     test(`whichever run it is, ${when}, nothing is lost and the next finishes (${packed ? "packed" : "loose"})`, async () => {
-      const { dir, whole } = await made(packed);
+      const { dir, whole, sound } = await made(packed);
       const later = an(2);
       const seen: string[] = [];
       try {
@@ -327,7 +359,7 @@ case "$*" in *"${what}"*) now "$@"; ${end};; esac
             await tidy(dir).catch(() => {}); // it couldn't say whether this is a project
             hit = git.hit();
           }
-          whole();
+          sound();
           if (!hit) break;
           seen.push(hit);
           age(dir); // an hour or more later
@@ -340,8 +372,11 @@ case "$*" in *"${what}"*) now "$@"; ${end};; esac
         later.mockRestore();
       }
       whole();
-      for (const run of ["--show-toplevel", "count-objects", "repack", "prune"])
-        expect(seen.some((s) => s.includes(run))).toBe(true);
+      for (const run of ["--show-toplevel", "fsck", "count-objects", "repack", "prune"]) {
+        // Only what's in a pack has it written again.
+        const had = packed || !["count-objects", "repack"].includes(run);
+        expect([run, seen.some((s) => s.includes(run))]).toEqual([run, had]);
+      }
     }, 60_000);
   }
 
@@ -365,6 +400,9 @@ case "$*" in *"${what}"*) now "$@"; ${end};; esac
   });
 });
 
+const count = (dir: string, what: string) =>
+  Number(new RegExp(`^${what}: (\\d+)$`, "m").exec(raw(dir, "count-objects", "-v"))?.[1]);
+
 test("what stays takes no more room than it did", async () => {
   const dir = join(temp(), "Film");
   mkdirSync(dir);
@@ -376,10 +414,55 @@ test("what stays takes no more room than it did", async () => {
     writeFileSync(join(dir, "captions.srt"), JSON.stringify(words(v), null, 1));
     saveNow(dir);
   }
-  const kb = (what: string) =>
-    Number(new RegExp(`^${what}: (\\d+)$`, "m").exec(raw(dir, "count-objects", "-v"))?.[1]);
-  const before = kb("size") + kb("size-pack");
+  leftIn(dir, true);
+  const before = count(dir, "size-pack");
   await tidy(dir);
-  expect(kb("size")).toBe(0);
-  expect(kb("size-pack")).toBeLessThanOrEqual(before);
+  expect([holds(dir, GONE), count(dir, "count"), count(dir, "packs")]).toEqual([false, 0, 1]);
+  expect(count(dir, "size-pack")).toBeLessThanOrEqual(before);
+});
+
+test("nothing is written again where nothing was let go, nor packed for what's in no pack", async () => {
+  const { dir, one } = await made();
+  await tidy(dir);
+  age(dir);
+  const files = () => readdirSync(join(dir, ".git", "objects"), { recursive: true }).sort();
+  const later = an(2);
+  try {
+    await tidy(dir); // the deleted thread's go one by one
+    expect([holds(dir, GONE), count(dir, "packs")]).toEqual([false, 0]);
+    const had = files();
+    rmSync(join(dir, ".git", "mockingbird-tidy"));
+    rmSync(join(dir, ".git", "mockingbird-tidy-how"));
+    expect(tidyDue(dir)).toBe(true);
+    await tidy(dir);
+    expect(files()).toEqual(had);
+    expect(existsSync(join(dir, ".git", "mockingbird-tidy-how"))).toBe(false); // it had no use for it
+    expect(tidyDue(dir)).toBe(false);
+  } finally {
+    later.mockRestore();
+  }
+  expect(versions(one).length).toBe(2);
+});
+
+test("thousands of files are packed by a tidy, and never by git itself after a save", async () => {
+  const { dir, one } = await made();
+  await tidy(dir);
+  // git goes by how many ids begin with 17: as many as 6,900 files have.
+  const texts = [];
+  for (let n = 0; texts.length < 28; n++) if (idOf(`${n}`).startsWith("17")) texts.push(`${n}`);
+  for (const text of texts) writeFileSync(join(dir, `${text}.txt`), text);
+  raw(dir, "add", "-f", "--", ...texts.map((t) => `${t}.txt`));
+  raw(dir, "-c", "gc.auto=0", "commit", "-q", "--no-verify", "-m", "many");
+  // Were git to do it, it would be done when the save is.
+  for (const key of ["gc.autoDetach", "maintenance.autoDetach"]) raw(dir, "config", key, "false");
+  writeFileSync(join(dir, "project.json"), json({ note: "one more" }));
+  saveNow(dir);
+  expect(count(dir, "packs")).toBe(0);
+  expect(tidyDue(dir)).toBe(true);
+  await tidy(dir);
+  expect([count(dir, "packs"), tidyDue(dir)]).toEqual([1, false]);
+  expect(versions(one).length).toBe(2);
+  expect([GONE, STAGED, AWAY].map((t) => holds(dir, t))).toEqual([true, true, true]); // all young
+  expect(raw(dir, "show", `HEAD:${texts[0]}.txt`)).toBe(texts[0] as string);
+  expect(raw(dir, "fsck", "--no-dangling")).toBe("");
 });

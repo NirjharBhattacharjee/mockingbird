@@ -1,5 +1,5 @@
 import { type Dirent, lstatSync, readdirSync } from "node:fs";
-import { lstat, readdir, readFile, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { removeAll, tidy, tidyDue } from "@mockingbird/versions";
@@ -53,16 +53,19 @@ const NAMES =
 const READ_MAX = 64 * 1024 * 1024;
 const STILLS = new RegExp(`^(${KINDS.join("|")})-[A-Za-z0-9]{6}$`);
 
-/** Which of `names` a file in `dir` holds. Not one in a page's packages, a hidden folder or a link. Throws when one can't be read. */
+/** Which of `names` a file in `dir` holds, or a link leads to. Not one in a page's packages or a hidden folder. Throws when one can't be read. */
 async function namedIn(dir: string, names: string[], out = new Set<string>()) {
+  const see = (text: string) => {
+    for (const name of names) if (text.includes(name)) out.add(name);
+  };
   const inner: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, e.name);
     if (e.isDirectory() && e.name !== "node_modules" && !e.name.startsWith(".")) inner.push(path);
+    if (e.isSymbolicLink()) see(await readlink(path));
     if (!e.isFile() || !NAMES.test(e.name)) continue;
     if ((await lstat(path)).size > READ_MAX) throw new Error(`${path} is too big to read.`);
-    const text = await readFile(path, "utf8");
-    for (const name of names) if (text.includes(name)) out.add(name);
+    see(await readFile(path, "utf8"));
   }
   for (const path of inner) await namedIn(path, names, out);
   return out;

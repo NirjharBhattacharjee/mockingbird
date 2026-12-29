@@ -22,23 +22,26 @@ const DRIVES = ["/Volumes", "/media", "/run/media", "/mnt"];
 
 /**
  * Whether the folder at `dir` was deleted, or moved, rather than being on a drive that's out: it
- * isn't there, and the folder it was in is (#1362). A drive that's out takes that one with it, but
- * for a project that is the whole drive, or where the empty folder it's plugged into stays: among
- * the `drives` the folder it was in has to be on a disk of its own. Anything unclear is a no.
+ * isn't there, and the folder it was in is, with something in it (#1362). A drive that's out takes
+ * that one with it, or leaves the folder it's plugged into empty. A project can be the whole drive,
+ * though, or have an old folder of that name there: among the `drives` the folder it was in has to
+ * be on a disk of its own. Anything unclear is a no.
  */
 export function folderDeleted(dir: string, drives = DRIVES): boolean {
   const up = dirname(dir);
   try {
     if (up === dir || lstatSync(dir, { throwIfNoEntry: false })) return false;
-    const on = statSync(up);
+    if (!readdirSync(up).length) return false;
     const area = drives.find((d) => up === d || up.startsWith(`${d}/`));
-    return on.isDirectory() && (!area || on.dev !== statSync(area).dev);
+    return !area || statSync(up).dev !== statSync(area).dev;
   } catch {
     return false;
   }
 }
 
-const DRIVE_OUT = "That project's folder is on a drive that isn't connected. Connect it first.";
+/** Said when it may be on a drive that's out, or its parent folder was deleted with it: there's no telling. */
+const MAYBE_OUT =
+  "That project's folder can't be found. If it's on a drive, connect the drive first. If not, archive the project instead.";
 const STILL_THERE =
   "That project's folder is still there, so it stays in the list. Archive the project instead.";
 
@@ -73,7 +76,7 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
     async removeProject({ id, dir }: WorkspaceProject, ready: (thread: string) => void) {
       const lost = () => {
         if (ctx.ws.project(id)?.dir === dir && folderDeleted(dir)) return;
-        throw new Refuse(409, existsSync(ctx.ws.project(id)?.dir ?? dir) ? STILL_THERE : DRIVE_OUT);
+        throw new Refuse(409, existsSync(ctx.ws.project(id)?.dir ?? dir) ? STILL_THERE : MAYBE_OUT);
       };
       lost();
       for (const t of ctx.ws.threads(id)) {

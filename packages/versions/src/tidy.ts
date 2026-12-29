@@ -15,7 +15,8 @@ import { repoKey, runInRepo, type Steps } from "./steps.ts";
 /**
  * Gives back the room a deleted thread's versions took (#1362): git keeps what they held until it's
  * told to let go of it. What any version, thread, or file about to be saved still names stays, and
- * so does all that's under an hour old, since a save under way may be about to name it.
+ * so does all that's under an hour old, since a save under way may be about to name it. It packs a
+ * project's versions once there are thousands of files of them, too: git may not by itself (`argv`).
  */
 
 const HOUR = 3_600_000;
@@ -50,29 +51,25 @@ function next(dir: string, at: number): void {
 /** A thread of the project at `dir` is about to be deleted: what it held can go in an hour. */
 export const tidyLater = (dir: string) => next(dir, Date.now() + HOUR);
 
-/**
- * Whether tidying the project at `dir` can free anything. It writes all the project's versions
- * again, over a second for 500 MB, so it isn't done at every start. One with no note is from
- * before this, and may hold what every thread deleted until now left.
- */
-export function tidyDue(dir: string): boolean {
-  if (!isFolder(git(dir))) return false;
+/** Whether the note says a thread was deleted since the last tidying, and its hour is up. No note is from before this. */
+function due(dir: string): boolean {
   const at = Number(noted(dir));
   if (at === Number.POSITIVE_INFINITY) return false;
   const now = Date.now();
   return !(at > now && at <= now + HOUR); // later than that, the clock was wrong
 }
 
-/** Whether git left something in `objects` it would let go of once it's an hour old. */
-const young = (objects: string, since: number) =>
-  readdirSync(objects)
-    .filter((name) => /^[0-9a-f]{2}$/.test(name))
-    .some((name) =>
-      readdirSync(join(objects, name)).some(
-        (file) =>
-          (lstatSync(join(objects, name, file), { throwIfNoEntry: false })?.mtimeMs ?? 0) > since,
-      ),
-    );
+/** Whether the project at `dir` has more files of versions than git likes, about 6,700: it goes by one folder of its 256 too. */
+function many(dir: string): boolean {
+  try {
+    return readdirSync(join(git(dir), "objects", "17")).length > 27;
+  } catch {
+    return false; // none there
+  }
+}
+
+/** Whether there may be something to tidy in the project at `dir`, for a start to look. */
+export const tidyDue = (dir: string) => isFolder(git(dir)) && (due(dir) || many(dir));
 
 /** What git was still writing when it was stopped, as large as all the versions. `prune` clears only some. */
 const PART = /^(\.tmp-\d+-pack-|tmp_)/;
@@ -132,21 +129,45 @@ function* tidySteps(dir: string): Steps<void> {
     }
     return r.out;
   };
-  // All of it is written once more before the old goes: never into the last of the disk.
-  const said = yield* run(["count-objects", "-v"]);
-  const kb = [...said.matchAll(/^size(?:-pack)?: (\d+)$/gm)].reduce((n, m) => n + Number(m[1]), 0);
-  if (whole && roomAt(objects) > 2 * 1024 * kb) {
+  /** The ids of what nothing names any more, however new: at least all that `prune` would clear. */
+  const letGo = function* (): Steps<string[]> {
+    const said = yield* run([
+      ...["fsck", "--connectivity-only", "--unreachable", "--no-dangling", "--no-progress"],
+    ]);
+    return said.match(/\b[0-9a-f]{40,64}\b/g) ?? [];
+  };
+
+  let left = yield* letGo();
+  // Most often there's nothing, and this has taken 0.03 s for 500 MB. One that's damaged stays as it is.
+  if (whole && (left.length || many(top))) {
     const how = join(git(top), "mockingbird-tidy-how");
     writeFileSync(how, ALIKE.join("\n"));
-    // Never `gc`, which forgets a thread whose folder is away. Nor `--unpack-unreachable`, which
-    // drops what's old while it packs: a file a thread took up again meanwhile was lost. All of it
-    // is put beside the pack instead, and `prune` asks once more of each.
-    yield* run(["-c", `core.attributesFile=${how}`, "repack", "-q", "-A", "-d"]);
-  } else whole = false;
-  yield* run(["prune", "--expire=1.hour.ago"]);
+    // The hour is all that keeps a save under way apart from this, and git tells it by the disk's
+    // times and the computer's own clock.
+    // biome-ignore lint/complexity/useDateNow: a test moves `Date.now`, and git doesn't see that.
+    if (Math.abs(lstatSync(how).mtimeMs - new Date().getTime()) > 60_000) {
+      console.error(`mockingbird: the clock of ${top}'s disk is off: nothing is cleared there`);
+      return;
+    }
+    // What's in a pack goes only when that is written again without it.
+    const packed = left.some((id) => !existsSync(join(objects, id.slice(0, 2), id.slice(2))));
+    if (packed || many(top)) {
+      // All of it is written once more before the old goes: never into the last of the disk.
+      const said = yield* run(["count-objects", "-v"]);
+      const sizes = [...said.matchAll(/^size(?:-pack)?: (\d+)$/gm)];
+      const kb = sizes.reduce((n, m) => n + Number(m[1]), 0);
+      // Never `gc`, which forgets a thread whose folder is away. Nor `--unpack-unreachable`, which
+      // drops what's old while it packs: a file a thread took up again meanwhile was lost. All of it
+      // is put beside the pack instead, and `prune` asks once more of each.
+      if (whole && roomAt(objects) > 2 * 1024 * kb)
+        yield* run(["-c", `core.attributesFile=${how}`, "repack", "-q", "-A", "-d"]);
+      else whole = false;
+    }
+    yield* run(["prune", "--expire=1.hour.ago"]);
+    left = yield* letGo();
+  }
   const parts = clearParts(packs, from - HOUR);
   // One being deleted now, or within the hour, can still leave something: that's for a later start.
-  if (!tidyDue(top)) return;
-  const left = !whole || parts || young(objects, from - HOUR);
-  next(top, left ? Date.now() + HOUR : Number.POSITIVE_INFINITY);
+  if (!due(top)) return;
+  next(top, !whole || parts || left.length ? Date.now() + HOUR : Number.POSITIVE_INFINITY);
 }
