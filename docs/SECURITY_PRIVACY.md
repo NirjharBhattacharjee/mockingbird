@@ -355,7 +355,10 @@ flowchart LR
   from it: a folder picker, a file picker, a dropped file's path, and Show
   in folder (#427), which opens a project's own `renders/` folder only
   after the engine lists that folder as a project's, and never one a link
-  leads out of it to. It has
+  leads out of it to. It loads a page that crashed again, and offers to
+  start an engine that stopped (#1358). Until the new one's page is there,
+  it lets nothing be asked of the old address, which another program could
+  have by then. It has
   no updater and no crash reporter, and its smoke test
   (`apps/desktop/test/smoke.ts`) checks the window loads the engine's page
   and the engine stops with it.
