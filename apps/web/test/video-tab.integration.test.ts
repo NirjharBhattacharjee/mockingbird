@@ -66,17 +66,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     })()`);
 
   /**
-   * How far the Video tab scrolls, and whether the render buttons sit beside
-   * the player (their left edge past its right one) rather than under it.
+   * How far the Video tab scrolls, how far the last render button is past its foot, and whether
+   * the controls and the buttons are under the picture, in that order.
    */
   const fit = (page: Page, root: string) =>
-    page.eval<{ scroll: number; beside: boolean }>(`(() => {
+    page.eval<{ scroll: number; past: number; under: boolean }>(`(() => {
       const tab = document.querySelector('${root} section[aria-label="Video"]');
-      const p = tab.querySelector("[data-player]").getBoundingClientRect();
-      const buttons = [...tab.querySelectorAll("button")].filter((b) => /^Render/.test(b.textContent));
+      const box = (e) => e.getBoundingClientRect();
+      const picture = box(tab.querySelector("[data-player]"));
+      const bar = box(tab.querySelector("[data-controls]"));
+      const buttons = [...tab.querySelectorAll("button")].filter((b) => /^Render/.test(b.textContent)).map(box);
       return {
         scroll: tab.scrollHeight - tab.clientHeight,
-        beside: buttons.length > 0 && buttons.every((b) => b.getBoundingClientRect().left >= p.right),
+        past: Math.max(...buttons.map((b) => b.bottom)) - box(tab).bottom,
+        under: buttons.length === 2 && bar.top >= picture.bottom && buttons.every((b) => b.top >= bar.bottom),
       };
     })()`);
 
@@ -92,24 +95,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
         );
         const { box, picture } = await measure(page, root);
         const bars = 1 - (picture[0] * picture[1]) / (box[0] * box[1]);
-        const { scroll, beside } = await fit(page, root);
+        const { scroll, under } = await fit(page, root);
         console.log(
-          `${shape} ${at}: black bars ${(bars * 100).toFixed(1)}%, scrolls ${scroll} px, buttons ${beside ? "beside" : "under"}`,
+          `${shape} ${at}: black bars ${(bars * 100).toFixed(1)}%, scrolls ${scroll} px, buttons ${under ? "under" : "elsewhere"}`,
         );
         await shot(page, `panel-${shape}-${at}`);
         expect(Math.abs(box[0] - picture[0])).toBeLessThanOrEqual(2);
         expect(Math.abs(box[1] - picture[1])).toBeLessThanOrEqual(2);
         expect(scroll).toBeLessThanOrEqual(0);
-        // Beside a vertical one: under it they'd leave empty space.
-        if (shape === "9x16") expect(beside).toBe(true);
-        // With the dock open there's less room, and the whole picture still shows without a scroll.
+        expect(under).toBe(true);
+        // With the dock open there's less room: the picture gives way, and nothing scrolls.
         await dockShows(page, "Timeline");
         await page.until(`document.querySelector("#dock").offsetHeight >= 372`);
-        const under = await page.eval<number>(`(() => {
-          const tab = document.querySelector('${root} section[aria-label="Video"]').getBoundingClientRect();
-          return document.querySelector("${root} [data-player]").getBoundingClientRect().bottom - tab.bottom;
-        })()`);
-        expect(under).toBeLessThanOrEqual(0);
+        const low = await fit(page, root);
+        const small = await measure(page, root);
+        console.log(`${shape} ${at}, dock open: scrolls ${low.scroll} px, picture ${small.box}`);
+        await shot(page, `panel-${shape}-${at}-dock`);
+        expect(low.scroll).toBeLessThanOrEqual(0);
+        expect(low.past).toBeLessThanOrEqual(0);
+        expect(low.under).toBe(true);
+        expect(small.box[1]).toBeGreaterThan(90);
+        expect(Math.abs((small.box[0] as number) - (small.picture[0] as number))).toBeLessThan(2);
+        expect(Math.abs((small.box[1] as number) - (small.picture[1] as number))).toBeLessThan(2);
       }, 30_000);
     }
   }

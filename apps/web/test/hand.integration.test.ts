@@ -417,11 +417,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     // The progress takes no line of its own, so the timeline doesn't move under the pointer.
     expect(await top()).toBe(idle);
     const button = `[...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.includes("Render a preview"))`;
-    expect(await page.eval<boolean>(`${button}.disabled`)).toBe(true);
+    // It's in the buttons' place, so a second can't be asked for.
+    expect(await page.eval<boolean>(`!${button}`)).toBe(true);
     await shot(page, "hand-rendering");
     await page.eval("delete window.holdFake");
     await page.until(`!${BAR}`);
-    await page.until(`!${button}.disabled`);
+    await page.until(`${button}?.disabled === false`);
     expect(await panelText(page)).toContain("just now");
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);

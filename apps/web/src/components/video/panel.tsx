@@ -5,7 +5,7 @@ import { useWide } from "@/lib/layout";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
-import { Player } from "./player";
+import { Player, tall } from "./player";
 import { TimelineView, Trouble } from "./timeline";
 import { MISSING } from "./versions";
 
@@ -32,8 +32,9 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
         props.className,
       )}
     >
-      {/* One column as wide as the panel: an auto column grows to its widest child, such as the empty player, whose ratio makes its least width 427 px (#402). */}
-      <div className="grid grid-cols-1 gap-6 p-4 md:p-5">
+      {/* As tall as the panel, so the picture gives way to what's under it and nothing scrolls. Under
+          1024 px the timeline is under it too, and the panel scrolls. */}
+      <div className="flex min-w-0 flex-col gap-2 p-4 lg:h-[100cqh]">
         <p role="status" className="sr-only">
           {said}
         </p>
@@ -53,7 +54,13 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
         ) : (
           <>
             <EditorPlayer />
-            {wide ? <EditorTrouble /> : <EditorTimeline />}
+            {wide ? (
+              <EditorTrouble />
+            ) : (
+              <div className="mt-4 grid grid-cols-1">
+                <EditorTimeline />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -121,18 +128,27 @@ function EditorTrouble() {
   return e && e.video.timelines.length > 0 ? <Trouble video={e.video} tl={e.tl} /> : null;
 }
 
-/** The player's shape, and the timeline's where it's under it, shimmering, while the video loads. */
+/** The player's shape and its rows', and the timeline's where it's under them, shimmering, while the video loads. */
 function Loading(props: { wide: boolean }) {
   return (
-    <div aria-hidden className="grid grid-cols-1 gap-4">
-      <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
-      <div className="flex items-center gap-2">
-        <div className="skeleton h-3 w-24 rounded-full" />
-        <div className="skeleton ml-auto h-8 w-28 rounded-md" />
+    <div aria-hidden className="contents">
+      <div
+        className="skeleton skeleton-dark min-h-24 rounded-lg max-lg:max-h-[min(50vh,28rem)]"
+        style={{ flexBasis: tall(16 / 9) }}
+      />
+      <div className="skeleton my-2.5 h-1 shrink-0 rounded-full" />
+      <div className="flex h-7 shrink-0 items-center gap-2 max-lg:h-10 pointer-coarse:h-10">
+        <div className="skeleton size-7 rounded-md" />
+        <div className="skeleton h-3 w-20 rounded-full" />
+        <div className="skeleton ml-auto h-7 w-28 rounded-md" />
+      </div>
+      <div className="flex h-8 shrink-0 items-center gap-2 max-lg:h-10 pointer-coarse:h-10 @max-[440px]:h-17 @max-[440px]:max-lg:h-21 @max-[440px]:pointer-coarse:h-21 @max-[440px]:flex-wrap">
+        <div className="skeleton h-3 w-24 rounded-full @max-[440px]:mr-auto" />
+        <div className="skeleton ml-auto h-8 w-28 rounded-md @max-[440px]:ml-0" />
         <div className="skeleton h-8 w-32 rounded-md" />
       </div>
       {!props.wide && (
-        <div className="grid gap-2 pt-2">
+        <div className="mt-4 grid gap-2">
           <div className="skeleton h-3.5 w-20 rounded-full" />
           <div className="flex h-12 gap-1">
             {[18, 28, 8, 24, 16].map((w) => (

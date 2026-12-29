@@ -173,11 +173,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
   test("a render swapped in mid-play doesn't leave the player thinking it plays", async () => {
     const page = await open("t2");
     await page.until(`document.querySelector('img[data-graded="after"]')`);
-    // The graded picture sits on the video's own box, its controls' strip cut away.
+    // The graded picture covers the video's own box, foot and all.
     const box = await page.eval<boolean>(`(() => {
       const a = document.querySelector("video").getBoundingClientRect();
       const b = document.querySelector('img[data-graded="after"]').getBoundingClientRect();
-      return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
+      return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height
+        && getComputedStyle(document.querySelector('img[data-graded="after"]').parentElement).clipPath === "none";
     })()`);
     expect(box).toBe(true);
     // An ungraded clip's badge says so.
@@ -195,7 +196,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     // Another render is picked while it plays: the old video never says it paused.
     // The menu opens on a real press, not a scripted click.
     const menu = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = [...document.querySelectorAll("button")].find((b) => b.innerText.startsWith("Other renders")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      `(() => { const r = [...document.querySelectorAll("button")].find((b) => b.title === "Other renders").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
     await page.mouse("down", menu.x, menu.y);
     await page.mouse("up", menu.x, menu.y);

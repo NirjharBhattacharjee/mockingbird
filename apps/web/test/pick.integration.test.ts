@@ -278,7 +278,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     await page.until(`!${title} && !${tram}`);
   }, 30_000);
 
-  test("the captions: out of the player's controls' way, dragged, and nudged by the keys", async () => {
+  test("the captions: picked at the picture's foot, dragged, and nudged by the keys", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);
     const captions = mark("captions", "captions");
@@ -286,28 +286,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>(`${captions}.getAttribute("aria-label")`)).toBe(
       "Captions in the picture",
     );
-    // They sit low, where the player's own controls are. Until they're selected, a click there is the player's.
-    const low = await page.eval<{ x: number; y: number }>(`(() => {
-      const v = ${q("video")}.getBoundingClientRect();
-      return { x: v.left + v.width / 2, y: v.bottom - 40 };
-    })()`);
-    const under = () =>
-      page.eval<string>(`document.elementFromPoint(${low.x}, ${low.y}).tagName.toLowerCase()`);
-    expect(await under()).toBe("video");
-    // The layer itself never takes a click: in the middle of the picture it's the player's too.
+    // They sit low, and nothing covers them there: a click a few pixels over their foot is theirs.
+    const box = await rect(page, captions);
+    const foot = { x: box.x + box.w / 2, y: box.y + box.h - 4 };
     const video = await rect(page, q("video"));
+    expect(foot.y).toBeGreaterThan(video.y + video.h - 40);
+    expect(
+      await page.eval<boolean>(
+        `document.elementFromPoint(${foot.x}, ${foot.y}).closest("[data-mark]") === ${captions}`,
+      ),
+    ).toBe(true);
+    // The layer itself never takes a click: in the middle of the picture it's the player's too.
     expect(
       await page.eval<string>(
         `document.elementFromPoint(${video.x + video.w / 2}, ${video.y + video.h / 2}).tagName`,
       ),
     ).toBe("VIDEO");
 
-    // Their row on the timeline selects them, and then they're there to take hold of.
-    await page.eval(`${bar("Captions", "Captions on")}.click()`);
+    await page.mouse("down", foot.x, foot.y);
+    await page.mouse("up", foot.x, foot.y);
     await page.until(q('section[aria-label="Captions"]'));
     expect(await panelText(page)).toContain("drag them up or down in the picture");
     expect(await pressed(page, captions)).toBe("true");
-    expect(await under()).toBe("button");
+    // The click was the captions' alone.
+    expect(await page.eval<boolean>(`${q("video")}.paused`)).toBe(true);
 
     const layer = await rect(page, q("[data-picture]"));
     const up = -Math.round(layer.h * 0.3);
