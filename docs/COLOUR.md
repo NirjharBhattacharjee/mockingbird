@@ -22,7 +22,7 @@ their ranges; `packages/grade/src/index.ts` (`GRADE_RANGES`) is the source.
 | `input` | `rec709`, `slog3`, `vlog`, `clog3`, `logc3`, `applelog`; `rec709` | The camera's log curve and gamut. `rec709` does nothing. Nothing guesses it from the file |
 | `exposure` | −5 to 5 stops, 0 | In linear light: +1 doubles it |
 | `temperature`, `tint` | −100 to 100, 0 | Warmer or cooler; magenta or green. Luma is kept |
-| `rolloff` | 0 to 1, 0 | How much the three above fade toward white, as a camera's own curve does (`rolloff.ts`). `color_grade` sets it to 1 with a `cast` or an `exposure`. Nothing for a log input, whose display transform has its own |
+| `rolloff` | 0 to 1, 0 | How much the three above fade toward white, as a camera's own curve does (`rolloff.ts`). What's burnt white stays white. `color_grade` sets it to 1 with a `cast` or an `exposure`. Nothing for a log input, whose display transform has its own |
 | `liftR/G/B/M` | −1 to 1, 0 | Raises the blacks, leaving white: `v + lift × (1 − v)` |
 | `gammaR/G/B/M` | 0.2 to 5, 1 | Above 1 lifts the mids: `v^(1/gamma)` |
 | `gainR/G/B/M` | 0 to 4, 1 | Scales: `v × gain` |
@@ -72,7 +72,7 @@ Fixed, with no nodes:
    2.4, and only when exposure, temperature or tint needs light.
 2. Exposure, temperature and tint, in linear light. With `rolloff`, a
    `rec709` picture is first taken out of the roll-off most cameras have, and
-   put back through it after.
+   put back through it after, and a white isn't taken past neutral.
 3. The display transform, for a log input only: `x(1 + x/36)/(1 + x)`, so
    scene light 6 (5 stops over grey) is white, then gamma 1/2.4. Grey comes
    out at 0.46. A `rec709` input goes straight back with gamma 1/2.4.

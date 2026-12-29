@@ -95,7 +95,10 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
       const decode = DECODE[g.input];
       c = apply(TO_709[g.input], [decode(c[0]), decode(c[1]), decode(c[2])]);
     }
-    if (light) for (const i of C) c[i] = (c[i] * st.gains[i] * st.ev) / st.norm;
+    if (light) {
+      for (const i of C) c[i] = (c[i] * st.gains[i] * st.ev) / st.norm;
+      rolloff?.hold(c, Math.min(...rgb), g.temperature / 100, -g.tint / 200);
+    }
     for (const i of C) c[i] = (log ? filmic(c[i]) : Math.max(0, c[i])) ** (1 / 2.4);
     if (rolloff) for (const i of C) c[i] = rolloff.on(c[i]);
   }

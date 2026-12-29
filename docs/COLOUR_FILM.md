@@ -140,6 +140,21 @@ agents who had measured the cast right then sent less of it. With `rolloff` a
 white at 0.85 comes out neutral from a camera 0.8 stops too blue; without it,
 0.3 stops orange.
 
+A white the camera burnt has no cast left at all, so `rolloff` alone still
+turned clouds cream. A colour whose least channel is over 0.8 is a white, all
+of one at 1, and as far as a cast's going takes it past neutral, it comes
+back. Casts of 0.5 to 0.9 stops of warmth and 0.3 of green were planted in 76
+of the comparison's clips and taken out again by the same number. This is how
+far off the clip's own warmth a pixel then was, in stops, by its least channel:
+
+| Least channel | 0.4 to 0.65 | 0.75 to 0.85 | 0.85 to 0.93 | 0.93 to 0.98 | over 0.98 |
+|---|---|---|---|---|---|
+| `rolloff` alone | 0.01 | 0.05 | 0.10 | 0.11 | 0.07 |
+| with whites held | 0.01 | 0.05 | 0.05 | 0.03 | 0.01 |
+
+What's near white came out nearer to the clip it came from on 52 of the 76,
+and further on none.
+
 ## 3. The bench
 
 `bun run bench:grade` scores each method on 42 shots of Tears of Steel, with

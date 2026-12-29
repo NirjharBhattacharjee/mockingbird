@@ -48,6 +48,32 @@ test("a cast taken out under the roll-off leaves the mid tones and near white bo
   expect(warmth(gradePixel(cast(0.9, -0.8), bare))).toBeGreaterThan(0.25);
 });
 
+test("a white isn't taken past neutral, whatever comes out of the rest", () => {
+  for (const [temperature, tint] of [
+    [95, 0],
+    [-95, 0],
+    [0, 50],
+    [60, -40],
+  ] as const) {
+    const cloud = gradePixel([1, 1, 1], grade({ temperature, tint, rolloff: 1 }));
+    for (const v of cloud) expect(v).toBeCloseTo(1, 6);
+    // A mid grey moves as far as it was asked to.
+    const grey = lightOf(gradePixel([0.45, 0.45, 0.45], grade({ temperature, tint, rolloff: 1 })));
+    expect(grey.warm).toBeCloseTo(temperature / 100, 2);
+    expect(grey.green).toBeCloseTo(-tint / 200, 2);
+  }
+  // A camera that flattens more than most left this wall 0.15 stops blue out of 0.8: it comes out white, not cream.
+  const wall = gradePixel([0.92, 0.94, 0.96], grade({ temperature: 80, rolloff: 1 }));
+  expect(Math.abs(warmth(wall))).toBeLessThan(0.12);
+  // A sheet still blue once the cast is out was blue, and one the move takes toward neutral has all of it.
+  const sheet = (rolloff: number) =>
+    gradePixel([0.82, 0.9, 1], grade({ temperature: 30, rolloff }));
+  expect(warmth(sheet(1))).toBeLessThan(-0.3);
+  // Pale isn't white: a yellow wall has a dark channel, and keeps what it's given.
+  const yellow = gradePixel([1, 0.95, 0.7], grade({ temperature: 60, rolloff: 1 }));
+  expect(warmth(yellow)).toBeGreaterThan(warmth([1, 0.95, 0.7]) + 0.1);
+});
+
 test("light pulled down leaves burnt white a white, and lifted, the brightest tones stay apart", () => {
   const down = (rolloff: number) => gradePixel([1, 1, 1], grade({ exposure: -1.2, rolloff }))[0];
   expect(down(0)).toBeCloseTo(2 ** -0.5, 2);
