@@ -90,11 +90,11 @@ and now 3 of 54.
 **Heavy jobs take turns (#1360).** A render, a page drawn in Chrome and speech being heard each
 take a place (`src/turn.ts`), and every engine on the computer shares the places: one with 16 GB or
 less, two with 24, three with 32, four from 36. A job that finds none free waits, however long the
-others take, and says so in its call's progress. A place is a lock on a small file in
-`~/.mockingbird/turns/`, so the system frees it however its engine ends, and a cancelled job gives
-its up once its programs are gone. A question to the user is asked before a place is taken. Where
-the files can't be locked, jobs run at once, as they did. Stills, measuring, `color_grade` and
-`color_match` take no place.
+others take. Its call's progress says so at once and every 30 seconds, and says when it starts. A
+place is a lock on a small file in `~/.mockingbird/turns/`, so the system frees it however its
+engine ends, and a cancelled job gives its up once its programs are gone. A question to the user is
+asked before a place is taken. Where the files can't be locked, jobs run at once, as they did.
+Stills, measuring, `color_grade` and `color_match` take no place.
 
 It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
 takes more is drawn in segments, as a project is, though only a project's are kept, and only
