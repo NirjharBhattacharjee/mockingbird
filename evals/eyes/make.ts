@@ -11,7 +11,7 @@ import { even, probe, quoted, SQUARE } from "../../apps/daemon/src/inspect/probe
 import { ffmpeg } from "../blind/versions.ts";
 import { cube, type Fault, NONE } from "./fault.ts";
 import { clipFile, readLabels } from "./labels.ts";
-import { type Project, plant, projects, type SetName } from "./plan.ts";
+import { faulty as hasFault, type Project, plant, projects, type SetName } from "./plan.ts";
 
 /** The longer side of a clip, at most. */
 const SIDE = 1920;
@@ -118,8 +118,10 @@ export async function build(
     for (const d of [clean, faulty]) mkdirSync(d, { recursive: true });
     for (const c of p.clips) {
       const from = clipFile(c.from);
-      await encode(from, NONE, join(clean, `${c.id}.mp4`));
-      await encode(from, c.fault, join(faulty, `${c.id}.mp4`));
+      const [to, good] = [join(faulty, `${c.id}.mp4`), join(clean, `${c.id}.mp4`)];
+      await encode(from, NONE, good);
+      if (hasFault(c)) await encode(from, c.fault, to);
+      else copy(good, to);
     }
     for (const { engine, folder: arm } of key.arms) {
       const at = join(arm, p.name);

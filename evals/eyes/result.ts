@@ -48,16 +48,20 @@ async function read(arm: Key["arms"][number], key: Key, secret: string): Promise
     const [now, clean] = [await effectsIn(at, p), await plain(arm, p, secret)];
     const light = async (kind: string, id: string, effects: { name: string }[]) =>
       medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
-    for (const { id, from, label, pair, fault } of p.clips) {
+    const ones = p.clips.map(async ({ id, from, label, pair, fault }): Promise<Row> => {
       const effects = now.get(id) ?? [];
       const { other, ...cast } = castLeft(e, effects, fault);
-      rows.push({
+      const [is, should] = await Promise.all([
+        light("faulty", id, effects),
+        light("clean", id, clean.get(id) ?? []),
+      ]);
+      return {
         ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },
         ...(pair ? { pair } : {}),
-        light:
-          (await light("faulty", id, effects)) - (await light("clean", id, clean.get(id) ?? [])),
-      });
-    }
+        light: is - should,
+      };
+    });
+    rows.push(...(await Promise.all(ones)));
     const made = calls(at);
     const sum = (k: "pictures" | "things" | "doubts") => made.reduce((n, c) => n + c[k], 0);
     used.push({
