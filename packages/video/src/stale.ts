@@ -61,7 +61,7 @@ async function unused(path: string, since: number): Promise<boolean> {
   return true;
 }
 
-const unlessGone = (error: NodeJS.ErrnoException) => {
+const unlessGone = (error: NodeJS.ErrnoException): undefined => {
   if (error.code !== "ENOENT") throw error;
 };
 
@@ -74,7 +74,8 @@ export async function removeTree(path: string): Promise<void> {
   const s = await lstat(path).catch(unlessGone);
   if (!s) return;
   if (s.isDirectory()) {
-    for (const name of await readdir(path)) await removeTree(join(path, name));
+    const names = (await readdir(path).catch(unlessGone)) ?? [];
+    for (const name of names) await removeTree(join(path, name));
     return rmdir(path).catch(unlessGone);
   }
   // A junction, a link to a folder on Windows, can want `rmdir`.

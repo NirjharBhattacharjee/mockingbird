@@ -152,11 +152,20 @@ describe("the temp folder", () => {
     expect(await clearLeftovers(join(temp(), "gone"))).toBe(0);
   });
 
-  test("what goes while a folder is being removed is no error", async () => {
-    const folder = left(left(temp(), "a", 0), "b", 0, ["1", "2", "3"]);
-    await Promise.all([removeTree(join(folder, "..")), removeTree(folder)]);
-    expect(existsSync(join(folder, ".."))).toBe(false);
-  });
+  // On Windows a file another is deleting says "not permitted" for an instant. `clearStale` leaves
+  // such a folder for the next start.
+  test.skipIf(process.platform === "win32")(
+    "what goes while a folder is being removed is no error",
+    async () => {
+      const dir = temp();
+      for (let i = 0; i < 100; i++) {
+        const top = left(dir, `${i}`, 0);
+        const deeper = left(left(top, "a", 0), "b", 0, ["1", "2", "3"]);
+        await Promise.all([top, deeper, join(top, "a"), top].map(removeTree));
+      }
+      expect(readdirSync(dir)).toEqual([]);
+    },
+  );
 });
 
 test("beside a video, only old hidden working folders go", async () => {
