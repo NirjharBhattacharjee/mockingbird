@@ -101,6 +101,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the clip pressed is the o
     await page.view({ width, height: 900 });
     await page.eval("window.old = true; location.reload()");
     await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+    // The dock is kept on the tab the test before left it on.
+    if (width >= 1024) await dockShows(page, "Timeline");
   };
 
   /**

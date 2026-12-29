@@ -97,7 +97,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
       `${SCROLLER}.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -300, clientX: ${zoom.left + 1}, bubbles: true, cancelable: true }))`,
     );
     await page.until(`Number(${SCROLLER}.dataset.zoom) > 10`);
-    await page.eval(`${SCROLLER}.scrollLeft = 0`);
+    await page.eval(`Object.assign(${SCROLLER}, { scrollLeft: 0 }).scrollLeft`);
     // Where the view's right edge is, in seconds of the 96 s video.
     const edge = () =>
       page.eval<number>(`(() => {
@@ -120,7 +120,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
     expect(await shown()).toBe(true);
 
     // Scrolled away by hand while it plays, the view stays where the person put it.
-    await page.eval(`${SCROLLER}.scrollLeft = 0`);
+    await page.eval(`Object.assign(${SCROLLER}, { scrollLeft: 0 }).scrollLeft`);
     await page.eval(`window.t = ${end + 2}`);
     await Bun.sleep(200);
     expect(await page.eval<number>(`${SCROLLER}.scrollLeft`)).toBe(0);

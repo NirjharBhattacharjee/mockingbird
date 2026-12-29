@@ -74,12 +74,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       const row = document.querySelector("#dock-panel > header");
       const edge = row.getBoundingClientRect();
       const name = (b) => b.getAttribute("aria-label") || b.textContent;
+      // Its words past its own edges.
+      const cut = (b, r) => {
+        const words = document.createRange();
+        words.selectNodeContents(b);
+        const w = words.getBoundingClientRect();
+        return w.left < r.left - 1 || w.right > r.right + 1;
+      };
       const all = [...row.querySelectorAll("button, [role=status]")]
         .map((b) => ({ b, r: b.getBoundingClientRect() }))
         .filter(({ r }) => r.width > 2);
       return [
         ...(row.scrollWidth > row.clientWidth ? ["the row scrolls"] : []),
-        ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1)).map(({ b }) => name(b)),
+        ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || cut(b, r)).map(({ b }) => name(b)),
         ...all.filter(({ r }) => all.some((o) => o.r !== r && o.r.left < r.right - 0.5 && r.left < o.r.right - 0.5 && o.r.top < r.bottom - 0.5 && r.top < o.r.bottom - 0.5)).map(({ b }) => name(b) + " overlaps"),
       ];
     })()`);
@@ -247,7 +254,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     await page.eval(`${play}.focus(); ${play}.click()`);
     await page.until(`window.plays.length === 1`);
     expect(await side(page)).toBe("Video");
-    expect(await page.eval<number>("window.plays[0]")).toBeCloseTo(1, 1);
+    // Within the pixel pressed, which is a tenth of a second there.
+    expect(Math.abs((await page.eval<number>("window.plays[0]")) - 1)).toBeLessThan(0.15);
     expect(await page.eval<boolean>(`document.activeElement === ${play}`)).toBe(true);
   }, 30_000);
 

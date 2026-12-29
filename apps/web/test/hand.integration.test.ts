@@ -144,10 +144,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await saved(page, start + 6);
     expect(await clips(page)).toHaveLength(5);
     expect(await page.eval<boolean>(`!${q('section[aria-label^="Clip:"]')}`)).toBe(true);
-    // With its control gone, the keyboard goes to the rows' button.
-    expect(await page.eval<string>(`document.activeElement?.innerText ?? ""`)).toContain(
-      "Fewer rows",
-    );
+    // With its control gone, the keyboard goes to the first clip.
+    expect(await page.eval<string>(`document.activeElement?.title ?? ""`)).toBe("Opening line");
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 

@@ -37,7 +37,7 @@ export function Clips(props: {
   onPick: (c: Bar) => void;
 }) {
   return (
-    <ol aria-label="Clips" className="flex gap-1.5 overflow-x-auto pb-1">
+    <ol aria-label="Clips" className="flex gap-1.5 overflow-x-auto p-0.5 pb-1">
       {props.clips.map((c, n) => {
         const on = c.id === props.picked;
         const unsaved = props.unsaved.has(c.id);

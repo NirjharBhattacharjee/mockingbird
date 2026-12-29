@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, type launch, type Page } from "./browser.ts";
+import { allText, dockShows, type launch, type Page } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -46,7 +46,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     await page.goto(`http://127.0.0.1:${server.port}/?fake&shape=${shape}#${hash}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     // Nothing kept from the test before: the pages share one browser's storage.
-    await page.eval("localStorage.clear()");
+    // The dock is shut, as the most room there is for the player.
+    await page.eval(
+      `localStorage.clear(); localStorage.setItem("mockingbird:prefs", '{"layout":{"dock":false}}')`,
+    );
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
     if (width < 1024) await page.click("Tabs", "header button");
@@ -99,6 +102,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
         expect(scroll).toBeLessThanOrEqual(0);
         // Beside a vertical one: under it they'd leave empty space.
         if (shape === "9x16") expect(beside).toBe(true);
+        // With the dock open there's less room, and the whole picture still shows without a scroll.
+        await dockShows(page, "Timeline");
+        await page.until(`document.querySelector("#dock").offsetHeight >= 372`);
+        const under = await page.eval<number>(`(() => {
+          const tab = document.querySelector('${root} section[aria-label="Video"]').getBoundingClientRect();
+          return document.querySelector("${root} [data-player]").getBoundingClientRect().bottom - tab.bottom;
+        })()`);
+        expect(under).toBeLessThanOrEqual(0);
       }, 30_000);
     }
   }

@@ -330,7 +330,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     }
     // Scrolled along, in and back out.
     await turn(view.x, -100);
-    await page.eval(`${scroller}.scrollLeft += 120`);
+    await page.eval(`${scroller}.scrollBy(120, 0)`);
     expect(await turn(view.x, -50)).toBeLessThan(1);
     expect(await turn(view.x, 50)).toBeLessThan(1);
   }, 30_000);
