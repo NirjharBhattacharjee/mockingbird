@@ -19,6 +19,7 @@ import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { relinkThreads } from "@mockingbird/versions";
 import { kindOf, type LibraryKind } from "@mockingbird/wire";
 import { notDrawn } from "../inspect/photo.ts";
+import { clearLeftoversSoon } from "../leftovers.ts";
 
 /**
  * A project's library (#372): its footage, and its assets (fonts, pictures,
@@ -109,9 +110,11 @@ const PART = /^\.(\d+)-[0-9a-f-]{36}\.part$/;
 
 /**
  * Removes what a copy cut short by a crash left in the project at `dir`
- * (#458): only `copyNew`'s names, begun over an hour ago.
+ * (#458): only `copyNew`'s names, begun over an hour ago. It's the workspace
+ * server's start, so the temp folder's leftovers are cleared from here too (#1359).
  */
 export function sweep(dir: string): void {
+  clearLeftoversSoon();
   for (const folder of [...KINDS.map(folderOf), "renders"]) {
     try {
       for (const name of readdirSync(join(dir, folder))) {

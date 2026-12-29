@@ -10,8 +10,9 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
+import { statfs } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { CPU_ASR_MODEL, DEFAULT_ASR_MODEL, MAC_ASR_MODEL, mockingbirdHome } from "../runtime.ts";
 
@@ -123,7 +124,21 @@ export type PullFileDeps = {
   onProgress?: (done: number, total: number) => void;
   /** How a retry waits; Bun.sleep, injected in tests. */
   wait?: (ms: number) => Promise<void>;
+  /** The bytes free on the disk with `dir`, undefined when it won't say; injected in tests. */
+  free?: (dir: string) => Promise<number | undefined>;
 };
+
+/** Left free after a download, so it doesn't fill the disk to the last byte. */
+const SPARE = 100e6;
+
+const freeOn = (dir: string) =>
+  statfs(dir).then(
+    (s) => s.bavail * s.bsize,
+    () => undefined, // then go on, and a full disk says so as it's written
+  );
+
+const amount = (bytes: number) =>
+  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 
 /** A failed download that trying again won't fix: a 4xx, or the wrong bytes. */
 class FinalError extends Error {}
@@ -190,7 +205,7 @@ export async function pullFile(
 async function pullOnce(
   model: ModelFile,
   dir: string,
-  { fetch: get = fetch, log = () => {}, onProgress = () => {} }: PullFileDeps,
+  { fetch: get = fetch, log = () => {}, onProgress = () => {}, free = freeOn }: PullFileDeps,
 ): Promise<boolean> {
   const path = join(dir, model.file);
   mkdirSync(dir, { recursive: true });
@@ -244,16 +259,34 @@ async function pullOnce(
   // 206 is the rest of the file; a server that ignores the range sends all of it.
   const from = response.status === 206 ? have : 0;
   const total = from + (Number(response.headers.get("content-length")) || 0);
-  const fd = openSync(part, from ? "a" : "w");
+  // Said before a gigabyte is written, not by the disk filling part way (#1359).
+  const need = (total > from ? total : (model.bytes ?? from)) - from;
+  const room = need > 0 ? await free(dir) : undefined;
+  if (room !== undefined && room < need + SPARE) {
+    await response.body.cancel().catch(() => {});
+    throw new FinalError(
+      `There isn't room on the disk for ${model.file}: it needs ${amount(need + SPARE)} free, and there's ${amount(room)}. Free some space, then run this again.`,
+    );
+  }
   let done = from;
   try {
-    for await (const chunk of response.body) {
-      writeSync(fd, chunk);
-      done += chunk.byteLength;
-      onProgress(done, total === from ? 0 : total);
+    const fd = openSync(part, from ? "a" : "w");
+    try {
+      for await (const chunk of response.body) {
+        writeFileSync(fd, chunk); // all of it: writeSync can write less on a disk nearly full
+        done += chunk.byteLength;
+        onProgress(done, total === from ? 0 : total);
+      }
+    } finally {
+      closeSync(fd);
     }
-  } finally {
-    closeSync(fd);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ENOSPC" && code !== "EDQUOT") throw error;
+    // Trying again can't help. What arrived is kept, and continued next time.
+    throw new FinalError(
+      `The disk filled up while downloading ${model.file}. Free some space, then run this again.`,
+    );
   }
   if ((await sha256Of(part)) !== model.sha256) {
     rmSync(part, { force: true });
@@ -332,6 +365,7 @@ export async function pullFiles(files: ModelFile[], dir: string, deps: PullDeps)
         log,
         onProgress: progress,
         wait: deps.wait,
+        free: deps.free,
       });
     } finally {
       // A pull that has ended leaves the line straight away, so the last

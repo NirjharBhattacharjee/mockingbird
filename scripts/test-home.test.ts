@@ -37,3 +37,26 @@ test.each(folders.map((dir) => [dir.slice(root.length + 1), dir]))(
     }
   },
 );
+
+// #1359: `Bun.spawn` without `env` passes on what the process started with, so
+// the preload adds the run's folders to that, or a child would write outside the run.
+test("a child gets the run's temp folder and home, with or without `env`", async () => {
+  const say =
+    "console.log(JSON.stringify([require('node:os').tmpdir(), process.env.MOCKINGBIRD_HOME]))";
+  const argv = [process.execPath, "-e", say];
+  const here = JSON.stringify([tmpdir(), process.env.MOCKINGBIRD_HOME]);
+  expect(tmpdir()).toContain("mbt-");
+  expect(Bun.spawnSync(argv).stdout.toString().trim()).toBe(here);
+  const child = Bun.spawn(argv, { stdout: "pipe" });
+  expect((await new Response(child.stdout).text()).trim()).toBe(here);
+  const listed = Bun.spawn({ cmd: argv, stdout: "pipe" });
+  expect((await new Response(listed.stdout).text()).trim()).toBe(here);
+  // But nothing set since: a test that empties PATH still starts its programs.
+  process.env.MB_LATER = "set";
+  try {
+    const later = Bun.spawnSync([process.execPath, "-e", "console.log(process.env.MB_LATER)"]);
+    expect(later.stdout.toString().trim()).toBe("undefined");
+  } finally {
+    delete process.env.MB_LATER;
+  }
+});

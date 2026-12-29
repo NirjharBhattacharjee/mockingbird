@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import type { MusicParams } from "@mockingbird/motion";
 import type { compile } from "@mockingbird/timeline";
 import { renameOver } from "@mockingbird/timeline";
+import { clearBeside } from "@mockingbird/video";
 import { clock } from "../clock.ts";
 import { hit } from "../install/cache.ts";
 import { MOTION_MAX_SECONDS, needChrome, sandboxed } from "../motion/run.ts";
@@ -54,6 +55,7 @@ export async function music(
   const chrome = needChrome();
   const target = outputFor(out, out, false);
   const started = performance.now();
+  await clearBeside(dirname(target));
   const work = mkdtempSync(join(dirname(target), ".mockingbird-music-"));
   let reached = LUFS;
   try {

@@ -2,6 +2,7 @@ import { existsSync, linkSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { early, onClock, tempo } from "@mockingbird/audio";
 import { runBoundedProcess } from "./process.ts";
+import { clearBeside } from "./stale.ts";
 
 /** ffmpeg counts both streams from the file's first timestamp, so `from` and `to` need no shift. */
 export type NormalizationSource = {
@@ -68,6 +69,7 @@ export async function normalizeScreen(source: NormalizationSource, options: Norm
     throw new Error("fps must be 1–120; speed 0.25–64");
   const duration = (to - from) / speed;
   if (duration > 7200) throw new Error("Normalized output must be at most 7200 seconds");
+  await clearBeside(dirname(out));
   const dir = mkdtempSync(join(dirname(out), ".mockingbird-normalize-")),
     temp = join(dir, "video.mp4");
   try {

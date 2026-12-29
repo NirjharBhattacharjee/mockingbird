@@ -15,6 +15,7 @@ export {
   type VideoMetadata,
   type VideoSource,
 } from "./source.ts";
+export { BESIDE, clearBeside, clearStale, DAY } from "./stale.ts";
 export {
   addRationals,
   compareRationals,

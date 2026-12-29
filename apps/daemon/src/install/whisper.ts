@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
@@ -176,6 +176,31 @@ export async function startEngines(
 }
 
 /**
+ * Removes older pinned builds of this computer's kind from `bin` (#1359), but
+ * for the newest of them: a mockingbird started before the update, and still
+ * running, transcribes with that one.
+ */
+export function clearOldBuilds(bin: string, system = `${process.platform}-${process.arch}`) {
+  const now = Number(WHISPER_BUILD.slice(1));
+  const used = process.env.MOCKINGBIRD_WHISPER_SERVER;
+  try {
+    const older = readdirSync(bin, { withFileTypes: true })
+      .flatMap((entry) => {
+        const [, build, of] = /^whisper-cpp-b(\d+)-(.+)$/.exec(entry.name) ?? [];
+        // Never a link, another system's (a home can be shared), or a newer one.
+        const old = entry.isDirectory() && of === system && Number(build) < now;
+        return old ? [{ dir: join(bin, entry.name), build: Number(build) }] : [];
+      })
+      .sort((a, b) => b.build - a.build);
+    for (const { dir } of older.slice(1)) {
+      if (!used?.startsWith(dir + sep)) rmSync(dir, { recursive: true, force: true });
+    }
+  } catch {
+    // One that won't go is no reason to fail a pull.
+  }
+}
+
+/**
  * `mockingbird models pull` on Linux and Windows also downloads whisper-server
  * and unpacks it into `~/.mockingbird/bin`. Returns 0 where there's no pin
  * (macOS: Homebrew's).
@@ -190,6 +215,7 @@ export async function pullWhisper(
   // A plain `models pull` keeps one that's there; `models pull whisper-server`
   // unpacks it again, to repair a damaged one.
   if (existsSync(pin.program) && !deps.force) {
+    clearOldBuilds(join(home, "bin"));
     log(`whisper-server ${WHISPER_BUILD} is downloaded`);
     return 0;
   }
@@ -258,6 +284,7 @@ export async function pullWhisper(
       throw error;
     }
     rmSync(old, { recursive: true, force: true });
+    clearOldBuilds(bin);
   } finally {
     rmSync(lock, { force: true });
   }

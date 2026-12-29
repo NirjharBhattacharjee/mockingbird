@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { sawTracks } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
@@ -236,9 +236,12 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const kept = rate && onRate(times, rate) ? "grid" : (runningAt(times) ?? 0).toFixed(3);
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, kept);
+    // Beside, then renamed: an engine stopped half way never leaves an answer cut short (#1359).
+    const part = `${file}.${process.pid}-${randomUUID()}.tmp`;
+    writeFileSync(part, kept);
+    renameSync(part, file);
   } catch {
-    // Read again next time.
+    // Read again next time. A trim of the cache takes what's left.
   }
   return said(kept);
 }
