@@ -46,9 +46,9 @@ The reply has numbers too. Answer these from the pictures before you go by
 them, or you'll bend what you see to fit:
 
 - What is it: day or night, indoors or out? What's said, and what's the mood?
-- What lights it? Look for a lamp, neon, a coloured wall or leaves, in view or
-  implied. The sun is orange only near the horizon: shadows several times as
-  long as what throws them, and blue shade. With short ones its light is white.
+- What lights it? Look for a lamp, neon, a stage, a coloured wall or leaves, in
+  view or implied. The sun is orange only near the horizon: long shadows, and
+  blue shade. With short ones its light is white.
 - Who or what matters in it?
 
 ### Step 3: name
@@ -83,37 +83,37 @@ are where the thing is in that clip's still, 0 to 1 across and down. The
 square it measures is small: **look at the crops**, and send again a point
 that missed or came back with a doubt.
 
-**What the camera did is on everything, so go by the things that read alike**,
-and send all of what they read. The reply groups them: `wall, floor, table leg
-together {"orange":0.82}; shirt apart`. The engine's own reading, when it's
-sure, is one more. An agent with that shirt at 0.46 went by it, and left half
-of the cast in. No two alike? Name more, never a number between two.
-
-Surer still is the same thing in the next shot of that room, if that's right:
-send the difference. Leave out what has a doubt, or a luma under 0.25.
-
-**Where a reading and your eyes disagree, settle it.** An agent called a
-picture fine, "a blue backdrop", when its grey shirt read a full stop blue.
-Check the crop, then measure a second thing, or the same in the next shot.
+**Is it the camera or the light?** What a camera did is on everything, so your
+things say, and the reply groups those that read alike: `wall, floor, table leg
+together {"orange":0.82}; shirt apart`. Where a reading and your eyes disagree,
+measure a second thing: an agent called a picture fine, "a blue backdrop", when
+its grey shirt read a full stop blue.
 
 | What you have | Most likely | Say |
 |---|---|---|
 | Things you're sure of read off the same way, and nothing there colours the light | the camera | `cast` |
-| The same, with a lamp, neon, a coloured wall or a sun at the horizon lighting them | the light | `light: "keep"` |
+| The same, with a lamp, neon, a stage, a coloured wall or a sun at the horizon lighting them | the light | `light: "keep"` |
 | Things read opposite ways, such as a shirt orange and a wall blue | two lights: a lamp, and a window | `light: "keep"` |
 | Coloured light, but the next shot in the same room reads otherwise | the camera, in the odd one | `cast` on that one |
 | It looks tinted, and the things in it read neutral | the place: sand, leaves, paint | nothing |
 | Nothing to name and no neighbour | your eyes and the engine's reading are all there is | that reading as `cast` if both see the same cast; if not, nothing, and flag it |
 
-One thing alone, or the engine's reading of the light, can be half a stop off:
-under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
+**How much?** All of the first of these you have, never a number between two.
+Where we had put a cast in a good clip, each was right to a third of a stop:
+
+1. The same wall or floor in the next shot of that room, when that shot is
+   right: the difference, 12 times in 13. With a doubt, once in 9.
+2. The engine's own reading, when it's `sure` 0.5 or more: 27 times in 31.
+3. What your things read together: half the time. Under luma 0.3, hardly ever.
+
+Under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
 
 **Exposure has a reading too**: how many stops darker or lighter than most
 clips each shot came. Past 0.8 darker or 0.6 lighter, look for what explains
-it: a night, a dark wall, a deep sky, snow, fog, a screen. Nothing does? The
-camera did it. Send the whole number: by eye, agents put back half. The same
-thing in the same light in the next shot is surer. White in shade is dark, and
-right. What burnt out doesn't come back.
+it: a night, a dark wall, a deep sky, snow, fog, a screen. If something does,
+send nothing. If nothing does, the camera did it: send the whole number, right
+to half a stop for 11 shots in 12. By eye, agents sent half, which is wrong
+either way, and were right for 3. The same thing in the next shot tells as well.
 
 ### Step 5: decide
 
@@ -130,11 +130,11 @@ One call for all the places, saved as one edit:
 
 - **Every clip goes in a place, the right ones too**, with nothing else said.
   One left out stays as it came and stands out beside the rest.
-- **Say all of what the camera's picture reads.** `cast` takes out that and no
-  more, fading toward white as the camera's did. A new one replaces the last.
-  Beside its old self a right picture looks too cold or too warm: don't trim
-  the number, measure the thing again. The film's own warmth goes on top, 0.1
-  of orange in `natural` and 0.3 in `warm`: that isn't a miss.
+- **Send the whole number.** `cast` takes out that and no more, fading toward
+  white as the camera's did. A new one replaces the last. Beside its old self a
+  right picture looks too cold, too warm or too bright: don't trim the number,
+  measure the thing again. The film's own warmth goes on top, 0.1 of orange in
+  `natural` and 0.3 in `warm`: that isn't a miss.
 - Open the `sheets`, and read `doubts` and `apart`, the clips that read
   unlike the first of their place. If one is still tinted, or still darker
   than its neighbours, send its place again.
