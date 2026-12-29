@@ -24,7 +24,7 @@ export function SurfaceBody(props: {
   const { project } = props;
   switch (props.kind) {
     case "video":
-      return <VideoPanel state={props.state} className="flex flex-1" />;
+      return <VideoPanel state={props.state} dock={props.layout.dock} className="flex flex-1" />;
     case "colour":
       return (
         <div className={PAD}>

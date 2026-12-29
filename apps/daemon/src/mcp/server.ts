@@ -162,9 +162,11 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
   }
   if (pending.trim()) start(pending);
   // The client closed stdin: nobody will answer a question still open, and
-  // what it asked for is finished before exiting.
+  // what it asked for is finished before exiting, unless the client has ended.
   client.close();
+  const stop = client.cancelWhenGone(inFlight);
   await Promise.all(inFlight);
+  stop();
   forget();
   return 0;
 }

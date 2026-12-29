@@ -174,7 +174,8 @@ export function wheelAt(w: WheelName, x: number, y: number, g?: Grade): Partial<
   const k = rim(w);
   const [dr, dg, db] = puckToRgb(x, y);
   const d = GRADE_RANGES[`${w}R`].default;
-  const shared = g ? (g[`${w}R`] + g[`${w}G`] + g[`${w}B`]) / 3 - d : 0;
+  // Rounded, as the channels are: their own rounding would add up over the moves of a drag.
+  const shared = g ? round(`${w}R`, (g[`${w}R`] + g[`${w}G`] + g[`${w}B`]) / 3 - d) : 0;
   return {
     [`${w}R`]: round(`${w}R`, clamp(`${w}R`, d + shared + dr * k)),
     [`${w}G`]: round(`${w}G`, clamp(`${w}G`, d + shared + dg * k)),

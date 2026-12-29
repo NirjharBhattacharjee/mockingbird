@@ -69,7 +69,7 @@ const DESK: Screen[] = [
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
-  { name: "wheels", at: "#t2", go: dock("Wheels", "[data-wheel]") },
+  { name: "hexagons", at: "#t2", go: dock("Hex", "[data-wheel]") },
   { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
   { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
   { name: "match", at: "#t2", go: dock("Match", "[aria-label=Match]") },

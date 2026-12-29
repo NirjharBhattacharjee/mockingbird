@@ -3,6 +3,7 @@ import {
   appendFileSync,
   type Dirent,
   existsSync,
+  mkdirSync,
   readdirSync,
   realpathSync,
   statSync,
@@ -12,7 +13,9 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { mustSteps, projectAt, projectOfSteps } from "./git.ts";
 import { EXCLUDE } from "./holds.ts";
-import { runSync, type Steps } from "./steps.ts";
+import { inGit } from "./in-git.ts";
+import { hasGit, runSync, type Steps } from "./steps.ts";
+import { Told } from "./told.ts";
 
 /** Making a folder a project, and the folders that can't be one. */
 
@@ -66,16 +69,19 @@ function* holdsProject(dir: string, depth = 3): Steps<boolean> {
   return false;
 }
 
+const UNREAD =
+  "That folder keeps versions already, and they can't be read, so nothing was changed. It may belong to another account on this computer. Pick another folder, or run `mockingbird doctor` to see what's missing.";
+
 /**
  * Starts versioning `dir`, and returns its top folder. Refuses a folder
- * inside someone's own repository, one with projects inside it, and the home
+ * inside someone's own repository, one git won't read, one with projects inside it, and the home
  * folder, Desktop, Documents, Downloads and the temp folder themselves: their
  * other files would go into the project's history. A refusal writes nothing.
  */
 export const initProject = (dir: string) => runSync(initSteps(dir));
 
 export function* initSteps(dir: string): Steps<string> {
-  if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
+  if (!hasGit()) throw new Error("git isn't installed, so versions can't be kept.");
   // The native one: on Windows it expands a short (8.3) name, as git does.
   const real = realpathSync.native(dir);
   // `projectOf`, with the one run of git it starts with kept for the next question.
@@ -84,6 +90,12 @@ export function* initSteps(dir: string): Steps<string> {
     const folder = yield* projectAt(realpathSync.native(top.out.trim()));
     if (folder) return folder;
     throw new Error(`${dir} is inside another repository, so it can't be a project.`);
+  }
+  // git won't say what's there: another account's folder, or a git that doesn't work. Starting
+  // over it would replace its owner's settings (#1355).
+  if (inGit(real)) {
+    console.error(`mockingbird: git won't read ${real}: ${top.err}`);
+    throw new Told(UNREAD, { cause: top.err });
   }
   // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
   if (shared(real)) throw new Error(holdsMore(dir));
@@ -114,6 +126,8 @@ export function* initSteps(dir: string): Steps<string> {
       "",
     ].join("\n"),
   );
+  // The user's own template for new repositories may have none (#1355).
+  mkdirSync(join(real, ".git", "info"), { recursive: true });
   writeFileSync(join(real, ".git", "info", "exclude"), EXCLUDE);
   return real;
 }

@@ -56,6 +56,11 @@ test("a wheel's puck keeps a move on all three channels (#558)", () => {
   expect(puckOf(moved, "lift")[0]).toBeCloseTo(0.5, 1);
   // Centring it takes the colour off and leaves the brightness.
   expect(wheelAt("lift", 0, 0, moved)).toEqual({ liftR: 0.05, liftG: 0.05, liftB: 0.05 });
+  // However many moves a drag has.
+  let g = lifted;
+  for (let n = 0; n < 500; n++)
+    g = { ...g, ...wheelAt("lift", Math.cos(n) * 0.6, Math.sin(n * 1.7) * 0.6, g) };
+  expect(wheelAt("lift", 0, 0, g)).toEqual({ liftR: 0.05, liftG: 0.05, liftB: 0.05 });
 });
 
 test("curves read and write as ffmpeg's points, and stay between them", () => {

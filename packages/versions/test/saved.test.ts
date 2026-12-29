@@ -50,13 +50,20 @@ test("the same file saved at two paths is found at each, a path with a quote too
   expect(found.every((f) => f.text === json)).toBe(true);
 });
 
-test("with no git to run, nothing is found rather than a refusal (#440)", async () => {
+// It found nothing here once, as a project whose git can't read its versions can't go back to one
+// either (#440). But git can be back tomorrow, and the file would be gone (#1355). The library
+// still lists: that asks no git (`workspace-git-fails.test.ts`).
+test("with no git to run, that's said, and nothing isn't what was found (#1355)", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-saved-")));
+  dirs.push(dir);
   const spawn = spyOn(Bun, "spawn").mockImplementation(() => {
     throw new Error('Executable not found in $PATH: "git"');
   });
   try {
-    expect(await savedHolding(["/nowhere"], ["logo"])).toEqual([]);
+    await expect(savedHolding([dir], ["logo"])).rejects.toThrow("couldn't read the versions");
   } finally {
+    log.mockRestore();
     spawn.mockRestore();
   }
 });

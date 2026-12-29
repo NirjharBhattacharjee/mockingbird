@@ -38,8 +38,8 @@ export type Surfaces = {
 export const tabsAt = (wide: boolean): readonly Kind[] =>
   wide ? KINDS.filter((k) => k !== "colour") : KINDS;
 
-/** Whether the Video tab is the one the side panel shows. Its tabs are every project's, so `_project` changes nothing. */
-export const videoShows = (s: Pick<Surfaces, "panel" | "picked">, _project?: string) =>
+/** Whether the Video tab is the one the side panel shows. */
+export const videoShows = (s: Pick<Surfaces, "panel" | "picked">) =>
   s.panel && s.picked === "video";
 
 /** Picks a tab, opening the side panel if it's hidden. */

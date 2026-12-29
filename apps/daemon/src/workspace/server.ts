@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Agent, claude, gemini, opencode, scripted } from "@mockingbird/agents";
 import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
+import { clearLeftoversSoon } from "../leftovers.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { agentsView } from "./agents.ts";
 import { api } from "./api.ts";
@@ -178,6 +179,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   }
 
   const port = server.port ?? 0;
+  clearLeftoversSoon();
   return {
     url: `http://127.0.0.1:${port}/?token=${token}`,
     port,

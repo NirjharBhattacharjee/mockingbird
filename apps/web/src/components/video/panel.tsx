@@ -14,7 +14,12 @@ import { MISSING } from "./versions";
  * for a dock its timeline under it. What each version changed is the Review
  * tab's.
  */
-export function VideoPanel(props: { state: VideoState; className?: string }) {
+export function VideoPanel(props: {
+  state: VideoState;
+  /** The dock is open under it. */
+  dock?: boolean;
+  className?: string;
+}) {
   const { error, video } = props.state;
   const editor = useEditor();
   const wide = useWide();
@@ -52,8 +57,8 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
           loading && <Loading wide={wide} />
         ) : (
           <>
-            <EditorPlayer />
-            {wide ? <EditorTrouble /> : <EditorTimeline />}
+            <EditorPlayer wide={wide} />
+            {wide ? <EditorTrouble dock={props.dock} /> : <EditorTimeline />}
           </>
         )}
       </div>
@@ -61,8 +66,11 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
   );
 }
 
-function EditorPlayer() {
+function EditorPlayer(props: { wide: boolean }) {
   const e = useEditor();
+  // A play still waiting for the player when its tab goes isn't one for the next time it opens.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as the player goes.
+  useEffect(() => e?.closed, []);
   if (!e) return null;
   return (
     <Player
@@ -78,7 +86,8 @@ function EditorPlayer() {
       onSeeked={e.seeked}
       tl={e.tl}
       time={e.time}
-      hand={e.hand}
+      // The dock's rows are always open, so what's selected there is marked in the picture.
+      hand={props.wide ? { ...e.hand, open: true } : e.hand}
     />
   );
 }
@@ -100,7 +109,7 @@ export function EditorTimeline(props: { dock?: boolean; onPlay?: () => void; tro
       player={e.player}
       dock={props.dock}
       trouble={props.trouble}
-      onPlay={e.shown && (props.onPlay ?? e.play)}
+      onPlay={e.play && (props.onPlay ?? e.play)}
     />
   );
 }
@@ -114,11 +123,13 @@ function Gone(props: { dock?: boolean }) {
   );
 }
 
-/** What's wrong with the video's files, by the player where the timeline is in the dock. */
-function EditorTrouble() {
+/** What's wrong with the video's files, where no timeline says it: by the player, and on the grading pages. */
+export function EditorTrouble(props: { dock?: boolean }) {
   const e = useEditor();
-  // With no timeline at all, the dock says it: one place, so it isn't read out twice.
-  return e && e.video.timelines.length > 0 ? <Trouble video={e.video} tl={e.tl} /> : null;
+  const none = !e?.video.timelines.length;
+  // With no timeline at all, an open dock says it: one place, so it isn't read out twice.
+  if (!e || (none && props.dock)) return null;
+  return none && e.video.missing ? <Gone /> : <Trouble video={e.video} tl={e.tl} />;
 }
 
 /** The player's shape, and the timeline's where it's under it, shimmering, while the video loads. */

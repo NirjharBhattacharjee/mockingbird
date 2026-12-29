@@ -94,8 +94,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("type and padding", () => 
       expect(m.controls.length).toBeGreaterThan(4);
       for (const h of m.controls) expect(h).toBe(28);
       expect(m.row).toEqual({ wraps: false, height: 44 });
-      // Every look's name shows in full.
-      expect(m.cut.names).toBe(5);
+      // Every look's name shows in full, and None's.
+      expect(m.cut.names).toBe(6);
       expect(m.cut.clipped).toEqual([]);
     }, 30_000);
   }

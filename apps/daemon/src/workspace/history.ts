@@ -1,4 +1,4 @@
-import { lstatSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import {
   askAgain,
@@ -10,6 +10,7 @@ import {
   keeping,
   linkedFolders,
   type Takable,
+  Told,
   TooSlow,
   type Unsaved,
   unsaved,
@@ -137,6 +138,7 @@ export function histories(limit: number, said = state) {
     if (key && was?.key === key && was.disk === disk(was.value).said) return was.value;
     // What changes from here on may not be in the answer.
     const started = Date.now();
+    let whole = true;
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
       let k: Pick<History, "keeping" | "takes" | "watch"> = {
@@ -144,8 +146,13 @@ export function histories(limit: number, said = state) {
       };
       try {
         k = keeping(dir, dirty, { ...known, walked });
-      } catch {
-        // Without a project to compare with there's nothing to keep.
+      } catch (error) {
+        // git couldn't say, or be started: that isn't that there's nothing to keep (#1355).
+        const { syscall = "" } = error as NodeJS.ErrnoException;
+        const git = error instanceof Told || syscall.includes("spawn");
+        if (git && [dir, project].every((d) => d && existsSync(d))) throw error;
+        // With the thread's files gone, or no project to compare with, there's nothing to keep.
+        whole = false;
       }
       const list = walked.slice(0, listed).map(({ id, time, title }) => ({ id, time, title }));
       const more = list.length < listed ? undefined : walked.length;
@@ -170,11 +177,13 @@ export function histories(limit: number, said = state) {
       const value = read(files.length > 0, { ...main, files });
       // Kept only if git says the same again: then the agent's own engine changed nothing
       // while the answer was read, and it's of the state it's kept under. Not a refusal: what
-      // clears one, a link taken away, git doesn't say. Nor when a watched file changed
-      // while the answer was read, which what's on disk now wouldn't tell.
+      // clears one, a link taken away, git doesn't say. Nor one that couldn't be told whole, or
+      // when a watched file changed while it was read, which what's on disk now wouldn't tell.
       if (now() === key) {
         const { said: on, newest } = disk(value);
-        if (!value.keeping.refused && newest <= started) kept.set(id, { key, disk: on, value });
+        if (whole && !value.keeping.refused && newest <= started) {
+          kept.set(id, { key, disk: on, value });
+        }
         return value;
       }
     }

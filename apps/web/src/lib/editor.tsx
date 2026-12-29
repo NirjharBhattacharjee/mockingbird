@@ -15,7 +15,7 @@ import { onTimeline } from "./library";
 import { stillThere } from "./pick";
 import { useChange } from "./use-change";
 import type { VideoState } from "./use-video";
-import { type Choice, shownOf, timelineOf } from "./video";
+import { type Choice, emptied, shownOf, timelineOf } from "./video";
 
 /**
  * What the player, the timeline and the versions share: where the player
@@ -34,8 +34,10 @@ export type Editor = {
   tl?: Timeline;
   hand: Hand;
   seek: (seconds: number) => void;
-  /** Plays, or pauses what's playing. With the Video tab shut, it plays once that opens. */
-  play: () => void;
+  /** Plays, or pauses what's playing. With the Video tab shut, it plays once that opens. Missing with nothing to play. */
+  play?: () => void;
+  /** The player's tab was closed. */
+  closed: () => void;
   played: (seconds: number) => void;
   seeked: (v: HTMLVideoElement) => void;
   /** A render is ready to play; `same` when it's of the video the last one was of. */
@@ -95,9 +97,12 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   const wanted = useRef(false);
   const play = () => {
     const v = player.current;
-    if (!v) wanted.current = !!shown && !wanted.current;
+    if (!v) wanted.current = !wanted.current;
     else if (v.paused) v.play().catch(() => {});
     else v.pause();
+  };
+  const closed = () => {
+    wanted.current = false;
   };
   const played = (seconds: number) => {
     sent.current = undefined;
@@ -112,10 +117,12 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     if (past && sent.current !== undefined && sent.current > v.currentTime) return;
     played(v.currentTime);
   };
-  // Where the timeline sent the last render says nothing about another one, picked or not (#931).
+  // Where the timeline sent the last render says nothing about another one, picked or not (#931),
+  // and nor does a play that render never got to.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the render changes.
   useEffect(() => {
     sent.current = undefined;
+    wanted.current = false;
   }, [shown?.url, shown?.name]);
   // A new render of the same video opens where the last one was, so a change made there is seen
   // there, and so does one clicked on the timeline before it could play. Any other opens at its start.
@@ -200,7 +207,8 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
           tl,
           hand,
           seek,
-          play,
+          play: shown && !emptied(shown, tl) ? play : undefined,
+          closed,
           played,
           seeked,
           loaded,

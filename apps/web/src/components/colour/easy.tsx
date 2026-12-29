@@ -1,15 +1,20 @@
 import {
+  GRADE_ABOUT,
+  GRADE_DEFAULTS,
   GRADE_INPUTS,
   GRADE_RANGES,
   type Grade,
   type GradeInput,
   type GradeLook,
 } from "@mockingbird/wire";
-import { Check } from "lucide-react";
+import { Ban } from "lucide-react";
 import { round } from "@/lib/grade";
 import { useLookThumbs } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
+import { along, Dropdown } from "./choice";
 import { Lut } from "./lut";
+import { DIM, SET } from "./number";
+import { Section } from "./section";
 import { Slider } from "./slider";
 import { type Row, Sliders, TONE } from "./tone";
 
@@ -37,70 +42,12 @@ const LIGHT: readonly Row[] = [
 ];
 /** What colour: white balance, how much colour, then how deep. */
 const COLOUR: readonly Row[] = [
-  ["temperature", "Temp", "linear-gradient(90deg,#4b8bff,#d9d9d9 50%,#ffab4b)"],
-  ["tint", "Tint", "linear-gradient(90deg,#4fd36b,#d9d9d9 50%,#e05ad6)"],
-  ["saturation", "Saturation", "linear-gradient(90deg,#8a8a8a,#e8e8e8 33%,#ff5d7a 66%,#ffd24b)"],
+  ["temperature", "Temp", "linear-gradient(90deg,#4f78b8,var(--input) 50%,#c08a4e)"],
+  ["tint", "Tint", "linear-gradient(90deg,#4e9a63,var(--input) 50%,#a759a0)"],
+  ["saturation", "Saturation"],
   ...TONE.filter(([k]) => k === "vibrance"),
-  ["density", "Density", "linear-gradient(90deg,#ff5d7a,#7a1f2e)"],
+  ["density", "Density"],
 ];
-/** A page's sections side by side, as many as fit, each as wide as the others. */
-export const SECTIONS =
-  "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] content-start gap-x-6 gap-y-3";
-/** SECTIONS for Numbers, whose CDL needs 18.25rem (292 px) for its label and three fields. */
-export const WIDE_SECTIONS =
-  "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(18.25rem,1fr))] content-start gap-x-6 gap-y-3";
-const HEAD = "text-(length:--text-label) font-medium text-muted-foreground";
-
-/** A row of choices, one picked, moved through with the arrows like any radio group. */
-function Chips<T extends string>(props: {
-  label: string;
-  options: readonly T[];
-  name: (t: T) => string;
-  value: T;
-  onPick: (t: T) => void;
-  disabled?: boolean;
-}) {
-  const { options, value } = props;
-  return (
-    <div
-      role="toolbar"
-      aria-label={props.label}
-      className="flex flex-wrap gap-1"
-      onKeyDown={(e) => {
-        const by =
-          e.key === "ArrowRight" || e.key === "ArrowDown"
-            ? 1
-            : e.key === "ArrowLeft" || e.key === "ArrowUp"
-              ? -1
-              : 0;
-        if (!by) return;
-        e.preventDefault();
-        const next = options[(options.indexOf(value) + by + options.length) % options.length] as T;
-        props.onPick(next);
-        (e.currentTarget.querySelector(`[data-value="${next}"]`) as HTMLElement | null)?.focus();
-      }}
-    >
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          data-value={o}
-          aria-pressed={value === o}
-          tabIndex={value === o ? 0 : -1}
-          disabled={props.disabled}
-          onClick={() => props.onPick(o)}
-          className={cn(
-            "h-8 rounded-md border border-border px-2 text-(length:--text-secondary) font-medium text-muted-foreground transition-[background-color,color,border-color] duration-(--dur-1) hover:border-input hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-            value === o &&
-              "border-primary bg-primary text-primary-foreground hover:text-primary-foreground",
-          )}
-        >
-          {props.name(o)}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /**
  * The Basic page: light, colour and what the footage was shot in, and a
@@ -125,66 +72,77 @@ export function Easy(props: {
   };
   const rows = { g, onLive: props.onLive, onCommit: props.onCommit, disabled: props.disabled };
   return (
-    <div className={SECTIONS}>
-      <div className="grid content-start gap-1.5">
-        <h4 className={HEAD}>Light</h4>
-        <Sliders {...rows} label="Light" rows={LIGHT} />
-      </div>
-      <div className="grid content-start gap-1.5">
-        <h4 className={HEAD}>Colour</h4>
-        <Sliders {...rows} label="Colour" rows={COLOUR} />
-        <section className="grid gap-1.5">
-          <h4 className={HEAD}>Shot in</h4>
-          <Chips
+    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-3">
+      <Section name="Light">
+        <Sliders {...rows} rows={LIGHT} />
+      </Section>
+      <Section name="Colour">
+        <Sliders {...rows} rows={COLOUR} />
+        <div
+          className="flex h-8 items-center justify-between gap-2.5"
+          {...(props.disabled && { role: "group", "aria-disabled": true })}
+        >
+          <span
+            className={cn(
+              "shrink-0 text-(length:--text-secondary) text-muted-foreground",
+              props.disabled && "opacity-50",
+            )}
+            title={GRADE_ABOUT.input}
+          >
+            Shot in
+          </span>
+          <Dropdown
             label="Shot in"
-            options={GRADE_INPUTS}
-            name={(i) => INPUTS[i]}
             value={g.input}
+            set={g.input !== GRADE_DEFAULTS.input}
+            options={GRADE_INPUTS.map((i) => ({ value: i, name: INPUTS[i] }))}
             disabled={props.disabled}
-            onPick={(input) => pick({ input })}
+            onPick={(input) => pick({ input: input as GradeInput })}
           />
-        </section>
-      </div>
-      <section className="grid min-w-0 content-start gap-1.5" aria-label="Look">
-        <h4 className={HEAD}>Look</h4>
+        </div>
+      </Section>
+      <Section name="Look">
+        {/* Wide, two rows of 64 px, the height of four sliders. */}
         <div
           role="toolbar"
           aria-label="Look"
-          className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5"
+          onKeyDown={along}
+          className="grid grid-cols-[repeat(3,minmax(0,8rem))] gap-x-2 gap-y-1.5 @4xl/colour:grid-cols-3 @4xl/colour:grid-rows-[64px_64px] @4xl/colour:gap-y-0"
         >
-          {looks.map((l) => {
+          {(["", ...looks] as const).map((l) => {
             const on = g.look === l;
+            const name = l ? LOOK_NAMES[l] : "None";
             return (
               <button
                 key={l}
                 type="button"
                 aria-pressed={on}
+                tabIndex={on ? 0 : -1}
                 disabled={props.disabled}
-                title={on ? `${LOOK_NAMES[l]}: click again for no look` : LOOK_NAMES[l]}
+                title={l === "" ? "No look" : on ? `${name}: click again for no look` : name}
                 onClick={() => pick({ look: on ? "" : l })}
-                className="group grid content-start gap-1 text-left outline-none disabled:opacity-50"
+                className="group grid min-w-0 content-start gap-0.5 text-left outline-none disabled:opacity-50"
               >
                 <span
                   className={cn(
-                    "relative block aspect-video overflow-hidden rounded-md bg-(--viewer) ring-1 ring-border transition-[box-shadow,transform] duration-(--dur-2) ease-(--ease-out) group-hover:-translate-y-px group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                    on && "ring-2 ring-primary",
+                    "grid aspect-video place-items-center overflow-hidden rounded-[5px] group-hover:ring-1 group-hover:ring-input group-focus-visible:ring-2 group-focus-visible:ring-ring @4xl/colour:aspect-auto @4xl/colour:h-10",
+                    l === "" ? "bg-muted" : "bg-(--viewer)",
+                    on && "ring-2 ring-primary group-hover:ring-2 group-hover:ring-primary",
                   )}
                 >
-                  {thumbs[l] && <img src={thumbs[l]} alt="" className="size-full object-cover" />}
-                  {on && (
-                    <Check
-                      className="absolute top-1 right-1 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground"
-                      aria-hidden
-                    />
+                  {l === "" && <Ban className="size-4 text-muted-foreground" aria-hidden />}
+                  {l && thumbs[l] && (
+                    <img src={thumbs[l]} alt="" className="size-full object-cover" />
                   )}
                 </span>
                 <span
                   className={cn(
-                    "text-(length:--text-label) leading-tight",
-                    on ? "text-foreground" : "text-muted-foreground",
+                    // Into the gap beside it, which a long name takes in a wide font.
+                    "truncate text-(length:--text-label) [button:not(:nth-child(3n))>&]:-mr-1.5",
+                    on ? SET : DIM,
                   )}
                 >
-                  {LOOK_NAMES[l]}
+                  {name}
                 </span>
               </button>
             );
@@ -192,6 +150,8 @@ export function Easy(props: {
         </div>
         <Slider
           label="Mix"
+          name="Look mix"
+          about={GRADE_ABOUT.lookMix}
           range={GRADE_RANGES.lookMix}
           value={g.lookMix}
           disabled={props.disabled || g.look === ""}
@@ -205,7 +165,7 @@ export function Easy(props: {
           onCommit={props.onCommit}
           disabled={props.disabled}
         />
-      </section>
+      </Section>
     </div>
   );
 }

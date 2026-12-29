@@ -5,12 +5,13 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   utimesSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { missing } from "./clips.ts";
-import { git, must, projectId, projectOf } from "./git.ts";
+import { git, must, nothingSaved, projectId, projectOf, setting } from "./git.ts";
 import { copied, type Had, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { hidden, isLibrary, on } from "./holds.ts";
 import { copyKept } from "./kept.ts";
@@ -18,6 +19,8 @@ import { link, unlinkLibrary } from "./links.ts";
 import { copyWhole, linkTo, openOwn } from "./own.ts";
 import { nameIn, plays, slashed } from "./plays.ts";
 import { removeDir } from "./remove.ts";
+import { runSync } from "./steps.ts";
+import { unreadable } from "./told.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -158,7 +161,12 @@ export function relinkThreads(dir: string): void {
  * links, and the real path is the project's.
  */
 export function libraryFolders(dir: string): string[] {
-  const top = projectOf(dir);
+  let top: string | undefined;
+  try {
+    top = projectOf(dir);
+  } catch {
+    // A page is drawn all the same: only one that shows the project's files needs this.
+  }
   if (!top) return [];
   return ["footage", "assets"]
     .map((name) => join(top, name))
@@ -194,14 +202,31 @@ export function newThread(dir: string, name: string, home: string, from?: string
   }
   mkdirSync(dirname(path), { recursive: true });
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
-  noteAlike(path, main, from ? hadIn(from) : {});
-  // A thread's own files too big for a version come from that thread, before the project's.
-  if (from && resolve(from) !== resolve(main)) bringShown(from, path, false);
-  if (from) copyKept(from, path);
-  bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
-  linkLibrary(main, path);
-  noteHad(path, { ...missing(path, main), ...hadIn(path) }); // what it did have still counts
+  try {
+    noteAlike(path, main, from ? hadIn(from) : {});
+    // A thread's own files too big for a version come from that thread, before the project's.
+    if (from && resolve(from) !== resolve(main)) bringShown(from, path, false);
+    if (from) copyKept(from, path);
+    bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
+    linkLibrary(main, path);
+    noteHad(path, { ...missing(path, main), ...hadIn(path) }); // what it did have still counts
+  } catch (error) {
+    takeBack(main, name, path);
+    throw error;
+  }
   return path;
+}
+
+/** Takes away a thread that couldn't be made whole, just made at `path`: it's in no list, so nothing else ever would (#1355). */
+function takeBack(main: string, name: string, path: string): void {
+  try {
+    unlinkLibrary(path); // never what its links point at
+    rmSync(path, { recursive: true, force: true });
+    must(main, ["worktree", "remove", "--force", path]);
+    must(main, ["branch", "-D", name]);
+  } catch (error) {
+    console.error(`mockingbird: taking back a half-made thread: ${(error as Error).message}`);
+  }
 }
 
 /**
@@ -225,11 +250,11 @@ export async function removeThread(dir: string, name: string, folder?: string): 
       .find((x) => !x.name && real(x.dir) === real(folder));
   const t = rest.find((x) => x.name === name) ?? (lost ? { name, dir: lost.dir } : undefined);
   const mark = `branch.${name}.mockingbirdDeleting`;
-  const branch = git(dir, ["rev-parse", "-q", "--verify", `refs/heads/${name}`]).ok;
-  if (
-    !t &&
-    (main?.name === name || (branch && git(dir, ["config", "--get", mark]).out.trim() !== "true"))
-  ) {
+  const has = git(dir, ["rev-parse", "-q", "--verify", `refs/heads/${name}`]);
+  // Taken for none, its versions would stay for good once the thread is gone (#1355).
+  if (!has.ok && !has.no) throw unreadable(dir, has.err);
+  const branch = has.ok;
+  if (!t && (main?.name === name || (branch && setting(dir, mark) !== "true"))) {
     throw new Error(`No thread called ${JSON.stringify(name)}.`);
   }
   if (t) {
@@ -258,5 +283,9 @@ export async function removeThreadFolder(thread: string): Promise<void> {
   await removeDir(thread);
 }
 
-/** The latest version of the folder at `dir`, or "" before its first. */
-export const headOf = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
+/** The latest version of the folder at `dir`, or "" before its first. Throws a `Told` when git can't say (#1355). */
+export function headOf(dir: string): string {
+  const r = git(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
+  if (!r.ok && !runSync(nothingSaved(dir))) throw unreadable(dir, r.err);
+  return r.out.trim();
+}

@@ -83,7 +83,7 @@ function videoName(file: string, text: string): string | undefined {
 /**
  * The videos an older version of names the library file at `path`, in the
  * versions there are to go back to in `dir` and each of `threads`. Only a
- * remove or rename asks, so a listing never reads them.
+ * remove or rename asks, so a listing never reads them. Throws when they can't be read.
  */
 export async function olderUsersOf(dir: string, threads: string[], path: string) {
   const names = naming(dir, path);

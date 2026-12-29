@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   allText,
   buildPage,
+  dockShows,
   GIT_WORDS,
   launch,
   move,
@@ -62,6 +63,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           const seen = () => page.eval<string>("document.body.innerText");
           expect(await seen()).toContain("This video's file is damaged");
           expect(await body()).not.toContain("Nothing is on the timeline yet.");
+          /** How many times the page shows `words`: once wherever the person is, on any page of the dock or with it shut. */
+          const times = async (words: string) => (await seen()).split(words).length - 1;
+          const everywhere = async (words: string) => {
+            const found: Record<string, number> = {};
+            for (const tab of ["Timeline", "Basic"]) {
+              await dockShows(page, tab);
+              found[tab] = await times(words);
+            }
+            await page.click("", '#dock button[aria-label="Close the dock"]');
+            await page.until(`document.querySelector('#dock[data-open="false"]')`);
+            found["the dock shut"] = await times(words);
+            await dockShows(page, "Timeline");
+            return found;
+          };
+          const once = { Timeline: 1, Basic: 1, "the dock shut": 1 };
+          expect(await everywhere("This video's file is damaged")).toEqual(once);
           await sideShows(page, "Changes");
           expect(await seen()).toContain("aren't a version yet");
           await page.click("Go back to this", "#review-panel button");
@@ -105,6 +122,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             ),
           ).toBe(1);
           expect(await body()).not.toMatch(GIT_WORDS);
+
+          // The thread's own folder gone: said as plainly, wherever the person is.
+          const [own = ""] = readdirSync(join(root, "home", "threads"));
+          await move(join(root, "home", "threads", own), join(root, "gone"));
+          await page.eval("window.old = true; location.reload()");
+          const files = "This thread's files can't be found.";
+          await page.until(`!window.old && document.body.innerText.includes("${files}")`);
+          await sideShows(page, "Video");
+          expect(await everywhere(files)).toEqual(once);
         } finally {
           await chrome.close();
         }

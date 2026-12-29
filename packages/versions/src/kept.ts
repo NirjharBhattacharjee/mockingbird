@@ -2,6 +2,7 @@ import { copyFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./git.ts";
 import { gitFolder } from "./holds.ts";
+import { unreadable } from "./told.ts";
 
 /**
  * What a thread last kept (#1048), noted with its own git files: its version then, `id`, the
@@ -19,8 +20,23 @@ export type Clips = Record<string, { size?: number; at?: number; shared?: boolea
 
 const file = (top: string) => join(gitFolder(top), "mockingbird-kept.json");
 
-/** The note of the thread at `top`; none when it can't be read, or names a version the thread hasn't got. */
+/**
+ * The note of the thread at `top`; none when it can't be read, or names a version the thread hasn't
+ * got. Throws when git can't say whether it has: taken for a thread with no note, the next keep
+ * would put back what another thread has changed since (#1355).
+ */
 export function keptIn(top: string): Kept | undefined {
+  const kept = noted(top);
+  if (!kept) return;
+  const has = git(top, ["merge-base", "--is-ancestor", kept.id, "HEAD"]);
+  if (has.ok) return kept;
+  if (has.no) return;
+  // A version that isn't there at all is a complaint too, and this says that one without a word.
+  const there = git(top, ["rev-parse", "-q", "--verify", `${kept.id}^{commit}`]);
+  if (!there.no) throw unreadable(top, has.err);
+}
+
+function noted(top: string): Kept | undefined {
   try {
     const {
       id,
@@ -37,9 +53,7 @@ export function keptIn(top: string): Kept | undefined {
       typeof clips !== "object"
     )
       return;
-    return git(top, ["merge-base", "--is-ancestor", id, "HEAD"]).ok
-      ? { id, videos, clips, out, top: made }
-      : undefined;
+    return { id, videos, clips, out, top: made };
   } catch {
     return;
   }

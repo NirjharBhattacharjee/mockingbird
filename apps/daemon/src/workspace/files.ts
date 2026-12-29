@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
+import { Told } from "@mockingbird/versions";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { isHeif } from "../inspect/photo.ts";
 import { seekable } from "../inspect/stream.ts";
@@ -206,8 +207,15 @@ export function files(ctx: Context & { home: string }) {
     // change below can still name the file. The two run with no wait between; lock if that's seen.
     // Refused, never warned: each would stop working (#440), and the sentence says what to change.
     // Asked again after the wait for older versions: an edit here may have used the file in it.
-    const used =
-      (await usedBy(p.dir, threads, path as string)) ?? usedNow(p.dir, threads, path as string);
+    const inUse = await usedBy(p.dir, threads, path as string).catch((error) => {
+      if (!(error instanceof Told)) throw error;
+      // Nobody can say an older version doesn't need it, so it stays (#1355).
+      throw new Refuse(
+        409,
+        `${name} can't be ${doing} now: an older version may use it, and this project's versions can't be read. Run \`mockingbird doctor\` to see what's missing, then try again.`,
+      );
+    });
+    const used = inUse ?? usedNow(p.dir, threads, path as string);
     file(p, path); // gone during that wait, in another page or by the user's own hand: said as not there
     if (used) {
       const { users, one, many } = used;
