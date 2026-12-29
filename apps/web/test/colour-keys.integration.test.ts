@@ -74,6 +74,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
       ["Bloom spread", 0.095 / 200],
       ["Diffusion spread", 0.049 / 200],
     ] as const) {
+      await page.eval(
+        `document.querySelector('[aria-label="${name.split(" ")[0]} settings"]').click()`,
+      );
+      await page.until(`document.querySelector('[role="slider"][aria-label="${name}"]')`);
       const was = await now(page, name);
       await press(page, name, 20);
       const moved = (await now(page, name)) - was;
@@ -150,12 +154,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
     expect(Number(contrast.left)).toBeGreaterThan(1.8);
     expect(contrast.after).toBe(contrast.left);
 
-    await view(page, "Wheels");
+    await view(page, "Hex");
     const gain = `document.querySelector('[data-wheel="gain"]')`;
-    const wheel = await cancel(
-      gain,
-      `document.querySelector('input[aria-label="Gain red"]')?.value ?? ${gain}.closest("[role=slider]")?.getAttribute("aria-valuetext")`,
-    );
+    const wheel = await cancel(gain, `${gain}.getAttribute("aria-valuetext")`);
+    expect(wheel.left).not.toBe("R 1, G 1, B 1");
     expect(wheel.after).toBe(wheel.left);
 
     await view(page, "Curves");

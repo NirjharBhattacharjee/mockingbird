@@ -11,7 +11,7 @@ export const VIEWS = ["basic", "wheels", "curves", "finish", "match"] as const;
 export type View = (typeof VIEWS)[number];
 export const VIEW_NAMES: Record<View, string> = {
   basic: "Basic",
-  wheels: "Wheels",
+  wheels: "Hex",
   curves: "Curves",
   finish: "Finish",
   match: "Match",

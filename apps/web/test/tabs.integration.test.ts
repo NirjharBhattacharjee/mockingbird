@@ -163,7 +163,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     await press(page, `{ key: "l" }`);
     await page.until(`${PICKED} === "Library"`);
     // A grading page brings up the player, so Library is picked again after it.
-    await dockShows(page, "Wheels");
+    await dockShows(page, "Hex");
     await page.until(`${PICKED} === "Video"`);
     await altOnce(page, 3, "Library");
     await Bun.sleep(500); // the settings save a moment after the last change
