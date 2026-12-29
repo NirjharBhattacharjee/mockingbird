@@ -67,6 +67,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("unsaved grades", () => {
 
   test("a deleted clip's grade is hidden, and going back brings it up again", async () => {
     const page = await graded();
+    await dockShows(page, "Timeline");
     await rows(page);
     await pick(page, "Clips", "Opening line");
     await press(page, "Delete");

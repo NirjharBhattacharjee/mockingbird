@@ -18,7 +18,7 @@ const clips = (ns: number[]) =>
 /** An icon in the dock's row, no taller than the row where a finger is what presses it. */
 export const ICON = "size-7 text-muted-foreground pointer-coarse:size-9";
 /** A button with words there. */
-const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2";
+const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5";
 
 /** What the dock's row gives Save grade. */
 export type InRow = {

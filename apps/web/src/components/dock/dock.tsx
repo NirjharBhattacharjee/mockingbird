@@ -16,7 +16,7 @@ import { useNow } from "@/lib/use-now";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { SaveGrade } from "../colour/save";
-import { pageOf, type Tab, type View, ViewTabs } from "../colour/views";
+import { pageOf, type Tab, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
 import { Splitter } from "../shell/splitter";
 import { Button } from "../ui/button";
 import { EditorTimeline } from "../video/panel";
@@ -142,7 +142,12 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
       </header>
       <div ref={setAsks} className="contents" />
       {!e && props.state.error ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground">
+        <div
+          id="dock-page"
+          role="tabpanel"
+          aria-label={view === "timeline" ? "Timeline" : VIEW_NAMES[view]}
+          className="flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground"
+        >
           <p>The video couldn't be loaded.</p>
           <Button variant="outline" size="sm" onClick={props.state.reload}>
             <RotateCw /> Try again

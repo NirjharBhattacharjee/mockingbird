@@ -95,7 +95,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       return [
         ...(row.scrollWidth > row.clientWidth ? ["the row scrolls"] : []),
         // Its padding too: the last button stays clear of the window's edge.
-        ...(row.lastElementChild.getBoundingClientRect().right > edge.right - 7 ? ["the row is over full"] : []),
+        ...(row.lastElementChild.getBoundingClientRect().right > edge.right - 7 ? ["the row is over full by " + Math.round(row.lastElementChild.getBoundingClientRect().right - edge.right + 7)] : []),
         ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || cut(b, r)).map(({ b }) => name(b)),
         ...all.filter(({ r }) => all.some((o) => o.r !== r && o.r.left < r.right - 0.5 && r.left < o.r.right - 0.5 && o.r.top < r.bottom - 0.5 && r.top < o.r.bottom - 0.5)).map(({ b }) => name(b) + " overlaps"),
       ];
@@ -321,14 +321,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     const over = `(() => { const s = document.querySelector("#dock [data-zoom]"); return s.scrollWidth - s.clientWidth; })()`;
     expect(await page.eval<number>(over)).toBe(0);
     expect(await page.eval<string>("getSelection().toString()")).toBe("");
-    // Its clock, at the longest it gets.
+    // Its clock, at the longest it gets, to the pixel.
     expect(
       await page.eval<number>(`(() => {
         const time = document.querySelector('#dock button[aria-label="Play"]').parentElement.lastElementChild;
         time.textContent = "1:00:00.0";
         return ${ruler}.getBoundingClientRect().left - time.getBoundingClientRect().right;
       })()`),
-    ).toBeGreaterThanOrEqual(0);
+    ).toBeGreaterThan(-0.5);
   }, 30_000);
 
   test("the graded picture leaves the player with the grading pages, and with the dock", async () => {

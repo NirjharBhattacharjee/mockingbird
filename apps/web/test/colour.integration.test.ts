@@ -74,7 +74,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await Bun.sleep(300);
     const flat = await lit(page, "waveform");
     expect(flat).toBeGreaterThan(100);
+    const scope = (name: string) =>
+      page.click(name, "#dock-panel [role=toolbar][aria-label*=scope] button");
+    await scope("Vector");
+    await page.until(`document.querySelector('canvas[data-scope="vectorscope"]')`);
+    await Bun.sleep(300);
     expect(await lit(page, "vectorscope")).toBeGreaterThan(10);
+    await scope("Wave");
 
     // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.
     await page.click("S-Log3", "#dock-panel button");

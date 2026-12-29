@@ -66,17 +66,23 @@ export function GradingPages(props: {
   picture?: boolean;
 }) {
   const { e, s } = props;
-  if (!e) return <Empty>Grade each clip here once the video has loaded.</Empty>;
-  if (!e.video.looks) {
-    return <Empty>This copy of mockingbird can't grade yet. Update it to grade here.</Empty>;
-  }
-  if (!e.tl || !s.clip) {
-    return (
-      <Empty>
-        Once the video has clips, grade each one here: exposure, white balance, wheels and a look.
-      </Empty>
+  const empty = (why: string) => (
+    <div
+      id={props.dock && "dock-page"}
+      role="tabpanel"
+      aria-label={VIEW_NAMES[props.view]}
+      className="min-h-0 flex-1"
+    >
+      <Empty>{why}</Empty>
+    </div>
+  );
+  if (!e) return empty("Grade each clip here once the video has loaded.");
+  if (!e.video.looks)
+    return empty("This copy of mockingbird can't grade yet. Update it to grade here.");
+  if (!e.tl || !s.clip)
+    return empty(
+      "Once the video has clips, grade each one here: exposure, white balance, colour and a look.",
     );
-  }
   return <Grading {...props} e={e} tl={e.tl} clip={s.clip} looks={e.video.looks} />;
 }
 
