@@ -22,7 +22,7 @@ export const GRADE_ABOUT = {
   temperature: "warmer above 0, cooler below; luma kept",
   tint: "magenta above 0, green below; luma kept",
   rolloff:
-    "how much exposure, temperature and tint fade toward white, as a camera's own curve does: 0 not at all, 1 as most cameras'. With it, temperature and tint leave burnt white white; a lower exposure still greys it, by less. Not for a log input",
+    "how much exposure, temperature and tint fade toward white, as a camera's own curve does: 0 not at all, 1 as most cameras'. At 1, temperature and tint leave burnt white white; a lower exposure still greys it, by less. Not for a log input",
   ...trio("cdlSlope", "ASC CDL slope: out = in × slope"),
   ...trio("cdlOffset", "ASC CDL offset: added after the slope"),
   ...trio("cdlPower", "ASC CDL power: the result to this power"),
