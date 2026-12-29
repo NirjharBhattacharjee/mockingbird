@@ -124,7 +124,7 @@ function EditorTrouble() {
 /** The player's shape, and the timeline's where it's under it, shimmering, while the video loads. */
 function Loading(props: { wide: boolean }) {
   return (
-    <div aria-hidden className="grid gap-4">
+    <div aria-hidden className="grid grid-cols-1 gap-4">
       <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
       <div className="flex items-center gap-2">
         <div className="skeleton h-3 w-24 rounded-full" />
