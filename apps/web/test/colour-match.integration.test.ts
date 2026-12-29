@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { dockShows, type launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { dockShows, type launch, type Page, SETTLED, saveGrade, sideShows } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -269,7 +269,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
 
   test("the wipe's split moves with the pointer and the keys, between the graded still and the clip as shot", async () => {
     const page = await open("t2");
-    await page.click("Wipe", "#dock-panel button");
+    // The wipe is on the side panel's Colour tab, below 1024 px.
+    await page.view({ width: 1000, height: 1000, dark: true });
+    await page.click("Tabs", "header button");
+    await sideShows(page, "Colour");
+    await page.click("Wipe", "#review-panel button");
     await page.until(`document.querySelector("[data-wipe]")`);
     await page.until(
       `document.querySelector('img[data-wipe-side="before"]') && document.querySelector('img[data-wipe-side="after"]')`,

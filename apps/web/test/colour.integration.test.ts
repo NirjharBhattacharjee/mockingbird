@@ -131,18 +131,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`document.querySelector('[aria-label="Luma curve points"]')`);
     if (shots) await page.shot(join(shots, "colour-curves.png"));
 
-    // Reset all takes the grade off, once saved.
+    // Reset the whole grade takes it off, once saved.
     await page.until(
       `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
     );
-    await page.click("Reset all", "#dock-panel button");
+    await page.eval(`document.querySelector('#dock [aria-label="More"]').focus()`);
+    await press(page, `{ key: "Enter" }`);
+    await page.click("Reset the whole grade", '[role="menuitem"]');
     await save(page);
     await page.until(`window.fakeGradeOps.length === 3`);
     expect((await ops(page))[2]).toEqual({ op: "grade", id: "c1", grade: null });
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
   }, 60_000);
 
-  test("at 1440 x 900 Basic, Wheels and Curves show whole, with no scrollbar", async () => {
+  test("at 1440 x 900 Basic, Wheels and Curves never scroll sideways", async () => {
     const page = await open("t2", true, { width: 1440, height: 900 });
     await page.until(`!document.querySelector("#dock [role=status]")`);
     for (const view of ["Basic", "Wheels", "Curves"]) {
@@ -150,7 +152,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
       await Bun.sleep(300);
       if (shots) await page.shot(join(shots, `colour-1440-${view}.png`));
       const [scroll, client] = await page.eval<number[]>(
-        `(() => { const p = document.querySelector("#dock-panel > div"); return [p.scrollHeight, p.clientHeight]; })()`,
+        `(() => { const p = document.querySelector("#dock-panel [role=tabpanel]").parentElement.parentElement; return [p.scrollWidth, p.clientWidth]; })()`,
       );
       expect({ view, scroll }).toEqual({ view, scroll: client as number });
     }

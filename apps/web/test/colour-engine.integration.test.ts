@@ -167,7 +167,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
         `document.querySelector('[aria-label="Gain red"]').value === "${wheel.gainR}"`,
       );
       const thumb = await page.eval<string>(
-        `document.querySelector("#dock-panel [aria-label='Clips'] img").getAttribute("src")`,
+        `document.querySelector("#dock-panel [aria-label='Clips'] [data-bar]").style.backgroundImage`,
       );
       const thread = decodeURIComponent((thumb.match(/\/api\/threads\/([^/]+)\//) ?? [])[1] ?? "");
       const bar = await page.eval<Record<string, unknown>>(`(async () => {

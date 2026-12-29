@@ -160,7 +160,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a grade's LUT gone", () =
       // Opened without it: not that the clip has no picture, and never the path.
       await page.eval("window.old = true; location.reload()");
       await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
-      await page.until(`document.querySelector("#dock-menu")`);
+      await page.until(`document.querySelector('#dock [role="tab"][aria-selected="true"]')`);
       await says("#dock-panel", NONE);
       expect(await page.eval<string>(`${LIVE}?.dataset.lut ?? ""`)).toBe("");
 
