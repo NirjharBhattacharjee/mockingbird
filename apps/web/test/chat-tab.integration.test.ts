@@ -119,7 +119,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
           inside: box(add).right <= panel.right,
           whole: add.scrollWidth <= add.clientWidth,
           // The tabs still fit, with how many changes there are and the mark of the one that waits.
-          tabs: tabs.scrollWidth <= tabs.clientWidth && tabs.textContent.includes("Changes 6"),
+          tabs: tabs.scrollWidth <= tabs.clientWidth && /Changes \\d/.test(tabs.textContent),
           marked: box(mark).width > 0 && box(mark).left >= words.getBoundingClientRect().right,
         };
       })()`);

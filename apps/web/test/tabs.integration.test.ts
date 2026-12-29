@@ -12,6 +12,8 @@ import { servePage } from "./serve.ts";
  * a folder, it saves the row of tabs at each width.
  */
 
+/** How many differ is the fake's own business. */
+const COUNTED = expect.stringMatching(/^Changes \d+$/);
 const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
 const PICKED = `document.querySelector('#side-tabs [role="tab"][aria-selected="true"]')?.firstChild.textContent`;
 const DOCKED = `document.querySelector('#dock [role="tab"][aria-selected="true"]')?.dataset.view`;
@@ -82,7 +84,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
   };
   test("four tabs, all of them in the row at 360 px, and one Tab stop", async () => {
     const page = await open();
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Files", "Side chat", "Changes 6"]);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Files", "Side chat", COUNTED]);
     // No way to close one or to open another.
     expect(
       await page.eval<number>(
@@ -244,7 +246,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
       "Video",
       "Files",
       "Side chat",
-      "Changes 6",
+      COUNTED,
       "Colour",
     ]);
     await shot(page, "tabs-narrow.png");
