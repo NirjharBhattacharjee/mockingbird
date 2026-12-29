@@ -16,10 +16,9 @@ black and white or a bleached memory can all be right.
 ## 1. Grade the project
 
 **Quick, for a clip or two, or one take:** `color_grade {project}`, open its
-`sheets` (section 3), read its `doubts`. It fits a balance, a curve and
-film's colour to each shot. It can't tell a camera set wrong from a lamp, so
-it takes out only a little of a cast. Find one thing you know the colour of:
-if it looks right you're done, and if not, measure it (steps 3 to 5).
+`sheets` (section 3), read its `doubts`. It can't tell a camera set wrong
+from a lamp, so it takes out only a little of a cast. Find one thing you know
+the colour of: if it looks right you're done, and if not, measure it (step 3).
 
 **Anything more** takes six steps, about five to eight calls for six clips.
 
@@ -48,8 +47,7 @@ them, or you'll bend what you see to fit:
 
 - What is it: day or night, indoors or out? What's said, and what's the mood?
 - What lights it? Look for a lamp, a low sun, neon, a coloured wall or
-  leaves, in view or implied. The time it was filmed helps, though a camera's
-  clock can be wrong or in UTC.
+  leaves, in view or implied. When it was filmed helps, if the clock was right.
 - Who or what matters in it?
 
 ### Step 3: name
@@ -58,16 +56,15 @@ Pick two or three things in each place whose colour you know: a white shirt,
 paper, a plate, grey concrete. One alone misleads: a road or steel mirrors
 the sky, and a shirt in shade is lit by it.
 
-- Take things in the main light, the one the people are in, and in the middle
-  tones, luma 0.3 to 0.85. **The brightest white is the worst witness:** a
-  camera's curve takes the colour out of it. In a picture 0.9 stops too orange
-  a banner at luma 0.98 read 0.07, and a grey collar at 0.71 read 0.74.
+- Take things in the light the people are in, and in the middle tones, luma
+  0.3 to 0.85. A camera's curve takes the colour out of its brightest whites:
+  a banner at luma 0.98 read 0.07 in a picture 0.9 stops too orange.
 - Not a caption, a logo or a QR code drawn on the video: no light fell on it.
 - Name the same thing in the shot next to it, under the same `name`: the
   reply says how far apart the two are.
-- Nothing white or grey (a third of the stills we tried)? Use a neighbour
-  from the same place, or a pale thing whose colour you know, with its hex.
-- A colour that must stay exact, a brand's or a product's, is a thing too.
+- Nothing white or grey (a third of the stills we tried)? Use a neighbour in
+  the same place, or a pale thing whose colour you know, with its hex. A brand's
+  colour, which must stay exact, is a thing too.
 
 ### Step 4: measure
 
@@ -84,30 +81,42 @@ are where the thing is in that clip's still, 0 to 1 across and down. The
 square it measures is small: **look at the crops**, and send again a point
 that missed or came back with a doubt.
 
-**Where a reading and your eyes disagree, settle it.** An agent in our trials
-called a picture fine, "a blue backdrop", while the grey shirt it had just
-named read a full stop blue. Don't explain the number away: check the crop,
-measure a second thing, and the same thing in the next shot.
+**Go by the best reading, whole, and never by a number between two.** An
+agent had a collar at 0.69 and near-white things at 0.35 and 0.03, sent 0.45,
+and left half of a 0.9 stop cast in. Best first:
+
+1. The same thing in the next shot of that room, if that shot is right: the
+   difference between them.
+2. A thing in the middle tones with one colour in its square: what it reads.
+3. A thing near white: up to twice what it reads.
+
+Dark things (under 0.25) and two-colour squares don't count. Where good
+readings differ there are two lights, the camera in both: go by the smaller.
+
+**Where a reading and your eyes disagree, settle it.** An agent called a
+picture fine, "a blue backdrop", when the grey shirt it had named read a full
+stop blue. Check the crop, then measure a second thing, or the same in the
+next shot.
 
 | What you have | Most likely | Say |
 |---|---|---|
-| Things you're sure of read off the same way, and nothing there colours the light | the camera | `cast`, all of what they read |
+| Things you're sure of read off the same way, and nothing there colours the light | the camera | `cast` |
 | The same, with a lamp, a low sun, neon or a coloured wall lighting them | the light | `light: "keep"` |
-| Coloured light, but the next shot in the same room reads otherwise | the camera, in the odd one | `cast` on that one: the difference |
+| Coloured light, but the next shot in the same room reads otherwise | the camera, in the odd one | `cast` on that one |
 | It looks tinted, and the things in it read neutral | the place: sand, leaves, paint | nothing |
-| Things in one shot disagree | two lights, or a wrong name | don't average: drop the wrong name, or go by the thing in the people's light |
 | Nothing to name and no neighbour | your eyes and the engine's reading are all there is | that reading as `cast` if both see the same cast; if not, nothing, and flag it |
 
-One thing alone was off by about half a stop in our trials, and so was the
-engine's reading of the light, which as a rule shows only part of a strong
-cast. A small number from one of them (under 0.3 of orange or blue, 0.12 of
-green or magenta) isn't yet a fault.
+One thing alone, or the engine's reading of the light, can be half a stop off:
+under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
 
 **Exposure isn't read off a white thing**: white in shade is dark, and right.
-Judge it by what the shot is, its tones, its faces and its neighbours. The
-same thing in the same light in the next shot gives the difference in stops.
-A mid grey at luma 0.30 goes to 0.40 one stop up and 0.22 one stop down. What
-burnt out doesn't come back.
+The same thing in the same light in the next shot gives the difference in
+stops. With no such shot, go by what it is and its `luma`: of 79 clips as
+cameras made them, half had 0.34 to 0.50 in the middle, 0.74 to 0.91 at the
+light end, and faces at 0.34 to 0.50. A day shot or a lit room well under all
+three was made too dark; one over them, with a lot burnt, too bright. A stop
+multiplies luma by about 1.33. Send all the stops it takes: by eye, agents
+put back half. What burnt out doesn't come back.
 
 ### Step 5: decide
 
@@ -122,14 +131,14 @@ One call for all the places, saved as one edit:
 ] }
 ```
 
-- **Every clip you want graded goes in a place**, a lone one in its own: a
-  clip in none isn't touched. One that's right needs nothing said.
-- **Give the whole reading, from the camera's picture**, not from the picture
-  as it stands now. Agents who had seen the number tended to take out half,
-  and `cast` takes out what you say and no more. The film's own warmth goes on
-  top, 0.06 of orange in `natural` and 0.3 in `warm`: that isn't a miss.
+- **Every clip goes in a place, the right ones too**, with nothing else said.
+  One left out stays as it came and stands out beside the rest.
+- **Say what the camera's picture reads.** `cast` takes out that and no more,
+  and a new one replaces the last. The film's own warmth goes on top, about
+  0.1 of orange in `natural` and 0.3 in `warm`: that isn't a miss.
 - Open the `sheets`, and read `doubts` and `apart`, the clips that read
-  unlike the first of their place. If one missed, send its place again.
+  unlike the first of their place. If one is still tinted, or still darker
+  than its neighbours, send its place again.
 
 ### Step 6: a fresh check
 
@@ -159,17 +168,15 @@ Each goes in a place or beside `clips`, but `white` only beside `clips`.
 | One white or grey spot you're sure of | `white: {x, y}`, a point in the sheet's picture | reads the light off it and takes all of it out |
 | A cast, and no reading to give | `light: "white"` | takes out most of what the engine reads. Not with a blue sky in view: it takes much of the blue |
 | People in shade in front of something bright | `relight: 1` to `1.5` | a soft window of light that follows their faces. Not for dark skin in good light: that's right as it is. None on a clip with camera moves, `reverse` or `freeze` |
-| Right, but too much | `strength: 0.6` to `0.8` | goes back toward the camera's picture |
-| Night that came out as day | `strength: 0.5`, or `film: "moody"` | keeps it dark |
+| Right, but too much, or a night that came out as day | `strength: 0.5` to `0.8`; for the night, `film: "moody"` too | goes back toward the camera's picture |
 
 A clip remembers what you said of its light, its `film` and its `strength`,
 and later calls hold to it. `light: "auto"` forgets a `white` or a `keep`, and
 leaves a `cast` as it is: only `cast: {}` takes that off.
 
-`left_alone` lists what wasn't graded, and why, such as a screen, a drawing or
-a grade somebody made by hand. `clips` grades one anyway; `places` never does.
-Dashboards and colourful title pages can pass for footage and get graded: put
-their colours back with `edit`'s `set`.
+`left_alone` lists what wasn't graded, and why: a screen, a drawing, a grade
+somebody made. `clips` grades one anyway, `places` never does. A dashboard can
+pass for footage: put its colours back with `edit`'s `set`.
 
 `film` picks which finished films it aims at. `film: "all"` draws the four
 side by side and saves nothing, to show the user when the look isn't settled:
@@ -224,15 +231,12 @@ in the colour tab too. `effects` lists every setting and its range. `edit`'s
   `polygon` or the `subject`) changes one part of the picture. `feather`
   softens its edge and `path` moves it (`track` gives one).
 - **One colour.** `warp: "c83c2e>b8402f"` moves the colours near the first to
-  the second. On skin, a hue curve leaves an edge round the face; a warp
-  doesn't.
-- **Other apps.** `color_lut` `import` reads a colourist's CDL (`.cdl`, `.cc`,
-  `.ccc`, an EDL) as `cdl*` settings, `export` writes a grade as a `.cube` or a
-  CDL, and `hald` makes an image to grade elsewhere and `import` back.
+  the second, with no edge round a face as a hue curve leaves.
+- **Other apps.** `color_lut` reads a colourist's CDL or `.cube`, writes a
+  grade as one, and with `hald` makes an image to grade elsewhere.
 
-A second `color_grade` that names the clip keeps its input, exposure,
-temperature, tint and finishing (`cast` and `exposure` replace theirs) and
-fits the rest again, so other changes by hand are lost.
+A later `color_grade` of the clip keeps its input, exposure, temperature, tint
+and finishing, and fits the rest again: other changes by hand are lost.
 
 ## 5. Log and HDR footage
 
@@ -246,41 +250,37 @@ phone's HDR is brought to SDR first, so grade the picture you're shown.
 ## 6. Across the cuts
 
 Read the strip in order. A shot that stands out moves toward the others, not
-the others toward it. Name one thing that's in both, and `color_read` says how
-much warmer, greener or darker it is: that's the `cast` and `exposure` to
-give the odd one, on top of any the others have. If it still doesn't sit, use
-section 7 with a rendered moment of the good shot as the `reference` and
-`contentTolerance` 0.8. A cut to a different picture on purpose (a screen,
-b-roll, a card) keeps its own look.
+they toward it: by the difference in a thing that's in both (step 4), on top
+of any `cast` and `exposure` they have. If it still doesn't sit, use section 7
+with a rendered moment of a good shot as the `reference` and `contentTolerance`
+0.8. A cut to a different picture on purpose, such as a screen, keeps its look.
 
 ## 7. Match a reference
 
-The user gives a frame or a video with the look they want. Only measure it;
-never copy its footage.
+The user gives a frame or a video with the look they want. Only measure it,
+never copy its footage, and pick the stretch that has the look, without titles
+and black: the reference's `from` and `to`.
 
-1. **Pick the stretch** that has the look, with `scenes` and `frames`, without
-   titles, credits and black: the reference's `from` and `to`.
-2. **Match.** `color_match {reference, clip, base}` with `base` the clip's
+1. **Match.** `color_match {reference, clip, base}` with `base` the clip's
    grade now. The reply's `effect` is the whole new `grade`, not yet saved.
-3. **Read the reply.** `before` and `after` start with the distance in JNDs,
-   which compares two tries on one clip and isn't a mark to reach. `residual`
-   over about 3 means much of the look is in a LUT the person can't tune. Look
-   at whatever has a low `confidence`. If `checks` has `folds` over 0 or
+2. **Read the reply.** `before` and `after` start with the distance in JNDs, to
+   compare two tries on one clip. `residual` over about 3 means much of the look
+   is in a LUT the person can't tune. If `checks` has `folds` over 0 or
    `monotone: false`, raise `smoothness`. "Tone not matched" in `notes` means
    one is log and the other isn't, so set `input`.
-4. **Look** at a frame of the result beside the reference before you save. A
+3. **Look** at a frame of the result beside the reference before you save. A
    lower distance never makes up for a picture that looks wrong.
-5. **Adjust.** `contentTolerance` up when the reference shows other things
+4. **Adjust.** `contentTolerance` up when the reference shows other things
    than the clip, `skinLock` down for a face that mustn't drift, `strength`
    0.6 to 0.8 when it's too much, `mode: exact` for one LUT and no settings.
-6. **Save** with `edit`'s `set`, then match the other shots to this one.
+5. **Save** with `edit`'s `set`, then match the other shots to this one.
 
 ## 8. Looks, LUTs and finishing
 
 The free looks (`clean`, `punchy`, `warm-film`, `teal-orange`, `faded`) know
 nothing about the picture: over a graded scene they're a tint, and `lookMix`
-says how much. A LUT of the user's own comes in with `color_lut` `import`,
-then `lut` and `lutMix`. Both run after the correction.
+says how much. A LUT of the user's own comes in with `color_lut`, then `lut`
+and `lutMix`. Both run after the correction.
 
 The texture of film goes on last. Starting points, not measured, and none of
 it on a screen or slides: `grain` 0.1 to 0.3; `halation` 0.2 to 0.4 and
@@ -290,8 +290,8 @@ soften skin; `sharpen` 0.3 to 0.6 on a soft webcam.
 ## 9. Render and check
 
 Render, then full-size `frames` of every scene, and `scopes` over each clip's
-span. Finished shots of Tears of Steel, day and night, sit between these (5th
-to 95th percentile of 85). They're where to look twice, not targets:
+span. Of 85 finished shots of Tears of Steel, day and night, nine in ten sit
+between these. They're where to look twice, not targets:
 
 | Number | Finished film | Read it as |
 |---|---|---|
