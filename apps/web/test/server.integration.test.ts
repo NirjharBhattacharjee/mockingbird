@@ -11,6 +11,7 @@ import {
   openIn,
   type Page,
   removeDir,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 
@@ -94,6 +95,7 @@ async function byHand(page: Page) {
   const clip = q('[data-row="Clips"] button');
   await page.until(clip);
   expect(await page.eval<string>(`${clip}.getAttribute("aria-label")`)).toEndWith("0:00 to 0:04");
+  await startChanges(page);
   const before = await page.eval<number>(saved);
   await page.click("All rows", "#review-panel button");
   await page.eval(`${clip}.click()`);

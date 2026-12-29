@@ -45,6 +45,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
 
   const open = async (hash = "#t2", size = { width: 1440, height: 900 }) => {
     const page = await chrome.open("about:blank");
+    // Nothing kept from the test before, such as the Files tab: the pages share one storage.
+    await page.first("localStorage.clear()");
     await page.view(size);
     await page.goto(`http://127.0.0.1:${server.port}/?fake${hash}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
@@ -149,7 +151,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
       `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
     );
     await page.click("Add from the library", "#dock button");
-    const lib = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+    const lib = `document.querySelector("#side-library")`;
     const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
     await page.until(add);
     await page.eval(`${add}.click()`);

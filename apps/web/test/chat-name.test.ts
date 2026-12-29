@@ -19,10 +19,6 @@ test("side chats with no message yet are numbered oldest first; a named one keep
   const b = chat("b", "New thread", 3);
   const c = chat("c", "What next?", 2);
   const all = [b, c, a];
-  expect([a, b, c].map((t) => chatName(t, all))).toEqual([
-    "Side chat",
-    "Side chat 2",
-    "What next?",
-  ]);
-  expect(chatName(undefined, all)).toBe("Side chat");
+  expect([a, b, c].map((t) => chatName(t, all))).toEqual(["New chat", "New chat 2", "What next?"]);
+  expect(chatName(undefined, all)).toBe("New chat");
 });

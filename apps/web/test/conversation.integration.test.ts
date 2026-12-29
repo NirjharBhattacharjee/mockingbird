@@ -190,17 +190,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
           for (const name of names) if (!(await reachable(name))) hidden.push(name);
         };
         await page.click("Tabs", "header button");
-        await page.click("Review", "#side-tabs button");
+        await page.click("Changes", "#side-tabs button");
         await page.until(`document.body.innerText.includes("What changed")`);
-        await check(
-          "Conversation",
-          "Tabs",
-          "Video",
-          "Review",
-          "What changed",
-          "History",
-          "Dismiss",
-        );
+        await check("Conversation", "Tabs", "Video", "Files", "What changed", "History", "Dismiss");
         if (role === "alert") await shot(page, `3-notice-${width}`);
         await page.click("Conversation", "header button");
         const end = `document.querySelector("main textarea").closest("form, div:has(button)").getBoundingClientRect().bottom`;

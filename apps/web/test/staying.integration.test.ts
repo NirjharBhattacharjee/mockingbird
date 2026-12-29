@@ -17,6 +17,7 @@ import {
   launch,
   type Page,
   removeDir,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 
@@ -92,6 +93,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const page = await chrome.open(`${s.url}#${id}`);
       await page.until(`document.documentElement.dataset.ready === "true"`);
       await page.click("Tabs", "header button");
+      await startChanges(page);
       await page.until(`${versionsIn(`document.querySelector("#review-panel")`)} > 0`);
       return page;
     };
@@ -110,7 +112,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.click("Delete", '[role="menuitem"]');
     };
 
-    test("both dialogs name the files with their sizes, keep and delete still work, and Review names the other video", async () => {
+    test("both dialogs name the files with their sizes, keep and delete still work, and Changes names the other video", async () => {
       const [one, two] = made as [(typeof made)[0], (typeof made)[0]];
       await says(one.dir, "Intro", "Warm");
       // A page in a folder no version holds a file of, and seven files too big for one.
@@ -146,17 +148,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await says(one.dir, "Teaser", "Soon");
       saveVersion(one.dir);
       await page.eval("window.old = true; location.reload()");
+      await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+      await startChanges(page);
       await page.until(
-        `!window.old && document.querySelector("#review-panel")?.innerText.includes("another edit of Intro")`,
+        `${allText('document.querySelector("#review-panel")')}.includes("another edit of Intro")`,
       );
-      const review = await page.eval<string>(`document.querySelector("#review-panel").innerText`);
+      const review = await page.eval<string>(allText('document.querySelector("#review-panel")'));
       expect(review).toContain(
         "The project has another edit of Intro, so keeping leaves that as it is.",
       );
       expect(review).not.toContain("replaces it");
       expect(review).not.toMatch(GIT_WORDS);
       await page.click("Tabs", "header button");
-      await page.click("Review", '#review-panel [role="tab"]');
+      await page.click("Changes", '#review-panel [role="tab"]');
       await shot(page, "review");
 
       await deleting(page, "Warm opening");

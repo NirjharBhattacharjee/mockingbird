@@ -53,8 +53,26 @@ test("a dock's tab saved by the version before the tabs (#663) is what the dock 
   const saved: Record<string, unknown> = { "layout.tab": "timeline", "layout.dock": true };
   const l = savedLayout((n) => saved[n]);
   expect(l.docked).toBe("timeline");
-  expect(l.tabs).toEqual(INITIAL.tabs);
-  // Tabs saved since win over it.
-  saved["layout.tabs"] = [{ kind: "library", id: "library" }];
-  expect(savedLayout((n) => saved[n]).tabs).toEqual([{ kind: "library", id: "library" }]);
+  expect(l.picked).toBe("video");
+});
+
+test("tabs saved while they could be opened and closed are read, and never written again", async () => {
+  let held: Record<string, unknown> = {
+    "layout.tabs": [{ kind: "chat", id: "c1", project: "p1" }],
+    "layout.picked": "c1",
+  };
+  const was = structuredClone(held["layout.tabs"]);
+  await loadPrefs({
+    prefs: async () => structuredClone(held),
+    mergePrefs: async (p) => {
+      held = { ...held, ...structuredClone(p) };
+      return structuredClone(held);
+    },
+  });
+  const l = savedLayout();
+  expect([l.picked, l.chats]).toEqual(["chat", { p1: "c1" }]);
+  saveLayout(l, { ...l, picked: "library" });
+  await later(SAVE_AFTER + 50);
+  // A window with the older page still has its own list, and an id it can look for in it.
+  expect(held).toEqual({ "layout.tabs": was, "layout.picked": "library" });
 });

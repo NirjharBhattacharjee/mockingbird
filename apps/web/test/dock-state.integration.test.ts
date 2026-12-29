@@ -6,7 +6,7 @@ import { servePage } from "./serve.ts";
 /**
  * What the dock remembers and when it lets go, in the pinned headless Chrome
  * on the in-page fake server: a zoom is one thread's and one video's, a play
- * that never started isn't kept for later, the question about keeping an
+ * left before it started isn't kept for later, the question about keeping an
  * edit stays open while it's read, and what's selected is marked in the
  * picture whatever the window's width was when it was.
  */
@@ -70,27 +70,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("what the dock remembers",
     await two.close();
   }, 30_000);
 
-  test("a play the player never got to isn't kept for the next time the Video tab opens", async () => {
+  test("a play left before it starts isn't kept for the next time the Video tab opens", async () => {
     const page = await open();
-    await page.until(`document.querySelector("#review-panel video")?.readyState >= 1`);
-    await page.eval(
-      `window.plays = 0; HTMLMediaElement.prototype.play = () => { window.plays++; return Promise.resolve(); }; 0`,
-    );
-    const shut = `document.querySelector('#side-tabs [aria-label="Close Video"]').click()`;
-    await page.eval(shut);
-    await page.until(`!document.querySelector("video")`);
-    // Play opens the tab, which is closed again before the video can load.
+    const v = `document.querySelector("#review-panel video")`;
+    await page.until(`${v}?.readyState >= 1`);
+    await page.eval(`${v}.muted = ${v}.loop = true`);
+    await sideShows(page, "Files");
+    // Play brings up the Video tab, which is left again before a frame of it is drawn.
     await page.eval(`(async () => {
+      const tab = (k) => document.querySelector("#side-tab-" + k);
       document.querySelector('#dock button[aria-label="Play"]').click();
-      while (!document.querySelector("video")) await Promise.resolve();
-      ${shut};
+      while (tab("video").ariaSelected !== "true") await Promise.resolve();
+      tab("library").click();
+      while (tab("library").ariaSelected !== "true") await Promise.resolve();
     })()`);
-    await page.until(`!document.querySelector("video")`);
-    expect(await page.eval<number>("window.plays")).toBe(0);
+    await page.until(`${v}.paused`);
     await sideShows(page, "Video");
-    await page.until(`document.querySelector("#review-panel video")?.readyState >= 1`);
     await Bun.sleep(200);
-    expect(await page.eval<number>("window.plays")).toBe(0);
+    expect(await page.eval<boolean>(`${v}.paused`)).toBe(true);
     await page.close();
   }, 30_000);
 

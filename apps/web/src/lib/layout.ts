@@ -9,7 +9,7 @@ import {
 } from "react";
 import { overlayOpen } from "./keys";
 import { getPref, setPref } from "./prefs";
-import { type Surfaces, surface, surfacesOf, toggleDock } from "./surfaces";
+import { type Kind, type Surfaces, surfacesOf, toggleDock } from "./surfaces";
 
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
@@ -65,8 +65,8 @@ export const INITIAL: Layout = {
   panel: true,
   big: false,
   dock: true,
-  tabs: [surface("video"), surface("review")],
   picked: "video",
+  chats: {},
   docked: "timeline",
   dockHeight: undefined,
 };
@@ -98,13 +98,15 @@ export function layoutOf(saved: unknown): Layout {
  * field it changed and can't write its old copy of another over a second window's. An earlier
  * version saved all of it as one `layout` object, which is read still, under the fields. That
  * object always held a dock height, 320 px when it was never dragged, so 320 there isn't a drag.
- * Before the tabs (#663) the dock's tab was `tab`, which is read until there are tabs saved.
+ * `tabs` and `tab` are older pages' and only read: `surfacesOf` says what they were.
  */
 export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   const old = get("layout");
   const legacy = { ...(old && typeof old === "object" ? old : {}) } as Record<string, unknown>;
   if (legacy.dockHeight === 320) delete legacy.dockHeight;
-  const fields = [...Object.keys(INITIAL), "tab"].map((k) => [k, get(`layout.${k}`)] as const);
+  const fields = [...Object.keys(INITIAL), "tabs", "tab"].map(
+    (k) => [k, get(`layout.${k}`)] as const,
+  );
   return layoutOf({
     ...legacy,
     ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
@@ -121,12 +123,13 @@ export function saveLayout(was: Layout, next: Layout): void {
 /** The page's panel sizes and what's open, kept between visits. */
 export function useLayout() {
   const [layout, setLayout] = useState(savedLayout);
-  // What an older dock showed goes back to the side panel once: read again next time, it would
-  // bring back a tab closed since.
+  // What an older dock showed goes to the side panel once: read again next time, it would pick
+  // Video over a tab picked since.
   const first = useRef(layout);
   useEffect(() => {
     if (typeof getPref("layout.docked") !== "object") return;
-    for (const k of ["tabs", "picked", "docked"] as const) setPref(`layout.${k}`, first.current[k]);
+    for (const k of ["picked", "chats", "docked"] as const)
+      setPref(`layout.${k}`, first.current[k]);
   }, []);
   const set = useCallback((to: Partial<Layout> | ((l: Layout) => Partial<Layout>)) => {
     setLayout((l) => {
@@ -154,7 +157,7 @@ export function useWide(): boolean {
 /**
  * Cmd+B (Ctrl+B off a Mac) folds the list to a rail and Cmd+J opens or shuts
  * the dock. Below 1024 px the page has neither, so the keys do nothing
- * there, nor while a dialog or a menu is open. Alt+1 to 9, which pick a side
+ * there, nor while a dialog or a menu is open. Alt+1 to 4, which pick a side
  * panel tab, are the side panel's (`components/shell/side-panel.tsx`).
  */
 export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
@@ -192,6 +195,10 @@ export function useRefocus(state: unknown, find: () => HTMLElement | null) {
     if (had.current && document.activeElement === document.body) find()?.focus();
   }, [state, find]);
 }
+
+/** Moves the keyboard to a side panel tab, after a menu or the list shutting has moved it back. */
+export const focusTab = (k: Kind) =>
+  requestAnimationFrame(() => setTimeout(() => document.getElementById(`side-tab-${k}`)?.focus()));
 
 /**
  * Marks `el` with `data-folding` for as long as it takes to fold or unfold

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildPage, launch, removeDir, sideShows, versionsIn } from "./browser.ts";
+import { buildPage, launch, removeDir, sideShows, startChanges, versionsIn } from "./browser.ts";
 
 /**
  * What Review says of a frame of the video that's slow to make, or that ran out of time, and that
@@ -86,7 +86,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a slow still (integration
       }
       await page.eval("window.old = true; location.reload()");
       const panel = `document.querySelector('#review-panel')`;
-      await page.until(`!window.old && ${versionsIn(panel)} > 4`);
+      await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+      await startChanges(page);
+      await page.until(`${versionsIn(panel)} > 4`);
       // The page's half minute before it asks again goes by in a second.
       await page.eval(`(() => {
         const { setTimeout } = window;
@@ -96,7 +98,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a slow still (integration
           return setTimeout(() => { f(); window.waits++; }, 1000);
         };
       })()`);
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await page.click("History", "#review-panel button");
       const row = (word: string) =>
         `[...document.querySelectorAll('#review-panel [aria-label="History"] > li')].find((li) => li.innerText.includes('"${word}"'))`;

@@ -163,7 +163,7 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           {e ? (
-            <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout, e.thread.project)} />
+            <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout)} />
           ) : (
             <div aria-hidden className="skeleton mx-4 mt-9 ml-22 h-11 rounded-md" />
           )}

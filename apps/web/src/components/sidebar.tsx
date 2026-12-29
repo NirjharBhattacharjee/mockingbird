@@ -29,7 +29,7 @@ const FOLDER =
 
 /**
  * The list of threads, every project's in one (thread-list.tsx). Side chats are
- * tabs in the side panel (#664). `rail` folds it to a 48 px column of buttons at 1024 px and wider;
+ * in the side panel's Side chat tab (#664). `rail` folds it to a 48 px column of buttons at 1024 px and wider;
  * `onRail` folds and unfolds it.
  */
 export function Sidebar({

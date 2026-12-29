@@ -150,7 +150,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a file or a folder gone",
       await page.until(`!document.querySelector("[data-gone]") && !(${refused})`);
 
       // The whole folder moved: Review doesn't say there never was a version.
-      await sideShows(page, "Review");
+      await sideShows(page, "Changes");
       await history(page);
       await page.until(`/[1-9] versions?/.test(document.querySelector("#review-panel").innerText)`);
       await move(project, `${project} moved`);

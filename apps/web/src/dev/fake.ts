@@ -188,6 +188,10 @@ export function fake(
       emit({ type: "state", state: snapshot() });
     },
     newThread: async (project, t) => {
+      // A browser test sets window.holdThread to keep a new thread or side chat from being made.
+      while ((globalThis as { holdThread?: boolean }).holdThread) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
       const id = `thread-${++ids}`;
       // As the server does, with no agent named a conversation starts as the last one used
       // did, in this project and else anywhere, while that agent is installed (#413).
@@ -255,6 +259,11 @@ export function fake(
             ? s.text.slice(0, 48)
             : find(id).title,
       });
+      if (s.text === "Ask me") {
+        // A turn that stops to ask, for a test to look at a thread or a side chat that waits.
+        add(id, { kind: "question", title: "Go ahead with it?", tool: "render", input: {} });
+        return change(id, { waiting: true });
+      }
       reply(
         id,
         `On it. Here's my plan for **${s.text}**:\n\n1. Watch the footage\n2. Make the edit\n3. Show you the result`,

@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch, newThreadIn, type Page, versionsIn } from "./browser.ts";
+import {
+  allText,
+  GIT_WORDS,
+  type launch,
+  newThreadIn,
+  type Page,
+  startChanges,
+  versionsIn,
+} from "./browser.ts";
 import {
   BAR,
   bar,
@@ -283,6 +291,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await rows(page);
     await pick(page, "Clips", "Why Lisbon");
     await fill(page, "Ends at", "45");
+    await startChanges(page);
     await page.until(`${versionsIn(PANEL)} === ${start + 2}`, 15_000);
     await Bun.sleep(300);
     // Sent at once, the first would have landed last, and the clip would end at 50.
@@ -492,20 +501,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
     await page.click("Add from the library", "#dock button");
-    const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    const add = `document.querySelector('#side-library button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(add);
     await shot(page, "add-library");
     // A large recording takes a while to read, and the library says it's being added (#1233).
     await page.eval(`window.slowFake = 2000; ${add}.click()`);
     await page.until(`${add}.innerText === "Adding"`);
-    expect(
-      await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`),
-    ).toContain(
+    expect(await page.eval<string>(`document.querySelector("#side-library").innerText`)).toContain(
       "Adding tram on the hill.mp4 to the timeline. A large recording can take a minute.",
     );
     await shot(page, "add-waiting");
     await page.eval("delete window.slowFake");
-    await page.until(`!document.querySelector('[role="dialog"]')`);
     await page.until(q('[data-row="Clips"] button'));
     expect(await clips(page)).toEqual(["tram on the hill.mp4"]);
     expect(await versions(page)).toBe(1);

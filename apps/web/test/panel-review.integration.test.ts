@@ -53,8 +53,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
     // Nothing kept from the test before: the pages share one browser's storage.
     await page.eval("localStorage.clear(); window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
+    await sideShows(page, "Changes");
     await page.until(`document.querySelector('#review-panel [aria-label="What changed"] > li')`);
-    await sideShows(page, "Review");
     // The chips are History's (#666).
     await page.click("History", "#review-panel button");
     return page;

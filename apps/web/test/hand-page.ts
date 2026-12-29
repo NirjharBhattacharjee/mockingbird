@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { allText, type Page, versionsIn } from "./browser.ts";
+import { allText, type Page, startChanges, versionsIn } from "./browser.ts";
 
 /**
  * The video's parts, as the page's browser tests of changes by hand find and
@@ -20,7 +20,10 @@ export const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 export const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
 export const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 export const panelText = (page: Page) => page.eval<string>(allText(PANEL));
-export const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
+export const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 /** The clips' names, in the order they play. */
 export const clips = (page: Page) =>
   page.eval<string[]>(
@@ -68,11 +71,13 @@ export async function fill(page: Page, name: string, value: string) {
 export const saved = (page: Page, before: number) =>
   page.until(`${versionsIn(PANEL)} === ${before + 1}`);
 
-/** Shows the Review tab's History (#666), whether or not the tab is the one in sight. */
-export const history = (page: Page) =>
-  page.eval(
+/** Shows the Changes tab's History (#666), whether or not the tab is the one in sight. */
+export const history = async (page: Page) => {
+  await startChanges(page);
+  await page.eval(
     `[...document.querySelectorAll("#review-panel button")].find((b) => b.textContent === "History").click()`,
   );
+};
 
 /** Opens the conversation called `title` from the sidebar. */
 export const go = (page: Page, title: string) =>

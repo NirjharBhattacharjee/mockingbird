@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type launch, type Page, versionsIn } from "./browser.ts";
+import { type launch, type Page, startChanges, versionsIn } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -15,7 +15,10 @@ import { servePage } from "./serve.ts";
 /** The side panel and the dock, whose timeline this is. */
 const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
-const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
+const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 const clips = (page: Page) =>
   page.eval<string[]>(
     `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`,

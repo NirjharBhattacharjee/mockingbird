@@ -11,7 +11,7 @@ import {
   move,
   removeDir,
   sideShows,
-  versionsIn,
+  startChanges,
 } from "./browser.ts";
 
 /**
@@ -48,9 +48,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.click("New project");
           await page.type('[role="dialog"] input', "Gone film");
           await page.click("Create", '[role="dialog"] button');
-          await page.until(
-            `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
-          );
+          await startChanges(page);
 
           // A damaged project file: the timeline says so, and the newest version can be gone back to.
           const [file] = new Bun.Glob("**/videos/*/project.json").scanSync(
@@ -61,7 +59,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.until(
             `!window.old && ${allText("document.body")}.includes("This video's file is damaged")`,
           );
-          // Each said where a person sees it: the timeline on the Video tab, the versions on Review.
+          // Each said where a person sees it: the timeline on the Video tab, the versions on Changes.
           const seen = () => page.eval<string>("document.body.innerText");
           expect(await seen()).toContain("This video's file is damaged");
           expect(await body()).not.toContain("Nothing is on the timeline yet.");
@@ -81,7 +79,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           };
           const once = { Timeline: 1, Basic: 1, "the dock shut": 1 };
           expect(await everywhere("This video's file is damaged")).toEqual(once);
-          await sideShows(page, "Review");
+          await sideShows(page, "Changes");
           expect(await seen()).toContain("aren't a version yet");
           await page.click("Go back to this", "#review-panel button");
           await page.click("Go back", '[role="dialog"] button:not([aria-label])');
