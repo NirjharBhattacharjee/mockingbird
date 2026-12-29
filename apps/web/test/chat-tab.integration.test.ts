@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type launch, openIn, type Page, pickIn, sideShows } from "./browser.ts";
-import { CHAT, MENU, NEW, openMenu } from "./chat-page.ts";
+import { CHAT, MENU, NEW, newChat, openMenu } from "./chat-page.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -44,8 +44,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
   };
   /** A new chat with a message sent in it, which names it, and its answer in. */
   const chat = async (page: Page, text: string) => {
-    await page.click("New chat", NEW);
-    await page.until(`${CHAT}?.startsWith("New chat") && ${TAB}.querySelector("#side-message")`);
+    await newChat(page);
     await page.type("#side-message", text);
     await page.click("Send", "#side-chat section button");
     await page.until(`${CHAT} === ${JSON.stringify(text.slice(0, 48))}`);
@@ -213,7 +212,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
     const page = await open(390);
     await chat(page, "Ask me");
     await page.eval(`location.hash = "t4"`);
-    await page.until(openIn("Podcast episode 12"));
+    await page.until(`${TAB}?.innerText.includes("No side chats yet")`);
     await page.click("Conversation", "header button");
     await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
     const row = `document.querySelector('#sidebar [data-side-chat="p1"] button')`;

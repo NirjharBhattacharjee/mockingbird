@@ -49,12 +49,16 @@ export function ChatTab(props: { project: Project; layout: Layout; set: SetLayou
   // it goes when the dialog shuts.
   const next = useRef<Thread>(undefined);
   // The chat that had the keyboard was deleted, here or in another window: it goes to the row's
-  // first button, the menu or, with no chat left, New chat. The server may say it's gone before
-  // the dialog that deleted it shuts, so that counts too.
-  useRefocus(
-    `${id} ${!!doomed}`,
-    useCallback(() => row.current?.querySelector("button") ?? null, []),
-  );
+  // first button, the menu or, with no chat left, New chat.
+  const first = useCallback(() => row.current?.querySelector("button") ?? null, []);
+  useRefocus(id, first);
+  // The same once the dialog has shut, when the server took the menu's button away before it did.
+  useEffect(() => {
+    if (!doomed) return;
+    return () => {
+      setTimeout(() => document.activeElement === document.body && first()?.focus());
+    };
+  }, [doomed, first]);
   const staying = useStaying(doomed?.id, "delete");
   const agent = (t: Thread) => w.state.agents.find((a) => a.id === t.agent)?.name ?? t.agent;
 

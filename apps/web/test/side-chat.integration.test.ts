@@ -13,7 +13,7 @@ import {
   removeDir,
   sideShows,
 } from "./browser.ts";
-import { CHAT, MENU, NEW, openMenu } from "./chat-page.ts";
+import { CHAT, MENU, NEW, newChat, openMenu } from "./chat-page.ts";
 
 /**
  * Side chats (#540, #664) against the real workspace server and the scripted
@@ -72,8 +72,7 @@ const shot = async (page: Page, name: string) => {
 async function chat(page: Page, text: string) {
   await page.until(LOADED);
   await sideShows(page, "Side chat");
-  await page.click("New chat", NEW);
-  await page.until(`${CHAT}?.startsWith("New chat") && ${PANEL}?.querySelector("#side-message")`);
+  await newChat(page);
   await page.type("#side-chat #side-message", text);
   await page.click("Send", "#side-chat section button");
   await page.until(`${CHAT} === ${JSON.stringify(text)}`);
@@ -156,9 +155,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       // The engine restarts on the same home: both chats are there with what they said.
       // Which one shows is saved to the engine a moment after it changes.
       const ask = (await state()).find((t) => t.title === "Ask me")?.id ?? "";
-      await page.until(
-        `(async () => JSON.stringify((await (await fetch("/api/prefs")).json())["layout.chats"] ?? {}).includes("${ask}"))()`,
-      );
+      const kept = `(async () => JSON.stringify((await (await fetch("/api/prefs")).json())["layout.chats"] ?? {}).includes("${ask}"))()`;
+      for (let i = 0; i < 50 && !(await page.eval<boolean>(kept)); i++) await Bun.sleep(100);
+      expect(await page.eval<boolean>(kept)).toBe(true);
       await server.stop();
       server = await serve(home);
       await page.goto(server.url);

@@ -99,7 +99,7 @@ export function SidePanel(props: {
               tabIndex={k === picked ? 0 : -1}
               title={wide ? `${NAMES[k]} (Alt+${n + 1})` : undefined}
               className={cn(
-                "relative h-9 shrink-0 whitespace-nowrap rounded-md px-3 text-(length:--text-panel) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 @max-md:px-2",
+                "relative h-9 shrink-0 whitespace-nowrap rounded-md px-3 text-(length:--text-panel) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 @max-md:px-1.25",
                 k === picked ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-accent",
               )}
               onClick={() => set(openTab(k))}
@@ -109,7 +109,9 @@ export function SidePanel(props: {
               {k === "review" && changes > 0 && (
                 <span className="text-muted-foreground tabular-nums"> {changes}</span>
               )}
-              {k === "chat" && asks && <NeedsYou className="absolute top-1.5 right-1" />}
+              {k === "chat" && asks && (
+                <NeedsYou className="absolute top-1.5 right-1 @max-md:-right-px" />
+              )}
             </button>
           ))}
         </div>
