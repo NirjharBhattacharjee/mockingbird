@@ -139,7 +139,8 @@ describe("the user's work", () => {
 
   test("in projects elsewhere is named and stays, even when the list of them goes (#1362)", async () => {
     const m = used((q) => (q.startsWith("Keep your own work") ? "n" : "y"));
-    const at = (name: string) => join(realpathSync(m.home), name);
+    // The native one, as a project's folder is kept: Windows' temp folder has a short name too.
+    const at = (name: string) => join(realpathSync.native(m.home), name);
     const [film, old, gone] = [at("Film"), at("Old"), at("Gone")] as const;
     const ws = openWorkspace(join(m.mb, "workspace.db"));
     for (const dir of [film, old, gone]) ws.addProject({ id: dir, name: "a", dir });
