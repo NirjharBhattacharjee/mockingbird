@@ -48,19 +48,18 @@ export function SaveGrade(props: {
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
   const { hand, thread, video } = e;
-  /** Which clips aren't saved, which goes first where the dock's row is short of room. */
-  const where = ` on ${clips(s.unsaved)}`;
-  const text = s.off
-    ? "The agent is working. You can grade once it's done."
+  /** The note, and the end of it, which goes first where the dock's row is short of room. */
+  const [text, more = ""] = s.off
+    ? ["The agent is working", ". You can grade once it's done."]
     : hand.busy
-      ? "Saving…"
+      ? ["Saving…"]
       : s.conflicts.length
-        ? `${cap(clips(s.conflicts))} changed while yours was unsaved.`
+        ? [`${cap(clips(s.conflicts))} changed while yours was unsaved.`]
         : s.unsaved.length
-          ? `Unsaved${where}`
+          ? ["Unsaved", ` on ${clips(s.unsaved)}`]
           : s.savedTime
-            ? `Saved ${ago(s.savedTime, now)}`
-            : undefined;
+            ? ["Saved", ` ${ago(s.savedTime, now)}`]
+            : [];
   const keep = async (leave: string[]) => {
     setKeeping(false);
     await w.run(() => w.t.keep(thread.id, leave));
@@ -79,7 +78,7 @@ export function SaveGrade(props: {
       )}
       <span
         role="status"
-        title={dock ? text : undefined}
+        title={dock ? text + more : undefined}
         className={cn(
           "text-(length:--text-secondary) text-muted-foreground",
           dock && !asks && "relative mr-1 min-w-0 truncate",
@@ -87,13 +86,8 @@ export function SaveGrade(props: {
           dock && !asks && !hand.busy && "@max-2xl/dock:sr-only",
         )}
       >
-        {dock && text.endsWith(where) ? (
-          <>
-            Unsaved<span className="@max-4xl/dock:sr-only">{where}</span>
-          </>
-        ) : (
-          text
-        )}
+        {text}
+        {more && <span className={cn(dock && "@max-4xl/dock:sr-only")}>{more}</span>}
       </span>
     </>
   );
@@ -163,8 +157,8 @@ export function SaveGrade(props: {
       {!(dock?.timeline && !s.unsaved.length && !hand.busy) && (
         <Button
           size="sm"
-          // Shut with nothing to save, it gives its room to Keep.
-          className={cn(small, keeps && dock && "@max-2xl/dock:hidden")}
+          // Shut with nothing to save, it gives its room to Keep, and while it's saving to the note.
+          className={cn(small, (keeps || hand.busy) && dock && "@max-2xl/dock:hidden")}
           disabled={!s.canSave}
           title="Save grade (⌘S or Ctrl+S)"
           onClick={s.save}

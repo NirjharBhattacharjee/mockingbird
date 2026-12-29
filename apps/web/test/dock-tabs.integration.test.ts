@@ -96,6 +96,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
         ...(row.scrollWidth > row.clientWidth ? ["the row scrolls"] : []),
         // Its padding too: the last button stays clear of the window's edge.
         ...(row.lastElementChild.getBoundingClientRect().right > edge.right - 7 ? ["the row is over full by " + Math.round(row.lastElementChild.getBoundingClientRect().right - edge.right + 7)] : []),
+        // The note's own words too: shorter ones say it whole where there's less room.
+        ...all.filter(({ b }) => b.tagName !== "BUTTON" && b.scrollWidth > b.clientWidth).map(({ b }) => name(b) + " is cut short"),
         ...all.filter(({ b, r }) => r.left < edge.left || r.right > edge.right || r.bottom > edge.bottom || cut(b, r)).map(({ b }) => name(b)),
         ...all.filter(({ r }) => all.some((o) => o.r !== r && o.r.left < r.right - 0.5 && r.left < o.r.right - 0.5 && o.r.top < r.bottom - 0.5 && r.top < o.r.bottom - 0.5)).map(({ b }) => name(b) + " overlaps"),
       ];
@@ -232,6 +234,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
           return after && ask.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 && ask.scrollWidth <= ask.clientWidth;
         })()`),
       ).toBe(true);
+      // A thread whose agent is working.
+      await page.eval(`location.hash = "t1"`);
+      await dockShows(page, "Basic");
+      await page.until(
+        `document.querySelector("#dock-actions").textContent.includes("The agent is working")`,
+      );
+      await look("the agent working");
       expect(found).toEqual(Object.fromEntries(Object.keys(found).map((k) => [k, []])));
     },
     60_000,
