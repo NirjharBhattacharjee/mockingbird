@@ -194,11 +194,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       await look("unsaved");
       await dockShows(page, "Timeline");
       await look("unsaved on the timeline");
-      await dockShows(page, "Basic");
       await page.eval("window.holdEdit = true");
       await page.eval(
         `[...document.querySelectorAll("#dock button")].find((b) => b.textContent.includes("Save grade")).click()`,
       );
+      await page.until(
+        `document.querySelector("#dock-panel > header").textContent.includes("Saving")`,
+      );
+      await look("saving on the timeline");
+      await dockShows(page, "Basic");
       await page.until(`document.querySelector("#dock-actions").textContent.includes("Saving")`);
       await look("saving");
       await page.eval("delete window.holdEdit");

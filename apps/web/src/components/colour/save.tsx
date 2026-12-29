@@ -67,6 +67,8 @@ export function SaveGrade(props: {
   };
 
   const small = dock ? SMALL : undefined;
+  /** For a button with nothing to do now: gone where the row is short of room, which on the timeline is sooner. */
+  const shut = dock && (dock.timeline ? "@max-4xl/dock:hidden" : "@max-2xl/dock:hidden");
   const asks = s.conflicts.length > 0 && !s.off;
   const note = text && (
     <>
@@ -81,9 +83,10 @@ export function SaveGrade(props: {
         title={dock ? text + more : undefined}
         className={cn(
           "text-(length:--text-secondary) text-muted-foreground",
-          dock && !asks && "relative mr-1 min-w-0 truncate",
+          dock && !asks && "relative mr-1 min-w-0 shrink-[99] truncate",
           // Discard and Save say it where there's no room for more; while it's saving, this does.
           dock && !asks && !hand.busy && "@max-2xl/dock:sr-only",
+          dock?.timeline && s.unsaved.length > 0 && !hand.busy && "@max-4xl/dock:sr-only",
         )}
       >
         {text}
@@ -142,11 +145,7 @@ export function SaveGrade(props: {
         <Button
           variant="ghost"
           size="sm"
-          className={cn(
-            "text-muted-foreground",
-            small,
-            hand.busy && dock && "@max-2xl/dock:hidden",
-          )}
+          className={cn("text-muted-foreground", small, hand.busy && shut)}
           disabled={s.off || hand.busy}
           title="Discard what isn't saved"
           onClick={s.discard}
@@ -158,7 +157,7 @@ export function SaveGrade(props: {
         <Button
           size="sm"
           // Shut with nothing to save, it gives its room to Keep, and while it's saving to the note.
-          className={cn(small, (keeps || hand.busy) && dock && "@max-2xl/dock:hidden")}
+          className={cn(small, (keeps || hand.busy) && shut)}
           disabled={!s.canSave}
           title="Save grade (⌘S or Ctrl+S)"
           onClick={s.save}
