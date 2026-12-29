@@ -68,9 +68,6 @@ export function VideoPanel(props: {
 
 function EditorPlayer(props: { wide: boolean }) {
   const e = useEditor();
-  // A play still waiting for the player when its tab goes isn't one for the next time it opens.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only as the player goes.
-  useEffect(() => e?.closed, []);
   if (!e) return null;
   return (
     <Player
