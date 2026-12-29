@@ -15,6 +15,7 @@ import { is601, RGB_709, TO_709 } from "../inspect/matrix.ts";
 import { even, probe, SQUARE } from "../inspect/probe.ts";
 import { stillFolder } from "../inspect/still-folder.ts";
 import { seekable } from "../inspect/stream.ts";
+import { fewThreads } from "../inspect/threads.ts";
 import { threadOf } from "../project/thread.ts";
 import { inBatches } from "../render/batch.ts";
 import type { Seen } from "./see.ts";
@@ -137,6 +138,7 @@ export async function still(
   // The last frame of an uneven recording can be well before the end, so its start will do.
   for (const at of [shot.at, shot.from ?? 0]) {
     const bytes = await ffmpeg([
+      ...fewThreads(),
       // Seeking in a still picture, even to its start, finds no frame.
       ...(at ? ["-ss", String(at)] : []),
       ...["-i", await seekable(shot.path), "-filter_complex", graph.join(";"), "-map", "[c]"],
