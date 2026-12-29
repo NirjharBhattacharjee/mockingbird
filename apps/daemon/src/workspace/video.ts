@@ -91,10 +91,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         .slice(0, shownMost)
         .map((v, i): [string, string] => [list[i + 1]?.id ?? "root", v.id]);
       const unread = pairs.filter(([, id]) => !said.has(id));
-      // A version whose changes can't be read still lists, with none.
-      const words = new Map(
-        changesMany(t.dir, unread).map((c, i): [string, Change[]] => [unread[i]?.[1] ?? "", c]),
-      );
+      // A version whose changes can't be read still lists, with none, and is asked of again the
+      // next time: git may have been stopped by the system, and remembered they'd stay none (#1355).
+      const words = new Map<string, Change[]>();
+      for (const [i, changes] of changesMany(t.dir, unread).entries()) {
+        if (changes) words.set(unread[i]?.[1] ?? "", changes);
+      }
       const last = list[0]?.id;
       for (const from of [k.replaces?.id, k.canKeep ? (past.top ?? "root") : undefined]) {
         const key = `${t.id} ${from}..${last}`;
@@ -102,7 +104,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         try {
           words.set(key, keepChanges(t.dir, from, last));
         } catch {
-          words.set(key, []); // the words can't be read: the version is still named
+          // the words can't be read: the version is still named
         }
       }
       return { past, words };

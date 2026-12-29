@@ -1,11 +1,12 @@
 /** Many files' text from one git run: what saving and reading many versions share (#584, #619). */
 
 import { exec, runSync, type Steps } from "./steps.ts";
+import { unreadable } from "./told.ts";
 
-/** git in `dir` given `stdin`, its output as bytes. Throws when git fails. */
+/** git in `dir` given `stdin`, its output as bytes. Throws a `Told` when git fails. */
 export function run(dir: string, args: string[], stdin: string): Buffer {
   const r = exec({ dir, args, stdin });
-  if (!r.ok) throw new Error(`git ${args[0]}: ${r.err}`);
+  if (!r.ok) throw unreadable(dir, r.err);
   return r.bytes;
 }
 
@@ -16,7 +17,7 @@ export function* blobSteps(dir: string, ids: string[]): Steps<Map<string, string
   const text = new Map<string, string>();
   if (!ids.length) return text;
   const r = yield { dir, args: ["cat-file", "--batch"], stdin: `${ids.join("\n")}\n` };
-  if (!r.ok) throw new Error(`git cat-file: ${r.err}`);
+  if (!r.ok) throw unreadable(dir, r.err);
   const out = r.bytes;
   let at = 0;
   for (const id of ids) {

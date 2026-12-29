@@ -99,7 +99,7 @@ describe.skipIf(process.platform === "win32")("a git that hangs on one command",
     process.env.PATH = `${bin}:${path}`;
     const log = spyOn(console, "error").mockImplementation(() => {});
     try {
-      // `changesMany` gives none for a version it can't read.
+      // `changesMany` doesn't throw for a version it can't read.
       expect(() => within(600, () => changesMany(project, [["root", id]]))).toThrow(TooSlow);
     } finally {
       process.env.PATH = path;

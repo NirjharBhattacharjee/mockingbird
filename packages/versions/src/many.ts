@@ -51,12 +51,12 @@ export function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
 /** A version's whole id: `diff-tree --stdin` says back an abbreviated one unread. */
 const FULL = /^[0-9a-f]{40}$/;
 
-/** `changes` for one pair, or none when it can't be read. */
-function alone(dir: string, [from, to]: [string, string]): Change[] {
+/** `changes` for one pair; undefined when it can't be read. */
+function alone(dir: string, [from, to]: [string, string]): Change[] | undefined {
   try {
     return changes(dir, from, to);
   } catch {
-    return [];
+    return;
   }
 }
 
@@ -74,7 +74,7 @@ export function inWords(dir: string, all: RawFile[][]): Change[][] {
 }
 
 /** The changes of every pair in `pairs`, from two git runs. */
-function together(dir: string, pairs: [string, string][]): Change[][] {
+function together(dir: string, pairs: [string, string][]): (Change[] | undefined)[] {
   if (!pairs.length) return [];
   try {
     return inWords(dir, filesOf(dir, pairs));
@@ -88,14 +88,17 @@ function together(dir: string, pairs: [string, string][]): Change[][] {
  * `changes(dir, from, to)` for each pair, in two git runs however many there are (#584): the
  * version list asks for thirty at once, and one at a time that was about ninety runs. A pair
  * named by an abbreviated id is read on its own, and so is each pair when the two runs fail;
- * one that can't be read has no changes.
+ * one that can't be read is undefined, never "no changes" (#1355).
  */
-export function changesMany(dir: string, pairs: [from: string, to: string][]): Change[][] {
+export function changesMany(
+  dir: string,
+  pairs: [from: string, to: string][],
+): (Change[] | undefined)[] {
   const whole = pairs.map(([from, to]) => (from === "root" || FULL.test(from)) && FULL.test(to));
   const read = together(
     dir,
     pairs.filter((_, i) => whole[i]),
   );
   let next = 0;
-  return pairs.map((pair, i) => (whole[i] ? (read[next++] ?? []) : alone(dir, pair)));
+  return pairs.map((pair, i) => (whole[i] ? read[next++] : alone(dir, pair)));
 }
