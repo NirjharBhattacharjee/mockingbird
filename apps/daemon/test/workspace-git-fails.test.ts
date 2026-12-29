@@ -23,6 +23,7 @@ import { cleanup, setup } from "./workspace-setup.ts";
 /** What the workspace answers when git can't (#1355): never that there's nothing, and nothing changes. */
 
 const dirs: string[] = [];
+const open: ReturnType<typeof workspaceDb>[] = [];
 let log: Mock<typeof console.error>;
 beforeEach(() => {
   log = spyOn(console, "error").mockImplementation(() => {});
@@ -30,12 +31,18 @@ beforeEach(() => {
 afterEach(async () => {
   log.mockRestore();
   await cleanup();
+  for (const ws of open.splice(0)) ws.close(); // Windows removes no folder with an open file in it
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const temp = () => {
   const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-git-fails-")));
   dirs.push(d);
   return d;
+};
+const workspace = () => {
+  const ws = workspaceDb(temp());
+  open.push(ws);
+  return ws;
 };
 /**
  * Every repository is another account's, to git, until the end of the block. The computer's own
@@ -220,7 +227,7 @@ test("a lost project's own folder isn't said to be another's when git won't read
 });
 
 test("opening a folder git won't read, or a new project in it, changes nothing", () => {
-  const ws = workspaceDb(temp());
+  const ws = workspace();
   const theirs = temp();
   Bun.spawnSync(["git", "-C", theirs, "init", "-q"]);
   const files = () =>
@@ -236,7 +243,7 @@ test("opening a folder git won't read, or a new project in it, changes nothing",
 });
 
 test("a project whose id can't be read isn't listed under an empty one", () => {
-  const ws = workspaceDb(temp());
+  const ws = workspace();
   const dir = join(temp(), "Film");
   mkdirSync(dir);
   initProject(dir);
