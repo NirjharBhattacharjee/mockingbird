@@ -20,15 +20,15 @@ import { random } from "../../packages/grade/src/stats.ts";
 import { kept, read, report, type Vote, votesOf } from "./score.ts";
 import { ffmpeg, H, version, W } from "./versions.ts";
 
-const CACHE =
+export const CACHE =
   process.env.MOCKINGBIRD_BENCH_COLOUR ?? join(homedir(), ".cache", "mockingbird-bench", "colour");
 const RESULTS = join(import.meta.dir, "results.tsv");
 /** As many as a judge reads well in one go. */
 const EACH = 25;
 /** How far into a video its clips are, and how long they are, in seconds. */
-const [WHERE, LONG] = [[0.3, 0.65], 3];
+export const [WHERE, LONG] = [[0.3, 0.65], 3];
 
-type Video = { id: string; test: string; seconds: number; file: string };
+export type Video = { id: string; test: string; seconds: number; file: string };
 
 export async function videos(test: string): Promise<Video[]> {
   const text = await Promise.all(
@@ -57,7 +57,7 @@ export function addresses(file: string): string[] {
 }
 
 /** A few seconds of `v`, as they are on Commons, or nothing when it hasn't got them. */
-async function fetched(v: Video, share: number, file: string): Promise<string | undefined> {
+export async function fetched(v: Video, share: number, file: string): Promise<string | undefined> {
   if (existsSync(file)) return file;
   const at = Math.max(0, Math.min(v.seconds - LONG - 1, v.seconds * share)).toFixed(1);
   const part = file.replace(/\.mkv$/, ".part.mkv");
@@ -80,7 +80,7 @@ async function fetched(v: Video, share: number, file: string): Promise<string | 
 }
 
 /** A to H, three pixels across and five down, a row at a time. */
-const LETTERS = [
+export const LETTERS = [
   ...["010101111101101", "110101110101110", "011100100100011", "110101101101110"],
   ...["111100110100111", "111100110100100", "011100101101011", "101101111101101"],
 ];
@@ -105,7 +105,7 @@ async function sheet(pictures: Uint8Array[], file: string): Promise<void> {
   await ffmpeg([...raw, "-frames:v", "1", "-q:v", "2", file], rgb);
 }
 
-function shuffled<T>(list: T[], seed: number): T[] {
+export function shuffled<T>(list: T[], seed: number): T[] {
   const r = random(seed);
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {

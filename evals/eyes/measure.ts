@@ -1,0 +1,109 @@
+/** What a saved grade does to a clip, by the maths of the checkout that made it: another's marks and settings can be new to this one. */
+import { join, resolve } from "node:path";
+import { probe, SQUARE } from "../../apps/daemon/src/inspect/probe.ts";
+import type { V3 } from "../../packages/grade/src/inputs.ts";
+import { quantiles } from "../../packages/grade/src/stats.ts";
+import { ffmpeg } from "../blind/versions.ts";
+import { type Fault, planted } from "./fault.ts";
+
+type Effect = { name: string; mask?: { shape?: string }; [k: string]: unknown };
+type Grade = Record<string, unknown> & { input: string };
+type Checked = { ok: true; grade: Grade } | { ok: false; error: string };
+/** What's used of a checkout. */
+export type Engine = {
+  checkGrade: (raw: unknown) => Checked;
+  defaults: Grade;
+  gradePixel: (c: V3, g: Grade) => V3;
+  saidOf: (g: Grade) => { film: string; strength: number; light?: unknown } | undefined;
+  moods: Record<string, { warm: number }>;
+  pictureSteps: (e: Effect[], from: string, to: string, ctx: object, tag: string) => string[];
+};
+
+export async function engineAt(checkout: string): Promise<Engine> {
+  const from = (file: string) => import(join(resolve(checkout), file));
+  const [index, bake, film, aims, filters] = await Promise.all([
+    from("packages/grade/src/index.ts"),
+    from("packages/grade/src/bake.ts"),
+    from("packages/grade/src/film.ts"),
+    from("packages/grade/src/film-aims.ts"),
+    from("apps/daemon/src/effects/filters.ts"),
+  ]);
+  return {
+    ...{ checkGrade: index.checkGrade, defaults: index.GRADE_DEFAULTS },
+    ...{ gradePixel: bake.gradePixel, saidOf: film.saidOf, moods: aims.MOODS },
+    pictureSteps: filters.pictureSteps,
+  };
+}
+
+/** The settings that change a grey's colour as a camera's balance does. The film's tint of shadows and highlights isn't one: it's its look. */
+const BALANCE =
+  /^(input|exposure|temperature|tint|(lift|gamma|gain|offset)[RGBM]|cdl\w+|curve[RGB])$/;
+/** Display greys no fault bends into the shoulder. */
+const GREYS = [0.25, 0.35, 0.45];
+const tints = (e: Effect) => ["grade", "color", "lut"].includes(e.name);
+
+export type Cast = { warm: number; green: number };
+/**
+ * What's left of `fault`'s cast in a grey after `effects`, in stops. Warmth a
+ * film leaves in on purpose isn't counted. `other` when something this can't
+ * read, a `color` or a `lut`, colours the picture as well.
+ */
+export function castLeft(e: Engine, effects: Effect[], fault: Fault): Cast & { other: boolean } {
+  let lean = 0;
+  let greys = GREYS.map((v) => planted([v, v, v], fault));
+  for (const { name: _, ...raw } of effects.filter((x) => x.name === "grade" && !x.mask)) {
+    const c = e.checkGrade(raw);
+    if (!c.ok) throw new Error(c.error);
+    const said = e.saidOf(c.grade);
+    if (said && said.light !== "keep") lean += (e.moods[said.film]?.warm ?? 0) * said.strength;
+    const some = Object.entries(c.grade).filter(([k]) => BALANCE.test(k));
+    const g = { ...e.defaults, ...Object.fromEntries(some) };
+    greys = greys.map((v) => e.gradePixel(v, g));
+  }
+  const sum: Cast = { warm: 0, green: 0 };
+  for (const c of greys) {
+    const [r, g, b] = c.map((v) => 2.4 * Math.log2(Math.max(1e-3, v))) as V3;
+    sum.warm += (r - b) / greys.length;
+    sum.green += (g - (r + b) / 2) / greys.length;
+  }
+  const [least, most] = [Math.min(0, lean), Math.max(0, lean)];
+  return {
+    warm: sum.warm - Math.min(most, Math.max(least, sum.warm)),
+    green: sum.green,
+    other: effects.some((x) => tints(x) && x.name !== "grade" && !x.mask),
+  };
+}
+
+/** `clip`'s middle frame with what colours it in `effects`, whole, in `w`x`h` with mid-grey round it. */
+export async function finished(e: Engine, clip: string, effects: Effect[], w: number, h: number) {
+  const { seconds, size } = await probe(clip);
+  const [cw = 1, ch = 1] = size.split("x").map(Number);
+  const k = Math.min(w / cw, h / ch);
+  const [pw, ph] = [cw, ch].map((v) => 2 * Math.round((v * k) / 2)) as [number, number];
+  const some = effects.filter((x) => tints(x) && x.mask?.shape !== "subject");
+  const graph = [
+    `[0:v]${SQUARE},scale=${pw}:${ph}:flags=area[a]`,
+    ...e.pictureSteps(some, "[a]", "[b]", { width: pw, height: ph, fps: 30, length: seconds }, "s"),
+    `[b]scale=in_color_matrix=bt709,format=rgb24,pad=${w}:${h}:-1:-1:0x7c7c7c[c]`,
+  ];
+  const rgb = await ffmpeg([
+    ...["-ss", String(seconds / 2), "-i", clip, "-filter_complex", graph.join(";"), "-map", "[c]"],
+    ...["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+  ]);
+  const at = { x: (w - pw) >> 1, y: (h - ph) >> 1, w: pw, h: ph };
+  return { rgb, at };
+}
+
+/** The picture's median light in stops, its padding left out. */
+export function medianStops(p: Awaited<ReturnType<typeof finished>>, w: number): number {
+  const { x, y, w: pw, h: ph } = p.at;
+  const luma = new Float64Array(pw * ph);
+  for (let j = 0; j < ph; j++)
+    for (let i = 0; i < pw; i++) {
+      const o = ((y + j) * w + x + i) * 3;
+      const [r, g, b] = [p.rgb[o], p.rgb[o + 1], p.rgb[o + 2]] as unknown as V3;
+      luma[j * pw + i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+  const [mid = 0] = quantiles(luma, [0.5]);
+  return 2.4 * Math.log2(Math.max(1, mid) / 255);
+}

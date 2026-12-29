@@ -1,0 +1,167 @@
+/** The projects once they're graded: read for the scorer, and drawn for a blind judge. */
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { shuffled } from "../blind/index.ts";
+import { type Vote, votesOf } from "../blind/score.ts";
+import { call, calls } from "./call.ts";
+import { type Cell, draw, GAP, OVER } from "./draw.ts";
+import { type Key, keyFolder, readKey, writeProject } from "./make.ts";
+import { castLeft, type Engine, engineAt, finished, medianStops } from "./measure.ts";
+import type { Project } from "./plan.ts";
+import { type Arm, bar, barTable, type Row, table } from "./score.ts";
+
+/** The size a finished picture is measured at. */
+const [W, H] = [640, 360];
+type Saved = { clips: { id: string; path: string; effects?: { name: string }[] }[] };
+
+/** Each clip's effects in the project in `folder`; a clip that was cut in two or taken out can't be scored. */
+async function effectsIn(folder: string, p: Project) {
+  const { clips }: Saved = await Bun.file(join(folder, "project.json")).json();
+  return new Map(
+    p.clips.map(({ id }) => {
+      const c = clips.filter((c) => c.path === `${id}.mp4` || c.path.endsWith(`/${id}.mp4`));
+      if (c.length !== 1)
+        throw new Error(`${folder}: clip ${id} is there ${c.length} times, not once.`);
+      return [id, c[0]?.effects ?? []];
+    }),
+  );
+}
+
+/** The clean clips graded by `arm`'s own engine with nothing said, once: where it puts a picture with no fault. */
+async function plain(arm: Key["arms"][number], p: Project, secret: string) {
+  const at = join(secret, "plain", basename(arm.folder), p.name);
+  if (!existsSync(join(at, "done"))) {
+    const project = await writeProject(p, join(secret, "clean", p.name), at);
+    const { text, failed } = await call(arm.engine, at, "color_grade", { project });
+    if (failed) throw new Error(`${arm.name}, ${p.name} without its faults: ${text}`);
+    await Bun.write(join(at, "done"), "");
+  }
+  return effectsIn(at, p);
+}
+
+async function read(arm: Key["arms"][number], key: Key, secret: string): Promise<Arm> {
+  const e = await engineAt(arm.engine);
+  const rows: Row[] = [];
+  const used: Arm["used"] = [];
+  for (const p of key.projects) {
+    const at = join(arm.folder, p.name);
+    const [now, clean] = [await effectsIn(at, p), await plain(arm, p, secret)];
+    const light = async (kind: string, id: string, effects: { name: string }[]) =>
+      medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
+    for (const { id, from, label, pair, fault } of p.clips) {
+      const effects = now.get(id) ?? [];
+      const { other, ...cast } = castLeft(e, effects, fault);
+      rows.push({
+        ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },
+        ...(pair ? { pair } : {}),
+        light:
+          (await light("faulty", id, effects)) - (await light("clean", id, clean.get(id) ?? [])),
+      });
+    }
+    const made = calls(at);
+    const sum = (k: "pictures" | "things" | "doubts") => made.reduce((n, c) => n + c[k], 0);
+    used.push({
+      ...{ project: p.name, calls: made.length, pictures: sum("pictures") },
+      ...{ things: sum("things"), doubts: sum("doubts") },
+    });
+  }
+  return { name: arm.name, rows, used };
+}
+
+/** The judges' votes in `folder`'s sheets, the camera's picture left in. */
+async function votesIn(folder: string): Promise<Vote[]> {
+  const dir = join(folder, "sheets");
+  const file = join(keyFolder(folder), "sheets.json");
+  if (!existsSync(file)) return [];
+  const key = await Bun.file(file).json();
+  const answers = readdirSync(dir).filter((f) => /^answers.*\.json$/.test(f));
+  const all = await Promise.all(
+    answers.map(async (f) =>
+      votesOf(key, await Bun.file(join(dir, f)).json(), (n) =>
+        console.error(`${f}: ${n} doesn't rank every row once; left out`),
+      ),
+    ),
+  );
+  return all.flat();
+}
+
+export async function scored(folder: string): Promise<string> {
+  const key = await readKey(folder);
+  const secret = keyFolder(folder);
+  const arms: Arm[] = [];
+  for (const a of key.arms) arms.push(await read(a, key, secret));
+  await Bun.write(join(secret, "score.json"), JSON.stringify(arms, null, 2));
+  const out = arms.map(table);
+  const [was, now] = arms;
+  if (was && now) out.push(barTable(bar(was, now, await votesIn(folder))));
+  return out.join("\n\n");
+}
+
+/** The shot, big enough to judge skin, and the ones beside it. */
+const [BIG, SMALL] = [
+  [800, 450],
+  [360, 202],
+] as const;
+/** As many sheets as a judge reads well in one go. */
+const EACH = 24;
+
+/** A sheet a clip: the camera's picture and each arm's, a row each, shuffled, its neighbours beside it. */
+export async function sheets(folder: string) {
+  const key = await readKey(folder);
+  const secret = keyFolder(folder);
+  const dir = join(folder, "sheets");
+  mkdirSync(dir, { recursive: true });
+  const engines = await Promise.all(key.arms.map((a) => engineAt(a.engine)));
+  const order: Record<string, string[]> = {};
+  for (const p of key.projects) {
+    const versions = await Promise.all([
+      { name: "camera", e: engines[0] as Engine, effects: new Map<string, { name: string }[]>() },
+      ...key.arms.map(async (a, i) => ({
+        ...{ name: a.name, e: engines[i] as Engine },
+        effects: await effectsIn(join(a.folder, p.name), p),
+      })),
+    ]);
+    for (const [i, clip] of p.clips.entries()) {
+      const n = Object.keys(order).length + 1;
+      const rows = shuffled(versions, n + key.seed);
+      const cells = await Promise.all(
+        rows.flatMap(({ e, effects }, row) =>
+          [-1, 0, 1].flatMap((d) => {
+            const c = p.clips[i + d];
+            if (!c) return [];
+            const [w, h] = d ? SMALL : BIG;
+            const x = d < 0 ? GAP : d ? 3 * GAP + SMALL[0] + BIG[0] : 2 * GAP + SMALL[0];
+            const y = OVER + row * (BIG[1] + OVER) + ((BIG[1] - h) >> 1);
+            return finished(
+              e,
+              join(secret, "faulty", p.name, `${c.id}.mp4`),
+              effects.get(c.id) ?? [],
+              w,
+              h,
+            ).then(
+              ({ rgb }): Cell => ({
+                ...{ rgb, w, h, x, y },
+                ...(d ? {} : { name: "ABCDEFGH"[row] as string }),
+              }),
+            );
+          }),
+        ),
+      );
+      const name = String(n).padStart(3, "0");
+      await draw(cells, join(dir, `${name}.jpg`));
+      order[name] = [clip.from, ...rows.map((v) => v.name)];
+    }
+  }
+  await Bun.write(join(secret, "sheets.json"), JSON.stringify(order));
+  const brief = await Bun.file(join(import.meta.dir, "judge.md")).text();
+  const all = Object.keys(order);
+  for (let k = 0; k * EACH < all.length; k++) {
+    const some = all.slice(k * EACH, (k + 1) * EACH).map((n) => join(dir, `${n}.jpg`));
+    const text = brief
+      .replaceAll("{last}", "ABCDEFGH"[key.arms.length] as string)
+      .replace("{answers}", join(dir, `answers-${k + 1}.json`))
+      .replace("{sheets}", some.join(", "));
+    await Bun.write(join(dir, `judge-${k + 1}.md`), text);
+  }
+  console.log(`${all.length} sheets in ${dir}. Give each judge-*.md to the judge, then score.`);
+}
