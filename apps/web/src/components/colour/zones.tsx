@@ -33,7 +33,8 @@ export function WheelsPage(props: {
   const pressed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the button is new when what shows is.
   useEffect(() => {
-    if (pressed.current) swap.current?.focus();
+    // Not scrolled to: it's under the tables, which in one column are longer than the panel.
+    if (pressed.current) swap.current?.focus({ preventScroll: true });
     pressed.current = false;
   }, [typing]);
   const turn = () => {

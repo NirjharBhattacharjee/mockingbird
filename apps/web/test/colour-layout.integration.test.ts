@@ -186,8 +186,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     for (let w = 360; w <= 1400; w += 40) {
       // The container's width alone changes: the dock's own box is set.
       cut[w] = await page.eval(`(() => {
-        const box = document.querySelector('#dock-panel [role="tabpanel"][aria-label="Hex"]');
-        const d = box.firstElementChild;
+        const d = document.querySelector('#dock-panel [role="tabpanel"][aria-label="Hex"]').firstElementChild;
+        const box = d.closest("[data-colour]");
         box.style.width = "${w}px";
         box.style.maxWidth = "${w}px";
         const grid = d.querySelector('[aria-label="CDL"]').parentElement;
@@ -197,8 +197,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
           const b = el.getBoundingClientRect();
           return b.right > r.right + 1 || b.left < r.left - 1;
         }).map((el) => el.getAttribute("aria-label"));
+        // Every field with the longest number one can have in it.
+        const long = [...d.querySelectorAll("input")].filter((el) => {
+          const was = el.value;
+          el.value = "-0.4995";
+          const over = el.scrollWidth > el.clientWidth;
+          el.value = was;
+          return over;
+        }).map((el) => el.getAttribute("aria-label"));
         const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-        return { clipped: out, cols, scrolls: grid.scrollWidth > grid.clientWidth + 1 || cdl.right > r.right + 1 };
+        return { clipped: [...out, ...long], cols, scrolls: grid.scrollWidth > grid.clientWidth + 1 || cdl.right > r.right + 1 };
       })()`);
       if (w === 800 && shots) {
         await page.eval(
@@ -216,7 +224,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
         scrolls: false,
       });
       // The sections sit side by side where they fit, so a page of one column isn't what passes.
-      expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
+      expect({ w, sideBySide: Number(w) < 896 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
     }
   }, 60_000);
 

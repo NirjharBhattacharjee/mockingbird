@@ -77,6 +77,8 @@ export function Slider(props: {
   return (
     <div className="grid h-8 grid-cols-[4.75rem_minmax(0,1fr)_auto] items-center gap-2.5">
       <span
+        // The slider says its own name; shut, this is dimmer than text to be read may be.
+        aria-hidden={props.disabled}
         className={cn(
           "truncate text-(length:--text-secondary) text-muted-foreground",
           props.disabled && "opacity-50",

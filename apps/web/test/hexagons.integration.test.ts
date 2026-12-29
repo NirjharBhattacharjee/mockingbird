@@ -49,7 +49,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
       await page.eval(
         `document.querySelector("#review-panel").parentElement.style.setProperty("--review", "360px")`,
       );
-    await page.click("Hex", `${where} [aria-label="Colour controls"] [role="tab"]`);
+    await page.click("Hex", `${where} [role="tab"][data-view]`);
     await page.until(hex("gain"));
     if (id === "t2") await page.until(SETTLED);
     await page.eval("window.fakeGradeOps = []");

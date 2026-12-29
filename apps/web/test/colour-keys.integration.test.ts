@@ -74,6 +74,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
       ["Bloom spread", 0.095 / 200],
       ["Diffusion spread", 0.049 / 200],
     ] as const) {
+      await page.eval(
+        `document.querySelector('[aria-label="${name.split(" ")[0]} settings"]').click()`,
+      );
+      await page.until(`document.querySelector('[role="slider"][aria-label="${name}"]')`);
       const was = await now(page, name);
       await press(page, name, 20);
       const moved = (await now(page, name)) - was;

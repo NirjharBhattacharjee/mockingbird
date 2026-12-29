@@ -8,13 +8,15 @@ import { cn } from "@/lib/utils";
  * read (4.5:1), which on Latte is much less than on a dark one.
  */
 export const DIM =
-  "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_85%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))]";
+  "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_90%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))]";
 
 /**
  * A changed value, or the choice picked. A light theme has too little between DIM and its text
- * colour to tell them apart at a glance, so there it's the theme's own colour.
+ * colour to tell them apart at a glance, so there it's the theme's own colour, darkened
+ * just enough to be read at this size (4.5:1).
  */
-export const SET = "text-[color:light-dark(var(--primary),var(--foreground))]";
+export const SET =
+  "text-[color:light-dark(color-mix(in_oklab,var(--primary)_88%,var(--foreground)),var(--foreground))]";
 
 /**
  * A number to type. What's typed shows as it is until Enter or leaving the
