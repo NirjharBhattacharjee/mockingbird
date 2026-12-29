@@ -11,6 +11,7 @@ import {
   readSync,
   realpathSync,
   rmSync,
+  type Stats,
   statSync,
   symlinkSync,
 } from "node:fs";
@@ -253,6 +254,17 @@ export function linkThreads(dir: string): void {
 
 export type Item = Imported & { name: string; bytes: number };
 
+/**
+ * The file `path` is, or links to. None for a folder, or for one that's gone or can't be read:
+ * a list leaves it out, instead of failing for all the others.
+ */
+export function fileAt(path: string): Stats | undefined {
+  try {
+    const at = statSync(path);
+    if (at.isFile()) return at;
+  } catch {}
+}
+
 /** What's in the project's library, footage first, each kind by name. */
 export function library(dir: string): Item[] {
   const out: Item[] = [];
@@ -260,10 +272,10 @@ export function library(dir: string): Item[] {
     const folder = join(dir, folderOf(kind));
     if (!existsSync(folder)) continue;
     for (const name of readdirSync(folder).sort()) {
+      if (name.startsWith(".")) continue;
       const file = join(folder, name);
-      // A link whose file was moved away is skipped, not an error.
-      if (name.startsWith(".") || !existsSync(file) || !statSync(file).isFile()) continue;
-      out.push({ kind, name, path: relative(dir, file), bytes: statSync(file).size });
+      const at = fileAt(file);
+      if (at) out.push({ kind, name, path: relative(dir, file), bytes: at.size });
     }
   }
   return out;

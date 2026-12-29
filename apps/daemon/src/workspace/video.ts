@@ -36,7 +36,7 @@ import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./pr
 import { NO_FFMPEG } from "./refuse.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
-import { still } from "./stills.ts";
+import { still, stillFrom } from "./stills.ts";
 import { fontsOf, timeline, withRate } from "./timeline-view.ts";
 
 /**
@@ -292,7 +292,10 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       if (!Number.isFinite(at) || at < 0 || !(w >= 64 && w <= 1280)) {
         throw new Refuse(400, "A still needs a time from 0 and a width from 64 to 1280.");
       }
-      const jpg = await withGrade(url, (grade, key) => still(ctx.home, real, at, w, grade, key));
+      const jpg = await stillFrom(
+        () => footage(ctx.ws, t, url),
+        (from) => withGrade(url, (grade, key) => still(ctx.home, from, at, w, grade, key)),
+      );
       if (!jpg) {
         // Nothing is wrong with the clip then (#950).
         if (!Bun.which("ffmpeg", { PATH: process.env.PATH })) throw new Refuse(501, NO_FFMPEG);

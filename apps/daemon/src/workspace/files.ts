@@ -13,7 +13,7 @@ import { seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { render, kindOf as renderKind, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
-import { still } from "./stills.ts";
+import { still, stillFrom } from "./stills.ts";
 import { takes, unreadable } from "./takes.ts";
 import { usedBy, usedNow } from "./uses.ts";
 
@@ -258,11 +258,14 @@ export function files(ctx: Context & { home: string }) {
         const path = video(p, name);
         return send(path, typeOf(path), req, saving(url, name as string));
       }
-      const real = q.has("video")
-        ? realpathSync.native(video(p, q.get("video")))
-        : file(p, q.get("path")).real;
       // ponytail: the first frame, which is black when a clip fades in. Pick a later one if that's common.
-      const jpg = await still(ctx.home, real, 0, 480);
+      const jpg = await stillFrom(
+        () =>
+          q.has("video")
+            ? realpathSync.native(video(p, q.get("video")))
+            : file(p, q.get("path")).real,
+        (real) => still(ctx.home, real, 0, 480),
+      );
       if (!jpg) throw new Refuse(404, "There's no picture of that file.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },
