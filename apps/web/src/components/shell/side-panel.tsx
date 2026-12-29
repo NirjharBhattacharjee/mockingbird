@@ -1,5 +1,6 @@
 import type { Project } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef } from "react";
+import { useEditor } from "@/lib/editor";
 import { overlayOpen, typing } from "@/lib/keys";
 import { type Layout, type SetLayout, useRefocus } from "@/lib/layout";
 import { type Kind, NAMES, openTab, tabsAt } from "@/lib/surfaces";
@@ -14,8 +15,8 @@ import { SurfaceBody } from "./surface";
  * The side panel (#663): full height beside the conversation, with a row of
  * fixed tabs and the three icons. Video is there from the start, because the
  * player lives in it. The others start when they're first picked, and one
- * that's left stays as it was, hidden. Alt+1 to 4 pick a tab at 1024 px and
- * wider.
+ * that's left stays as it was, hidden, with its video paused. Alt+1 to 4 pick
+ * a tab at 1024 px and wider.
  */
 export function SidePanel(props: {
   layout: Layout;
@@ -36,6 +37,13 @@ export function SidePanel(props: {
   // As Changes counts them: none while the project's folder is away.
   const changes = state.video?.away ? 0 : (state.video?.against?.length ?? 0);
   const asks = tabAsks(layout, project);
+
+  // Out of sight, the video pauses. Play in the dock brings its tab back.
+  const player = useEditor()?.player;
+  const watching = props.showing && picked === "video";
+  useEffect(() => {
+    if (!watching) player?.current?.pause();
+  }, [watching, player]);
 
   useForget(project);
   // What had the keyboard went out of sight with its tab: it goes to the one picked now.

@@ -295,6 +295,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     await page.until(`document.querySelector("#side-colour [aria-label='Clips']")`);
   }, 30_000);
 
+  test("the video pauses when it goes out of sight, and the bottom pane's Play brings it back", async () => {
+    const v = `document.querySelector("#review-panel video")`;
+    // Looped, so that it stops only when it's paused, and muted, as nobody has clicked the page.
+    const play = async (page: Page) => {
+      await page.until(`${v}?.readyState >= 2`);
+      await page.eval(`${v}.muted = ${v}.loop = true; ${v}.play()`);
+      await page.until(`!${v}.paused && ${v}.currentTime > 0`);
+    };
+    const stopped = async (page: Page) => {
+      await page.until(`${v}.paused`);
+      const at = await page.eval<number>(`${v}.currentTime`);
+      await Bun.sleep(200);
+      expect(await page.eval<number>(`${v}.currentTime`)).toBe(at);
+    };
+    const page = await open();
+    await play(page);
+    await altOnce(page, 2, "Files");
+    await stopped(page);
+    // Back in sight it waits to be played.
+    await altOnce(page, 1, "Video");
+    await stopped(page);
+    await play(page);
+    await altOnce(page, 3, "Side chat");
+    await stopped(page);
+    await page.eval(`document.querySelector('#dock button[aria-label="Play"]').click()`);
+    await page.until(`${PICKED} === "Video" && !${v}.paused`);
+    await Bun.sleep(200);
+    expect(await page.eval<boolean>(`${v}.paused`)).toBe(false);
+    // The side panel shut.
+    await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
+    await page.until(`!document.querySelector("#review-panel").offsetWidth`);
+    await stopped(page);
+
+    const phone = await open({ width: 390, height: 844 });
+    await phone.click("Tabs", "header button");
+    await play(phone);
+    await sideShows(phone, "Colour");
+    await stopped(phone);
+    await sideShows(phone, "Video");
+    await play(phone);
+    await phone.click("Conversation", "header button");
+    await stopped(phone);
+  }, 60_000);
+
   test("Files from the list: the open project's tab, from a shut side panel and from a phone's drawer", async () => {
     const files = `document.querySelector('#sidebar nav button[aria-label="Files of Lisbon interview"]')`;
     const shows = async (page: Page) => {

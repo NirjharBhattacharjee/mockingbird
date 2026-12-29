@@ -166,6 +166,9 @@ answering (#1077).
 - The player is in the Video tab, so that tab is always on the page. The others
   are put on it when they're first picked, then stay, hidden. Colour doesn't:
   hidden, it would still drive the player's picture.
+- The video pauses when it goes out of sight: another tab picked, the side panel
+  shut, or the conversation shown in a narrow window. Play in the dock brings
+  the Video tab back.
 - A restarted engine has a new token, so an old page must be opened again from
   the printed link.
 
