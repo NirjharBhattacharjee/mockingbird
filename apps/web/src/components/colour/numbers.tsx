@@ -113,7 +113,7 @@ export function NumberTables(props: Props) {
   return (
     // Side by side once the longest number, such as -0.4995, shows whole in every column: cut
     // short, it would lose its minus.
-    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-4 @min-[460px]:grid-cols-2 @min-[660px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
+    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-4 @min-[460px]:grid-cols-2 @min-[660px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)] @min-[800px]:gap-x-10">
       <Table {...props} name="Primaries" columns="RGB" rows={PRIMARIES} />
       <Table {...props} name="Zones" columns="ab" rows={ZONES} />
       <Table {...props} name="CDL" columns="RGB" rows={CDL_ROWS} />
