@@ -15,19 +15,13 @@ const change = (text: string, kind: Changed["kind"], before?: Look, after?: Look
   return { text, kind, ...(b && { before: b }), ...(a && { after: a }) };
 };
 
-/** What differs from the video now: two grades, a trim, captions on, a clip in, a new order and a clip out. */
+/** What differs from the video now: a grade, a trim, captions on, a clip in, a new order and a clip out. */
 export const against = (): Changed[] => [
   change(
     "Clip 1 (interview.mov) at 0:00.0 grade changed",
     "changed",
     { hue: 200 },
     { hue: 215, light: 0.8 },
-  ),
-  change(
-    "Clip 5 (interview.mov) at 1:18.0 grade changed",
-    "changed",
-    { hue: 320 },
-    { hue: 335, light: 0.8 },
   ),
   change(
     "Clip 2 (interview.mov) trimmed 0.2 s shorter: ends 0.2 s earlier",
