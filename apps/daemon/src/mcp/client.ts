@@ -1,5 +1,25 @@
 import type { Answer, Message } from "./types.ts";
 
+/** The program that started this one. Read as the engine starts, before that can change. */
+const STARTER = process.ppid;
+
+/**
+ * Whether the program that started this one has ended. macOS and Linux then
+ * give this one another parent. Windows doesn't, so there it's looked for.
+ * ponytail: a program between the two that waits for the engine, as the
+ * `mockingbird` command does on Windows, can outlive the client. Such an
+ * engine finishes its calls, as it always did.
+ */
+export function starterGone(): boolean {
+  if (process.platform !== "win32") return process.ppid !== STARTER;
+  try {
+    process.kill(STARTER, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
 /**
  * The client on the other end of the pipe (#321): what it said it can do at
  * initialize, and the requests the server sends it, each with an id of its
@@ -53,11 +73,7 @@ export class Client {
    */
   cancelOnTerm(calls: Set<Promise<void>>): () => void {
     // SIGKILL can't be caught: `killOnAbort` has what ends the programs then (#827).
-    const term = () => {
-      for (const controller of this.running.values()) controller.abort();
-      this.close();
-      void Promise.race([Promise.all(calls), Bun.sleep(3000)]).finally(() => process.exit(143));
-    };
+    const term = () => this.leave(calls);
     const signals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
     // A closed terminal hangs up twice, the system and its shell (zsh): the second mustn't
     // end the server while it's still cleaning up (#1272).
@@ -67,6 +83,30 @@ export class Client {
     return () => {
       for (const signal of signals) process.off(signal, term);
     };
+  }
+
+  /** Cancels every call and every open question, and exits as `cancelOnTerm` says. */
+  private leave(calls: Set<Promise<void>>) {
+    for (const controller of this.running.values()) controller.abort();
+    this.close();
+    void Promise.race([Promise.all(calls), Bun.sleep(3000)]).finally(() => process.exit(143));
+  }
+
+  /**
+   * stdin has closed. A client that's still there may be waiting for the
+   * answers to `calls`, however long they take. One that has ended isn't, and
+   * a render would go on for nobody (#1358), so then they're cancelled as on
+   * SIGTERM. Looked at until they're done, since it can end after closing
+   * stdin, and its end shows a moment after its pipes close. Gives what stops
+   * looking.
+   */
+  cancelWhenGone(calls: Set<Promise<void>>): () => void {
+    const timer = setInterval(() => {
+      if (!starterGone()) return;
+      clearInterval(timer);
+      this.leave(calls);
+    }, 250);
+    return () => clearInterval(timer);
   }
 
   /** The client went away: every question still open counts as cancelled. */

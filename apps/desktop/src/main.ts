@@ -15,8 +15,9 @@ import type { Desktop } from "../../../packages/wire/src/index.ts";
 import { type Engine, startEngine } from "./engine.ts";
 import { lockPermissions } from "./permissions.ts";
 import { standIns } from "./picks.ts";
+import { type Ask, backTo, reloadCrashed } from "./recover.ts";
 import { findRoot } from "./root.ts";
-import { smoke } from "./smoke.ts";
+import { smoke, stoppedBySmoke } from "./smoke.ts";
 
 const args = process.argv.slice(1);
 const isSmoke = args.includes("--smoke");
@@ -44,6 +45,10 @@ const PARTITION = "mockingbird"; // no "persist:" prefix, so cookies and storage
 
 let win: BrowserWindow | undefined;
 let engine: Engine | undefined;
+/** The engine has stopped by itself, and no other has started yet. */
+let down = false;
+/** A new engine is up, and the window is going to its page. */
+let restarting = false;
 let quitting = false;
 
 function die(why: string) {
@@ -53,6 +58,20 @@ function die(why: string) {
   else dialog.showErrorBox("mockingbird", message);
   app.exit(1);
 }
+
+/** Asks in the window. A smoke run has nobody to ask, and goes on. */
+const ask: Ask = async ({ message, detail, buttons }) => {
+  if (isSmoke) {
+    process.stderr.write(`${message}\n`);
+    return true;
+  }
+  const box = { type: "error" as const, buttons, defaultId: 0, cancelId: 1, message, detail };
+  const open = win && !win.isDestroyed();
+  const { response } = await (open
+    ? dialog.showMessageBox(win as BrowserWindow, box)
+    : dialog.showMessageBox(box));
+  return response === 0;
+};
 
 function buildMenu() {
   const mac = process.platform === "darwin";
@@ -65,8 +84,9 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-function openWindow(url: string): BrowserWindow {
-  const origin = new URL(url).origin;
+/** `at` is the engine's address now: one that's started again has another token, and may have another port. */
+function openWindow(at: () => string): BrowserWindow {
+  const origin = () => new URL(at()).origin;
   const w = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -84,7 +104,7 @@ function openWindow(url: string): BrowserWindow {
   const external = (target: string) => {
     // Only web links leave the app, and never one back at the engine, which carries the token.
     const u = new URL(target);
-    if ((u.protocol === "http:" || u.protocol === "https:") && u.origin !== origin) {
+    if ((u.protocol === "http:" || u.protocol === "https:") && u.origin !== origin()) {
       void shell.openExternal(target);
     }
   };
@@ -94,24 +114,27 @@ function openWindow(url: string): BrowserWindow {
   });
   // will-frame-navigate also covers frames inside the page, which will-navigate doesn't.
   w.webContents.on("will-frame-navigate", (e) => {
-    if (new URL(e.url).origin === origin) return;
+    if (new URL(e.url).origin === origin()) return;
     e.preventDefault();
     if (e.isMainFrame) external(e.url);
   });
   // The page holds back its unload while a grade is unsaved (#661). Electron would then keep
   // the window open without a word, so the person is asked; a smoke run has nobody to ask.
   w.webContents.on("will-prevent-unload", (e) => {
-    const go = isSmoke
-      ? 0
-      : dialog.showMessageBoxSync(w, {
-          type: "question",
-          buttons: ["Leave anyway", "Stay"],
-          defaultId: 1,
-          cancelId: 1,
-          message: "A grade isn't saved",
-          detail:
-            "Closing drops it; reloading keeps it unsaved. Stay and press Save grade to keep it.",
-        });
+    // A new engine's page takes over from one that can save nothing any more. On the same port
+    // it finds the unsaved grade again, as a reload does.
+    const go =
+      isSmoke || restarting
+        ? 0
+        : dialog.showMessageBoxSync(w, {
+            type: "question",
+            buttons: ["Leave anyway", "Stay"],
+            defaultId: 1,
+            cancelId: 1,
+            message: "A grade isn't saved",
+            detail:
+              "Closing drops it; reloading keeps it unsaved. Stay and press Save grade to keep it.",
+          });
     if (go === 0) e.preventDefault();
   });
   w.webContents.on("did-fail-load", (_e, code, why, target) => {
@@ -122,7 +145,7 @@ function openWindow(url: string): BrowserWindow {
   const own = (e: IpcMainInvokeEvent) =>
     e.sender === w.webContents &&
     e.senderFrame === w.webContents.mainFrame &&
-    new URL(e.senderFrame.url).origin === origin;
+    new URL(e.senderFrame.url).origin === origin();
   const pick: Pick<Desktop, "pickFolder" | "pickFiles"> = {
     pickFolder: async () => {
       if (picks) return picks.folder;
@@ -140,10 +163,16 @@ function openWindow(url: string): BrowserWindow {
   ipcMain.handle("pickFolder", (e) => (own(e) ? pick.pickFolder() : undefined));
   ipcMain.handle("pickFiles", (e) => (own(e) ? pick.pickFiles() : []));
   ipcMain.handle("showInFolder", async (e, dir: unknown) =>
-    own(e) && typeof dir === "string" ? showInFolder(url, dir) : false,
+    own(e) && typeof dir === "string" ? showInFolder(at(), dir) : false,
   );
 
-  void w.loadURL(url);
+  reloadCrashed(w.webContents, {
+    url: at,
+    running: () => !down && !quitting,
+    ask,
+    quit: () => app.quit(),
+  });
+  void w.loadURL(at());
   return w;
 }
 
@@ -181,14 +210,61 @@ async function run() {
     die(e instanceof Error ? e.message : String(e));
   });
   if (!started) return;
-  engine = started;
-  void started.exited.then(() => {
-    if (!quitting && !started.stopping) die(`It stopped.\n\n${started.tail()}`);
-  });
+  use(started);
   buildMenu();
   lockPermissions(session.fromPartition(PARTITION));
-  win = openWindow(started.url);
-  if (isSmoke) void smoke(win, started, screenshot, picks);
+  win = openWindow(() => (engine ?? started).url);
+  if (isSmoke) void smoke(win, () => engine ?? started, screenshot, picks);
+}
+
+/** Makes `started` the window's engine, and offers to start another if it stops by itself. */
+function use(started: Engine) {
+  engine = started;
+  down = false;
+  void started.exited.then(() => {
+    if (quitting || started.stopping) return;
+    down = true;
+    if (isSmoke && !stoppedBySmoke(started)) die(`It stopped.\n\n${started.tail()}`);
+    else void startAgain(started);
+  });
+}
+
+/**
+ * The engine stopped after it had started (#1358): the person starts it again or quits. The page
+ * stays where it is meanwhile, and asks nothing of the port, which any program could take now.
+ */
+async function startAgain(old: Engine) {
+  const requests = session.fromPartition(PARTITION).webRequest;
+  requests.onBeforeRequest((_d, done) => done({ cancel: true }));
+  let message = "mockingbird's engine stopped";
+  let detail = `Anything it was rendering, and any agent that was working, stopped with it.\n\n${old.tail()}`;
+  for (;;) {
+    const go = await ask({
+      message,
+      detail: detail.trim(),
+      buttons: ["Start it again", "Quit"],
+    });
+    if (quitting) return;
+    if (!go) return app.exit(0);
+    try {
+      // On the same port the page keeps what it holds for this address, such as an unsaved grade.
+      const started = await startEngine(repo ?? "", Number(new URL(old.url).port)).catch(() =>
+        startEngine(repo ?? ""),
+      );
+      if (quitting || !win || win.isDestroyed()) return void started.stop();
+      use(started);
+      requests.onBeforeRequest(null);
+      restarting = true;
+      const { webContents } = win;
+      // The link carries the new engine's token, which its page trades for a cookie as at the start.
+      await webContents.loadURL(backTo(started.url, webContents.getURL())).catch(() => {});
+      restarting = false;
+      return;
+    } catch (e) {
+      message = "mockingbird's engine couldn't start again";
+      detail = e instanceof Error ? e.message : String(e);
+    }
+  }
 }
 
 // Stop the engine before the process ends, so none lingers, also on macOS. The window closes
