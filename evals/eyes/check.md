@@ -4,6 +4,8 @@ The editing tools are mockingbird's. Call one from a shell in {folder}, where yo
 
 {call} <tool> '<json>'
 
+`./tool help` lists the tools. Before you use one for the first time, read `./tool help <name>`.
+
 A line in the reply that starts with [picture], or any path to a .jpg, is a picture: open it and look. The page on this job says what the tools are:
 
 {call} guide '{"topic":"color-grade"}'

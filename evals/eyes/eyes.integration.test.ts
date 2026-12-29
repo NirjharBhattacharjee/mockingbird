@@ -72,8 +72,8 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const clip = async (name: string, red: number, blue: number) => {
       const file = join(dir, `${name}.mkv`);
       await ffmpeg([
-        ...["-f", "lavfi", "-i", `color=0xc04020:s=320x180:r=25:d=${red}`],
-        ...["-f", "lavfi", "-i", `color=0x4060c0:s=320x180:r=25:d=${blue}`],
+        ...["-f", "lavfi", "-i", `color=0x301008:s=320x180:r=25:d=${red}`],
+        ...["-f", "lavfi", "-i", `color=0xa0c0e0:s=320x180:r=25:d=${blue}`],
         ...["-filter_complex", "concat", "-c:v", "ffv1", file],
       ]);
       return cutsInside(file);
@@ -101,6 +101,11 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     expect((await Bun.$`./tool guide ${'{"topic":"color-grade"}'}`.cwd(at).text()).trim()).toBe(
       page.text.trim(),
     );
+    expect(await Bun.$`./tool help`.cwd(at).text()).toMatch(/^color_grade: [^\n]+\.$/m);
+    const one = JSON.parse(await Bun.$`./tool help color_grade`.cwd(at).text());
+    expect(one.inputSchema.properties.project).toBeDefined();
+    expect(one.description.length).toBeGreaterThan(200);
+    expect((await Bun.$`./tool help nothing`.cwd(at).nothrow().quiet()).exitCode).toBe(1);
     expect(calls(at).map((c) => [c.tool, c.failed])).toEqual([
       ["guide", false],
       ["color_grade", true],

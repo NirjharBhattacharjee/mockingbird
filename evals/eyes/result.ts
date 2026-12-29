@@ -6,7 +6,7 @@ import { shuffled } from "../blind/index.ts";
 import { type Vote, votesOf } from "../blind/score.ts";
 import { call, calls } from "./call.ts";
 import { type Cell, draw, GAP, OVER } from "./draw.ts";
-import { type Key, keyFolder, readKey, writeProject } from "./make.ts";
+import { copy, type Key, keyFolder, readKey, writeProject } from "./make.ts";
 import { castLeft, type Engine, engineAt, finished, medianStops } from "./measure.ts";
 import type { Project } from "./plan.ts";
 import { type Arm, bar, barTable, type Row, table } from "./score.ts";
@@ -46,11 +46,23 @@ async function effectsIn(folder: string, p: Project, secret: string) {
   return effectsOf(Array.isArray(saved?.clips) ? saved.clips : [], new Map(long));
 }
 
-/** The clean clips graded by `arm`'s own engine with nothing said, once: where it puts a picture with no fault. */
+/**
+ * The clean clips graded by `arm`'s own engine with nothing said, once: where
+ * it puts a picture with no fault. One that was made too dark or too bright is
+ * the faulty clip with just that taken out again, as a camera's shoulder bends
+ * a bright picture more than any exposure setting can undo.
+ */
 async function plain(arm: Key["arms"][number], p: Project, secret: string) {
   const at = join(secret, "plain", basename(arm.folder), p.name);
   if (!existsSync(join(at, "done"))) {
     const project = await writeProject(p, join(secret, "clean", p.name), at);
+    const saved = await Bun.file(project).json();
+    for (const { id, fault } of p.clips.filter((c) => c.fault.exposure)) {
+      copy(join(secret, "faulty", p.name, `${id}.mp4`), join(at, `${id}.mp4`));
+      const clip = saved.clips.find((c: { id: string }) => c.id === id);
+      clip.effects = [{ name: "grade", exposure: -fault.exposure }];
+    }
+    await Bun.write(project, JSON.stringify(saved, null, 2));
     const { text, failed } = await call(arm.engine, at, "color_grade", { project });
     if (failed) throw new Error(`${arm.name}, ${p.name} without its faults: ${text}`);
     await Bun.write(join(at, "done"), "");
@@ -72,7 +84,7 @@ async function read(arm: Key["arms"][number], key: Key, secret: string): Promise
       const { other, ...cast } = castLeft(e, effects, fault);
       const [is, should] = await Promise.all([
         light("faulty", id, effects),
-        light("clean", id, clean.get(id) ?? []),
+        light(fault.exposure ? "faulty" : "clean", id, clean.get(id) ?? []),
       ]);
       return {
         ...{ project: p.name, id, video: from.split("-")[0] as string, label, fault, cast, other },

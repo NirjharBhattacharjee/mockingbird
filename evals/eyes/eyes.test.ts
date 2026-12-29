@@ -203,6 +203,13 @@ test("a split clip is scored by the piece with its middle, and one that's gone i
     ["c1", b],
     ["c2", []],
   ]);
+  // Split with the grade on both halves, it scores as the whole one does.
+  const whole = [{ path: "c1.mp4", from: 0, to: 3, effects: b }];
+  const halves = [1, 2].map((k) => ({
+    ...{ path: "c1.mp4", effects: b, from: k === 1 ? 0 : 1.5, to: 1.5 * k },
+  }));
+  const one = new Map([["c1", 3]]);
+  expect(effectsOf(halves, one)).toEqual(effectsOf(whole, one));
   const gone = [row("a", { warm: 1 }), row("b", {})].map((r) => ({ ...r, gone: true }));
   expect(gone.map(right)).toEqual([false, false]);
   expect(table(arm("new", gone))).toContain("Taken out by the agent, so a miss | p1 a, p1 b");

@@ -166,7 +166,9 @@ cd <folder>/1/p1 && env -i HOME="$HOME" USER="$USER" PATH="$PATH" CLAUDE_CODE_DI
 ```
 
 `./tool` runs that arm's engine through `<folder>/engines/1`, and everything
-it writes stays in the project's folder.
+it writes stays in the project's folder. `./tool help` lists that engine's
+tools, and `./tool help <name>` gives one's description and arguments, as a
+client would. Neither counts as a call.
 
 ### What's planted
 
@@ -188,9 +190,11 @@ is a model: no camera's own is known. Every clip is encoded the same way, in
   film leaves in on purpose. Right within 0.35 stops of warmth and 0.13 of
   green. A `color` or `lut` effect can't be read, and the table says so.
 - **Too dark or too bright**: the finished picture's median, against the
-  clean clip graded by the same checkout with nothing said. Right within half
-  a stop.
-- **A clip left alone** was moved when it went past either.
+  same checkout's plain grade of the clip with exactly that fault's stops
+  taken out by its `exposure`. Right within half a stop.
+- **A clip left alone** was moved when it went past either, its light measured
+  against the same checkout's plain grade of it. So one left with no grade at
+  all can count as moved: beside graded ones it stands out.
 - **A clip the agent split** is scored by the piece with its middle, the frame
   the judges see. One whose middle is gone is a miss, and the table names it.
 - **The jump** at the cut between two clips of a place is how differently

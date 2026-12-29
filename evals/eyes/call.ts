@@ -2,7 +2,8 @@
  * One call of a checkout's own MCP tools, for an agent that has only a shell
  * (evals/README.md): `bun evals/eyes/call.ts --engine <checkout> [--in <folder>] <tool> '<json>'`.
  * It starts that checkout's server as a client would, so the reply is what a
- * client gets, prints its text and writes its pictures to files. The home is
+ * client gets, prints its text and writes its pictures to files.
+ * `help [tool]` prints what a client says of the tools. The home is
  * a throwaway one in the folder: `--in`, or where the call's `project` is.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
@@ -37,15 +38,16 @@ export function calls(folder: string): Called[] {
   return lines.filter(Boolean).map((l) => JSON.parse(l));
 }
 
+type Tool = { name: string; description?: string; inputSchema?: object };
 type Block = { type: string; text?: string; data?: string };
 type Reply = {
   id?: number;
   error?: { message: string };
-  result?: { content?: Block[]; isError?: boolean };
+  result?: { content?: Block[]; isError?: boolean; tools?: Tool[] };
 };
 
-/** `tool`'s reply, its text and its pictures' files in the order they came. */
-export async function call(engine: string, folder: string, tool: string, args: object) {
+/** One question to `engine`'s own server, started in `folder` and stopped after, and its answer. */
+async function ask(engine: string, folder: string, method: string, params: object) {
   const real = join(homedir(), ".mockingbird");
   // Asked before anything's made there, through any link on the way.
   let there = resolve(folder);
@@ -73,7 +75,7 @@ export async function call(engine: string, folder: string, tool: string, args: o
       params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo },
     },
     { method: "notifications/initialized" },
-    { id: 2, method: "tools/call", params: { name: tool, arguments: args } },
+    { id: 2, method, params },
   ];
   for (const a of asks) server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...a })}\n`);
   await server.stdin.flush();
@@ -93,7 +95,28 @@ export async function call(engine: string, folder: string, tool: string, args: o
   }
   server.stdin.end();
   await server.exited;
-  if (!reply) throw new Error(`${tool}: the engine stopped without an answer.`);
+  if (!reply) throw new Error(`${method}: the engine stopped without an answer.`);
+  return { reply, at, kept };
+}
+
+/** What a client tells an agent of the tools: a line each, or all there is on `name`. Not counted as a call. */
+export async function help(engine: string, folder: string, name?: string): Promise<string> {
+  const tools = (await ask(engine, folder, "tools/list", {})).reply.result?.tools ?? [];
+  if (!name)
+    return tools
+      .map((t) => `${t.name}: ${(t.description ?? "").match(/^.*?[.!?](?=\s|$)/s)?.[0] ?? ""}`)
+      .join("\n");
+  const tool = tools.find((t) => t.name === name);
+  if (!tool)
+    throw new Error(`No tool "${name}". There are: ${tools.map((t) => t.name).join(", ")}`);
+  const { description, inputSchema } = tool;
+  return JSON.stringify({ name, description, inputSchema });
+}
+
+/** `tool`'s reply, its text and its pictures' files in the order they came. */
+export async function call(engine: string, folder: string, tool: string, args: object) {
+  const params = { name: tool, arguments: args };
+  const { reply, at, kept } = await ask(engine, folder, "tools/call", params);
   const failed = !!reply.error || !!reply.result?.isError;
   const n = calls(at).length + 1;
   const out: string[] = reply.error ? [reply.error.message] : [];
@@ -130,6 +153,10 @@ if (import.meta.main) {
   if (!tool || !values.engine) {
     console.error("bun evals/eyes/call.ts --engine <checkout> [--in <folder>] <tool> '<json>'");
     process.exit(2);
+  }
+  if (tool === "help") {
+    console.log(await help(values.engine, resolve(values.in ?? "."), positionals[1]));
+    process.exit();
   }
   const args = JSON.parse(json);
   const folder = values.in ?? (args.project ? dirname(resolve(args.project)) : ".");
