@@ -9,6 +9,7 @@ import {
   normalizeScreen,
   probeVideoMetadata,
 } from "@mockingbird/video";
+import { withTurn } from "../turn.ts";
 
 /** What the screen tools need to know of a recording, read in five minutes at most. */
 export type Recording = {
@@ -45,9 +46,11 @@ export async function normalizeRecording(
   if (!Number.isFinite(source.seconds) || source.seconds <= 0)
     throw new Error("Couldn't read how long the recording is");
   if (!source.video) throw new Error("screen_normalize needs video, not an audio-only source");
-  return normalizeScreen(
-    { path, duration: source.seconds, audio: source.audio },
-    { ...options, signal: callSignal() },
+  return withTurn(() =>
+    normalizeScreen(
+      { path, duration: source.seconds, audio: source.audio },
+      { ...options, signal: callSignal() },
+    ),
   );
 }
 

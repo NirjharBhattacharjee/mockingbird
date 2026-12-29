@@ -1,6 +1,6 @@
 import { cancellable } from "@mockingbird/motion/children";
 import { INSTRUCTIONS } from "../guide.ts";
-import { callFor } from "./call.ts";
+import { callFor, telling } from "./call.ts";
 import { Client } from "./client.ts";
 import { mcpTools } from "./tools.ts";
 import type { Message, Prompt, Tool } from "./types.ts";
@@ -97,7 +97,8 @@ export async function handle(
       try {
         const pictures: object[] = [];
         const call = callFor(message, send, client, signal, pictures);
-        const text = await cancellable(signal, () => tool.run(params?.arguments ?? {}, call));
+        const run = () => tool.run(params?.arguments ?? {}, call);
+        const text = await cancellable(signal, () => telling(call.wait, run));
         return signal.aborted
           ? undefined
           : reply({ content: [{ type: "text", text }, ...pictures] });

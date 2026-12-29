@@ -13,6 +13,7 @@ import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
 import { jobMemory, mostMemory } from "../memory.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import {
   batches,
   CLIPS_PER_PASS,
@@ -95,7 +96,9 @@ export async function render(...args: Parameters<typeof renderCut>): Promise<str
   // Once it's done, every render cache folder is held to its cap (#586), under
   // the home it started with, whatever the environment says by then.
   const home = mockingbirdHome();
-  const said = await renderCut(...args).finally(() => setTimeout(() => trimCache(home)));
+  const said = await withTurn(() => renderCut(...args)).finally(() =>
+    setTimeout(() => trimCache(home)),
+  );
   const o = args[2] ?? {};
   // Ducking is a compressor keyed on the speech, so a cut with no sound has nothing to duck under.
   const [path, clips] = args;

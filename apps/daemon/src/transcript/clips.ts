@@ -4,6 +4,7 @@ import { callSignal } from "@mockingbird/motion/children";
 import { probe } from "../inspect/probe.ts";
 import { oneClock } from "../inspect/stream.ts";
 import { type ModelChoice, requireFile } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import { enginesFor } from "./engines.ts";
 import { onlyEnglish } from "./languages.ts";
 import { note } from "./notes.ts";
@@ -79,37 +80,40 @@ export async function clipWords(
     sample.samples.set(p, at);
     at += p.length;
   }
-  // A whisper-server per call, since two requests can run at once.
-  const { engines, language, model } = await enginesFor(sample, choice, log);
-  const spell = speller(log, language);
-  try {
-    for (const source of new Set(clips.map((c) => c.path ?? path))) {
-      const mine = clips.flatMap((c, i) => ((c.path ?? path) === source ? [{ c, i }] : []));
-      if (!(await hasAudio(source))) continue;
-      note(source, onlyEnglish(model, language));
-      const stretches = spans(mine.map(({ c }) => c));
-      const heard: AsrWord[][] = [];
-      for (const { from, to } of stretches) {
-        // Only this stretch is decoded: a minute of an 8-hour source isn't 880 MiB of PCM (#332).
-        const file = await oneClock(source);
-        const audio = await loadAudio(file, { from, to, signal: callSignal() });
-        const said: AsrWord[] = [];
-        for await (const c of hear(
-          audio,
-          (Math.round(from * audio.sampleRate) / audio.sampleRate) * 1000,
-          engines,
-        )) {
-          said.push(...timedWords(c.heard, c.offsetMs));
+  // Its turn (#1360) is taken before any model starts: `enginesFor` can start two, one after the other.
+  return withTurn(async () => {
+    // A whisper-server per call, since two requests can run at once.
+    const { engines, language, model } = await enginesFor(sample, choice, log);
+    const spell = speller(log, language);
+    try {
+      for (const source of new Set(clips.map((c) => c.path ?? path))) {
+        const mine = clips.flatMap((c, i) => ((c.path ?? path) === source ? [{ c, i }] : []));
+        if (!(await hasAudio(source))) continue;
+        note(source, onlyEnglish(model, language));
+        const stretches = spans(mine.map(({ c }) => c));
+        const heard: AsrWord[][] = [];
+        for (const { from, to } of stretches) {
+          // Only this stretch is decoded: a minute of an 8-hour source isn't 880 MiB of PCM (#332).
+          const file = await oneClock(source);
+          const audio = await loadAudio(file, { from, to, signal: callSignal() });
+          const said: AsrWord[] = [];
+          for await (const c of hear(
+            audio,
+            (Math.round(from * audio.sampleRate) / audio.sampleRate) * 1000,
+            engines,
+          )) {
+            said.push(...timedWords(c.heard, c.offsetMs));
+          }
+          heard.push(spellRun(said, spell, IN_MS));
         }
-        heard.push(spellRun(said, spell, IN_MS));
+        // Each clip gets the words of the stretch it's in; wordCaptions keeps the ones inside it.
+        for (const { c, i } of mine) {
+          words[i] = heard[stretches.findIndex((s) => s.from <= c.from && c.to <= s.to)] ?? [];
+        }
       }
-      // Each clip gets the words of the stretch it's in; wordCaptions keeps the ones inside it.
-      for (const { c, i } of mine) {
-        words[i] = heard[stretches.findIndex((s) => s.from <= c.from && c.to <= s.to)] ?? [];
-      }
+      return words;
+    } finally {
+      await engines.close();
     }
-    return words;
-  } finally {
-    await engines.close();
-  }
+  });
 }

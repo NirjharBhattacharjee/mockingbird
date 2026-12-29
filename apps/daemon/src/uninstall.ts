@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
+import { readNotes } from "./colour/notes/notes.ts";
+import { noteLine } from "./colour/notes/words.ts";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
@@ -100,6 +102,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
 
   // Read the user's words first: if they can't be read, nothing is touched.
   let words: string[];
+  let notes: string[];
   // Reading also moves a dictionary.txt not yet imported into data.db.
   try {
     // A home that stays keeps its words, and reading could rewrite a dictionary.txt there.
@@ -107,8 +110,11 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     // Still there means its import failed, and its words aren't in `words`.
     if (usual && existsSync(join(mb, "dictionary.txt")))
       throw new Error("dictionary.txt couldn't be imported");
+    notes = usual ? readNotes(mb).map(noteLine) : [];
   } catch (error) {
-    log(`Couldn't read your dictionary in ${mb}, so nothing was removed: ${error}`);
+    log(
+      `Couldn't read your dictionary and colour notes in ${mb}, so nothing was removed: ${error}`,
+    );
     return 1;
   }
 
@@ -194,6 +200,19 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       );
     } catch (error) {
       log(`Your dictionary couldn't be copied out, so nothing was removed: ${why(error)}`);
+      return 1;
+    }
+  }
+
+  if (notes.length > 0 && ask(`Keep a copy of your ${notes.length} colour notes? [Y/n]`, true)) {
+    try {
+      const copy = saveCopy(join(home, "mockingbird-color-notes.txt"), `${notes.join("\n")}\n`);
+      log(
+        `Your colour notes are in ${copy}. After a reinstall, ` +
+          '`mockingbird color-notes add "<words>"` keeps a fact again.',
+      );
+    } catch (error) {
+      log(`Your colour notes couldn't be copied out, so nothing was removed: ${why(error)}`);
       return 1;
     }
   }

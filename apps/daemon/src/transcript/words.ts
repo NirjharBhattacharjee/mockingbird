@@ -26,6 +26,7 @@ import {
   mockingbirdHome,
   requireFile,
 } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import { align } from "./align.ts";
 import { enginesFor } from "./engines.ts";
 import { onlyEnglish } from "./languages.ts";
@@ -167,6 +168,26 @@ export function heardFile(
   return join(mockingbirdHome(), "cache", "words", `${key}.json`);
 }
 
+/** What's kept in `file`, one of `heardFile`'s. */
+function kept(file: string): Heard {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    // Not heard yet, or a file from a crash: hear it again.
+    return { covered: [], words: [], gaps: [] };
+  }
+}
+
+/**
+ * The cache file for `source` under the settings as they are now: the model
+ * and language, and on auto the language map detection picks the model from.
+ */
+function keptIn(source: string, again: boolean, choice: ModelChoice): string {
+  const { whisperModel, language } = asrChoice(() => {}, choiceEnv(choice, process.env));
+  const heardIn = language === "auto" ? `auto ${JSON.stringify(languageModels())}` : language;
+  return heardFile(source, whisperModel, heardIn, choice.silence, again);
+}
+
 /** The cache file each call is filling now: a second call for it waits (#235). */
 const filling = new Map<string, Promise<unknown>>();
 
@@ -194,30 +215,30 @@ export async function serially<T>(file: string, fn: () => Promise<T>): Promise<T
  * ponytail: calls are serialised per cache file in this process only; two
  * engine processes filling one file at once keep the last one's words.
  */
-export async function sourceWords(
+export async function sourceWords(...args: Parameters<typeof wordsOf>): ReturnType<typeof wordsOf> {
+  const [sources, , choice = {}] = args;
+  checkChoice(choice);
+  // Hearing is a heavy job, and words already kept are none. The turn (#1360) is taken here, never
+  // inside `serially`: a render has its turn and then waits there, so an edit that waited for a
+  // turn from in there would hold both up for good. What changes after this look is heard anyway.
+  for (const [source, spans] of sources) {
+    const file = keptIn(source, await startsAgain(requireFile(source, "File")), choice);
+    if (uncovered(spans, kept(file).covered).length) return withTurn(() => wordsOf(...args));
+  }
+  return wordsOf(...args);
+}
+
+async function wordsOf(
   sources: Map<string, Span[]>,
   log: (m: string) => void,
   choice: ModelChoice = {},
   progress?: Progress,
 ): Promise<Map<string, { words: Word[]; gaps: Span[] }>> {
-  checkChoice(choice);
   const total = [...sources.values()].reduce((n, spans) => n + length(spans), 0);
   let done = 0;
   const report = (at: number) => progress?.(Math.min(at, total), total, "seconds of speech heard");
-  // The cache file for `source` under the settings as they are now: the model
-  // and language, and on auto the language map detection picks the model from.
   const settings = (say = log) => asrChoice(say, choiceEnv(choice, process.env));
   const { language } = settings();
-  const keyFor = (source: string, again: boolean) => {
-    const { whisperModel, language: l } = settings(() => {});
-    return heardFile(
-      source,
-      whisperModel,
-      l === "auto" ? `auto ${JSON.stringify(languageModels())}` : l,
-      choice.silence,
-      again,
-    );
-  };
   const out = new Map<string, { words: Word[]; gaps: Span[] }>();
   // data.db's dictionary is read once for every source, not once each.
   const spellerFor = spellers(log);
@@ -225,14 +246,9 @@ export async function sourceWords(
   try {
     for (const [source, spans] of sources) {
       const again = await startsAgain(requireFile(source, "File"));
-      const file = keyFor(source, again);
+      const file = keptIn(source, again, choice);
       const heard = await serially(file, async () => {
-        let heard: Heard = { covered: [], words: [], gaps: [] };
-        try {
-          heard = JSON.parse(readFileSync(file, "utf8"));
-        } catch {
-          // Not heard yet, or a file from a crash: hear it again.
-        }
+        const heard = kept(file);
         // Stretches less than 4 s apart are heard as one: their padding would overlap anyway.
         // Progress counts only the seconds asked for (`need`), not the gaps
         // between them or the padding, so it measures what `total` does.
@@ -309,7 +325,7 @@ export async function sourceWords(
           heard.words.sort((a, b) => a.start - b.start);
           // Settings changed while these were heard (`models use`): they're this
           // call's, but kept under the old model's name they'd be wrong (#282).
-          if (keyFor(source, again) !== file) {
+          if (keptIn(source, again, choice) !== file) {
             log(
               "warning: the transcription settings changed while words were heard; they aren't kept",
             );

@@ -14,6 +14,7 @@ import { INPUT } from "./colour.schema.ts";
 import { lutJob } from "./files.ts";
 import { type Ask, FILMS } from "./grade.ts";
 import { type MatchRequest, matchFiles, type Source } from "./match.ts";
+import { noteLines } from "./notes/notes.ts";
 import { ids, orderOf, placesOf } from "./places.ts";
 import { gradeFile, gradeProject, type Order } from "./project.ts";
 import { metricWords } from "./report.ts";
@@ -97,9 +98,11 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
           return json(withSheets(await gradeFile(source(a.clip, "clip"), base, how), call));
         }
         const file = resolve(String(a.project));
-        return json(
-          withSheets(await gradeProject(file, places ?? how, ids(a.clips), call?.progress), call),
-        );
+        const clips = ids(a.clips);
+        const reply = await gradeProject(file, places ?? how, clips, call?.progress);
+        // Read once the grade is saved, and only for a whole project: a call on some clips comes after one.
+        const notes = places || clips || how.white ? [] : noteLines();
+        return json(withSheets(notes.length ? { colour_notes: notes, ...reply } : reply, call));
       },
     },
     {

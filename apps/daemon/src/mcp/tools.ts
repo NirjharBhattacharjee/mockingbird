@@ -1,4 +1,5 @@
 import { captionsTools } from "../captions/tools.ts";
+import { colourNotesTools } from "../colour/notes/tools.ts";
 import { colourReadTools } from "../colour/read/tools.ts";
 import { colourTools } from "../colour/tools.ts";
 import { effectsTools } from "../effects/tools.ts";
@@ -67,6 +68,7 @@ export function mcpTools(status: () => Promise<object>, log: (m: string) => void
     scopes,
     ...colourTools,
     ...colourReadTools,
+    ...colourNotesTools,
     audioStats,
     music,
     frames,

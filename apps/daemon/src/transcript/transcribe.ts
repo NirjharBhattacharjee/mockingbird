@@ -14,6 +14,7 @@ import {
   requireFile,
   WHISPER_LANGUAGES,
 } from "../runtime.ts";
+import { withTurn } from "../turn.ts";
 import { enginesFor } from "./engines.ts";
 import { languageNotes, onlyEnglish } from "./languages.ts";
 import { note } from "./notes.ts";
@@ -202,75 +203,85 @@ export async function transcribe(
     );
   };
   if (to !== undefined && to <= (from ?? 0)) throw await nothing();
-  // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
-  const audio: PcmAudio = await sounded(path, async () =>
-    loadAudio(await oneClock(path), {
-      signal: callSignal(),
-      ...(from !== undefined && from > 0 ? { from } : {}),
-      ...(to === undefined ? {} : { to }),
-    }),
-  );
-  const rate = audio.sampleRate;
-  if (!audio.samples.length) throw await nothing();
-  const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;
-  // A whisper-server per call, since two requests can run at once.
-  const picked = await enginesFor(audio, choice, log);
-  const { engines } = picked;
-  const spell = speller(log, picked.language);
-  note(path, onlyEnglish(picked.model, picked.language));
-  try {
-    const lines: string[] = [];
-    const timed: AsrWord[] = [];
-    let count = 0;
-    // How long each language was heard for, in ms, when each piece is detected alone.
-    const spoken = new Map<string, number>();
-    const totalS = audio.samples.length / rate;
-    const lastMs = startMs + (audio.samples.length / rate) * 1000;
-    for await (const { heard, offsetMs, endMs, language } of hear(audio, startMs, engines)) {
-      progress?.((endMs - startMs) / 1000, totalS, `heard to ${clock(endMs)} of ${clock(lastMs)}`);
-      if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
-      if (words) {
-        timed.push(...timedWords(heard, offsetMs));
-        // A full page, once phrases are made one: the rest of the file waits for the next call, unheard.
-        if (timed.length > MAX_WORDS && spellRun(timed, spell, IN_MS).length > MAX_WORDS) break;
-        continue;
+  // Its turn (#1360) comes before the decode: only the stretch asked for is decoded, but 8 hours
+  // are about 920 MB of PCM (#332), which each call that waits would hold.
+  return withTurn(async () => {
+    const audio: PcmAudio = await sounded(path, async () =>
+      loadAudio(await oneClock(path), {
+        signal: callSignal(),
+        ...(from !== undefined && from > 0 ? { from } : {}),
+        ...(to === undefined ? {} : { to }),
+      }),
+    );
+    const rate = audio.sampleRate;
+    if (!audio.samples.length) throw await nothing();
+    const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;
+    // A whisper-server per call, since two requests can run at once.
+    const picked = await enginesFor(audio, choice, log);
+    const { engines } = picked;
+    const spell = speller(log, picked.language);
+    note(path, onlyEnglish(picked.model, picked.language));
+    try {
+      const lines: string[] = [];
+      const timed: AsrWord[] = [];
+      let count = 0;
+      // How long each language was heard for, in ms, when each piece is detected alone.
+      const spoken = new Map<string, number>();
+      const totalS = audio.samples.length / rate;
+      const lastMs = startMs + (audio.samples.length / rate) * 1000;
+      for await (const { heard, offsetMs, endMs, language } of hear(audio, startMs, engines)) {
+        progress?.(
+          (endMs - startMs) / 1000,
+          totalS,
+          `heard to ${clock(endMs)} of ${clock(lastMs)}`,
+        );
+        if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
+        if (words) {
+          timed.push(...timedWords(heard, offsetMs));
+          // A full page, once phrases are made one: the rest of the file waits for the next call, unheard.
+          if (timed.length > MAX_WORDS && spellRun(timed, spell, IN_MS).length > MAX_WORDS) break;
+          continue;
+        }
+        count += timedWords(heard, offsetMs).length;
+        for (const line of timedLines(heard, offsetMs)) {
+          const text = spell(line.text);
+          if (text) lines.push(`[${clock(line.atMs)}] ${text}`);
+        }
       }
-      count += timedWords(heard, offsetMs).length;
-      for (const line of timedLines(heard, offsetMs)) {
-        const text = spell(line.text);
-        if (text) lines.push(`[${clock(line.atMs)}] ${text}`);
+      const { page, next } = wordPage(spellRun(timed, spell, IN_MS));
+      for (const w of page) {
+        lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${w.word}`);
       }
+      count += page.length;
+      // Where what's printed ends: the next call's `from` when it stopped early.
+      const endMs = next === undefined ? lastMs : next * 1000;
+      const span =
+        from === undefined && to === undefined && next === undefined
+          ? `${Math.round(audio.samples.length / rate / 60)} min`
+          : `${clock(startMs)}-${clock(endMs)}`;
+      // An English-only model calls everything English, so it hasn't heard which language it was.
+      const blind = picked.language === "auto" && englishOnly(picked.model);
+      const notes = languageNotes(
+        picked,
+        picked.language === "auto" && !blind ? spoken : undefined,
+      );
+      // Which language and model, when the call picked them or the language was detected.
+      const how =
+        choice.model || choice.language || picked.detected || notes.heard || blind
+          ? `, ${notes.heard ?? WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
+          : "";
+      // Speaking pace over the whole stretch, pauses included, as style-match compares it.
+      const minutes = (endMs - startMs) / 60_000;
+      const pace = `, ${count} words, ${Math.round(count / minutes)} a minute`;
+      const caution = notes.caution ? `${notes.caution}\n\n` : "";
+      const more = next === undefined ? "" : moreLine(next, to);
+      return lines.length
+        ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}${more}`
+        : `${path} (${span}${how}): no speech found.`;
+    } finally {
+      await engines.close();
     }
-    const { page, next } = wordPage(spellRun(timed, spell, IN_MS));
-    for (const w of page) {
-      lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${w.word}`);
-    }
-    count += page.length;
-    // Where what's printed ends: the next call's `from` when it stopped early.
-    const endMs = next === undefined ? lastMs : next * 1000;
-    const span =
-      from === undefined && to === undefined && next === undefined
-        ? `${Math.round(audio.samples.length / rate / 60)} min`
-        : `${clock(startMs)}-${clock(endMs)}`;
-    // An English-only model calls everything English, so it hasn't heard which language it was.
-    const blind = picked.language === "auto" && englishOnly(picked.model);
-    const notes = languageNotes(picked, picked.language === "auto" && !blind ? spoken : undefined);
-    // Which language and model, when the call picked them or the language was detected.
-    const how =
-      choice.model || choice.language || picked.detected || notes.heard || blind
-        ? `, ${notes.heard ?? WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
-        : "";
-    // Speaking pace over the whole stretch, pauses included, as style-match compares it.
-    const minutes = (endMs - startMs) / 60_000;
-    const pace = `, ${count} words, ${Math.round(count / minutes)} a minute`;
-    const caution = notes.caution ? `${notes.caution}\n\n` : "";
-    const more = next === undefined ? "" : moreLine(next, to);
-    return lines.length
-      ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}${more}`
-      : `${path} (${span}${how}): no speech found.`;
-  } finally {
-    await engines.close();
-  }
+  });
 }
 
 /** A tool's `model` and `language`, each only if given. */

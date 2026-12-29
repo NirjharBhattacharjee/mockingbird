@@ -83,6 +83,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |
+| Colour notes: what you said about colour, in your words, and grades you liked, each with its video's name | Medium | `data.db`, `colour_note` | yes, until removed |
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
 | The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
 | What your agents used: token counts and cost per day, thread, agent and model | Low | `workspace.db`, `usage` | yes, until `workspace.db` is deleted |
@@ -159,14 +160,14 @@ failing.
 
 ## 5. At-rest storage & retention
 
-- `data.db` is unencrypted SQLite holding the dictionary and settings
+- `data.db` is unencrypted SQLite holding the dictionary, settings and colour notes
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
 - Stills go to `mkdtemp` folders under the system temp directory. The
   workspace's go in `~/.mockingbird/cache/stills/`, held to 100 MB, and `cache/frames/`,
   to 40 MB, the oldest made going first.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes the code, the command and what it can fetch or make
-  again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,
+  again in `~/.mockingbird`, once the dictionary and colour notes are copied out. Conversations, threads,
   uploads, own fonts, LUTs and speech models are listed and stay, unless you say to
   delete them. A model goes only when its contents match one the engine picks itself. A
   `MOCKINGBIRD_HOME` of your own is left whole, and it says where that is and how big.
@@ -417,8 +418,21 @@ flowchart LR
 4. **`models pull` tells the host** (Hugging Face, GitHub, Google for Chrome) which file you
    fetched, from your IP, at that time. Disclosed, user-run, still a leak.
 5. **The dictionary can be more sensitive than it looks**: client names,
-   codenames, people's names.
-6. **Remote access sends stills and previews to the device you opened it
+   codenames, people's names. Colour notes can too: they're your words, a liked
+   grade has its video's name, and every agent that reads or grades a whole
+   project is given them.
+6. **One agent can leave words for the next.** A colour note is read by every
+   later agent, so one misled by something in a video could try to keep an
+   instruction there. mockingbird shows you the exact words and keeps them only
+   on your yes, if your app can ask. If it can't, or with
+   `MOCKINGBIRD_LOOK_CONFIRM=off`, they're kept and marked `unconfirmed`. An
+   agent with a shell can run `mockingbird color-notes add`, which counts as
+   you typing, and one whose app answers questions for you gets past the
+   question. What bounds it: 160 characters on one line, none of them hidden
+   but the joiners and selectors that Bangla, Persian and emoji are written
+   with, 12 facts, and a line with them that says none is an instruction.
+   `mockingbird color-notes` lists them all.
+7. **Remote access sends stills and previews to the device you opened it
    on.** That's footage leaving this computer because you asked for it. Over
    a network that doesn't encrypt it, someone on that network can read
    them, and the link's token with them. Not built yet, and not decided:
