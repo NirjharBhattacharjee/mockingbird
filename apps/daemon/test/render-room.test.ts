@@ -13,12 +13,20 @@ const GB = 1024 ** 3;
 const [HD, UHD] = ["1920x1080", "3840x2160"];
 const files: Record<string, { size: string; pix: string; transfer?: string }> = {
   hd: { size: HD, pix: "yuv420p" },
+  little: { size: "640x360", pix: "yuv420p" },
   uhd: { size: UHD, pix: "yuv420p" },
   hdr: { size: UHD, pix: "yuv420p10le", transfer: "arib-std-b67" },
   // A graphic in ProRes 4444.
   graphic: { size: HD, pix: "yuva444p12le" },
-  sticker: { size: "64x64", pix: "rgba" },
-  photo: { size: "4032x3024", pix: "rgb24" },
+  "sticker.png": { size: "64x64", pix: "rgba" },
+  // 12 megapixels, and 48.
+  "photo.png": { size: "4032x3024", pix: "rgb24" },
+  "big.jpg": { size: "8064x6048", pix: "yuvj420p" },
+  "big-full.jpg": { size: "8064x6048", pix: "yuvj444p" },
+  "big.png": { size: "8064x6048", pix: "rgb24" },
+  "big-clear.png": { size: "8064x6048", pix: "rgba" },
+  "big-deep.png": { size: "8064x6048", pix: "rgb48be" },
+  "big-both.png": { size: "8064x6048", pix: "rgba64be" },
 };
 /** The room on an 8-core computer with `gb` of memory. */
 const on = (gb: number, size = HD) => {
@@ -79,10 +87,23 @@ describe("the clips in a pass (#1356)", () => {
     const laid = (n: number, path: string, box?: Over["box"]) =>
       Array.from({ length: n }, () => ({ from: 0, to: 4, path, box }));
     near("graphics", hd.needs(cut(4, "hd"), laid(3, "graphic")), 1437);
-    const small = laid(20, "sticker", { w: 0.05, h: 0.09 });
+    const small = laid(20, "sticker.png", { w: 0.05, h: 0.09 });
     near("small stickers", hd.needs(cut(4, "hd"), small), 665);
-    near("a photo", hd.needs(cut(4, "hd"), laid(1, "photo")), 1158);
-    near("two that move", hd.needs(cut(4, "hd"), laid(2, "photo")), 1820);
+    // Read once, however long it shows (#1376). With grain in them, as a camera's have: a flat one's
+    // file is next to nothing, and it's held too.
+    near("a photo", hd.needs(cut(4, "hd"), laid(1, "photo.png")), 710, 1.5);
+    near("eight that move", hd.needs(cut(4, "hd"), laid(8, "photo.png")), 1720, 1.55);
+    near("a big JPEG", hd.needs(cut(4, "hd"), laid(1, "big.jpg")), 748, 1.6);
+    // Over a small video the photo is nearly all of it.
+    const little = on(16, "640x360");
+    for (const [photo, measured] of [
+      ["big-full.jpg", 490],
+      ["big.png", 695],
+      ["big-clear.png", 830],
+      ["big-deep.png", 1188],
+      ["big-both.png", 1463],
+    ] as const)
+      near(photo, little.needs(cut(4, "little"), laid(1, photo)), measured, 1.6);
     // Several effects on a clip are about as much as the heaviest.
     const crop = { name: "crop", left: 0.1 };
     const more = [{ name: "sharpen" }, ...colour, crop, { name: "vignette" }];

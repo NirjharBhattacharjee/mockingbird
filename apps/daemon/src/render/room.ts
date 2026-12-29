@@ -1,7 +1,9 @@
 import { availableParallelism } from "node:os";
 import { FINISH_AMOUNTS } from "@mockingbird/grade";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
+import { CLEAR } from "../inspect/clear.ts";
 import { type Fits, fewEnough, type Over } from "./batch.ts";
+import { STILL } from "./insert.ts";
 import type { Shaped } from "./types.ts";
 
 /**
@@ -19,13 +21,15 @@ const COST = {
   hdr: 64,
   /**
    * The frames each clip or insert has open, for each pixel of its source: in 8 bits, in 8 bits of
-   * RGB as a photo is, in more, and in more with all its colour or see-through, as a graphic in
-   * ProRes 4444 is. As much again for a clip that comes in with a transition, which has two playing.
+   * RGB, in more, and in more with all its colour or see-through, as a graphic in ProRes 4444 is. As
+   * much again for a clip that comes in with a transition, which has two playing.
    */
   source: 28,
-  photo: 44,
+  rgb: 44,
   deep: 32,
   full: 90,
+  /** A photo, which is read once (#1376), for each byte it decodes to: its file and the decoder's own copy are held too. */
+  still: 3.3,
   /** A clip whose framing moves, for each pixel of its source. */
   moved: 8,
   /** An insert, an adjustment layer or a clip's effects that aren't `LIGHT`, for each pixel it's drawn on, and more for each mask. */
@@ -95,8 +99,13 @@ export function room(
     if (!p) return 0;
     const deep = /(1[0-6]|48|64)([lb]e)?$/.test(p.pix);
     const rgb = /rgb|gbr|bgr/.test(p.pix);
-    if (deep) return pixels(p.size) * (rgb || p.pix.includes("444") ? COST.full : COST.deep);
-    return pixels(p.size) * (rgb ? COST.photo : COST.source);
+    const full = rgb || p.pix.includes("444");
+    if (STILL.test(path as string)) {
+      const bytes = (CLEAR.test(p.pix) ? 4 : full ? 3 : 1.5) * (deep ? 2 : 1);
+      return pixels(p.size) * COST.still * bytes;
+    }
+    if (deep) return pixels(p.size) * (full ? COST.full : COST.deep);
+    return pixels(p.size) * (rgb ? COST.rgb : COST.source);
   };
   /** What `effects` take for each pixel they're drawn on, besides what they hold. */
   const drawn = (effects: Effect[] = [], layer = false) => {

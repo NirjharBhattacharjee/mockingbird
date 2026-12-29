@@ -9,11 +9,17 @@ import type { Insert } from "./types.ts";
 
 /** How an insert's file is read (#252, #887, #1080, #1083). */
 
-/** Files ffmpeg reads as one still picture, which then has to be repeated to last. Any other photo is made one (`asPng`). */
+/** Files ffmpeg reads as one still picture, which the graph then repeats to last. Any other photo is made one (`asPng`). */
 export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 
-/** An insert as the graph takes it: `sdr`, its first filters; whether it's see-through and RGB; the decoder it needs. */
-export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
+/** An insert as the graph takes it: `sdr`, its first filters; whether it's one still picture, see-through and RGB; the decoder it needs. */
+export type Read = Insert & {
+  sdr?: string;
+  still?: boolean;
+  clear?: boolean;
+  rgb?: boolean;
+  decoder?: string;
+};
 
 /**
  * `insert` with what its file says of how to read it. A still with no effects needs nothing, unless
@@ -24,8 +30,9 @@ export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; deco
 export async function read(given: Insert, bt709: boolean): Promise<Read> {
   // A photo ffmpeg can't repeat is read from its PNG (#898).
   // ponytail: not held, so a render over an hour can lose it to a full cache, as it can an overlay.
-  const insert = { ...given, path: await asPng(given.path) };
-  const still = STILL.test(insert.path);
+  const path = await asPng(given.path);
+  const still = STILL.test(path);
+  const insert = { ...given, path, ...(still && { still }) };
   const fx = !!insert.effects?.length;
   const blends = !!insert.blend && insert.blend !== "normal";
   if (still && !fx && !blends) return insert;
@@ -55,11 +62,7 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
 
 /** The ffmpeg arguments that open each of `inserts`. */
 export const opening = (inserts: { path: string; decoder?: string }[]) =>
-  inserts.flatMap(({ path, decoder }) => [
-    ...(STILL.test(path) ? ["-loop", "1"] : []),
-    ...(decoder ? ["-c:v", decoder] : []),
-    ...["-i", path],
-  ]);
+  inserts.flatMap(({ path, decoder }) => [...(decoder ? ["-c:v", decoder] : []), "-i", path]);
 
 /** What `render` adds when an insert's transparency was left out, or "". */
 export async function solidNote(inserts: Insert[] = []): Promise<string> {
