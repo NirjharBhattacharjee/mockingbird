@@ -84,6 +84,8 @@ export async function shoot(dist: string, to: string, { hands = 3, only = shots(
         await page.until(`document.documentElement.dataset.ready === "true"`);
         await page.eval("document.fonts.ready.then(() => 0)");
         await screen.go?.(page);
+        // Two pictures of a page still loading are the same too.
+        await page.until(`!document.querySelector(".skeleton")`);
         writeFileSync(join(to, `${id}.png`), await settled(page));
         writeFileSync(join(to, `${id}.json`), JSON.stringify(await page.eval(VIDEOS)));
       } finally {
