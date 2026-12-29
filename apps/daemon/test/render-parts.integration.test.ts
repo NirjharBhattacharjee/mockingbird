@@ -16,7 +16,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
   let dir = "";
   let deep = "";
   let plain = "";
-  const saved = { home: process.env.MOCKINGBIRD_HOME, path: process.env.PATH };
+  const home = process.env.MOCKINGBIRD_HOME;
   const [W, H] = [320, 180];
   const ffmpeg = (...args: string[]) => {
     const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", ...args]);
@@ -24,10 +24,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     return made.stdout;
   };
   /** 20 s at 30 a second, each frame's number in its top strip, a bit in each 20 pixels, under a rising tone. */
-  const numbered = (name: string, pix: string) => {
+  const numbered = (name: string, pix: string, picture: string) => {
     const file = join(dir, name);
     ffmpeg(
-      ...["-f", "lavfi", "-i", `color=gray:s=${W}x${H}:r=30:d=20`],
+      ...["-f", "lavfi", "-i", `${picture}s=${W}x${H}:r=30:d=20`],
       ...["-f", "lavfi", "-i", "color=black:s=16x2:r=30:d=20"],
       ...["-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*(200*t+20*t*t))':d=20:s=48000"],
       "-filter_complex",
@@ -40,12 +40,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
     dir = mkdtempSync(join(tmpdir(), "mb-parts-"));
     process.env.MOCKINGBIRD_HOME = join(dir, "home");
     // 10-bit can't be copied, so it's encoded.
-    [deep, plain] = [numbered("deep.mp4", "yuv420p10le"), numbered("plain.mp4", "yuv420p")];
+    deep = numbered("deep.mp4", "yuv420p10le", "color=gray:");
+    // A few frames of a flat picture are too small a file for ffprobe to know, and the copy is given up.
+    plain = numbered("plain.mp4", "yuv420p", "testsrc2=");
   });
   afterAll(() => {
-    process.env.PATH = saved.path;
-    if (saved.home === undefined) delete process.env.MOCKINGBIRD_HOME;
-    else process.env.MOCKINGBIRD_HOME = saved.home;
+    if (home === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = home;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -186,13 +187,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
       const stub = `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *encoded-*) kill -9 $$;; esac\nexec '${real}' "$@"\n`;
       writeFileSync(join(bin, "ffmpeg"), stub);
       chmodSync(join(bin, "ffmpeg"), 0o755);
-      process.env.PATH = `${bin}:${saved.path}`;
-      try {
-        const cut = render(plain, [{ from: 1.1, to: 6.1 }], { fps: 30, out: join(dir, "k.mp4") });
-        await expect(cut).rejects.toThrow("this computer ran out of memory. Close other apps");
-      } finally {
-        process.env.PATH = saved.path;
-      }
+      // In a process of its own: Bun looks for programs on the PATH it was started with.
+      const cut = `import { render } from ${JSON.stringify(join(import.meta.dir, "../src/render/cut.ts"))};
+        const clip = { from: 1.1, to: 6.1 };
+        await render(${JSON.stringify(plain)}, [clip], { fps: 30, out: ${JSON.stringify(join(dir, "k.mp4"))} });`;
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+      const ran = Bun.spawnSync([process.execPath, "-e", cut], { env });
+      expect(ran.stderr.toString()).toContain("this computer ran out of memory. Close other apps");
+      expect(ran.exitCode).not.toBe(0);
       const calls = readFileSync(log, "utf8").split("\n");
       expect(calls.filter((c) => c.includes("libx264")).length).toBe(1);
     },
