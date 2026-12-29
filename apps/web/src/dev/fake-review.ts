@@ -15,7 +15,7 @@ const change = (text: string, kind: Changed["kind"], before?: Look, after?: Look
   return { text, kind, ...(b && { before: b }), ...(a && { after: a }) };
 };
 
-/** What differs from the video now: two grades, a trim, captions on, a clip in and a clip out. */
+/** What differs from the video now: two grades, a trim, captions on, a clip in, a new order and a clip out. */
 export const against = (): Changed[] => [
   change(
     "Clip 1 (interview.mov) at 0:00.0 grade changed",
@@ -37,6 +37,8 @@ export const against = (): Changed[] => [
   ),
   change("Captions turned on", "added", { hue: 200 }, { hue: 200, caption: "So here's the thing" }),
   change("Clip 6 added at 1:36.0 (lisbon.mov, 0:00 to 0:08)", "added", undefined, { hue: 50 }),
+  // Nothing to picture, as the engine says it.
+  change("Clips put in a new order (they were clips 2, 1)", "changed"),
   change("Clip 3 (interview.mov) removed", "removed", { hue: 30 }),
 ];
 
@@ -49,12 +51,13 @@ export function fifty(now: number): VersionInfo[] {
       { hue },
       { hue: hue + n, light: 0.8 },
     );
-  const titles: [string, Changed["kind"], number][] = [
+  // With no hue, there's nothing to picture.
+  const titles: [string, Changed["kind"], number?][] = [
     ["Clip 3 (interview.mov) removed", "removed", 30],
     ["Clip 2 (interview.mov) trimmed 0.2 s shorter: ends 0.2 s earlier", "changed", 170],
     ["Captions turned on", "added", 200],
     ['Text "Lisbon" added at 0:02.0', "added", 260],
-    ["Clip 4 (interview.mov) moved to 0:51.0", "changed", 260],
+    ["Clips put in a new order (they were clips 2, 1)", "changed"],
     ["Clip 6 added at 1:36.0 (lisbon.mov, 0:00 to 0:08)", "added", 50],
   ];
   const others = titles.map(([title, kind, hue]) => ({
@@ -62,8 +65,8 @@ export function fifty(now: number): VersionInfo[] {
     change: change(
       title,
       kind,
-      kind === "added" ? undefined : { hue },
-      kind === "removed" ? undefined : { hue, light: 0.85 },
+      kind === "added" || hue === undefined ? undefined : { hue },
+      kind === "removed" || hue === undefined ? undefined : { hue, light: 0.85 },
     ),
   }));
   const list = [

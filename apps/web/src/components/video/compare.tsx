@@ -55,7 +55,6 @@ export function Wipe(props: {
         "relative cursor-ew-resize touch-none overflow-hidden rounded-md bg-(--viewer) select-none",
         props.className,
       )}
-      data-wipe={share}
       style={{ aspectRatio: shape, "--shape": shape } as CSSProperties}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -122,10 +121,11 @@ export function Wipe(props: {
   );
 }
 
-const Tag = (props: { className: string; children: string }) => (
+/** A picture's label, at its top: burned-in captions are at the bottom. */
+export const Tag = (props: { className: string; children: string }) => (
   <span
     className={cn(
-      "pointer-events-none absolute top-2 rounded bg-background/80 px-1.5 py-0.5 text-(length:--text-label) text-foreground",
+      "pointer-events-none absolute top-2 max-w-[calc(50%-0.75rem)] rounded bg-background/80 px-1.5 py-0.5 text-(length:--text-label) text-foreground",
       props.className,
     )}
   >

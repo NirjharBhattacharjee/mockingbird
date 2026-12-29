@@ -1,6 +1,6 @@
 import type { Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { CircleCheck, History } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, memo, useEffect, useId, useMemo, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -8,7 +8,7 @@ import { AWAY, ago, fold, UNSAVED } from "@/lib/video";
 import { useStaying } from "../staying";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
-import { BUSY, ChangeRow, HistoryRow, Large } from "./review-rows";
+import { BUSY, ChangeRow, HistoryRow, Large, pictured } from "./review-rows";
 
 /** History lists older versions by itself until it has this many rows, or has them all (#666). */
 const ROWS = 10;
@@ -36,7 +36,8 @@ function leaves({ left = [], gone = [] }: ThreadVideo) {
     .join(" ");
 }
 
-type View = "changes" | "history";
+const VIEWS = ["changes", "history"] as const;
+type View = (typeof VIEWS)[number];
 
 /**
  * The Review tab (#666): What changed, a row for each thing keeping would change in the video,
@@ -55,12 +56,33 @@ export const Versions = memo(function Versions(props: {
   const w = useWorkspace();
   const [asking, setAsking] = useState<Asking>();
   const [picked, setPicked] = useState<View>();
+  // The rows the user opened or shut, by their words, so new data leaves them as they were.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const id = useId();
   const now = useNow();
   const busy = thread.running;
   const { replaces } = video;
   const against = video.against ?? [];
   const view = picked ?? (against.length > 0 ? "changes" : "history");
   const rows = useMemo(() => fold(video.versions), [video.versions]);
+  // Its before and after is seen at once.
+  const first = against.findIndex(pictured);
+  const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const at = VIEWS.indexOf(view);
+    const to =
+      e.key === "ArrowRight" || e.key === "ArrowLeft"
+        ? 1 - at
+        : e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? 1
+            : undefined;
+    const next = to === undefined ? undefined : VIEWS[to];
+    if (!next) return;
+    e.preventDefault();
+    setPicked(next);
+    e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-view="${next}"]`)?.focus();
+  };
   const more = video.count !== undefined;
   const loaded = video.versions.length;
   // Folded, a page of versions can be a row or two: older ones are listed until it fills. A page
@@ -83,16 +105,22 @@ export const Versions = memo(function Versions(props: {
 
   return (
     // How many versions there are, folded or not, for the page's tests to count.
-    <div className="grid gap-3" data-versions={video.versions.length}>
+    // As tall as the tab at least, so the Keep bar is at its foot.
+    <div className="flex min-h-full flex-col gap-3" data-versions={video.versions.length}>
       <h2 className="sr-only">Review</h2>
       <div className="flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="What to show" className="flex rounded-lg bg-muted p-0.5">
-          {(["changes", "history"] as const).map((v) => (
+          {VIEWS.map((v) => (
             <button
               key={v}
               type="button"
               role="tab"
+              id={`${id}-${v}`}
+              data-view={v}
               aria-selected={view === v}
+              aria-controls={`${id}-panel`}
+              tabIndex={view === v ? 0 : -1}
+              onKeyDown={arrows}
               onClick={() => setPicked(v)}
               className={cn(
                 "rounded-md px-3 py-1 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -127,69 +155,82 @@ export const Versions = memo(function Versions(props: {
         </p>
       )}
       {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
-      {video.versions.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-          {video.away
-            ? AWAY
-            : video.missing
-              ? MISSING
-              : "No versions yet. Each edit the agent saves shows up here."}
-        </p>
-      ) : view === "changes" ? (
-        against.length > 0 ? (
-          <ul aria-label="What changed">
-            {against.map((c, n) => (
-              // Changes have no id of their own, and their order never changes for one answer.
-              // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-              <ChangeRow key={n} change={c} />
-            ))}
-          </ul>
-        ) : video.unsaved || video.pending ? (
-          // The engine sends no changes while there's unsaved work, which isn't "nothing differs".
-          <p className="text-sm text-muted-foreground">
-            What changes shows once the agent's work is saved.
+      {/* A group, not a tabpanel: the side panel's own tabpanel holds it, and is found by that role. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls. */}
+      <div role="group" id={`${id}-panel`} aria-labelledby={`${id}-${view}`} className="grid gap-3">
+        {video.versions.length === 0 ? (
+          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+            {video.away
+              ? AWAY
+              : video.missing
+                ? MISSING
+                : "No versions yet. Each edit the agent saves shows up here."}
           </p>
-        ) : (
-          !video.current &&
-          !video.refused && (
+        ) : view === "changes" ? (
+          against.length > 0 ? (
+            <ul aria-label="What changed">
+              {against.map((c, n) => {
+                const key = `${thread.id} ${c.text}`;
+                const open = toggled[key] ?? n === first;
+                return (
+                  <ChangeRow
+                    // Changes have no id of their own, and their order never changes for one answer.
+                    // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+                    key={n}
+                    change={c}
+                    open={open}
+                    onToggle={() => setToggled((t) => ({ ...t, [key]: !open }))}
+                  />
+                );
+              })}
+            </ul>
+          ) : video.unsaved || video.pending ? (
+            // The engine sends no changes while there's unsaved work, which isn't "nothing differs".
             <p className="text-sm text-muted-foreground">
-              {video.canKeep
-                ? "The project hasn't got a file this thread's edit plays. Keeping brings it."
-                : video.against
-                  ? "Nothing differs from the video now."
-                  : // No `against` at all: keeping isn't possible, so nothing was compared.
-                    "This thread has no edit to keep, so there's nothing to compare."}
+              What changes shows once the agent's work is saved.
             </p>
+          ) : (
+            !video.current &&
+            !video.refused && (
+              <p className="text-sm text-muted-foreground">
+                {video.canKeep
+                  ? "The project hasn't got a file this thread's edit plays. Keeping brings it."
+                  : video.against
+                    ? "Nothing differs from the video now."
+                    : // No `against` at all: keeping isn't possible, so nothing was compared.
+                      "This thread has no edit to keep, so there's nothing to compare."}
+              </p>
+            )
           )
-        )
-      ) : (
-        <ol aria-label="History">
-          {rows.map((r, n) => (
-            <HistoryRow
-              // By the oldest, which a new save of the same name doesn't change: an open fold stays open.
-              key={r.at(-1)?.id}
-              versions={r}
-              latest={n === 0}
-              inVideo={video.inVideo}
-              now={now}
-              busy={busy}
-              // The newest too, when there are changes since: going back to it saves them first.
-              back={(v) => v !== video.versions[0] || !!video.unsaved}
-              onBack={(version) => setAsking({ kind: "back", version })}
-            />
-          ))}
-        </ol>
-      )}
-      {view === "history" && more && older && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          <p>
-            The newest {video.versions.length} of {video.count} versions.
-          </p>
-          <Button variant="outline" size="sm" onClick={older}>
-            <History /> Show older
-          </Button>
-        </div>
-      )}
+        ) : (
+          <ol aria-label="History">
+            {rows.map((r, n) => (
+              <HistoryRow
+                // By the oldest, which a new save of the same name doesn't change: an open fold stays open.
+                key={r.at(-1)?.id}
+                versions={r}
+                latest={n === 0}
+                inVideo={video.inVideo}
+                now={now}
+                busy={busy}
+                // The newest too, when there are changes since: going back to it saves them first.
+                back={(v) => v !== video.versions[0] || !!video.unsaved}
+                onBack={(version) => setAsking({ kind: "back", version })}
+              />
+            ))}
+          </ol>
+        )}
+        {view === "history" && more && older && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <p>
+              The newest {video.versions.length} of {video.count} versions.
+            </p>
+            <Button variant="outline" size="sm" onClick={older}>
+              <History /> Show older
+            </Button>
+          </div>
+        )}
+      </div>
       {(video.left || video.gone) && !video.missing && (
         <p role="status" className="text-sm text-muted-foreground">
           {leaves(video)}
@@ -202,7 +243,7 @@ export const Versions = memo(function Versions(props: {
       )}
       {video.canKeep && (
         // Under both lists, and in sight however far they scroll.
-        <div className="sticky bottom-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary px-3 py-2.5 text-sm">
+        <div className="sticky bottom-0 z-30 mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary px-3 py-2.5 text-sm">
           <p className="min-w-0 flex-1">
             {replaces
               ? "The video's current version is newer than this thread's start. Keeping this one replaces it."

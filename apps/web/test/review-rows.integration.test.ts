@@ -77,18 +77,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
       const marks = await page.eval<string[]>(
         `${list}.map((li) => li.querySelector("[data-kind]").dataset.kind)`,
       );
-      expect(marks).toEqual(["changed", "changed", "changed", "added", "added", "removed"]);
+      expect(marks).toEqual([
+        "changed",
+        "changed",
+        "changed",
+        "added",
+        "added",
+        "changed",
+        "removed",
+      ]);
       // Pictures first, then the words.
       const order = await page.eval<boolean>(`${list}.every((li) => {
-      const b = li.querySelector("button"), pics = b.querySelector("[aria-hidden] img");
-      return !!pics && b.textContent.length > 0 && b.lastElementChild.textContent.length > 0;
+      const line = li.firstElementChild.firstElementChild;
+      return !!line.querySelector(":scope > [aria-hidden] :is(img, [data-tile])") && line.lastElementChild.textContent.length > 0;
     })`);
       expect(order).toBe(true);
-      // An added clip has no before; a removed one no after.
+      // One picture for an added or a removed clip; an icon, and no button, for a change with none.
       const sides = await page.eval<number[]>(
-        `${list}.map((li) => li.querySelectorAll("button [aria-hidden] img").length)`,
+        `${list}.map((li) => li.firstElementChild.querySelectorAll("img").length)`,
       );
-      expect(sides).toEqual([2, 2, 2, 2, 1, 1]);
+      expect(sides).toEqual([2, 2, 2, 2, 1, 0, 1]);
+      const bare = `${list}[5]`;
+      expect(await page.eval<number>(`${bare}.querySelectorAll("button, img").length`)).toBe(0);
+      expect(await page.eval<number>(`${bare}.querySelectorAll("[data-tile] svg").length`)).toBe(1);
+      // The first is open from the start, and no other.
+      const opened = `${list}.map((li) => li.querySelector("[aria-expanded]")?.getAttribute("aria-expanded") ?? "none")`;
+      expect(await page.eval<string[]>(opened)).toEqual([
+        "true",
+        "false",
+        "false",
+        "false",
+        "false",
+        "none",
+        "false",
+      ]);
+      // One picture is as wide as its side of the row, with no black half.
+      const alone = await page.eval<number>(
+        `(() => { const i = ${list}[4].querySelector("img"); return i.clientWidth - i.parentElement.clientWidth; })()`,
+      );
+      expect(alone).toBe(0);
       // Keep this version is under the rows.
       expect(await page.eval<boolean>(under(where, list))).toBe(true);
       expect(
@@ -99,8 +126,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
       );
       await shots(page, `review-changes-${name}`);
 
-      // A row opens to the large before and after, as a wipe.
-      await page.eval(`${list}[0].querySelector("button").click()`);
+      // Open, a row shows the large before and after, as a wipe.
       await page.until(`${list}[0].querySelector('[role="slider"]')`);
       await shots(page, `review-changes-open-${name}`);
     },
@@ -116,7 +142,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
       await page.until(`${list}.length === 8`);
       const fit = await page.eval<{ words: number; out: number }>(`(() => {
         const list = ${list}, edge = list[0].getBoundingClientRect().right;
-        const words = list.map((li) => li.querySelector("button[aria-expanded]").lastElementChild.clientWidth);
+        const words = list.map((li) => li.firstElementChild.firstElementChild.lastElementChild.clientWidth);
         const out = list.flatMap((li) => [...li.querySelectorAll("button")]).map((b) => b.getBoundingClientRect().right - edge);
         const panel = document.querySelector("#review-panel").getBoundingClientRect().right;
         return { words: Math.min(...words), out: Math.max(...out, edge - panel) };
@@ -164,6 +190,86 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
       await page.until(`${list}.length === 9 && ${list}[0].innerText.includes("Went back to")`);
     },
     60_000,
+  );
+
+  test("History's row with no picture and nothing more to say shows an icon and doesn't open", async () => {
+    const page = await open(false, true);
+    await page.click("History", "#review-panel button");
+    const list = rows("#review-panel", "History");
+    await page.until(`${list}.length === 8`);
+    const bare = `${list}.find((li) => li.innerText.includes("new order"))`;
+    expect(await page.eval<number>(`${bare}.querySelectorAll("[data-tile] svg").length`)).toBe(1);
+    expect(await page.eval<number>(`${bare}.querySelectorAll("[aria-expanded], img").length`)).toBe(
+      0,
+    );
+    // Going back to it is still there.
+    expect(await page.eval<string>(`${bare}.innerText`)).toContain("Go back to this");
+  }, 30_000);
+
+  test("one picture opens to it, its label at the top, and a vertical one keeps its width", async () => {
+    const page = await open(false);
+    const row = `${rows("#review-panel", "What changed")}[4]`;
+    await page.until(row);
+    await page.eval(`${row}.querySelector("button").click()`);
+    const figure = `${row}.querySelector("figure")`;
+    await page.until(`${figure}?.querySelector("img").naturalWidth > 0`);
+    const label = () =>
+      page.eval<{ said: string; top: number }>(`(() => {
+        const f = ${figure}, tag = f.querySelector("figcaption span");
+        return { said: tag.textContent, top: tag.getBoundingClientRect().top - f.getBoundingClientRect().top };
+      })()`);
+    await page.until(`${figure}.innerText.trim() === "After"`);
+    expect((await label()).top).toBeLessThan(16);
+    // A 9:16 picture in its place: as tall as a 16:9 one would leave it 144 px wide.
+    await page.eval(
+      `${figure}.querySelector("img").src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='160'/>"`,
+    );
+    await page.until(`${figure}.getBoundingClientRect().height > ${figure}.clientWidth`);
+    expect(await page.eval<number>(`${figure}.clientWidth`)).toBeGreaterThanOrEqual(220);
+  }, 30_000);
+
+  test("a row the user shuts stays shut as new data for the same changes arrives", async () => {
+    const page = await open(false);
+    const list = rows("#review-panel", "What changed");
+    await page.until(`${list}[0]?.querySelector('[role="slider"]')`);
+    const line = `${list}[0].querySelector("button[aria-expanded]")`;
+    await page.eval(`${line}.click()`);
+    await page.until(`${line}.getAttribute("aria-expanded") === "false"`);
+    // A look at History and back draws the rows again.
+    await page.click("History", "#review-panel button");
+    await page.until(`${rows("#review-panel", "History")}.length > 0`);
+    await page.click("What changed", "#review-panel button");
+    await page.until(`${list}.length > 0`);
+    expect(await page.eval<string>(`${line}.getAttribute("aria-expanded")`)).toBe("false");
+    // The video read again, as after a change: the same rows, still shut.
+    await page.click("Keep this version", "#review-panel button");
+    await page.click("Cancel", '[role="dialog"] button');
+    expect(await page.eval<string>(`${line}.getAttribute("aria-expanded")`)).toBe("false");
+  }, 30_000);
+
+  test.each([
+    ["dock", true, "#dock-panel"],
+    ["side", false, "#review-panel"],
+  ])(
+    "the Keep bar is at the foot of the tab, however short the list (%s)",
+    async (_, dock, where) => {
+      const page = await open(dock);
+      // Tall enough that the rows don't reach the foot, in the dock too.
+      await page.view({ width: 1440, height: 1800 });
+      const root = `document.querySelector("${where} [data-versions]")`;
+      await page.until(root);
+      await page.eval(`${root}.querySelector("[aria-expanded='true']")?.click()`);
+      const gap = `(() => {
+        const root = ${root}, box = root.parentElement;
+        const bar = [...root.querySelectorAll("button")].find((b) => b.innerText === "Keep this version").parentElement;
+        return box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom) - bar.getBoundingClientRect().bottom;
+      })()`;
+      if (!dock) expect(Math.abs(await page.eval<number>(gap))).toBeLessThanOrEqual(1);
+      // Short of room, it stays in sight.
+      await page.view({ width: 1440, height: 500 });
+      await page.until(`Math.abs(${gap}) <= 1`);
+    },
+    30_000,
   );
 
   test("a picture that didn't come is asked for once more, half a minute later (#1092)", async () => {

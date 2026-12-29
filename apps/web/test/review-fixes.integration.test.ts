@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, type launch } from "./browser.ts";
+import { allText, type launch, sideShows } from "./browser.ts";
 import { fill, history, PANEL, panelText, pick, q, rows, saved, versions } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
@@ -44,15 +44,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.eval<string[]>(`${tabs}.map((t) => t.getAttribute("aria-selected"))`),
       ).toEqual(["true", "false"]);
       expect(await page.eval<number>(`${PANEL}.querySelectorAll("[aria-current]").length`)).toBe(0);
-      await history(page);
-      expect(
-        await page.eval<string[]>(`${tabs}.map((t) => t.getAttribute("aria-selected"))`),
-      ).toEqual(["false", "true"]);
+      // One tab stop, each tab pointing at its panel.
+      expect(await page.eval<number[]>(`${tabs}.map((t) => t.tabIndex)`)).toEqual([0, -1]);
+      const pointed = `${tabs}.map((t) => document.getElementById(t.getAttribute("aria-controls"))?.getAttribute("role"))`;
+      expect(await page.eval<string[]>(pointed)).toEqual(["group", "group"]);
+      const press = (key: string) =>
+        page.eval(
+          `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${key}" }))`,
+        );
+      await sideShows(page, "Review");
+      await page.eval(`${tabs}[0].focus()`);
+      for (const [key, name] of [
+        ["ArrowRight", "History"],
+        ["ArrowRight", "What changed"],
+        ["ArrowLeft", "History"],
+        ["Home", "What changed"],
+        ["End", "History"],
+      ] as const) {
+        await press(key);
+        await page.until(
+          `document.activeElement.textContent === "${name}" && document.activeElement.getAttribute("aria-selected") === "true"`,
+        );
+      }
+      expect(await page.eval<number[]>(`${tabs}.map((t) => t.tabIndex)`)).toEqual([-1, 0]);
 
       await page.click("What changed", "#review-panel button");
+      // The picked tab is remembered, and the next test types in Video's.
+      await sideShows(page, "Video");
       const list = `${PANEL}.querySelector('[aria-label="What changed"]')`;
-      await page.until(`${list}?.querySelector("button")`);
-      await page.eval(`${list}.querySelector("button").click()`);
       await page.until(`${list}.querySelector('[role="slider"]')`);
       const wipe = `${list}.querySelector('[role="slider"]').parentElement`;
       expect(
