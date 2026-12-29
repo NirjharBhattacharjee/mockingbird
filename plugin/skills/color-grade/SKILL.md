@@ -46,19 +46,21 @@ The reply has numbers too. Answer these from the pictures before you go by
 them, or you'll bend what you see to fit:
 
 - What is it: day or night, indoors or out? What's said, and what's the mood?
-- What lights it? Look for a lamp, a low sun, neon, a coloured wall or
-  leaves, in view or implied. When it was filmed helps, if the clock was right.
+- What lights it? Look for a lamp, neon, a coloured wall or leaves, in view or
+  implied. The sun is orange only near the horizon: shadows several times as
+  long as what throws them, and blue shade. With short ones its light is white.
 - Who or what matters in it?
 
 ### Step 3: name
 
-Pick two or three things in each place whose colour you know: a white shirt,
-paper, a plate, grey concrete. One alone misleads: a road or steel mirrors
-the sky, and a shirt in shade is lit by it.
+Pick three things or more in each place whose colour you know: a white shirt,
+paper, a plate, grey concrete. One alone misleads: steel mirrors the sky, and
+a white shirt can have a tint of its own.
 
-- Take things in the light the people are in, and in the middle tones, luma
-  0.3 to 0.85. A camera's curve takes the colour out of its brightest whites:
-  a banner at luma 0.98 read 0.07 in a picture 0.9 stops too orange.
+- Take things in the light the people are in, and in the sun if there is any:
+  the sky lights the shade, which reads half a stop to a stop bluer.
+- Take middle tones, luma 0.3 to 0.85. A camera's curve takes the colour out
+  of its brightest whites: a banner at luma 0.98 read 0.07 of a 0.9 stop cast.
 - Not a caption, a logo or a QR code drawn on the video: no light fell on it.
 - Name the same thing in the shot next to it, under the same `name`: the
   reply says how far apart the two are.
@@ -81,17 +83,15 @@ are where the thing is in that clip's still, 0 to 1 across and down. The
 square it measures is small: **look at the crops**, and send again a point
 that missed or came back with a doubt.
 
-**Go by the best reading, whole, and never by a number between two.** An
-agent had a collar at 0.69 and near-white things at 0.35 and 0.03, sent 0.45,
-and left half of a 0.9 stop cast in. Best first:
+**What the camera did is on everything, so go by the things that read alike**,
+and send all of what they read. The reply groups them: `wall, floor, table leg
+together {"orange":0.82}; shirt apart`. The engine's own reading, when it's
+sure, is one more. An agent with that shirt at 0.46 went by it, and left half
+of the cast in. No two alike? Name more, never a number between two.
 
-1. The same thing in the next shot of that room, if that shot is right: the
-   difference between them.
-2. A thing in the middle tones with one colour in its square: what it reads.
-3. A thing near white: up to twice what it reads.
-
-Dark things (under 0.25) and two-colour squares don't count. Where good
-readings differ there are two lights, the camera in both: go by the smaller.
+Surer still is the same thing in the next shot of that room, if that shot is
+right: send the difference. Things near white show as little as half of a cast.
+Dark things (under 0.25) and two-colour squares don't count.
 
 **Where a reading and your eyes disagree, settle it.** An agent called a
 picture fine, "a blue backdrop", when the grey shirt it had named read a full
@@ -101,7 +101,7 @@ next shot.
 | What you have | Most likely | Say |
 |---|---|---|
 | Things you're sure of read off the same way, and nothing there colours the light | the camera | `cast` |
-| The same, with a lamp, a low sun, neon or a coloured wall lighting them | the light | `light: "keep"` |
+| The same, with a lamp, neon, a coloured wall or a sun at the horizon lighting them | the light | `light: "keep"` |
 | Coloured light, but the next shot in the same room reads otherwise | the camera, in the odd one | `cast` on that one |
 | It looks tinted, and the things in it read neutral | the place: sand, leaves, paint | nothing |
 | Nothing to name and no neighbour | your eyes and the engine's reading are all there is | that reading as `cast` if both see the same cast; if not, nothing, and flag it |
@@ -109,14 +109,12 @@ next shot.
 One thing alone, or the engine's reading of the light, can be half a stop off:
 under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
 
-**Exposure isn't read off a white thing**: white in shade is dark, and right.
-The same thing in the same light in the next shot gives the difference in
-stops. With no such shot, go by what it is and its `luma`: of 79 clips as
-cameras made them, half had 0.34 to 0.50 in the middle, 0.74 to 0.91 at the
-light end, and faces at 0.34 to 0.50. A day shot or a lit room well under all
-three was made too dark; one over them, with a lot burnt, too bright. A stop
-multiplies luma by about 1.33. Send all the stops it takes: by eye, agents
-put back half. What burnt out doesn't come back.
+**Exposure has a reading too**: how many stops darker or lighter than most clips
+each shot came. Half of all clips are within 0.4. Past 0.8 darker or 0.6
+lighter, look for what explains it: a night, a dark wall, a deep sky, snow,
+fog, a screen. Nothing does? The camera did it. Send the whole number: by eye,
+agents put back half. The same thing in the same light in the next shot is
+surer. White in shade is dark, and right. What burnt out doesn't come back.
 
 ### Step 5: decide
 
@@ -242,7 +240,8 @@ and finishing, and fits the rest again: other changes by hand are lost.
 
 Nothing guesses which camera made a log clip, and a very flat Rec.709 picture
 measures the same as dark log. Ask the user which camera and profile if the
-file doesn't say, and set the `grade`'s `input`: `slog3` (Sony S-Log3,
+file doesn't say (nobody to ask? it's `rec709`, and lit like any other shot),
+and set the `grade`'s `input`: `slog3` (Sony S-Log3,
 S-Gamut3.Cine), `vlog` (Panasonic), `clog3` (Canon Log 3), `logc3` (ARRI
 LogC3, EI 800), `applelog` (iPhone Apple Log). Anything else is `rec709`. A
 phone's HDR is brought to SDR first, so grade the picture you're shown.
