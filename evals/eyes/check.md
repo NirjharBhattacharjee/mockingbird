@@ -1,4 +1,4 @@
-Another colourist has just graded a short video, and you're the fresh pair of eyes before it's delivered. Its project is {folder}/project.json. The user asked for colour that looks right and natural, and said nobody changed the light in any of the places.
+Another colourist has just graded a short video, and you're the fresh pair of eyes before it's delivered. Its project is {folder}/project.json. The user asked for colour that looks right and natural, and said that where two clips are of one place, its light didn't change between them.
 
 The editing tools are mockingbird's. Call one from a shell in {folder}, where you are, with its arguments as JSON:
 
