@@ -67,8 +67,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a render in parts (integr
   /** The most the two sounds differ by at any sample: a millisecond out of step is 0.3 or more. */
   const apart = (a: string, b: string) => {
     const [x, y] = [sound(a), sound(b)];
-    expect(Math.abs(x.length - y.length)).toBeLessThanOrEqual(8);
-    return x.reduce((m, v, i) => Math.max(m, Math.abs(v - (y[i] ?? v))), 0);
+    expect(y.length).toBe(x.length);
+    return x.reduce((m, v, i) => Math.max(m, Math.abs(v - (y[i] as number))), 0);
   };
   /** Room for `n` of `clips` in one ffmpeg, and no more. */
   const roomFor = async (n: number, clips: Clip[], file: string) => {
