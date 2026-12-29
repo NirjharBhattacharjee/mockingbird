@@ -40,6 +40,9 @@
   --chart-1: var(--ctp-blue);
   --sidebar: var(--ctp-mantle);
   --dock: var(--ctp-crust);
+  /* Which of a picture's two versions shows (.in-light, .in-dark in states.css). */
+  --in-light: block;
+  --in-dark: none;
   color: var(--foreground);
   color-scheme: light;
 }
@@ -49,6 +52,8 @@
   --secondary: var(--ctp-surface0);
   --muted: var(--ctp-surface0);
   --accent: var(--ctp-surface0);
+  --in-light: none;
+  --in-dark: block;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -56,6 +61,8 @@
     --secondary: var(--ctp-surface0);
     --muted: var(--ctp-surface0);
     --accent: var(--ctp-surface0);
+    --in-light: none;
+    --in-dark: block;
     color-scheme: dark;
   }
 }

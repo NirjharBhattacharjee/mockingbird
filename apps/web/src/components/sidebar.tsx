@@ -1,4 +1,4 @@
-import { Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-react";
+import { Bot, PanelLeftClose, Settings2, X } from "lucide-react";
 import { useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { dropGrades } from "@/lib/grade-draft";
@@ -9,11 +9,12 @@ import { AgentsView } from "./agents";
 import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
 import { NameDialog } from "./name-dialog";
-import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
 import { FOLD, Rail } from "./sidebar-rail";
 import { useStaying } from "./staying";
+import { ThreadList } from "./thread-list";
+import type { Ask } from "./thread-row";
 import { Button } from "./ui/button";
 
 const unfold = () =>
@@ -26,8 +27,8 @@ const FOLDER =
   "A folder that already holds an edit. Its versions are kept in a hidden folder inside it.";
 
 /**
- * The list of projects and threads. Side chats are tabs in the side panel
- * (#664). `rail` folds it to a 48 px column of buttons at 1024 px and wider;
+ * The list of threads, every project's in one (thread-list.tsx). Side chats are
+ * tabs in the side panel (#664). `rail` folds it to a 48 px column of buttons at 1024 px and wider;
  * `onRail` folds and unfolds it.
  */
 export function Sidebar({
@@ -45,11 +46,8 @@ export function Sidebar({
   const [ask, setAsk] = useState<Ask>();
   const staying = useStaying(ask?.kind === "delete" ? ask.thread.id : undefined, "delete");
   const [agents, setAgents] = useState(false);
-  const [archived, setArchived] = useState(false);
   const [settled, setSettled] = useState(false);
   const [settings, setSettings] = useState(false);
-  const projects = w.state.projects.filter((p) => !p.archived);
-  const put = w.state.projects.filter((p) => p.archived);
   const close = (o: boolean) => !o && setAsk(undefined);
 
   /** Opens a folder; one that's open already is gone to, and said so (#410). */
@@ -110,59 +108,7 @@ export function Sidebar({
               <X />
             </Button>
           </div>
-          <div className="grid gap-1 px-3 pb-3">
-            <Button
-              className="justify-start"
-              disabled={w.link !== "up"}
-              onClick={() => setAsk({ kind: "project" })}
-            >
-              <Plus /> New project
-            </Button>
-            <Button
-              variant="ghost"
-              className="justify-start"
-              disabled={w.link !== "up"}
-              onClick={() => addFolder()}
-            >
-              <FolderOpen /> Open a folder
-            </Button>
-          </div>
-          <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-            {projects.map((p) => (
-              <ProjectSection
-                key={p.id}
-                project={p}
-                onAsk={setAsk}
-                onFind={() => addFolder(p.id)}
-              />
-            ))}
-            {put.length > 0 && (
-              <section className="mt-3" aria-label="Archived projects">
-                <Toggle open={archived} onClick={() => setArchived((a) => !a)}>
-                  Archived projects ({put.length})
-                </Toggle>
-                {archived && (
-                  <ul className="ml-2 grid gap-0.5 border-l pl-2">
-                    {put.map((p) => (
-                      <li key={p.id} className="flex min-w-0 items-center gap-1 pl-2 text-sm">
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                          {p.name}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Bring back ${p.name}`}
-                          onClick={() => w.run(() => w.t.changeProject(p.id, { archived: false }))}
-                        >
-                          Bring back
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
-          </nav>
+          <ThreadList onAsk={setAsk} onFolder={addFolder} />
           <div className="grid gap-1 border-t p-3">
             <Settled open={settled} onToggle={() => setSettled((s) => !s)} onAsk={setAsk} />
             <div className="flex gap-1">
@@ -270,7 +216,7 @@ export function Sidebar({
         }
       >
         It leaves this list and its threads close. Its folder and everything in it stay on this
-        computer. Bring it back from Archived projects at the end of the list.
+        computer. Bring it back from Archived projects, in the menu above the list.
       </Confirm>
       <Confirm
         open={ask?.kind === "settle"}

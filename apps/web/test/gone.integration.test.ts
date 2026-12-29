@@ -100,9 +100,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.until(
             `!${allText("document.body")}.includes("This project's folder can't be found")`,
           );
-          expect(await page.eval<number>(`document.querySelectorAll("nav section").length`)).toBe(
-            1,
-          );
+          // Brought back, not opened a second time.
+          expect(
+            await page.eval<number>(
+              `(async () => (await (await fetch("/api/state")).json()).projects.length)()`,
+            ),
+          ).toBe(1);
           expect(await body()).not.toMatch(GIT_WORDS);
         } finally {
           await chrome.close();

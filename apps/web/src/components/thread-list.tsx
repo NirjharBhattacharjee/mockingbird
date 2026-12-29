@@ -1,0 +1,396 @@
+import type { Project } from "@mockingbird/wire";
+import {
+  Archive,
+  ChevronDown,
+  ChevronsUpDown,
+  Ellipsis,
+  FolderOpen,
+  FolderPlus,
+  Images,
+  Pencil,
+  Plus,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { useWorkspace } from "@/lib/context";
+import { lastUsed } from "@/lib/last";
+import { byUse, hints, type Listed, listed, waitingOn } from "@/lib/threads";
+import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
+import { type Ask, ProjectName, ThreadRow } from "./thread-row";
+import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+
+/** Whether a project has a thread in the list, waiting or not. */
+const holds = (p: Project) => p.threads.some((t) => !t.archived && !t.side);
+
+/** The switcher's value for every project: no project's id is empty. */
+const ALL = "";
+
+/**
+ * Every project's threads in one list, each row naming its project, under the
+ * ones that wait for the user. The switcher shows one project alone; that's
+ * never saved, never hides a thread that waits, and ends when a thread it
+ * hides is opened, so nothing stays out of sight.
+ */
+export function ThreadList({
+  onAsk,
+  onFolder,
+}: {
+  onAsk: (a: Ask) => void;
+  /** Opens a folder: a moved project's by its id, once the user points at where it went (#415). */
+  onFolder: (find?: string) => void;
+}) {
+  const w = useWorkspace();
+  const now = useNow();
+  const [picked, setPicked] = useState(ALL);
+  const projects = byUse(w.state.projects);
+  const archived = w.state.projects.filter((p) => p.archived);
+  const hint = hints(projects);
+  // One project is as good as picked.
+  const only =
+    projects.length === 1 ? projects[0] : projects.find((p) => picked !== ALL && p.id === picked);
+  const shown = only ? [only] : projects;
+  // Brought back later, an archived one isn't still picked.
+  if (picked !== ALL && !projects.some((p) => p.id === picked)) setPicked(ALL);
+  const waiting = waitingOn(projects);
+  const threads = listed(projects, only?.id);
+
+  const open = projects.find((p) => p.threads.some((t) => t.id === w.current))?.id;
+  useEffect(() => {
+    if (w.current && open) setPicked((p) => (p === open ? p : ALL));
+  }, [w.current, open]);
+
+  // A side chat has no row of its own. The open project's is marked on the side panel's icon.
+  const chats = projects.filter(
+    (p) =>
+      p.threads.some((t) => t.side && t.waiting) &&
+      // A settled one has no side panel, though the page still counts it as open.
+      !p.threads.some((t) => t.id === w.current && !t.archived),
+  );
+  const row = (l: Listed) => (
+    <ThreadRow
+      key={l.thread.id}
+      {...l}
+      hint={hint.get(l.project.id)}
+      now={now}
+      onAsk={onAsk}
+      onOnly={l.project === only ? undefined : () => setPicked(l.project.id)}
+    />
+  );
+
+  const starts = (
+    <>
+      <Start
+        icon={<FolderPlus />}
+        onClick={() => onAsk({ kind: "project" })}
+        big={!projects.length}
+      >
+        New project
+      </Start>
+      <Start icon={<FolderOpen />} onClick={() => onFolder()} big={!projects.length}>
+        Open a folder
+      </Start>
+    </>
+  );
+
+  return (
+    <>
+      <div className="grid gap-2 px-3 pt-1 pb-2">
+        {projects.length === 0 && starts}
+        {projects.length > 0 && (
+          <NewThread
+            // The open thread's project first: it's the likeliest.
+            projects={projects.toSorted((a, b) => Number(b.id === open) - Number(a.id === open))}
+            only={only}
+            hint={hint}
+          />
+        )}
+        <div className="flex min-w-0 items-center gap-1">
+          {projects.length > 1 || archived.length > 0 ? (
+            <Switcher {...{ projects, archived, only, hint }} onPick={setPicked} />
+          ) : (
+            only && (
+              <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{only.name}</span>
+            )
+          )}
+          {only && projects.length > 1 && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Show all projects"
+              title="Show all projects"
+              onClick={() => setPicked(ALL)}
+            >
+              <X />
+            </Button>
+          )}
+          {projects.length > 0 && starts}
+        </div>
+      </div>
+      <nav aria-label="Threads" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <Missing projects={shown} onFind={onFolder} />
+        {waiting.length + chats.length > 0 && (
+          <section aria-labelledby="needs-you" className="mb-2 border-b pb-2">
+            <h2
+              id="needs-you"
+              className="flex items-center gap-2 px-3 pt-1 pb-1.5 text-(length:--text-label) font-medium"
+            >
+              <span className="size-1.5 rounded-full bg-warning" aria-hidden /> Needs you
+            </h2>
+            <ul className="grid gap-0.5">
+              {waiting.map(row)}
+              {chats.map((p) => (
+                <SideChatRow key={p.id} project={p} hint={hint.get(p.id)} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {only && <ProjectBar project={only} onAsk={onAsk} />}
+        <ul className="grid gap-0.5" aria-label={only ? `Threads in ${only.name}` : "All threads"}>
+          {threads.map(row)}
+        </ul>
+        {projects.length > 0 && !shown.some(holds) && (
+          <p className="px-3 py-2 text-sm text-muted-foreground">No threads yet.</p>
+        )}
+      </nav>
+    </>
+  );
+}
+
+/** Picks the project to show alone, or every one, and brings an archived one back. */
+function Switcher({
+  projects,
+  archived,
+  only,
+  hint,
+  onPick,
+}: {
+  projects: Project[];
+  archived: Project[];
+  only?: Project;
+  hint: Map<string, string>;
+  onPick: (project: string) => void;
+}) {
+  const w = useWorkspace();
+  const all = projects.length ? "All projects" : "No projects";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-0 flex-1 justify-start px-2 text-sm max-md:h-11 pointer-coarse:h-11"
+          aria-label={`Showing ${only?.name ?? all.toLowerCase()}`}
+        >
+          <span className="truncate">{only?.name ?? all}</span>
+          <ChevronsUpDown className="ml-auto text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56">
+        {projects.length > 0 && (
+          <DropdownMenuRadioGroup value={only?.id ?? ALL} onValueChange={onPick}>
+            {projects.length > 1 && (
+              <DropdownMenuRadioItem value={ALL}>{all}</DropdownMenuRadioItem>
+            )}
+            {projects.map((p) => (
+              <DropdownMenuRadioItem key={p.id} value={p.id}>
+                <ProjectName name={p.name} hint={hint.get(p.id)} />
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        )}
+        {projects.length > 0 && archived.length > 0 && <DropdownMenuSeparator />}
+        {archived.length > 0 && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Archive /> Archived projects ({archived.length})
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {archived.map((p) => (
+                <DropdownMenuItem
+                  key={p.id}
+                  disabled={w.link !== "up"}
+                  onSelect={() => w.run(() => w.t.changeProject(p.id, { archived: false }))}
+                >
+                  <span className="truncate">Bring back {p.name}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One of the two ways a project comes in: an icon beside the switcher, or with no project yet, a whole button. */
+function Start(props: {
+  icon: React.ReactNode;
+  onClick: () => void;
+  big: boolean;
+  children: string;
+}) {
+  const w = useWorkspace();
+  return (
+    <Button
+      variant={props.big ? "outline" : "ghost"}
+      size={props.big ? "default" : "icon-sm"}
+      className={cn(props.big && "justify-start max-md:h-11 pointer-coarse:h-11")}
+      title={props.big ? undefined : props.children}
+      disabled={w.link !== "up"}
+      onClick={props.onClick}
+    >
+      {props.icon}
+      <span className={cn(!props.big && "sr-only")}>{props.children}</span>
+    </Button>
+  );
+}
+
+/** Starts a thread at once where there's one project to start it in, and else asks which. */
+function NewThread({
+  projects,
+  only,
+  hint,
+}: {
+  projects: Project[];
+  only?: Project;
+  hint: Map<string, string>;
+}) {
+  const w = useWorkspace();
+  const off = w.link !== "up";
+  if (only) {
+    return (
+      <Button
+        data-new-thread
+        className="justify-start max-md:h-11 pointer-coarse:h-11"
+        disabled={off}
+        aria-label={`New thread in ${only.name}`}
+        onClick={() => w.newThread(only.id)}
+      >
+        <Plus /> New thread
+      </Button>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          data-new-thread
+          className="justify-start max-md:h-11 pointer-coarse:h-11"
+          disabled={off}
+        >
+          <Plus /> New thread <ChevronDown className="ml-auto" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-(--radix-dropdown-menu-trigger-width)">
+        <DropdownMenuLabel>In which project?</DropdownMenuLabel>
+        {projects.map((p) => (
+          <DropdownMenuItem
+            key={p.id}
+            aria-label={`New thread in ${p.name}`}
+            onSelect={() => w.newThread(p.id)}
+          >
+            <ProjectName name={p.name} hint={hint.get(p.id)} />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** What can be done with the one project that's showing. */
+function ProjectBar({ project, onAsk }: { project: Project; onAsk: (a: Ask) => void }) {
+  const w = useWorkspace();
+  return (
+    <section aria-label={project.name} className="mb-1 flex items-center gap-1">
+      <button
+        type="button"
+        className="row flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm text-muted-foreground max-md:min-h-11 pointer-coarse:min-h-11"
+        aria-label={`Library of ${project.name}`}
+        onClick={() => w.library(project.id)}
+      >
+        <Images className="size-4 shrink-0" aria-hidden /> Library
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`More for ${project.name}`}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => onAsk({ kind: "renameProject", project })}>
+            <Pencil /> Rename project
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onAsk({ kind: "archive", project })}>
+            <Archive /> Archive project
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </section>
+  );
+}
+
+/** The projects whose folder is gone, in one box however many: a drive unplugged can take them all. */
+function Missing({ projects, onFind }: { projects: Project[]; onFind: (project: string) => void }) {
+  const w = useWorkspace();
+  const missing = projects.filter((p) => p.missing);
+  if (!missing.length) return null;
+  return (
+    <div role="alert" className="mb-2 grid gap-2 rounded-md border px-2.5 py-2 text-sm">
+      <p>
+        {missing.length === 1
+          ? "This project's folder can't be found. If it was moved, point at where it went."
+          : "These projects' folders can't be found. If they were moved, point at where they went."}
+      </p>
+      <ul className="grid max-h-40 gap-1 overflow-y-auto">
+        {missing.map((p) => (
+          <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={w.link !== "up"}
+              onClick={() => onFind(p.id)}
+            >
+              <FolderOpen /> Find its folder
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A side chat that waits, in a project that isn't open: it goes to that project's last thread, beside which it is. */
+function SideChatRow({ project, hint }: { project: Project; hint?: string }) {
+  const w = useWorkspace();
+  const last = lastUsed([project]);
+  return (
+    <li className="row flex min-w-0" data-side-chat={project.id}>
+      <button
+        type="button"
+        className="grid min-w-0 flex-1 gap-1 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        // With every thread there settled, there's none it can be beside until a new one starts.
+        onClick={() => (last ? w.open(last) : w.newThread(project.id))}
+      >
+        <span className="truncate text-sm">Side chat</span>{" "}
+        <span className="flex min-w-0 text-(length:--text-label) text-muted-foreground">
+          <ProjectName name={project.name} hint={hint} />
+        </span>
+      </button>
+    </li>
+  );
+}

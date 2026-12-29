@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { launch } from "./browser.ts";
+import { type launch, newThreadIn } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -221,7 +221,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
         throw new Error("That couldn't be saved.");
       };
     })()`);
-      await page.click("", 'button[aria-label="New thread in Podcast episode 12"]');
+      await newThreadIn(page, "Podcast episode 12");
       expect(await covered("alert")).toEqual([]);
       await page.click("", '[role="alert"] button[aria-label="Dismiss"]');
 

@@ -6,6 +6,13 @@
 
 /* In a layer, so a utility on the element wins. */
 @layer components {
+  /* A picture with a version for a light page and one for a dark page. */
+  .in-light {
+    display: var(--in-light);
+  }
+  .in-dark {
+    display: var(--in-dark);
+  }
   /*
    * One set of states for every row and card that can be picked: hover lifts it onto the accent,
    * pressing settles it, the keyboard's focus rings it, and a picked one keeps the accent with a

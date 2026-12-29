@@ -6,6 +6,7 @@ import type { Draft } from "@/lib/drafts";
 import { dropped, unlessFolder } from "@/lib/library";
 import { markSent } from "@/lib/sent";
 import { cn, composing, fileName, within } from "@/lib/utils";
+import { AgentLogo } from "./agent-logo";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -277,7 +278,9 @@ export function Composer(props: {
                 disabled={!a.ready}
                 hint={a.ready ? undefined : a.why}
               >
-                {a.name}
+                <span className="flex items-center gap-2">
+                  <AgentLogo id={a.id} /> {a.name}
+                </span>
               </SelectItem>
             ))}
           </SelectContent>

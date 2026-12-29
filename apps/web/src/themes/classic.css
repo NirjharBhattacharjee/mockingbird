@@ -55,6 +55,8 @@
     --chart-1: oklch(0.68 0.12 255);
     --sidebar: oklch(0.15 0.006 260);
     --dock: var(--sidebar);
+    --in-light: none;
+    --in-dark: block;
     color-scheme: dark;
   }
 }
