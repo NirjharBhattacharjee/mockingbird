@@ -3387,8 +3387,8 @@ crop (video): Cuts edges off, each 0-0.5 of the picture, leaving the rest where 
     top: 0 to 0.5, default 0 (of the height)
     bottom: 0 to 0.5, default 0 (of the height)
 freeze (video): Holds the clip's first frame for its whole length while its sound plays on; split a clip where the freeze should start
-interpolate (video): Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s
-reverse (video): Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory
+interpolate (video): Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it takes a computer with 16 GB or more, and it's refused where there isn't the memory
+reverse (video): Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory, and one longer than there's room for is refused. With 16 GB that's about 50 s at 1080p and 8 at 4K
 gain (audio): Raises or lowers the clip's sound by dB; a project's \`level\` sets it for each source (#265)
     db: -30 to 30, default 0 (dB; +6 is about twice as loud)
 denoise (audio): Takes out steady background noise (hiss, hum, fans). Set floor to the source's noise floor from audio_stats. amount sets the reduction from 12 dB (0) to 40 dB (1)

@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import type { PageFont } from "@mockingbird/motion";
 import { lengthOf } from "@mockingbird/timeline";
 import { mockingbirdHome } from "../runtime.ts";
-import { CLIPS_PER_PASS } from "./batch.ts";
+import { CLIPS_PER_PASS, type Fits, fewEnough, type Over } from "./batch.ts";
 import { frameAt } from "./camera.ts";
 import type { Placed } from "./place.ts";
 import { codeHash, ENGINE_CODE, fontStamps } from "./stamp.ts";
@@ -39,28 +39,44 @@ function marks({ at, frames, heard, held, piece, sdr, path, ...own }: Shaped & P
   return share * MARK_SECONDS < lengthOf(own);
 }
 
+/** The `layers` that are over some of `run`, by the frames they show on. */
+export function across<L extends Over>(run: Placed[], layers: L[], fps: number): L[] {
+  const [from, to] = [run[0] as Placed, run.at(-1) as Placed];
+  return layers.filter(
+    (l) => frameAt(l.from, fps) < to.at + to.frames && frameAt(l.to, fps) > from.at,
+  );
+}
+
 /**
  * Where a project's render is cut into cached segments (#165): runs of
  * clips, as [first, end) indexes. A segment ends after a clip that `marks` an
  * end once it's SEGMENT_SECONDS.least long, and at any clip edge once it's
- * SEGMENT_SECONDS.most long or CLIPS_PER_PASS clips, but never where a transition
+ * SEGMENT_SECONDS.most long or no more clips fit, but never where a transition
  * joins two clips or an insert plays across the edge: the insert, a video,
  * would start over. Captions and texts are still pictures, so each segment
  * draws its part of one that crosses. The clips are placed (see `place`), and
  * an insert crosses by the frames it shows on at `fps`.
  * A segment ends at the last edge it can before a stretch without one takes it
- * past CLIPS_PER_PASS, so only clips that can't be parted at all make a longer
- * one, and the segments beside it are kept as ever (#901).
+ * past what `fits`, so only clips that can't be parted at all make a longer
+ * one, and the segments beside it are kept as ever (#901). What fits goes by the
+ * computer's memory, so another one can cut the same edit elsewhere (#1356).
  */
 export function segments(
   clips: (Shaped & Placed)[],
-  inserts: { from: number; to: number }[],
+  inserts: Over[],
   fps: number,
+  fits: Fits = fewEnough,
 ): [number, number][] {
+  /** Whether clips `a` up to `b` fit in one ffmpeg, with what's laid over them. */
+  const room = (a: number, b: number) => {
+    const run = clips.slice(a, b);
+    return fits(run, across(run, inserts, fps));
+  };
   const runs: [number, number][] = [];
   let first = 0;
-  // The last edge since `first` a segment could end at.
+  // The last edge since `first` a segment could end at, and the last after a clip that marks an end.
   let clean = 0;
+  let marked = 0;
   for (let i = 1; i <= clips.length; i++) {
     const next = clips[i];
     // A J or L cut moves the sound's edge off the picture's, and concat would
@@ -71,18 +87,26 @@ export function segments(
         next.heard.from !== next.at ||
         inserts.some((s) => frameAt(s.from, fps) < next.at && frameAt(s.to, fps) > next.at));
     if (crossed) continue;
-    if (i - first > CLIPS_PER_PASS && clean > first) {
+    if (clean > first && !room(first, i)) {
       runs.push([first, clean]);
       first = clean;
     }
     clean = i;
     if (!next) break;
     const last = clips[i - 1] as Shaped & Placed;
+    if (marks(last)) marked = i;
+    // Full for its memory, a few clips in: ending there each time, one clip taken out moved every
+    // end after it (#890). So it ends after the last clip in it that marks an end, if one does.
+    if (marked > first && i - first < CLIPS_PER_PASS && !room(first, i + 1)) {
+      runs.push([first, marked]);
+      first = marked;
+      if (first === i) continue;
+    }
     const seconds = (next.at - (clips[first] as Placed).at) / fps;
     const long =
       seconds >= SEGMENT_SECONDS.most ||
-      i - first >= CLIPS_PER_PASS ||
-      (seconds >= SEGMENT_SECONDS.least && marks(last));
+      !room(first, i + 1) ||
+      (seconds >= SEGMENT_SECONDS.least && marked === i);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
     if (long || (next.piece && last.piece)) {
       runs.push([first, i]);

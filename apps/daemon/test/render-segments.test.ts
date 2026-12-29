@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CLIPS_PER_PASS } from "../src/render/batch.ts";
+import { CLIPS_PER_PASS, fewEnough } from "../src/render/batch.ts";
 import { frameAt, timeline } from "../src/render/camera.ts";
 import { pieceRuns } from "../src/render/pieces.ts";
 import { onClips, place } from "../src/render/place.ts";
@@ -182,7 +182,7 @@ describe("segments", () => {
         30,
         () => grid,
         (cs) => segments(cs, [{ from: 0, to }], 30),
-        CLIPS_PER_PASS,
+        fewEnough,
       );
     // 90 short clips and a 3-minute one under a logo, then an hour of talking.
     const clips = [...short(90, 0.5), { from: 100, to: 280 }, { from: 300, to: 3900 }];
