@@ -23,7 +23,8 @@ function page(o: { shown?: string; answer?: boolean; running?: boolean; gone?: b
   });
   const crash = async (reason = "oom") => {
     web.emit("render-process-gone", {}, { reason });
-    await Bun.sleep(5);
+    // The answer comes first, and the load once the event is over.
+    for (let i = 0; i < 2; i++) await new Promise((r) => setImmediate(r));
   };
   return { did, crash };
 }
@@ -52,8 +53,8 @@ test("Quit quits, and a page that ends as it should, or with its window, is left
 
 test("nothing is loaded while the engine is stopped, and a page that never came gets the link", async () => {
   const stopped = page({ running: false });
-  await stopped.crash();
-  expect(stopped.did).toEqual([]);
+  for (let i = 0; i < 5; i++) await stopped.crash();
+  expect(stopped.did).toEqual([]); // nor asked: the engine's own question is there
   const early = page({ shown: "" });
   await early.crash();
   expect(early.did).toEqual([URL_NOW]);

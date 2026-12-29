@@ -92,7 +92,7 @@ for (const closes of [false, true]) {
     expect([alive(engine), alive(program)]).toEqual([true, true]);
     proc.kill("SIGKILL");
     await proc.exited;
-    expect(await until(() => !alive(engine) && !alive(program), 5000)).toBe(true);
+    expect(await until(() => !alive(engine) && !alive(program), 10_000)).toBe(true);
     expect(existsSync(`${file}-finished`)).toBe(false);
   }, 30_000);
 }

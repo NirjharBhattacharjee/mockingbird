@@ -7,6 +7,9 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { kill, POSIX, watch } from "./jsonrpc.ts";
 
+/** What the workspace uses of the SDK's `Query`. */
+export type Running = AsyncGenerator<SDKMessage, void> & Pick<Query, "interrupt" | "close">;
+
 /** How much of what Claude logged a failure carries, in characters: what the SDK keeps. */
 const TAIL = 2048;
 
@@ -64,7 +67,7 @@ export function claudeProcess() {
    * a process it started itself, and it's where Claude Code says that a
    * conversation is gone (#919).
    */
-  const explained = (query: Query): Query => {
+  const explained = (query: Query): Running => {
     const messages = async function* (): AsyncGenerator<SDKMessage, void> {
       try {
         yield* query;
@@ -82,7 +85,7 @@ export function claudeProcess() {
     return Object.assign(messages(), {
       interrupt: () => query.interrupt(),
       close: () => query.close(),
-    }) as Query;
+    });
   };
 
   return { start, explained };

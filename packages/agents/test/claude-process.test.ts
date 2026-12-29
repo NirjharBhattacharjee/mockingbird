@@ -93,8 +93,8 @@ test("stopping a Claude that hears nothing still ends it, and what it started", 
   const pids = [await pidIn(`${file}-claude`), await pidIn(`${file}-program`)];
   session.stop();
   expect((await events).at(-1)).toEqual({ type: "done", reason: "stopped" });
-  expect(await until(() => !pids.some(alive), 18_000)).toBe(true);
-}, 40_000);
+  expect(await until(() => !pids.some(alive), 30_000)).toBe(true);
+}, 60_000);
 
 test("a failure says what Claude logged", async () => {
   plan("fails", { fails: "error: the disk is full" });

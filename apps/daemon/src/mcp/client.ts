@@ -10,7 +10,7 @@ const STARTER = process.ppid;
  * `mockingbird` command does on Windows, can outlive the client. Such an
  * engine finishes its calls, as it always did.
  */
-export function starterGone(): boolean {
+function starterGone(): boolean {
   if (process.platform !== "win32") return process.ppid !== STARTER;
   try {
     process.kill(STARTER, 0);

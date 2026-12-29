@@ -2,12 +2,11 @@ import type {
   CanUseTool,
   OnElicitation,
   Options,
-  Query,
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { NOTE, orAgain } from "./claude-lost.ts";
-import { claudeProcess } from "./claude-process.ts";
+import { claudeProcess, type Running } from "./claude-process.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -163,7 +162,7 @@ export function claude(
     start: (start) => {
       let session = start.resume;
       let asked = 0;
-      let running: { query: Query; seen: Seen } | undefined;
+      let running: { query: Running; seen: Seen } | undefined;
       /** A stop that came while the turn was still starting, before there was anything to stop. */
       let stopAsked = false;
       const waiting = new Map<string, (a: Answer) => void>();

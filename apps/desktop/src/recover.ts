@@ -33,7 +33,8 @@ export function reloadCrashed(
 ) {
   const mayRetry = o.mayRetry ?? crashLimit();
   web.on("render-process-gone", async (_e, { reason }) => {
-    if (reason === "clean-exit" || web.isDestroyed()) return;
+    // With the engine down there's nothing to load or to ask: starting it again loads a page.
+    if (reason === "clean-exit" || web.isDestroyed() || !o.running()) return;
     const go =
       mayRetry() ||
       (await o.ask({

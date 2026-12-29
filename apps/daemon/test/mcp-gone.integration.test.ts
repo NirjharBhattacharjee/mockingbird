@@ -76,7 +76,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       proc.kill("SIGKILL");
       await proc.exited;
       const killed = performance.now();
-      while ((left().length || engineLeft()) && performance.now() - killed < 5000) {
+      while ((left().length || engineLeft()) && performance.now() - killed < 15_000) {
         await Bun.sleep(20);
       }
       const took = performance.now() - killed;

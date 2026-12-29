@@ -121,10 +121,10 @@ function openWindow(at: () => string): BrowserWindow {
   // The page holds back its unload while a grade is unsaved (#661). Electron would then keep
   // the window open without a word, so the person is asked; a smoke run has nobody to ask.
   w.webContents.on("will-prevent-unload", (e) => {
-    // A new engine's page takes over from one that can save nothing any more. On the same port
-    // it finds the unsaved grade again, as a reload does.
+    // With the engine down nothing can save it, so there's nothing to stay for. A new engine's
+    // page finds it again on the same port, as a reload does.
     const go =
-      isSmoke || restarting
+      isSmoke || restarting || down
         ? 0
         : dialog.showMessageBoxSync(w, {
             type: "question",
@@ -248,12 +248,17 @@ async function startAgain(old: Engine) {
     if (!go) return app.exit(0);
     try {
       // On the same port the page keeps what it holds for this address, such as an unsaved grade.
-      const started = await startEngine(repo ?? "", Number(new URL(old.url).port)).catch(() =>
-        startEngine(repo ?? ""),
-      );
+      const started = await startEngine(repo ?? "", Number(new URL(old.url).port)).catch((e) => {
+        if (quitting) throw e;
+        return startEngine(repo ?? "");
+      });
       if (quitting || !win || win.isDestroyed()) return void started.stop();
       use(started);
-      requests.onBeforeRequest(null);
+      // The page that's still there knows only the old address, which may be another program's now.
+      const [was, now] = [old, started].map(({ url }) => new URL(url).host);
+      requests.onBeforeRequest((d, done) =>
+        done({ cancel: was !== now && new URL(d.url).host === was }),
+      );
       restarting = true;
       const { webContents } = win;
       // The link carries the new engine's token, which its page trades for a cookie as at the start.
@@ -261,6 +266,7 @@ async function startAgain(old: Engine) {
       restarting = false;
       return;
     } catch (e) {
+      if (quitting) return;
       message = "mockingbird's engine couldn't start again";
       detail = e instanceof Error ? e.message : String(e);
     }
@@ -271,6 +277,7 @@ async function startAgain(old: Engine) {
 // first: it can ask to keep an unsaved grade (#661), and Stay keeps the engine running. Once it's
 // closed, window-all-closed quits again.
 app.on("before-quit", (e) => {
+  if (down) quitting = true; // nothing to stop, and nothing that could still save a grade
   if (quitting || !engine) return;
   e.preventDefault();
   if (win && !win.isDestroyed()) return win.close();
