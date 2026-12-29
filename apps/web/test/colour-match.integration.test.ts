@@ -179,6 +179,74 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     ).toBe(true);
   }, 30_000);
 
+  test("Finish shows the settings of the effect picked, by its row or its slider", async () => {
+    const page = await open("t2");
+    await view(page, "Finish");
+    const shown = () =>
+      page.eval<{ picked: string[]; name: string; rows: string[]; said: string }>(`(() => {
+        const [all, one] = document.querySelectorAll("#dock-panel section");
+        return {
+          picked: [...all.querySelectorAll('[aria-pressed="true"]')].map((b) => b.ariaLabel),
+          name: one.ariaLabel,
+          rows: [...one.querySelectorAll('[role="slider"]')].map((b) => b.ariaLabel),
+          said: one.querySelector("p")?.textContent ?? "",
+        };
+      })()`);
+    // Nothing is used yet, so it opens on Grain.
+    expect(await shown()).toEqual({
+      picked: ["Grain settings"],
+      name: "Grain",
+      rows: ["Grain size", "Grain colour"],
+      said: "",
+    });
+    await nudge(page, "Vignette amount", "ArrowLeft");
+    await page.until(`document.querySelector('#dock-panel section[aria-label="Vignette"]')`);
+    expect((await shown()).rows.length).toBe(5);
+    // No column is taller than its six rows.
+    const tall = `Math.max(...[...document.querySelectorAll("#dock-panel section")].map((s) => s.lastElementChild.scrollHeight))`;
+    expect(await page.eval<number>(tall)).toBeLessThanOrEqual(192);
+    await page.eval(`document.querySelector('[aria-label="Sharpen settings"]').click()`);
+    await page.until(`document.querySelector('#dock-panel section[aria-label="Sharpen"]')`);
+    expect(await shown()).toEqual({
+      picked: ["Sharpen settings"],
+      name: "Sharpen",
+      rows: [],
+      said: "Nothing else to set.",
+    });
+    // It opens again on the first effect the grade uses.
+    await view(page, "Basic");
+    await view(page, "Finish");
+    expect((await shown()).picked).toEqual(["Vignette settings"]);
+  }, 60_000);
+
+  test("Match is as tall with a match and its long notes as without", async () => {
+    const page = await open("t2");
+    await view(page, "Match");
+    const tall = () =>
+      page.eval<number>(
+        `document.querySelector('#dock-panel section[aria-label="Make this clip look like"]').scrollHeight`,
+      );
+    const empty = await tall();
+    for (const name of ["a.mov", "b.mov", "c.mov", "d.mov", "e.mov"]) {
+      await drop(page, name, "video/quicktime");
+      await page.until(
+        `document.querySelector('[aria-pressed="true"][aria-label="Reference ${name}"]')`,
+      );
+    }
+    // Six and the Add card: the row scrolls sideways, to the one just dropped.
+    expect(
+      await page.eval<boolean>(`(() => {
+        const row = document.querySelector('[aria-label="References"]').parentElement;
+        const on = row.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        return row.scrollLeft > 0 && on.right <= box.right + 1;
+      })()`),
+    ).toBe(true);
+    await page.click("Match", "#dock-panel section[aria-label=Match] button");
+    await page.until(`document.querySelector('[aria-label="What the match found"]')`);
+    expect(await tall()).toBe(empty);
+  }, 60_000);
+
   test("every new control changes the grade the page sends", async () => {
     const page = await open("t2");
     await quiet(page);
