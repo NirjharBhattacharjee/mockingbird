@@ -63,7 +63,7 @@ export function shown(s: Pick<Surfaces, "tabs" | "picked">, project?: string) {
 }
 
 /** Whether the Video tab is the one the side panel shows, at any width. */
-export const videoShows = (s: Surfaces, project?: string, _wide?: boolean) =>
+export const videoShows = (s: Surfaces, project?: string) =>
   s.panel && shown(s, project)?.kind === "video";
 
 /** The side panel without tab `id`. A picked tab closed hands the pick to its neighbour. */

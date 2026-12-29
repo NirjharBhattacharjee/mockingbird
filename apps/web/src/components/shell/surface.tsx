@@ -33,10 +33,12 @@ export function SurfaceBody(props: {
   project: Project;
   /** The Video tab isn't on screen, so Colour shows its own picture. */
   picture?: boolean;
+  /** The dock is open under the side panel. */
+  dock?: boolean;
 }) {
   switch (props.s.kind) {
     case "video":
-      return <VideoPanel state={props.state} className="flex flex-1" />;
+      return <VideoPanel state={props.state} dock={props.dock} className="flex flex-1" />;
     case "colour":
       return (
         <div className={PAD}>

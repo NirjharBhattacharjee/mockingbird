@@ -30,16 +30,19 @@ export function ticks(length: number, room: number): number[] {
   return Array.from({ length: n }, (_, i) => i * step);
 }
 
-/** How far in a video was zoomed, and where it was scrolled to: the timeline and the grading pages show it the same. */
+/** How far in a thread's video was zoomed, and where it was scrolled to: the timeline and the grading pages show it the same. */
 let left = { of: "", zoom: 1, scroll: 0 };
 
 /**
  * The video from start to end: a ruler with play and the time, and
  * the rows under it (`children`), the clips' first. The playhead runs through
  * all of it. The timeline and the grading pages draw the same one, so a clip
- * is in the same place on each. Ctrl or Cmd with the wheel zooms it.
+ * is in the same place on each. Ctrl or Cmd with the wheel zooms it. Give it
+ * the video's name as its `key`: another video starts zoomed out.
  */
 export function Strip(props: {
+  /** The thread's id: two of them can hold the same video. */
+  thread: string;
   tl: Timeline;
   time: number;
   player?: RefObject<HTMLVideoElement | null>;
@@ -52,7 +55,7 @@ export function Strip(props: {
 }) {
   const { tl, time } = props;
   const { playing } = useViewer();
-  const of = `${tl.name}|${tl.length}`;
+  const of = `${props.thread}\n${tl.name}`;
   const [zoom, setZoom] = useState(() => (left.of === of ? left.zoom : 1));
   const scroller = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: where it was is put back once, as it opens.

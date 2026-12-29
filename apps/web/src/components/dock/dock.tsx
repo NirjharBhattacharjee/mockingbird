@@ -12,7 +12,6 @@ import {
   useRefocus,
 } from "@/lib/layout";
 import { showVideo, toggleDock, videoShows } from "@/lib/surfaces";
-import { useNow } from "@/lib/use-now";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { SaveGrade } from "../colour/save";
@@ -90,9 +89,6 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // Under the row: the agent's question about a grade not saved yet.
   const [asks, setAsks] = useState<HTMLElement | null>(null);
-  // Saved from the timeline, it says so there for a minute or two.
-  const now = useNow();
-  const justSaved = !!s.savedTime && now - s.savedTime < 60_000;
   const pick = (v: Tab) => {
     if (v === "timeline") return set({ docked: v });
     storeView(v);
@@ -101,10 +97,10 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
     set((l) => ({ docked: "colour", ...showVideo(l) }));
   };
   const onPlay =
-    e?.shown &&
+    e?.play &&
     (() => {
       if (e.player.current?.paused !== false) set(showVideo);
-      e.play();
+      e.play?.();
     });
 
   return (
@@ -115,9 +111,7 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
         {view === "timeline" ? (
           e && (
             <>
-              {(s.unsaved.length > 0 || justSaved) && (
-                <SaveGrade e={e} s={s} dock={{ asks, timeline: true }} />
-              )}
+              <SaveGrade e={e} s={s} dock={{ asks, timeline: true }} />
               <WhichVideo video={e.video} tl={e.tl} hand={e.hand} dock />
               {!!e.tl?.length && <Shortcuts />}
             </>

@@ -197,6 +197,8 @@ export function TimelineView(props: {
       )
     ) : (
       <Strip
+        key={tl.name}
+        thread={thread.id}
         tl={tl}
         time={props.time}
         player={props.player}
