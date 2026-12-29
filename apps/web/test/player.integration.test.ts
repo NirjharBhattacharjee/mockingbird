@@ -162,15 +162,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.mouse("up", r.x + r.w * 0.2, y);
     await page.until(`!${VIDEO}.paused`);
 
-    // Another tab picked with the track still held: it isn't heard from there.
-    await page.eval(`${VIDEO}.loop = true`);
+    // Another tab picked with the track still held: it isn't heard from there. What the video says
+    // it did comes late, so it's read as the track is let go.
     await page.mouse("down", r.x + r.w * 0.2, y);
     await page.until(`${VIDEO}.paused`);
-    await count(page);
     await sideShows(page, "Files");
+    await page.eval(
+      `document.addEventListener("lostpointercapture", () => { window.after = ${VIDEO}.paused ? "paused" : "playing"; }); 0`,
+    );
     await page.mouse("up", r.x + r.w * 0.2, y);
-    await Bun.sleep(200);
-    expect(await page.eval<string[]>("acts")).toEqual([]);
+    await page.until("window.after");
+    expect(await page.eval<string>("window.after")).toBe("paused");
   }, 30_000);
 
   test("the keys do what the browser's player did, each once", async () => {
