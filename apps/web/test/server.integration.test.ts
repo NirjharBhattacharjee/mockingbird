@@ -346,7 +346,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           page.expectError(/^400 from .*\/api\/projects$/);
           const dialog = `document.querySelector('[role="dialog"]')`;
           const under = `(${dialog}?.querySelector('[role="alert"]')?.innerText ?? "")`;
-          const banner = `document.querySelector('main > [role="alert"]')`;
+          const banner = `document.querySelector('main > div > [role="alert"]')`;
           await page.until(`document.documentElement.dataset.ready === "true"`);
           const create = async (name: string) => {
             await page.click("New project");

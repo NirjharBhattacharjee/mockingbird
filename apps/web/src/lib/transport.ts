@@ -35,6 +35,8 @@ export const EXPIRED =
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
 export type Transport = {
   state(): Promise<State>;
+  /** Opens Apple's installer on this Mac, for what `State.needs` says is missing (#1361). */
+  installTools(): Promise<void>;
   /** `already` when the folder was open in the list before (#410). */
   newProject(p: NewProject): Promise<{ project: string; already?: true }>;
   changeProject(id: string, c: ProjectChange): Promise<void>;
@@ -203,6 +205,7 @@ export function http(): Transport {
         if (e.status === 0 && sent && socket?.readyState === WebSocket.OPEN) return sent;
         throw e;
       }),
+    installTools: async () => void (await post("/api/needs/install", {})),
     newProject: (p) => post("/api/projects", p),
     changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
     newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),

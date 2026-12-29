@@ -2,6 +2,7 @@ import { READY, type State } from "@mockingbird/wire";
 import { CircleAlert, Info, LoaderCircle, Unplug, X } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
+import { Needs } from "./components/needs";
 import { Splitter } from "./components/shell/splitter";
 import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
@@ -296,7 +297,7 @@ export function App({ transport: t }: { transport: Transport }) {
             />
           )}
         </aside>
-        <main className="relative flex min-w-0 flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col">
           {link !== "up" && (
             <p
               role="status"
@@ -306,58 +307,64 @@ export function App({ transport: t }: { transport: Transport }) {
               {link === "down" ? DOWN : EXPIRED}
             </p>
           )}
-          {error && link === "up" && (
-            <div
-              role="alert"
-              // Above the drawer and a dialog: what went wrong in one of them has to be readable.
-              className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
-            >
-              <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-              <p className="min-w-0 flex-1">{error}</p>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-my-1"
-                onClick={() => setError(undefined)}
-                aria-label="Dismiss"
-              >
-                <X />
-              </Button>
-            </div>
-          )}
-          {/* The note and an error take the same place: the error is what has to be read. */}
-          {note && !(error && link === "up") && (
-            <div
-              role="status"
-              className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
-            >
-              <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-              <p className="min-w-0 flex-1">{note}</p>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-my-1"
-                onClick={() => setNote(undefined)}
-                aria-label="Dismiss"
-              >
-                <X />
-              </Button>
-            </div>
-          )}
           {/* Under the open drawer the page can't be tabbed into. The error above it still can be read. */}
           <div inert={drawer} className="contents">
-            <ThreadView
-              project={gone ? undefined : project}
-              thread={gone ? undefined : thread}
-              items={items}
-              menu={menu}
-              onMenu={() => setDrawer(true)}
-              layout={layout}
-              setLayout={setLayout}
-              view={view}
-              setView={setView}
-              wide={wide}
-            />
+            <Needs />
+          </div>
+          {/* A message is placed from under the bars, so one never puts it over the header. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {error && link === "up" && (
+              <div
+                role="alert"
+                // Above the drawer and a dialog: what went wrong in one of them has to be readable.
+                className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
+              >
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                <p className="min-w-0 flex-1">{error}</p>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-my-1"
+                  onClick={() => setError(undefined)}
+                  aria-label="Dismiss"
+                >
+                  <X />
+                </Button>
+              </div>
+            )}
+            {/* The note and an error take the same place: the error is what has to be read. */}
+            {note && !(error && link === "up") && (
+              <div
+                role="status"
+                className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
+              >
+                <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <p className="min-w-0 flex-1">{note}</p>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-my-1"
+                  onClick={() => setNote(undefined)}
+                  aria-label="Dismiss"
+                >
+                  <X />
+                </Button>
+              </div>
+            )}
+            <div inert={drawer} className="contents">
+              <ThreadView
+                project={gone ? undefined : project}
+                thread={gone ? undefined : thread}
+                items={items}
+                menu={menu}
+                onMenu={() => setDrawer(true)}
+                layout={layout}
+                setLayout={setLayout}
+                view={view}
+                setView={setView}
+                wide={wide}
+              />
+            </div>
           </div>
         </main>
         {libraryOf && (
