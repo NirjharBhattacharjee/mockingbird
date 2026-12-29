@@ -144,6 +144,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}?.querySelector("video")`);
     await page.until(`${DOCK}.querySelector('[data-row="Clips"] button')`);
     expect(await count(page, '[data-row="Clips"] button')).toBe(5);
+    await startChanges(page);
     const text = await panelText(page);
     for (const seen of ["Preview", "What changed", "History", "Keep this version"]) {
       expect(text).toContain(seen);
@@ -404,7 +405,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       expect(await size(phone, `aside [aria-label="${label}"]`)).toEqual([44, 44]);
     }
     expect((await size(phone, 'aside [aria-label="New thread in Lisbon interview"]'))[1]).toBe(44);
-    await phone.eval(`document.querySelector('[aria-label="Files of Lisbon interview"]').click()`);
+    // Another project's files are in a dialog.
+    await showOnly(phone, "Podcast episode 12");
+    await phone.eval(
+      `document.querySelector('[aria-label="Files of Podcast episode 12"]').click()`,
+    );
     await phone.until(`document.querySelector('[role="dialog"]')`);
     expect(await size(phone, '[role="dialog"] > button:last-child')).toEqual([44, 44]);
 

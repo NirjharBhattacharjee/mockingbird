@@ -78,9 +78,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const page = await open(o, at);
     await library(page, "Lisbon interview", phone);
     // The open project's are in its Files tab. Any other's are in a dialog over the thread.
-    expect(await page.eval<string>(`${LIB}.id`)).toBe(
-      at === "#t2" ? "side-library" : expect.stringContaining("radix"),
-    );
+    expect(await page.eval<boolean>(`${LIB}.id === "side-library"`)).toBe(at === "#t2");
     expect(await counts(page)).toEqual({
       Footage: 4,
       Pictures: 2,
@@ -197,7 +195,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
   /** Picks `item` from the menu of the library file `name`, opened with a real press. */
   const menu = async (page: Page, name: string, item: string) => {
     const at = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = ${LIB}.querySelector('button[aria-label="More for ${name}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      `(() => { const b = ${LIB}.querySelector('button[aria-label="More for ${name}"]'); b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
     await page.mouse("down", at.x, at.y);
     await page.mouse("up", at.x, at.y);

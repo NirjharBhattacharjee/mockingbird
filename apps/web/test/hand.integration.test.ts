@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch, newThreadIn, type Page, versionsIn } from "./browser.ts";
+import {
+  allText,
+  GIT_WORDS,
+  type launch,
+  newThreadIn,
+  type Page,
+  startChanges,
+  versionsIn,
+} from "./browser.ts";
 import {
   BAR,
   bar,
@@ -283,6 +291,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await rows(page);
     await pick(page, "Clips", "Why Lisbon");
     await fill(page, "Ends at", "45");
+    await startChanges(page);
     await page.until(`${versionsIn(PANEL)} === ${start + 2}`, 15_000);
     await Bun.sleep(300);
     // Sent at once, the first would have landed last, and the clip would end at 50.
