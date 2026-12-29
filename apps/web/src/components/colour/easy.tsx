@@ -78,7 +78,10 @@ export function Easy(props: {
       </Section>
       <Section name="Colour">
         <Sliders {...rows} rows={COLOUR} />
-        <div className="flex h-8 items-center justify-between gap-2.5">
+        <div
+          className="flex h-8 items-center justify-between gap-2.5"
+          {...(props.disabled && { role: "group", "aria-disabled": true })}
+        >
           <span
             className={cn(
               "shrink-0 text-(length:--text-secondary) text-muted-foreground",

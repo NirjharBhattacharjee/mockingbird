@@ -45,7 +45,9 @@ export function WheelsPage(props: {
 
   if (typing)
     return (
-      <div className="flex min-w-0 flex-1 flex-col gap-3 @4xl/colour:h-[218px] @4xl/colour:gap-0">
+      // As tall as the hexagons where the tables are one row (`NumberTables`), with the button in the
+      // room under them. In two rows they need all of theirs, and it goes after the last.
+      <div className="flex min-w-0 flex-1 flex-col gap-3 @4xl/colour:@min-[660px]:h-[218px] @4xl/colour:@min-[660px]:gap-0">
         <div className="min-h-0 flex-1">
           <NumberTables {...props} />
         </div>

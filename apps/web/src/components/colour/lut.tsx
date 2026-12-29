@@ -24,6 +24,7 @@ export function Lut(props: {
         "grid h-8 items-center gap-2.5",
         g.lut === "" ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
       )}
+      {...(props.disabled && { role: "group", "aria-disabled": true })}
     >
       <span
         className={cn(

@@ -276,5 +276,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
         `document.querySelector('[role="slider"][aria-label="Exposure"]').getAttribute("aria-disabled")`,
       ),
     ).toBe("true");
+    // Words dimmed for it are part of something that says it's shut, not only hard to read.
+    const dim: Record<string, string[]> = {};
+    for (const name of ["Basic", "Hex", "Curves", "Finish", "Match"]) {
+      await dockShows(page, name);
+      dim[name] = await page.eval<string[]>(
+        `[...document.querySelectorAll("#dock-page *")].filter((el) => getComputedStyle(el).opacity === "0.5" && el.textContent.trim() && !el.closest('[aria-disabled="true"], :disabled') && !el.control?.disabled).map((el) => el.textContent.trim())`,
+      );
+    }
+    expect(dim).toEqual({ Basic: [], Hex: [], Curves: [], Finish: [], Match: [] });
   }, 30_000);
 });

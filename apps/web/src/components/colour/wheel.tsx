@@ -287,6 +287,8 @@ export function Honeycomb(props: {
       ref={box}
       role="group"
       aria-label="Colour"
+      // The dimmed names are shut with their hexagons.
+      aria-disabled={disabled}
       className="relative min-w-0"
       style={{ height: Math.round(end) + 14 }}
     >

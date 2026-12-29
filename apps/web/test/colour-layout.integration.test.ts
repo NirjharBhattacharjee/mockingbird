@@ -175,14 +175,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     ).toBe(true);
   }, 60_000);
 
-  test("Numbers' CDL is cut off at no width from 360 to 1400 px", async () => {
+  test("Numbers' CDL is cut off, and the way back over it, at no width from 360 to 1400 px", async () => {
     const page = await open(1440, 900);
     await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
     await pick(page, "#dock-panel", "Hex");
     await page.click("Show", "#dock-panel [role=tabpanel] button");
     await Bun.sleep(300);
-    const cut: Record<number, { clipped: string[]; cols: number; scrolls: boolean }> = {};
+    type Cut = { clipped: string[]; cols: number; scrolls: boolean; under: boolean };
+    const cut: Record<number, Cut> = {};
     for (let w = 360; w <= 1400; w += 40) {
       // The container's width alone changes: the dock's own box is set.
       cut[w] = await page.eval(`(() => {
@@ -207,7 +208,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
         }).map((el) => el.getAttribute("aria-label"));
         // A number's box hangs 5 px past its column, so its digits end where the column does.
         const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-        return { clipped: [...out, ...long], cols, scrolls: grid.scrollWidth > grid.clientWidth + 6 || cdl.right > r.right + 1 };
+        // The way back to the hexagons is under every table's last number, and inside the page with it.
+        const last = Math.max(...[...d.querySelectorAll("input")].map((el) => el.getBoundingClientRect().bottom));
+        const back = [...d.querySelectorAll("button")].find((b) => b.textContent.includes("Back to hexagons")).getBoundingClientRect();
+        const under = back.top >= last - 1 && back.bottom <= r.bottom + 1;
+        return { under, clipped: [...out, ...long], cols, scrolls: grid.scrollWidth > grid.clientWidth + 6 || cdl.right > r.right + 1 };
       })()`);
       if (w === 800 && shots) {
         await page.eval(
@@ -219,10 +224,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }
     console.log(`numbers: ${JSON.stringify(cut)}`);
     for (const [w, c] of Object.entries(cut)) {
-      expect({ w, clipped: c.clipped, scrolls: c.scrolls }).toEqual({
+      expect({ w, clipped: c.clipped, scrolls: c.scrolls, under: c.under }).toEqual({
         w,
         clipped: [],
         scrolls: false,
+        under: true,
       });
       // The sections sit side by side where they fit, so a page of one column isn't what passes.
       expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
