@@ -1,4 +1,12 @@
-import type { Imported, LibraryKind, ThreadVideo } from "@mockingbird/wire";
+import {
+  type FinishedVideo,
+  type Imported,
+  kindOf,
+  type Library,
+  type LibraryItem,
+  type LibraryKind,
+  type ThreadVideo,
+} from "@mockingbird/wire";
 import { useEffect, useSyncExternalStore } from "react";
 import { shownOf, timelineOf } from "./video";
 
@@ -12,6 +20,91 @@ export const GROUPS: Record<LibraryKind, { title: string; empty: string }> = {
   music: { title: "Music", empty: "Songs and sounds to play under a video go here." },
   fonts: { title: "Fonts", empty: "Fonts you want kept with this project go here." },
 };
+
+/** A row of the file tree: a file of the library, or a finished video. */
+export type Entry = {
+  /** Its group and file name, which no other row has. */
+  key: string;
+  group: GroupKey;
+  name: string;
+  /** A sound, brought in as music or as footage: it has a player and no picture. */
+  sound: boolean;
+  /** The library file, which can be renamed and removed; a finished video isn't one. */
+  item?: LibraryItem;
+} & Pick<FinishedVideo, "url" | "at" | "bytes" | "from"> &
+  Pick<LibraryItem, "thumb" | "seconds">;
+export type GroupKey = LibraryKind | "finished";
+export type FileGroup = { key: GroupKey; title: string; empty: string; files: Entry[] };
+
+/** As typed and as a Mac's disk writes it, an accented letter is the same. */
+const plain = (s: string) => s.normalize("NFC").toLowerCase();
+
+/** The tree's groups, all of them, or with a `query` only those with a file it finds. */
+export function groupsOf(library: Library, query = ""): FileGroup[] {
+  const kinds = (Object.keys(GROUPS) as LibraryKind[]).map((kind): FileGroup => {
+    const files = library.items
+      .filter((i) => i.kind === kind)
+      .map((i) => ({
+        ...{ key: `${kind}/${i.name}`, group: kind, name: i.name, item: i },
+        ...{ url: i.url, at: i.at, bytes: i.bytes, thumb: i.thumb, seconds: i.seconds },
+        sound: kind === "music" || (kind === "footage" && kindOf(i.name) === "music"),
+      }));
+    return { key: kind, ...GROUPS[kind], files };
+  });
+  const finished: FileGroup = {
+    key: "finished",
+    title: "Finished videos",
+    empty: "Full renders of this project's videos show up here.",
+    files: library.finished.map((f) => ({
+      ...f,
+      ...{ key: `finished/${f.name}`, group: "finished", name: f.title, sound: false },
+    })),
+  };
+  const all = [...kinds, finished];
+  const q = plain(query.trim());
+  if (!q) return all;
+  return all
+    .map((g) => ({
+      ...g,
+      files: g.files.filter((f) => plain(`${f.name}\n${f.from ?? ""}`).includes(q)),
+    }))
+    .filter((g) => g.files.length > 0);
+}
+
+/** The file whose preview shows, by its key. `gone`: it left the library while it was picked. */
+export type Picked = { key: string; gone?: true };
+/** A rename or a remove made here, with the names its kind had before. */
+export type Changing = { key: string; to?: string; before: string[] };
+
+/**
+ * What's picked once the library has been read again. A file renamed here stays
+ * picked under its new name, which the server settles (it keeps the ending);
+ * one removed here leaves nothing picked; and any other that's missing is gone.
+ */
+export function follow(
+  picked: Picked | undefined,
+  library: Library,
+  changing?: Changing,
+): Picked | undefined {
+  if (!picked) return undefined;
+  const keys = groupsOf(library).flatMap((g) => g.files.map((f) => f.key));
+  if (keys.includes(picked.key)) return { key: picked.key };
+  if (changing?.key !== picked.key) return { key: picked.key, gone: true };
+  if (changing.to === undefined) return undefined;
+  const kind = picked.key.slice(0, picked.key.indexOf("/") + 1);
+  const fresh = keys.filter((k) => k.startsWith(kind) && !changing.before.includes(k));
+  const key = fresh.find((k) => k.startsWith(kind + changing.to)) ?? fresh[0];
+  return key ? { key } : undefined;
+}
+
+const MINUTE = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+/** When a file came in or was made, to the minute. */
+export const when = (at: number) => MINUTE.format(at);
 
 const UNITS = ["KB", "MB", "GB", "TB"];
 

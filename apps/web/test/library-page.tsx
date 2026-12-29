@@ -55,4 +55,9 @@ Object.assign(window, {
   vanish: () => {
     items = [];
   },
+  /** The library holds these now, and the page is told, as when another window changes it. */
+  hold: (names: string[]) => {
+    items = names.map(item);
+    for (const on of heard) on({ type: "library", project: "p" });
+  },
 });

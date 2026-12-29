@@ -68,34 +68,44 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
     expect(await taken(`dataTransfer.items.add(new File(["x"], "a.mp4"))`)).toEqual([true, "copy"]);
   }, 30_000);
 
-  const tiles = () =>
-    page.eval<number>(`${LIB}.querySelectorAll('[data-group="Footage"] li').length`);
+  const ROWS = `${LIB}.querySelectorAll('[data-group="Footage"] [data-file]')`;
+  const files = () => page.eval<number>(`${ROWS}.length`);
+  /** Picks the first file, so its preview and what can be done with it show. */
+  const pick = async () => {
+    await page.eval(`${ROWS}[0].focus(), ${ROWS}[0].click()`);
+    await page.until(`${LIB}.querySelector('button[aria-label="Play talk.mp4"]')`);
+  };
+  const play = () =>
+    page.eval(`${LIB}.querySelector('button[aria-label="Play talk.mp4"]').click()`);
 
   test("a file that has gone from the disk says so in the viewer, and leaves the list", async () => {
     await open();
-    expect(await tiles()).toBe(1);
+    expect(await files()).toBe(1);
+    await pick();
     await page.eval("window.vanish()");
-    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await play();
     await page.until(`${DIALOGS}.some((d) => d.querySelector('[role="alert"]'))`);
     const said = await page.eval<string>(
       `${DIALOGS}.find((d) => d.querySelector('[role="alert"]')).innerText`,
     );
     expect(said).toContain("This file is gone.");
     expect(said).not.toContain("kind of file");
-    expect(await tiles()).toBe(0);
+    expect(await files()).toBe(0);
   }, 30_000);
 
   test("a file the browser can't play still says it's a kind that can't be shown", async () => {
     await open();
-    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await pick();
+    await play();
     await page.until(`${DIALOGS}.some((d) => d.querySelector('[role="alert"]'))`);
     await page.until("window.asked.library >= 2");
     expect(await page.eval<string>(`${DIALOGS}.at(-1).innerText`)).toContain("kind of file");
-    expect(await tiles()).toBe(1);
+    expect(await files()).toBe(1);
   }, 30_000);
 
   test("a change the server refuses reloads the list", async () => {
     await open();
+    await pick();
     await page.eval("window.vanish()");
     const at = await page.eval<{ x: number; y: number }>(
       `(() => { const r = ${LIB}.querySelector('button[aria-label="More for talk.mp4"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
@@ -112,5 +122,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
     await page.until("window.asked.changes === 1");
     await page.until(`window.asked.library >= 2`);
     await page.until(`!${LIB}.innerText.includes("talk.mp4")`);
+  }, 30_000);
+
+  test("a picked file that goes says so, its menu goes, and the keyboard stays in the tree", async () => {
+    await open();
+    await page.eval(`window.hold(["a.mp4", "talk.mp4", "z.mp4"])`);
+    await page.until(`${ROWS}.length === 3`);
+    const row = `[...${ROWS}].find((r) => r.dataset.key === "footage/talk.mp4")`;
+    await page.eval(`${row}.focus(), ${row}.click()`);
+    await page.until(`${LIB}.querySelector('button[aria-label="More for talk.mp4"]')`);
+    await page.eval(`window.hold(["a.mp4", "z.mp4"])`);
+    await page.until(`${ROWS}.length === 2`);
+    const said = `${LIB}.querySelector('[aria-label="Picked file"]').innerText.trim()`;
+    expect(await page.eval<string>(said)).toBe(
+      "This file is gone. It may have been moved, renamed or removed.",
+    );
+    // On the row that took its place, with nothing picked.
+    expect(await page.eval<string>("document.activeElement.dataset.key")).toBe("footage/z.mp4");
+    expect(
+      await page.eval<number>(`${LIB}.querySelectorAll('[aria-selected="true"]').length`),
+    ).toBe(0);
+    // Back, it's shown again.
+    await page.eval(`window.hold(["a.mp4", "talk.mp4", "z.mp4"])`);
+    await page.until(`${LIB}.querySelector('button[aria-label="Play talk.mp4"]')`);
   }, 30_000);
 });

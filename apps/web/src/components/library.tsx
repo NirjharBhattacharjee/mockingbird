@@ -1,23 +1,32 @@
 import type { Library, Project } from "@mockingbird/wire";
-import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import {
   addingTo,
   type Brought,
+  type Changing,
   dropped,
+  type Entry,
   folderSaid,
+  follow,
+  type GroupKey,
+  groupsOf,
   type Importing,
   importOf,
   onTimeline,
   outcome,
+  type Picked,
   setImport,
   useImport,
 } from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
-import { LibraryGroups } from "./library-groups";
+import { FileDetail } from "./files/detail";
+import { FileTree } from "./files/tree";
+import { Viewer } from "./files/viewer";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { Input } from "./ui/input";
 
 /**
  * A project's library (#392), shown over the page so the thread underneath
@@ -30,6 +39,18 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="flex h-dvh max-w-none flex-col gap-0 rounded-none border-0 p-0 max-sm:w-full sm:h-[85vh] sm:max-w-4xl sm:rounded-lg sm:border"
+        onOpenAutoFocus={(e) => {
+          // The search is first in line, and on a touch screen it would bring up the keyboard.
+          if (!matchMedia("(pointer: coarse)").matches) return;
+          e.preventDefault();
+          (e.target as HTMLElement).focus();
+        }}
+        onEscapeKeyDown={(e) => {
+          // Escape in a search clears it first (the field does that); the next one closes the library.
+          const at = e.target;
+          if (at instanceof HTMLInputElement && at.type === "search" && at.value)
+            e.preventDefault();
+        }}
         onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus()}
       >
         <LibraryView project={project} onAdded={onClose} />
@@ -39,9 +60,9 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
 }
 
 /**
- * What a project holds by kind, and the way to bring more files in: in the
- * dialog over the page, or as the Library tab (#663), which has no
- * `onAdded` to close it.
+ * What a project holds as a tree of files, a preview of the one picked, and
+ * the way to bring more files in: in the dialog over the page, or as the
+ * Library tab (#663), which has no `onAdded` to close it.
  */
 export function LibraryView({ project, onAdded }: { project: Project; onAdded?: () => void }) {
   const w = useWorkspace();
@@ -57,9 +78,20 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
     }));
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const Title = onAdded ? DialogTitle : "h2";
-  const Description = onAdded ? DialogDescription : "p";
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  /** The groups open, once the library is in; and those shut by hand while a search has them all open. */
+  const [open, setOpen] = useState<ReadonlySet<GroupKey>>();
+  const [shut, setShut] = useState<ReadonlySet<GroupKey>>(new Set());
+  const [picked, setPicked] = useState<Picked>();
+  const changing = useRef<Changing>(undefined);
+  const [viewing, setViewing] = useState<Entry>();
+  const root = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
+  const find = (q: string) => {
+    setQuery(q);
+    setShut(new Set());
+  };
 
   const load = useCallback(async () => {
     // Only the newest answer is shown: an older one can come back after it.
@@ -67,7 +99,11 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
     try {
       const l = await w.t.library(project.id);
       if (mine !== asked.current) return;
+      const change = changing.current;
       setLibrary(l);
+      setPicked((p) => follow(p, l, change));
+      const first = groupsOf(l).find((g) => g.files.length > 0)?.key ?? "footage";
+      setOpen((o) => o ?? new Set([first]));
       setFailed(undefined);
     } catch (e) {
       if (mine === asked.current) setFailed(e instanceof Error ? e.message : String(e));
@@ -106,6 +142,12 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
           typeof thing === "string" ? thing : (d?.pathOf(thing) ?? (await w.t.upload(thing)));
         const got = await w.t.addFiles(project.id, [path]);
         setResults((all) => [...all, ...got.map((r) => ({ ...r, asked: name }))]);
+        // A file that simply came in gets no sentence, so its group opens to show it.
+        const kinds = got.flatMap((r) => ("error" in r ? [] : [r.kind]));
+        if (kinds.length) {
+          setOpen((o) => new Set([...(o ?? []), ...kinds]));
+          find("");
+        }
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         setResults((all) => [...all, { file: name, error: `${name} couldn't be added. ${why}` }]);
@@ -138,15 +180,45 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         setResults([{ file: name, error: `${name} couldn't be added to the timeline. ${why}` }]);
+        // It may have gone from the disk since the list was read.
+        load();
       }
     });
+
+  const groups = library && groupsOf(library, query);
+  const has = (key?: string) =>
+    library &&
+    groupsOf(library)
+      .flatMap((g) => g.files)
+      .find((f) => f.key === key);
+  const file = has(picked?.key);
+  const searching = query.trim() !== "";
+  const isOpen = (g: GroupKey) => (searching ? !shut.has(g) : !!open?.has(g));
+  const toggle = (g: GroupKey) => {
+    const turned = (all?: ReadonlySet<GroupKey>) => {
+      const next = new Set(all);
+      if (!next.delete(g)) next.add(g);
+      return next;
+    };
+    if (searching) setShut(turned);
+    else setOpen(turned);
+  };
+  /** Full size over the page, or for a sound, its player started or stopped. */
+  const openFile = (f: Entry) => {
+    if (f.sound) {
+      const player = root.current?.querySelector("audio");
+      if (player?.paused) player.play().catch(() => {});
+      else player?.pause();
+    } else if (f.group !== "fonts") setViewing(f);
+  };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop area; Add files does the same from the keyboard.
     <div
+      ref={root}
       data-drop
       className={cn(
-        "relative flex min-h-0 flex-1 flex-col sm:rounded-[inherit]",
+        "@container relative flex min-h-0 flex-1 flex-col sm:rounded-[inherit]",
         dragging && !busy && "ring-2 ring-primary ring-inset",
       )}
       onDragOver={(e) => {
@@ -170,21 +242,49 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
         bring(files, folders);
       }}
     >
-      <header
-        className={cn(
-          "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pl-4 sm:pl-6",
-          onAdded ? "pr-12" : "pr-4",
+      <header className="shrink-0 border-b px-3 py-2">
+        {onAdded ? (
+          <div className="py-1 pr-10 pl-1">
+            <DialogTitle className="break-words text-base font-semibold">
+              Library of {project.name}
+            </DialogTitle>
+            <DialogDescription className="pb-1 text-xs">
+              What this project's videos can use. Drop files here to add them.
+            </DialogDescription>
+          </div>
+        ) : (
+          <h2 className="sr-only">Library of {project.name}</h2>
         )}
-      >
-        <div className="min-w-0 flex-1 basis-48">
-          <Title className="break-words text-base font-semibold">Library of {project.name}</Title>
-          <Description className="text-xs text-muted-foreground">
-            What this project's videos can use. Drop files here to add them.
-          </Description>
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              ref={search}
+              type="search"
+              aria-label="Find a file"
+              placeholder="Find a file"
+              className="pl-8 max-lg:h-10 pointer-coarse:h-10"
+              value={query}
+              onChange={(e) => find(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || !query) return;
+                e.preventDefault();
+                find("");
+              }}
+            />
+          </div>
+          <Button
+            variant="ghost"
+            className="px-3 max-lg:h-10 pointer-coarse:h-10"
+            onClick={pick}
+            disabled={!!busy}
+          >
+            <Plus /> Add files
+          </Button>
         </div>
-        <Button onClick={pick} disabled={!!busy}>
-          <Plus /> Add files
-        </Button>
         <input
           ref={picker}
           type="file"
@@ -197,7 +297,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
         />
       </header>
       {busy && (
-        <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-sm sm:px-6">
+        <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-sm">
           <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
           <span className="shrink-0">
             Adding {Math.min(busy.done + 1, busy.total)} of {busy.total}
@@ -218,7 +318,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
         </div>
       )}
       {results.length > 0 && said.refused.length + said.already.length > 0 && (
-        <div className="flex shrink-0 items-start gap-2 border-b px-4 py-2 text-sm sm:px-6">
+        <div className="flex shrink-0 items-start gap-2 border-b px-4 py-2 text-sm">
           <div className="grid min-w-0 flex-1 gap-1">
             {said.refused.length > 0 && (
               <ul role="alert" className="grid gap-1">
@@ -252,32 +352,68 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
       <p role="status" className="sr-only">
         {busy ? `Adding ${busy.total === 1 ? "1 file" : `${busy.total} files`}` : ""}
       </p>
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        {failed && (
-          <p role="alert" className="mb-4 text-sm">
-            {failed}{" "}
-            <Button variant="outline" size="sm" onClick={load}>
-              Try again
+      <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto p-2">
+          {failed && (
+            <p role="alert" className="p-2 text-sm">
+              {failed}{" "}
+              <Button variant="outline" size="sm" onClick={load}>
+                Try again
+              </Button>
+            </p>
+          )}
+          {!library && !failed && (
+            <p className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the library
+            </p>
+          )}
+          {groups && groups.length > 0 && (
+            <FileTree
+              groups={groups}
+              picked={file?.key}
+              isOpen={isOpen}
+              toggle={toggle}
+              pick={(key) => {
+                changing.current = undefined;
+                setPicked({ key });
+              }}
+              open={openFile}
+            />
+          )}
+          {/* Always there, so a screen reader hears it change. */}
+          <p role="status" className="px-2 text-sm text-muted-foreground">
+            {groups?.length === 0 && "No files match."}
+          </p>
+          {groups?.length === 0 && (
+            <Button
+              variant="outline"
+              className="m-2 max-lg:h-10 pointer-coarse:h-10"
+              onClick={() => {
+                find("");
+                search.current?.focus();
+              }}
+            >
+              Clear the search
             </Button>
-          </p>
-        )}
-        {!library && !failed && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the library
-          </p>
-        )}
+          )}
+        </div>
         {library && (
-          <LibraryGroups
-            library={library}
+          <FileDetail
+            file={file}
+            gone={!!picked?.gone}
             dir={project.dir}
             add={add}
             working={!!here && (here.running || here.waiting)}
+            open={openFile}
             missing={load}
-            change={async (what, file) => {
+            change={async (what, f) => {
+              const before = groupsOf(library).flatMap((g) => g.files.map((x) => x.key));
+              changing.current = { key: `${f.kind}/${f.name}`, to: f.to, before };
               try {
-                await w.t.changeFile(project.id, what, file);
+                await w.t.changeFile(project.id, what, f);
               } catch (e) {
                 // Refused because the file is gone, or used: either way the list may be out of date.
+                changing.current = undefined;
                 load();
                 return e instanceof Error ? e.message : String(e);
               }
@@ -286,6 +422,15 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
           />
         )}
       </div>
+      {viewing && (
+        <Viewer
+          key={viewing.key}
+          file={viewing}
+          gone={!has(viewing.key)}
+          missing={load}
+          onClose={() => setViewing(undefined)}
+        />
+      )}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/85 text-sm font-medium sm:rounded-lg">
           Drop files to add them to the library

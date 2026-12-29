@@ -151,6 +151,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     );
     await page.click("Add from the library", "#review-panel button");
     const lib = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+    await page.until(`${lib}?.querySelector("[data-file]")`);
+    await page.eval(`${lib}.querySelector("[data-file]").click()`);
     const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
     await page.until(add);
     await page.eval(`${add}.click()`);

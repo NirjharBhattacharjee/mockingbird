@@ -7,8 +7,7 @@ import { servePage } from "./serve.ts";
  * What's going on in a tab carries on when the tab goes out of sight or
  * moves (#675), in the pinned headless Chrome on the in-page fake server
  * (`?fake`): a grade save answered while Colour is closed, and a batch of
- * files coming into the library while Library moves from the dock to the
- * side panel.
+ * files coming into the library while its tab is closed and opened again.
  */
 
 const STATUS = `document.querySelector("#dock [role=status]")?.textContent ?? ""`;
@@ -93,22 +92,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a tab moved mid-change (#
     expect(await draft(page)).toBeNull();
   }, 60_000);
 
-  test("files coming into Library keep their progress and refusals when it moves to the side panel", async () => {
+  test("files coming into Library keep their progress and refusals when its tab is closed and opened again", async () => {
     const page = await open();
-    await dockShows(page, "Library");
-    await page.until(`document.querySelector("#dock [data-group]")`);
+    await sideShows(page, "Library");
+    const side = `document.querySelector('#review-panel [role="tabpanel"]:not([hidden])')`;
+    await page.until(`${side}?.querySelector("[data-group]")`);
     // Two files, held on their way in, picked as the browser's picker would.
     await page.eval("window.holdFake = true");
     await page.eval(`(() => {
       const files = new DataTransfer();
       for (const name of ["beach.mp4", "notes.txt"]) files.items.add(new File(["x"], name));
-      const input = document.querySelector('#dock input[type="file"]');
+      const input = ${side}.querySelector('input[type="file"]');
       input.files = files.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
-    await page.until(`document.querySelector('#dock [role="progressbar"]')`);
+    await page.until(`${side}.querySelector('[role="progressbar"]')`);
+    await page.eval(`document.querySelector('#side-tabs [aria-label="Close Library"]').click()`);
+    await page.until(`!document.querySelector('#review-panel [data-group]')`);
     await sideShows(page, "Library");
-    const side = `document.querySelector('#review-panel [role="tabpanel"]:not([hidden])')`;
     await page.until(`${side}?.querySelector('[role="progressbar"]')`);
     expect(await page.eval<string>(`${side}.innerText`)).toContain("Adding 1 of 2");
     await page.eval("delete window.holdFake");

@@ -497,6 +497,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
     await page.click("Add from the library", "#review-panel button");
+    const tram = `document.querySelector('[role="dialog"] [data-key="footage/tram on the hill.mp4"]')`;
+    await page.until(tram);
+    await page.eval(`${tram}.click()`);
     const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(add);
     await shot(page, "add-library");
