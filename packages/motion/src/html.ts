@@ -6,7 +6,7 @@ import type { Cue } from "./index.ts";
 import { jpegs } from "./jpegs.ts";
 import { type CutText, offFrameWarning } from "./off-frame.ts";
 import { removeFile } from "./remove.ts";
-import { capture, onClock, openTab, type Tab } from "./tab.ts";
+import { capture, cleanUp, onClock, openTab, type Tab } from "./tab.ts";
 import { tabsFor } from "./tabs.ts";
 
 const STILL =
@@ -17,6 +17,13 @@ const STILL =
  * its own: 0.9 GB more for 4K over a video on 8 cores, and no faster, as Chrome draws slower than that (#1357).
  */
 const threads = (n: number) => ["-threads", `${n}`];
+
+/**
+ * How many frames a tab draws between clean-ups. Left alone, Chrome keeps what each frame is done with,
+ * the video's picture most of all, for minutes: over a video at 1080p each of eight tabs went from
+ * 110 MB to 290 in a minute's draw, and on (#1357). One takes a few milliseconds.
+ */
+const CLEAN = 30;
 
 type RenderOptions = {
   chrome: string;
@@ -271,8 +278,9 @@ async function render(
         stepped[k] = i;
         return capture(browser, tab, i, fps);
       });
+      // The tab's next frame waits for a clean-up, this one doesn't.
       queues[k] = shot.then(
-        () => {},
+        () => ((Math.floor(n / tabs.length) + 1) % CLEAN ? undefined : cleanUp(browser, tab)),
         () => {},
       );
       shot.catch(() => {}); // reported where it's awaited, in order

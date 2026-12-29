@@ -84,6 +84,13 @@ export const capture = (chrome: Chrome, tab: Tab, frame: number, fps: number) =>
     return Buffer.from(data, "base64");
   });
 
+/** Has `tab` drop what it's done with. If it can't, its next frame says why. */
+export const cleanUp = (chrome: Chrome, tab: Tab): Promise<void> =>
+  chrome.send("HeapProfiler.collectGarbage", {}, tab.session).then(
+    () => {},
+    () => {},
+  );
+
 async function naming<T>(tab: Tab, frame: number, fps: number, work: () => Promise<T>): Promise<T> {
   try {
     return await work();

@@ -34,14 +34,17 @@ const webgl = (name: string) =>
     "g.clearColor(v / 255, v / 255, v / 255, 1); g.clear(g.COLOR_BUFFER_BIT);",
   );
 
-/** How many tabs drew `video`: the frames at its start that are their tab's first draw. */
-function tabsOf(video: string): number {
+/** The grey in the middle of each frame of `video`. */
+function greysOf(video: string): number[] {
   const raw = Bun.spawnSync([
     ...["ffmpeg", "-v", "error", "-i", video, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
   ]).stdout;
-  const greys = Array.from({ length: raw.length / 4096 }, (_, i) => raw[i * 4096 + 2080] ?? 0);
-  return greys.filter((g) => Math.abs(g - (greys[0] as number)) < 4).length;
+  return Array.from({ length: raw.length / 4096 }, (_, i) => raw[i * 4096 + 2080] ?? 0);
 }
+
+/** How many tabs drew `video`: the frames at its start that are their tab's first draw. */
+const tabsOf = (video: string) =>
+  greysOf(video).filter((g, _, [first]) => Math.abs(g - (first as number)) < 4).length;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs (integration, #1357)", () => {
   const draw = async (page: string, more: object) => {
@@ -66,6 +69,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs (integration, #1357)
       'if (n > 1) o.getContext("webgpu"); x.fillStyle = "rgb(" + [v, v, v] + ")"; x.fillRect(0, 0, 64, 64);',
     );
     expect(await draw(late, { memory })).toBe(Math.min(4, cores));
+  }, 60_000);
+
+  test("a tab lets go of what it's done with as it draws, not when Chrome gets to it", async () => {
+    // White once what the page dropped in its 10th draw has gone. By then it's old: the junk made
+    // around it has Chrome's quick clean-ups pass it over, and only a whole one finds it.
+    const page = counting(
+      "drops",
+      'const x = c.getContext("2d"); let held = {}, junk; const old = new WeakRef(held);',
+      `if (n < 10) for (let i = 0; i < 1e5; i++) junk = [i]; else held = undefined;
+       x.fillStyle = old.deref() ? "black" : "white"; x.fillRect(0, 0, 64, 64);`,
+    );
+    const out = join(dir, "drops.mp4");
+    await renderHtml(page, { ...size, duration: 8, tabs: 2, chrome: chrome(), out });
+    const greys = greysOf(out);
+    expect([greys.length, greys[0], greys.at(-1)]).toEqual([80, 0, 255]);
   }, 60_000);
 
   test("a tab that crashes is said at once, by the tabs that are still drawing too", async () => {
