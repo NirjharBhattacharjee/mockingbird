@@ -270,7 +270,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     expect(none.shown).toContain("in this reply: none of 1");
     expect(await grade({ project: file })).not.toHaveProperty("shown");
     // One that's more than a reply holds is never offered, or `show` would take it: it's the first.
-    const loud = projectOf("loud", [{ path: film("loud.mp4", "noise=alls=100:allf=t") }]);
+    const square = "color=c=gray:s=1280x1280:r=25:d=1";
+    const snow = film("loud.mp4", "noise=alls=100:allf=t", square);
+    const loud = projectOf("loud", [{ path: snow }]);
     got.length = 0;
     const big = await grade({ project: loud, clips: ["c1"] }, { show: show(true) });
     if (Bun.file(big.sheets[0]).size > PICTURES) expect(got).toEqual([]);

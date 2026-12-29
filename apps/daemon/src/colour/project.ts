@@ -21,8 +21,8 @@ import {
   gradeAll,
   type Progress,
   type Scene,
-  seeAll,
 } from "./grade.ts";
+import { seeOnce } from "./read/kept.ts";
 import { APART, apartWords, NUMBERS, sceneWords, tonesBefore } from "./report.ts";
 import type { Seen, Shot } from "./see.ts";
 import { sheets } from "./sheet.ts";
@@ -86,7 +86,7 @@ export async function gradeFile(
   { relight, ...order }: Order,
 ) {
   const { film, ...how } = order;
-  const seen = await seeAll([{ id: "clip", ...clip, base, follow: !!relight }], (_, why) => {
+  const seen = await seeOnce([{ id: "clip", ...clip, base, follow: !!relight }], (_, why) => {
     throw new Error(`${clip.path}: ${why}`);
   });
   const before = [effect(base)];
@@ -182,7 +182,7 @@ export async function gradeProject(
   const lost = (id: string, why: string) => {
     left[id] = why;
   };
-  const seen = (await seeAll(inPlace ?? shots, lost, progress)).filter((s) => {
+  const seen = (await seeOnce(inPlace ?? shots, lost, progress)).filter((s) => {
     if (named || !s.drawn) return true;
     left[s.id] = "a screen, a slide or a drawing: its colours are what its maker chose";
     return false;

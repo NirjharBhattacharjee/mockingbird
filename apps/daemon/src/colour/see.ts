@@ -41,6 +41,8 @@ export type Seen = Shot & {
   drawn: boolean;
   /** The moment that shows it best, in seconds of its source: the one with the most face in it. */
   at: number;
+  /** Whether it's a still picture, which has only the one moment. A film's best can be its start too. */
+  photo: boolean;
   /** The frames read, each in the middle of its `every` seconds of the stretch. */
   frames: number;
   every: number;
@@ -99,10 +101,10 @@ export async function see(shot: Shot, faces?: FaceFinder): Promise<Seen | undefi
     .reduce((a, k) => (area(k) > 1.1 * area(a) ? k : a), s.shots.length >> 1);
   const px = pixels(s);
   const every = span / frames;
+  const photo = !(info.seconds > 0.1);
   return {
-    ...shot,
-    // A still picture has only the one moment.
-    ...{ px, size, at: info.seconds > 0.1 ? (s.at?.[best] ?? from + (best + 0.5) * every) : 0 },
+    ...{ ...shot, px, size, photo },
+    at: photo ? 0 : (s.at?.[best] ?? from + (best + 0.5) * every),
     small: shrunk(s, best),
     ...{ frames: s.shots.length, every, cuts: await steady(shot, s.cuts ?? []) },
     drawn: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya\d)/.test(info.pix) || isDrawn(s),

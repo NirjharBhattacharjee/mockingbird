@@ -1217,6 +1217,81 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
     "name": "color_lut",
   },
   {
+    "description": "See a project's footage and measure it; nothing in the project changes. Without \`things\`: a numbered strip of every shot in cut order and a large still of each different picture, and for each shot its grade, the light as the engine reads it, tones, faces, what's burnt or black, its camera and time of filming if the file says, and the first words said if they've been transcribed. With \`things\`: what each spot you name reads in the camera's picture and as it is now. A white or grey thing reads how far off neutral it is, as an object \`color_grade\`'s \`cast\` takes; a colour, how far off that colour; the same name in two clips, how they differ. A crop of each spot comes back, to see that it's the thing meant. The engine measures but can't tell what a thing is, or a coloured light from a camera set wrong.",
+    "inputSchema": {
+      "properties": {
+        "camera": {
+          "description": "Show what the camera made, through the clip's \`input\` and nothing else (default false: as the project stands)",
+          "type": "boolean",
+        },
+        "clips": {
+          "description": "Only these clips and inserts, by id: a still of each, and no strip (default: all the footage)",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "project": {
+          "description": "A project file",
+          "type": "string",
+        },
+        "things": {
+          "description": "Measure these in place of showing the clips. Not with \`clips\` or \`camera\`: a thing is always read in the camera's picture and as it is now",
+          "items": {
+            "properties": {
+              "at": {
+                "description": "Seconds of its file (default: the still's moment)",
+                "type": "number",
+              },
+              "clip": {
+                "description": "The clip or insert it's in, by id",
+                "type": "string",
+              },
+              "is": {
+                "description": "Its real colour, if it's known: \`white\` or \`grey\` (the same here: neutral), or a hex colour such as a brand's",
+                "pattern": "^(white|grey|#[0-9a-fA-F]{6})$",
+                "type": "string",
+              },
+              "name": {
+                "description": "What it is. The same thing in two clips has the same name, and is compared",
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string",
+              },
+              "x": {
+                "description": "0 to 1 across the still",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number",
+              },
+              "y": {
+                "description": "0 to 1 down it",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number",
+              },
+            },
+            "required": [
+              "name",
+              "clip",
+              "x",
+              "y",
+            ],
+            "type": "object",
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "project",
+      ],
+      "type": "object",
+    },
+    "name": "color_read",
+  },
+  {
     "description": "Measure a file's sound, since you can't listen to it: integrated loudness (aim for -14 LUFS), loudness range, true and sample peak (clipping), and noise floor. With speech: how much of it is speech, and how far under the voice the sound between phrases sits (music under speech: 18 to 24 dB under) and how much of the 1 to 4 kHz speech band it fills. The beat (tempo and where beats fall, to cut on) when there's a steady one: measure the music file itself, since speech over it hides the beat; and the sections where the energy changes for a while. \`from\`/\`to\` (seconds) measure one stretch; times come back from the start of the file.",
     "inputSchema": {
       "properties": {
@@ -2332,6 +2407,39 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
       "content": [
         {
           "text": "op must be list, import, export or hald.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {},
+    "name": "color_read",
+    "reply": {
+      "content": [
+        {
+          "text": "color_read needs a \`project\`: the path of its file.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {
+      "path": "/nonexistent/x.mp4",
+      "paths": [
+        "/nonexistent/a.mp4",
+        "/nonexistent/b.mp4",
+      ],
+      "project": "/nonexistent/p.json",
+    },
+    "name": "color_read",
+    "reply": {
+      "content": [
+        {
+          "text": "No project at /nonexistent/p.json; make one with \`edit\`.",
           "type": "text",
         },
       ],

@@ -145,7 +145,8 @@ Even so, a roll-off fitted without a clip fits that clip better than none on
 turned white letters cream, a white door pale blue and clouds yellow, and
 agents who had measured the cast right then sent less of it. With `rolloff` a
 white at 0.85 comes out neutral from a camera 0.8 stops too blue; without it,
-0.3 stops orange.
+0.3 stops orange. `color_read` takes its readings back through the same curve,
+so a white thing's can be given to `cast` as it is.
 
 A white the camera burnt has no cast left at all, so `rolloff` alone still
 turned clouds cream. A colour whose least channel is over 0.8 is a white, all
