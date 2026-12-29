@@ -37,10 +37,26 @@ const temp = () => {
   dirs.push(d);
   return d;
 };
-/** Every repository is another account's, to git, until the end of the block. */
+/**
+ * Every repository is another account's, to git, until the end of the block. The computer's own
+ * settings are left out: GitHub's machines have one that lets git read them all the same.
+ */
 function anothers() {
-  process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
-  return { [Symbol.dispose]: () => void delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER };
+  const vars = {
+    GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: join(temp(), "none"),
+  };
+  const was = Object.keys(vars).map((k) => [k, process.env[k]] as const);
+  Object.assign(process.env, vars);
+  return {
+    [Symbol.dispose]() {
+      for (const [k, v] of was) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    },
+  };
 }
 
 test("a file an older version may use isn't removed or renamed, and the library still lists", async () => {

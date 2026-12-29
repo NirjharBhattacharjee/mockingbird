@@ -68,7 +68,16 @@ function env(vars: Record<string, string>) {
     },
   };
 }
-const anothers = () => env({ GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" });
+/**
+ * Every repository is another account's, to git. The computer's own settings are left out: GitHub's
+ * machines have one that lets git read them all the same.
+ */
+const anothers = () =>
+  env({
+    GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: join(temp(), "none"),
+  });
 /** `sh` as the computer's git. */
 function gitIs(sh: string) {
   const bin = temp();
