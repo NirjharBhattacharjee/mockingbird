@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, type launch, startChanges } from "./browser.ts";
+import { allText, type launch, sideShows, startChanges } from "./browser.ts";
 import { fill, history, PANEL, panelText, pick, q, rows, saved, versions } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
@@ -44,15 +44,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.eval<string[]>(`${tabs}.map((t) => t.getAttribute("aria-selected"))`),
       ).toEqual(["true", "false"]);
       expect(await page.eval<number>(`${PANEL}.querySelectorAll("[aria-current]").length`)).toBe(0);
-      await history(page);
-      expect(
-        await page.eval<string[]>(`${tabs}.map((t) => t.getAttribute("aria-selected"))`),
-      ).toEqual(["false", "true"]);
+      // One tab stop, each tab pointing at its panel.
+      expect(await page.eval<number[]>(`${tabs}.map((t) => t.tabIndex)`)).toEqual([0, -1]);
+      const pointed = `${tabs}.map((t) => document.getElementById(t.getAttribute("aria-controls"))?.getAttribute("role"))`;
+      expect(await page.eval<string[]>(pointed)).toEqual(["group", "group"]);
+      const press = (key: string) =>
+        page.eval(
+          `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${key}" }))`,
+        );
+      await sideShows(page, "Changes");
+      await page.eval(`${tabs}[0].focus()`);
+      for (const [key, name] of [
+        ["ArrowRight", "History"],
+        ["ArrowRight", "What changed"],
+        ["ArrowLeft", "History"],
+        ["Home", "What changed"],
+        ["End", "History"],
+      ] as const) {
+        await press(key);
+        await page.until(
+          `document.activeElement.textContent === "${name}" && document.activeElement.getAttribute("aria-selected") === "true"`,
+        );
+      }
+      expect(await page.eval<number[]>(`${tabs}.map((t) => t.tabIndex)`)).toEqual([-1, 0]);
 
       await page.click("What changed", "#review-panel button");
+      // The picked tab is remembered, and the next test types in Video's.
+      await sideShows(page, "Video");
       const list = `${PANEL}.querySelector('[aria-label="What changed"]')`;
-      await page.until(`${list}?.querySelector("button")`);
-      await page.eval(`${list}.querySelector("button").click()`);
       await page.until(`${list}.querySelector('[role="slider"]')`);
       const wipe = `${list}.querySelector('[role="slider"]').parentElement`;
       expect(
@@ -83,6 +102,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.click("What changed", "#review-panel button");
       await page.until(`${allText(PANEL)}.includes("This thread has no edit to keep")`);
       expect(await panelText(page)).not.toContain("Nothing differs");
+    }, 60_000);
+
+    test("a change added above the rows leaves each as it was: shut, or open with its wipe where it is", async () => {
+      const page = await open();
+      await rows(page);
+      const start = await versions(page);
+      const list = `[...${PANEL}.querySelectorAll('[aria-label="What changed"] > li')]`;
+      const row = (words: string) => `${list}.find((li) => li.innerText.includes("${words}"))`;
+      const line = (words: string) => `${row(words)}.querySelector("button[aria-expanded]")`;
+      const slider = `${row("Captions")}.querySelector('[role="slider"]')`;
+      await sideShows(page, "Changes");
+      await page.until(`${row("Clip 1")}?.querySelector('[role="slider"]')`);
+      await page.eval(`${line("Clip 1")}.click(), ${line("Captions")}.click()`);
+      await page.until(slider);
+      await page.eval(
+        `${slider}.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }))`,
+      );
+      await page.until(`${slider}.ariaValueNow === "0"`);
+
+      await sideShows(page, "Video");
+      await pick(page, "Clips", "Why Lisbon");
+      await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
+      await fill(page, "Ends at", "51");
+      await saved(page, start);
+      await sideShows(page, "Changes");
+      await page.until(`${list}.length === 7`);
+      expect(await page.eval<string>(`${line("Clip 1")}.ariaExpanded`)).toBe("false");
+      expect(await page.eval<string>(`${line("Captions")}.ariaExpanded`)).toBe("true");
+      expect(await page.eval<string>(`${slider}.ariaValueNow`)).toBe("0");
+      await sideShows(page, "Video");
     }, 60_000);
 
     test("an open fold stays open when another save of its name arrives", async () => {

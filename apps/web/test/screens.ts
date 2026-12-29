@@ -51,6 +51,12 @@ const chat = async (page: Page) => {
     await page.until(`document.querySelector("#side-chat").innerText.includes("${done}")`);
   }
 };
+/** The Changes tab's other half: every version, with a way back to each. */
+const history = async (page: Page) => {
+  await side("Changes", "li")(page);
+  await page.click("History", "#review-panel [role=tab]");
+  await page.until(`document.querySelector('[aria-label="History"] > li')`);
+};
 /** The first of the project's files picked, with its preview. */
 const file = async (page: Page) => {
   await side("Files", "[data-file]")(page);
@@ -81,6 +87,7 @@ const DESK: Screen[] = [
   { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
   { name: "match", at: "#t2", go: dock("Match", "[aria-label=Match]") },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
+  { name: "history", at: "#t2", go: history },
   { name: "files", at: "#t2", go: side("Files", "img") },
   { name: "a file picked", at: "#t2", go: file },
   { name: "files of another project", at: "#t2", go: dialog(files) },
@@ -140,6 +147,7 @@ const PHONE: Screen[] = [
   { name: "list", at: "#t2", go: press("Show projects") },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
+  { name: "history", at: "#t2", go: history },
   { name: "files", at: "#t2", go: side("Files", "img") },
   { name: "a file picked", at: "#t2", go: file },
   { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },

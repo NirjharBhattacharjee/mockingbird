@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Item, Output, Timeline } from "@mockingbird/wire";
+import type { Changed, Item, Output, Timeline } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
 import { fifty } from "../src/dev/fake-review.ts";
 import {
@@ -11,13 +11,16 @@ import {
   echoes,
   emptied,
   fold,
+  idsOf,
   kindSaid,
   madeWhen,
   markOf,
+  opensOn,
   refreshes,
   shapeOf,
   shownOf,
   timelineOf,
+  unfolds,
   wait,
 } from "../src/lib/video.ts";
 
@@ -257,4 +260,30 @@ test("History folds neighbours of one name: 50 versions, 43 of them one grade's 
     ]),
   ).toBe("changed");
   expect(markOf([{ text: "" }])).toBe("changed");
+});
+
+test("What changed opens on pictures that are there at once, never on frames that have to be made (#608)", () => {
+  const frame = "/api/threads/t2/frame?v=v2&file=a&at=1";
+  const moved = { text: "Text moved", before: frame, after: frame };
+  const clip = { text: "Clip 1 added", after: "/api/still?a" };
+  expect(opensOn([{ text: "New order" }, moved, clip])).toBe(2);
+  expect(opensOn([{ text: "New order" }, moved])).toBe(-1);
+  expect(opensOn([])).toBe(-1);
+});
+
+test("two changes in the same words have a name each, which one added above them doesn't change", () => {
+  const same = { text: "Picture logo.png added at 0:00.0" };
+  const ids = idsOf([same, same]);
+  expect(new Set(ids).size).toBe(2);
+  expect(idsOf([{ text: "Clip 1 removed" }, same, same]).slice(1)).toEqual(ids);
+});
+
+test("a History row opens only when it has more to show", () => {
+  const v = (title: string, ...changes: Changed[]) => ({ id: title, at: 0, title, changes });
+  // A version whose changes couldn't be read has none.
+  expect(unfolds([v("First cut")])).toBe(false);
+  expect(unfolds([v("New order", { text: "New order" })])).toBe(false);
+  expect(unfolds([v("First cut"), v("First cut")])).toBe(true);
+  expect(unfolds([v("Trim", { text: "Trim", after: "/still" })])).toBe(true);
+  expect(unfolds([v("By hand", { text: "Clip 1 trimmed" })])).toBe(true);
 });

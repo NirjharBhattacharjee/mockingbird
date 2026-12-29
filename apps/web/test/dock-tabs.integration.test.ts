@@ -473,11 +473,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
   test("a change's before and after wipe with the handle, and with the arrow keys", async () => {
     const page = await open({ dock: false });
     await sideShows(page, "Changes");
-    // A row of What changed opens to its wipe (#666).
+    // The first row of What changed is open to its wipe from the start (#666).
     const row = (n: number) =>
       `document.querySelectorAll('#review-panel [aria-label="What changed"] > li')[${n}]`;
-    await page.until(row(0));
-    await page.eval(`${row(0)}.querySelector("button").click()`);
     const handle = `${row(0)}.querySelector('[role="slider"]')`;
     await page.until(handle);
     await page.eval(`${handle}.scrollIntoView({ block: "center" })`);
