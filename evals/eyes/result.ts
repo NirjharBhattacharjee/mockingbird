@@ -52,7 +52,7 @@ async function effectsIn(folder: string, p: Project, secret: string) {
  * the faulty clip with just that taken out again, as a camera's shoulder bends
  * a bright picture more than any exposure setting can undo.
  */
-async function plain(arm: Key["arms"][number], p: Project, secret: string) {
+async function plain(arm: Key["arms"][number], e: Engine, p: Project, secret: string) {
   const at = join(secret, "plain", basename(arm.folder), p.name);
   if (!existsSync(join(at, "done"))) {
     const project = await writeProject(p, join(secret, "clean", p.name), at);
@@ -60,7 +60,9 @@ async function plain(arm: Key["arms"][number], p: Project, secret: string) {
     for (const { id, fault } of p.clips.filter((c) => c.fault.exposure)) {
       copy(join(secret, "faulty", p.name, `${id}.mp4`), join(at, `${id}.mp4`));
       const clip = saved.clips.find((c: { id: string }) => c.id === id);
-      clip.effects = [{ name: "grade", exposure: -fault.exposure }];
+      // As a tool that has a `rolloff` takes exposure out when it's told the number.
+      const soft = "rolloff" in e.defaults ? { rolloff: 1 } : {};
+      clip.effects = [{ name: "grade", exposure: -fault.exposure, ...soft }];
     }
     await Bun.write(project, JSON.stringify(saved, null, 2));
     const { text, failed } = await call(arm.engine, at, "color_grade", { project });
@@ -88,7 +90,7 @@ type One = { rows: Row[]; used: Arm["used"][number] };
 async function read(arm: Key["arms"][number], p: Project, secret: string): Promise<One> {
   const e = await engineAt(arm.engine);
   const at = join(arm.folder, p.name);
-  const [now, clean] = [await effectsIn(at, p, secret), await plain(arm, p, secret)];
+  const [now, clean] = [await effectsIn(at, p, secret), await plain(arm, e, p, secret)];
   const light = async (kind: string, id: string, effects: Effects) =>
     medianStops(await finished(e, join(secret, kind, p.name, `${id}.mp4`), effects, W, H), W);
   const rows: Row[] = [];
