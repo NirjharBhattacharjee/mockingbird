@@ -50,7 +50,7 @@ function Table(props: Props & { name: string; columns: string; rows: readonly Ta
     <Section name={props.name}>
       <div
         // What a field refuses is said over the table, which has the room: a column doesn't.
-        className="relative grid items-center gap-x-1.5 [&_span:has(>input)]:static"
+        className="relative grid items-center gap-x-1 [&_span:has(>input)]:static"
         style={{
           gridTemplateColumns: `minmax(4rem, 1fr) repeat(${columns.length}, minmax(0, 3.75rem))`,
         }}
@@ -87,7 +87,10 @@ function Table(props: Props & { name: string; columns: string; rows: readonly Ta
                   max={r.max}
                   step={(r.max - r.min) / 200}
                   disabled={props.disabled}
-                  className={cn("w-[calc(100%+5px)] min-w-0", props.g[k] === r.default ? DIM : SET)}
+                  className={cn(
+                    "w-[calc(100%+5px)] min-w-0 text-(length:--text-label)",
+                    props.g[k] === r.default ? DIM : SET,
+                  )}
                   onCommit={(v) => {
                     props.onLive({ [k]: v });
                     props.onCommit();
@@ -108,7 +111,9 @@ function Table(props: Props & { name: string; columns: string; rows: readonly Ta
  */
 export function NumberTables(props: Props) {
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
+    // Side by side once the longest number, such as -0.4995, shows whole in every column: cut
+    // short, it would lose its minus.
+    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-4 @min-[460px]:grid-cols-2 @min-[660px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
       <Table {...props} name="Primaries" columns="RGB" rows={PRIMARIES} />
       <Table {...props} name="Zones" columns="ab" rows={ZONES} />
       <Table {...props} name="CDL" columns="RGB" rows={CDL_ROWS} />

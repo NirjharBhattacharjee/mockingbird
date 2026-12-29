@@ -40,15 +40,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     await page.first(
       `(() => { const raf = requestAnimationFrame.bind(window); window.frames_ = 0; window.requestAnimationFrame = (f) => { window.frames_++; return raf(f); }; })()`,
     );
-    await page.view({ width: 1440, height: 1000, dark: true });
+    // Colour is a tab of the side panel only below 1024 px, where that's the window's width.
+    await page.view({ width: side ? 360 : 1440, height: 1000, dark: true });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     const where = side ? "#review-panel" : "#dock-panel";
+    if (side) await page.click("Tabs", "header button");
     await (side ? sideShows : dockShows)(page, "Colour");
-    if (side)
-      await page.eval(
-        `document.querySelector("#review-panel").parentElement.style.setProperty("--review", "360px")`,
-      );
     await page.click("Hex", `${where} [role="tab"][data-view]`);
     await page.until(hex("gain"));
     if (id === "t2") await page.until(SETTLED);
