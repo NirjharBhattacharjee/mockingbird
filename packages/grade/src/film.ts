@@ -63,24 +63,35 @@ export type FilmResult = {
   grade: Grade;
   before: FilmRead;
   after: Tones;
-  /** The white balance the fit made: stops of warmth and of green taken out. */
+  /** The white balance the fit made, at its strength: stops of warmth and of green taken out. */
   took: { warm: number; green: number };
 };
 
 /** What every fit starts from: the picture, its people, its light, and the balance that puts the light right. */
-function start(s: Samples | Pixels, base: Grade, light: FilmLight, lean: number) {
+function start(s: Samples | Pixels, base: Grade, strength: number, light: FilmLight, lean: number) {
   const px = "n" in s ? s : pixels(s);
   const from = kept(base);
   const rgb = gradeAll(px.rgb, from);
   const skin = pickFaces(rgb, px);
   const before = readFilm(rgb, px, skin);
   if (light === "white") before.light = readLight(rgb, px, true);
-  if (typeof light === "object") before.light = lightOf(gradeAll(spot(light.white), from));
+  if (typeof light === "object" && "white" in light)
+    before.light = lightOf(gradeAll(spot(light.white), from));
   // A black and white picture has no light to read, and stays black and white.
   const tinted = clamp((before.chroma - 0.004) / 0.008, 0, 1);
-  const took = whiteBalance(before, light, tinted * lean);
-  const [gainR, gainG, gainB] = gains(took.warm, took.green).map((v) => round(v)) as V3;
-  return { px, from, rgb, skin, before, took, tinted, gain: { gainR, gainG, gainB } };
+  const all = whiteBalance(before, light, tinted * lean);
+  // A cast is the camera's fault and not the film's, so all of it goes at any strength: what's scaled starts from there.
+  const cast = typeof light === "object" && "cast" in light ? light.cast : { warm: 0, green: 0 };
+  const part = (k: "warm" | "green") => cast[k] + strength * (all[k] - cast[k]);
+  const took = { warm: part("warm"), green: part("green") };
+  const none = { ...from, ...balance(cast) };
+  return { px, from, rgb, skin, before, took, tinted, none, gain: balance(all) };
+}
+
+/** The gains that take `warm` and `green`, in stops, out, as settings. */
+function balance({ warm, green }: { warm: number; green: number }) {
+  const [gainR, gainG, gainB] = gains(warm, green).map((v) => round(v)) as V3;
+  return { gainR, gainG, gainB };
 }
 
 /**
@@ -94,9 +105,9 @@ export function cameraGrade(
   strength = 1,
   light: FilmLight = "auto",
 ): FilmResult {
-  const { px, from, skin, before, took, gain } = start(s, base, light, 0);
+  const { px, from, skin, before, took, none, gain } = start(s, base, strength, light, 0);
   const all = { ...from, ...gain, gainM: round(lift(before.q[6] as number)) };
-  const grade = own(px, skin, partOf(from, all, strength), base, "off", strength, light);
+  const grade = own(px, skin, partOf(none, all, strength), base, "off", strength, light);
   return { grade, before, after: readTones(gradeAll(px.rgb, grade), px, skin), took };
 }
 
@@ -107,6 +118,7 @@ export function cameraGrade(
  * finishing are kept and the rest is fitted again, so grading twice doesn't
  * grade the grade. `strength` goes from that start, not from `base`, to the
  * film grade: a clip that already has one, run again at 0.6, gets less of it.
+ * A cast in `light` is part of the start.
  */
 export function filmGrade(
   s: Samples | Pixels,
@@ -116,7 +128,8 @@ export function filmGrade(
   light: FilmLight = "auto",
 ): FilmResult {
   const m: FilmMood = MOODS[mood];
-  const { px, from, rgb, before, took, gain, tinted, ...was } = start(s, base, light, m.warm);
+  const at = start(s, base, strength, light, m.warm);
+  const { px, from, rgb, before, took, none, gain, tinted, ...was } = at;
 
   // The rest is worked out on the picture in its new light: a cast reads as colour the scene never had.
   const balanced = gradeAll(px.rgb, { ...from, ...gain });
@@ -169,7 +182,7 @@ export function filmGrade(
     g.saturation = round(clamp(g.saturation * more ** 0.8, 0.7, 1.5), 3);
   }
 
-  const grade = own(px, skin, partOf(from, g, strength), base, mood, strength, light);
+  const grade = own(px, skin, partOf(none, g, strength), base, mood, strength, light);
   return {
     ...{ grade, took, after: read(grade) },
     before: { ...before, skin: readSkin(rgb, skin) },
@@ -221,10 +234,16 @@ function own(
     const down = vignetteOf(skin.faces, MOODS[film], strength * (1 - burnt(rgb, px.n)));
     if (mine && edges && down.vignette) Object.assign(out, down);
   }
-  const lamp =
-    typeof light === "object" ? [spot(light.white).join()] : light === "auto" ? [] : [light];
+  const lamp = light === "auto" ? [] : [marked(light)];
   out.fitted = [film, round(strength, 3), mine ? drawn(out) : "-", sum(out), ...lamp].join(" ");
   return out;
+}
+
+/** What was said of the light, as a mark has it. */
+function marked(light: FilmLight): string {
+  if (typeof light !== "object") return light;
+  if ("white" in light) return spot(light.white).join();
+  return `cast:${round(light.cast.warm)},${round(light.cast.green)}`;
 }
 
 /**
@@ -268,8 +287,9 @@ export type Said = { film: Film; strength: number; light?: FilmLight };
 /**
  * What the last fit of `g` was asked for, off the mark it left: the film, the
  * strength, the vignette it drew ("-" when somebody's own was left), a sum of
- * the rest, and what somebody said of the light: `white`, `keep`, or the
- * colour of something white as the camera has it. It's there after a person
+ * the rest, and what somebody said of the light: `white`, `keep`, the colour
+ * of something white as the camera has it, or `cast:` and the stops of warmth
+ * and green the fit takes out for a cast. It's there after a person
  * has changed the grade too: what they said of the clip still holds.
  */
 export function saidOf(g: Grade): Said | undefined {
@@ -277,8 +297,11 @@ export function saidOf(g: Grade): Said | undefined {
   if (film !== "off" && !Object.hasOwn(MOODS, film)) return;
   const said = { film: film as Film, strength: clamp(Number(strength) || 0, 0, 1) };
   if ((FILM_LIGHTS as readonly string[]).includes(lamp)) return { ...said, light: lamp as "white" };
-  const white = lamp.split(",").map(Number);
-  return white.length === 3 && white.every(Number.isFinite) ? { ...said, light: { white } } : said;
+  const [, cast, of = ""] = lamp.match(/^(cast:)?(.*)$/) ?? [];
+  const v = of.split(",").map(Number);
+  if (v.length !== (cast ? 2 : 3) || !v.every(Number.isFinite)) return said;
+  const [warm = 0, green = 0] = v;
+  return { ...said, light: cast ? { cast: { warm, green } } : { white: v } };
 }
 
 /**
@@ -309,7 +332,7 @@ const FITTED = [
   "saturation",
 ] as const;
 
-/** `strength` of the way from `from` to `g`: its numbers, and its curves toward where they do nothing. */
+/** `strength` of the way from `from`, where 0 leaves it, to `g`: its numbers, and its curves toward where they do nothing. */
 function partOf(from: Grade, g: Grade, strength: number): Grade {
   if (strength === 1) return g;
   if (!strength) return { ...from };

@@ -68,6 +68,7 @@ type GradeNumbers = {
   exposure: number;
   temperature: number;
   tint: number;
+  rolloff: number;
   contrast: number;
   pivot: number;
   saturation: number;
@@ -156,6 +157,7 @@ export const GRADE_RANGES: Record<GradeNumber, Range> = {
   exposure: r(-5, 5, 0),
   temperature: r(-100, 100, 0),
   tint: r(-100, 100, 0),
+  rolloff: r(0, 1, 0),
   ...each("cdlSlope", RGB, r(0, 4, 1)),
   ...each("cdlOffset", RGB, r(-1, 1, 0)),
   ...each("cdlPower", RGB, r(0.1, 4, 1)),
@@ -300,6 +302,7 @@ export const correction = (g: Grade): Grade => ({
   exposure: g.exposure,
   temperature: g.temperature,
   tint: g.tint,
+  rolloff: g.rolloff,
 });
 
 /** The points a side of most grades' LUT, and of every one the page shows while a control moves. */

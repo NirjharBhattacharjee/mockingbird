@@ -36,6 +36,7 @@ export const GROUPS: Record<Exclude<View, "match">, (keyof Grade)[]> = {
     "contrast",
     "temperature",
     "tint",
+    "rolloff",
     "saturation",
     "look",
     "lookMix",

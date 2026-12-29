@@ -16,7 +16,7 @@ import {
   forPeople,
   saidOf,
 } from "@mockingbird/grade/film";
-import { pool, sameLight } from "@mockingbird/grade/film-read";
+import { pool, sameLight, type Tones } from "@mockingbird/grade/film-read";
 import { FaceFinder } from "@mockingbird/matte/faces";
 import { callSignal } from "@mockingbird/motion/children";
 import { inBatches } from "../render/batch.ts";
@@ -29,7 +29,7 @@ export type Ask = {
   /** Each one left out stays what a shot was last graded for: at first `natural`, all of it, in `auto` light. */
   film?: Film;
   strength?: number;
-  light?: "auto" | "white" | "keep";
+  light?: FilmLight;
   /** A point of a shot's picture that's white or grey, 0 to 1 across and down. */
   white?: { clip?: string; x: number; y: number; at?: number };
 };
@@ -43,6 +43,8 @@ export type Scene = Omit<FilmResult, "grade"> & {
   strength: number;
   light: FilmLight;
   shots: Graded[];
+  /** How they read before the call said anything of their camera: `before` has its `cast` and `exposure` in it. */
+  was?: Tones;
 };
 
 /** One for the process, loaded when it's first needed. It holds about 75 MB. */
@@ -93,8 +95,23 @@ export async function seeAll(
   return seen.filter((s): s is Seen => !!s);
 }
 
-/** Grades `seen`, a take at a time, in the order the takes first appear. */
-export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
+/**
+ * The light a shot is graded for: what the call says, or else what was said
+ * before. A cast somebody gave stays whole under `auto` and `keep`: the part
+ * of it in the clip's own temperature and tint does, so the rest has to.
+ */
+function lightFor(ask?: FilmLight, was?: FilmLight): FilmLight {
+  const rest = typeof was === "object" && "cast" in was && (was.cast.warm || was.cast.green);
+  return (rest && (ask === "auto" || ask === "keep") ? was : ask) ?? was ?? "auto";
+}
+
+/**
+ * Grades `seen`, a take at a time, in the order the takes first appear. In
+ * one `place`, somebody who sees them says they share a room, a light and a
+ * camera, so they share a grade whatever file they're from and however they
+ * read: what's in view moves a reading further than one light does.
+ */
+export async function gradeAll(seen: Seen[], ask: Ask, place = false): Promise<Scene[]> {
   /** What a shot is graded for and from: two that differ in it share nothing. */
   const spot = ask.white && { white: await whiteAt(seen, ask.white) };
   const how = ({ base }: Seen) => {
@@ -102,7 +119,7 @@ export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
     return {
       film: ask.film ?? was?.film ?? "natural",
       strength: ask.strength ?? was?.strength ?? 1,
-      light: spot ?? ask.light ?? was?.light ?? "auto",
+      light: spot ?? lightFor(ask.light, was?.light),
       from: correction(base),
     };
   };
@@ -110,7 +127,10 @@ export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
   for (const x of seen) {
     const own = JSON.stringify(how(x));
     const scene = scenes.find(
-      ([a]) => a?.path === x.path && sameLight(a.read, x.read) && JSON.stringify(how(a)) === own,
+      ([a]) =>
+        a &&
+        (place || (a.path === x.path && sameLight(a.read, x.read))) &&
+        JSON.stringify(how(a)) === own,
     );
     if (scene) scene.push(x);
     else scenes.push([x]);

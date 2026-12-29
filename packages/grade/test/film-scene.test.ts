@@ -11,6 +11,7 @@ import {
   readFilm,
   sameLight,
   skinHue,
+  stopsOff,
 } from "../src/film-read.ts";
 import { GRADE_DEFAULTS, type Grade, type Samples } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
@@ -52,6 +53,23 @@ test("shots in one light are told from shots in another", () => {
   expect(sameLight(a, read(room(PINK, { cast: [1.08, 1, 0.9] })))).toBe(false);
   expect(sameLight(a, read(room(PINK, { cast: [0.96, 1.04, 0.96] })))).toBe(false);
   expect(sameLight(a, read(room(PINK, { bright: 0.6 })))).toBe(false);
+});
+
+test("a picture is so many stops lighter or darker than most clips, by its middle and light tones", () => {
+  const most = [0, 0, 0, 0.43, 0.61, 0.835, 1];
+  const read = (q: number[], g: Partial<Grade>) => {
+    const as = { ...GRADE_DEFAULTS, ...g };
+    return stopsOff({ q: q.map((y) => through([y, y, y], as)[0]) }, as.input);
+  };
+  // In the stops `exposure` takes: one that's sent moves the reading by as much.
+  for (const exposure of [-2, 0, 0.7])
+    expect(read(most, { exposure, rolloff: 1 })).toBeCloseTo(exposure, 5);
+  const log = (exposure: number) =>
+    read([0, 0, 0, 0.35, 0.42, 0.55, 0.6], { input: "slog3", exposure });
+  expect(log(1) - log(0)).toBeCloseTo(1, 5);
+  // A dark wall behind somebody in good light is only part of the way there.
+  expect(stopsOff({ q: most.with(3, 0.2) })).toBeWithin(-1, -0.8);
+  expect(Number.isFinite(stopsOff({ q: most.map(() => 0) }))).toBe(true);
 });
 
 test("a clear sky isn't white in a blue light, and a white wall in one is no sky", () => {
