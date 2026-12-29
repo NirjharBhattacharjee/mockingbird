@@ -87,7 +87,8 @@ option, its range and its default, and that list is the one to go by
 | `audio_stats` | What a file's sound measures. See [Measuring sound](#measuring-sound) |
 | `scopes` | What a colourist reads off the scopes, as numbers. See [Effects](#effects) |
 | `effects` | The effects a clip can take, with their settings. See [Effects](#effects) |
-| `color_grade` | Grades a project's footage in one call. See [COLOUR_FILM.md](./COLOUR_FILM.md) |
+| `color_read` | Shows a project's footage and measures it, and changes nothing. See [Reading a project's colour](#reading-a-projects-colour) |
+| `color_grade` | Grades a project's footage in one call. `cast` and `exposure` put right what the camera did to the clips named, and `places` grades each room and light as one. See [COLOUR_FILM.md](./COLOUR_FILM.md) |
 | `color_match` | Gives a clip the look of a reference. See [COLOUR_MATCH.md](./COLOUR_MATCH.md) |
 | `color_lut` | The LUT library, and the files colourists swap. See [COLOUR.md §10](./COLOUR.md#10-the-lut-library-and-interchange-files) |
 | `track` | Follows a box through a video, so a mask or a picture can move with it. Or writes the person's matte as a file: see [Effects](#effects) |
@@ -233,8 +234,8 @@ framing, and a clip with effects is always encoded, never stream-copied.
 | `stabilize` | picture | `strength`, `zoom` (default 0.05: crops in 5%, or the moving edges show as doubled lines; 0 keeps the whole picture); ffmpeg's `deshake` |
 | `crop` | picture | `left`, `right`, `top`, `bottom`, each 0–0.5; on an insert the cut shows through |
 | `freeze` | picture | holds the clip's first frame for its length while the sound plays on |
-| `reverse` | picture and sound | plays the clip backwards; keep it short, it's held in memory |
-| `interpolate` | picture | smooth slow motion: new in-between frames in place of repeats. It's slow: 4 s at 720p took 9.5 s to render, not 0.7 |
+| `reverse` | picture and sound | plays the clip backwards. It's held in memory, so one longer than there's room for is refused: with 16 GB that's about 50 s at 1080p and 8 at 4K |
+| `interpolate` | picture | smooth slow motion: new in-between frames in place of repeats. It's slow: 4 s at 720p took 9.5 s to render, not 0.7. At 4K it takes a computer with 16 GB or more, and it's refused where there isn't the memory |
 
 Any picture effect except `interpolate` (whose new frames are made for the whole clip) takes a `mask` to apply it to part of the frame only:
 `{shape: "rect" | "ellipse" | "polygon", x, y, w, h, feather, invert, end}`.
@@ -296,6 +297,58 @@ mean 0.51, 95th percentile 0.80, nothing clipped, saturation 0.18 and skin
 1° off the line. On clean speech with pink noise and a 50 Hz hum added,
 `highpass` and `denoise` (floor −47) lowered the noise floor of the levelled
 render from −41.9 to −47.4 dBFS, and Whisper still heard every word.
+
+### Reading a project's colour
+
+`color_read` is for an agent to look before it grades. It writes nothing but
+pictures, in a temporary folder or the thread's own.
+
+**With a `project` alone it shows the footage.** The reply has a strip of every
+shot in the order of the cut, numbered, 24 to a sheet at most, and a still of
+each different picture, 1280 pixels on its long side with nothing drawn on it. A
+line for each shot has its grade now, the light as the engine reads it, how many
+stops darker or lighter than most clips it came
+([COLOUR_FILM.md](./COLOUR_FILM.md#2-how-a-project-is-graded) has the clips), its tones,
+faces, how much is burnt out or black, and its first words if they've been
+transcribed. A line for each file has the camera and when it was filmed, if the
+file says; where it was filmed is never read. Pictures go in the reply until it
+holds 700 kB of them, and the rest are files whose paths it gives: `clips`, a
+list of ids, brings those clips' stills. `camera: true` shows what the camera
+made, before any grade.
+
+**With `things` it measures them.** Each is something seen in a still, by where
+it is, 0 to 1 across and down:
+
+```json
+{ "project": "/videos/trip.json", "things": [
+  { "name": "wall", "clip": "c1", "x": 0.62, "y": 0.3, "is": "white" },
+  { "name": "wall", "clip": "c4", "x": 0.2, "y": 0.41, "is": "white" },
+  { "name": "logo", "clip": "c4", "x": 0.8, "y": 0.1, "is": "#e4002b" }
+] }
+```
+
+| `is` | What comes back, in the camera's picture and, once something has changed it, as it is now |
+|---|---|
+| `white` or `grey` | how far off neutral it is, in stops, such as `{"blue":0.43}`, and its brightness |
+| a colour, `#rrggbb` | how far off that colour it is (ΔE2000), and in what way; a pale one, its cast too |
+| left out | its colour |
+
+A thing with the same name in two clips is compared between them. White and grey
+things in one clip that read alike are named together, with their middle reading,
+and the rest apart: what a camera did is on all of them, so an odd one has a tint
+of its own or stands in another light. A reading that
+can't be trusted says why beside it: burnt out, nearly black, or more than one
+colour in the square. One that's `uneven`, with both light and dark in the square,
+has a rough brightness and as good a cast as any. A camera's curve hides colour near white, and the camera's
+reading has it put back, so that it can be given to `cast` as it is
+([how much](./COLOUR_FILM.md#a-cameras-roll-off)). A white thing with a channel at 0.9 or more says it
+can be a third off, and from 0.95 that it says nothing sure: a grey thing, or a white
+one in less light, says more. The square is a fortieth of the picture's width,
+and a crop of each comes back with it outlined, to see that it's the thing meant.
+`at` reads another moment, in seconds of the file.
+
+A clip isn't shown if it's a motion page, is keyed or blended over the cut, or
+can't be read; the reply says which and why.
 
 ### HDR sources
 

@@ -1,17 +1,23 @@
 import type { Changed, VersionInfo } from "@mockingbird/wire";
-import { ChevronRight, History } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { ChevronRight, History, Minus, Pencil, Plus } from "lucide-react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { AGAIN_MS, ago, echoes, markOf } from "@/lib/video";
+import { AGAIN_MS, ago, echoes, markOf, pictured, shapeOf, slow, unfolds } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Badge } from "./badge";
-import { Wipe } from "./compare";
+import { Tag, Wipe } from "./compare";
+import { TOUCH } from "./field";
 
 /**
- * The Review tab's rows (#666): pictures first, then the words. A row of What
+ * The Changes tab's rows (#666): pictures first, then the words. A row of What
  * changed is one change; a row of History is a version, or its neighbours of
  * the same name folded into one. Each opens to its larger pictures.
  */
+
+type Kind = NonNullable<Changed["kind"]>;
+
+/** As wide as 16rem tall makes it, but a vertical video's still wide enough to see. */
+const WIDE = "w-[min(100%,max(14rem,calc(16rem*var(--shape))))]";
 
 export const BUSY = "You can go back or keep a version once the agent has finished.";
 
@@ -25,12 +31,12 @@ export const Stale = (props: { change?: Changed }) =>
 
 /** Green plus, red minus, yellow for changed; each mixed toward the text so it reads in every theme. */
 const MARKS = {
-  added: { sign: "+", said: "Added", tone: "var(--success)" },
-  removed: { sign: "−", said: "Removed", tone: "var(--destructive)" },
-  changed: { sign: "~", said: "Changed", tone: "var(--warning)" },
+  added: { sign: "+", said: "Added", tone: "var(--success)", icon: Plus },
+  removed: { sign: "−", said: "Removed", tone: "var(--destructive)", icon: Minus },
+  changed: { sign: "~", said: "Changed", tone: "var(--warning)", icon: Pencil },
 };
 
-function Mark(props: { kind: NonNullable<Changed["kind"]> }) {
+function Mark(props: { kind: Kind }) {
   const m = MARKS[props.kind];
   return (
     <span
@@ -45,32 +51,37 @@ function Mark(props: { kind: NonNullable<Changed["kind"]> }) {
   );
 }
 
-/** A frame of the composed video is made on the spot (#608): a closed row doesn't ask for one. */
-const quick = (src?: string) => (src?.includes("/frame?") ? undefined : src);
+/** A closed row doesn't ask for a frame that has to be made (#608). */
+const quick = (src?: string) => (slow(src) ? undefined : src);
 
-/** The small before and after at a row's start: an empty side where there's no picture. */
-function Pair(props: { change?: Changed }) {
+/**
+ * The small picture at a row's start: before beside after, or the one there is. With none to
+ * show, an icon of the kind of change.
+ */
+function Pair(props: { change?: Changed; kind: Kind }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const side = (src?: string) => {
-    const s = quick(src);
-    return (
-      <span className="h-10 w-9 overflow-hidden bg-(--viewer)">
-        {s && !failed.includes(s) && (
-          <img
-            src={s}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-            onError={() => setFailed((f) => [...f, s])}
-          />
-        )}
-      </span>
-    );
-  };
+  const shown = [quick(props.change?.before), quick(props.change?.after)].filter(
+    (s): s is string => !!s && !failed.includes(s),
+  );
+  const Icon = MARKS[props.kind].icon;
   return (
-    <span aria-hidden className="flex shrink-0 gap-0.5 overflow-hidden rounded-md">
-      {side(props.change?.before)}
-      {side(props.change?.after)}
+    <span aria-hidden className="flex h-10 w-18.5 shrink-0 gap-0.5 overflow-hidden rounded-md">
+      {shown.map((s, n) => (
+        <img
+          // biome-ignore lint/suspicious/noArrayIndexKey: before then after, which can be one address.
+          key={n}
+          src={s}
+          alt=""
+          loading="lazy"
+          className="h-full min-w-0 flex-1 bg-(--viewer) object-cover"
+          onError={() => setFailed((f) => [...f, s])}
+        />
+      ))}
+      {shown.length === 0 && (
+        <span data-tile className="grid flex-1 place-items-center bg-muted text-muted-foreground">
+          <Icon className="size-4" />
+        </span>
+      )}
     </span>
   );
 }
@@ -80,6 +91,8 @@ export function Large(props: { change: Changed; words?: boolean }) {
   const { before, after, text } = props.change;
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string[]>([]);
+  // The one picture's shape, when there's only one: the wipe finds its own.
+  const [shape, setShape] = useState(shapeOf(0, 0));
   const load = (s: string) => setLoaded((l) => (l.includes(s) ? l : [...l, s]));
   const ok = (s?: string) => (s && !failed.includes(s) ? s : undefined);
   // A frame of the video can take seconds to make, or fail (#1196): each side says so.
@@ -103,24 +116,32 @@ export function Large(props: { change: Changed; words?: boolean }) {
           before={before as string}
           after={after as string}
           text={text}
-          className="w-[min(100%,calc(16rem*var(--shape)))]"
+          className={WIDE}
           onError={fail}
           onLoad={load}
           names={names}
         />
       ) : (
         one && (
-          <figure className="m-0 grid gap-1">
+          <figure
+            className={cn("relative m-0 overflow-hidden rounded-md bg-(--viewer)", WIDE)}
+            style={{ aspectRatio: shape, "--shape": shape } as CSSProperties}
+          >
             <img
               src={one}
               alt={text}
               loading="lazy"
-              onLoad={() => load(one)}
+              onLoad={(e) => {
+                setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight));
+                load(one);
+              }}
               onError={() => fail(one)}
-              className="max-h-64 w-fit max-w-full rounded-md bg-viewer object-contain"
+              className="size-full object-contain"
             />
-            <figcaption className="text-xs text-muted-foreground">
-              {one === ok(after) ? names.after : names.before}
+            <figcaption>
+              <Tag className={one === ok(after) ? "right-2" : "left-2"}>
+                {one === ok(after) ? names.after : names.before}
+              </Tag>
             </figcaption>
           </figure>
         )
@@ -140,23 +161,22 @@ export function Large(props: { change: Changed; words?: boolean }) {
   );
 }
 
-/** A row's line: the open arrow, the mark, the pictures, then the words, and what sits at its end. */
+/**
+ * A row's line: the open arrow, the mark, the picture, then the words, and what sits at its end.
+ * With no `onToggle` there's nothing to open, so it's no button.
+ */
 function Line(props: {
   open: boolean;
-  onToggle: () => void;
-  kind: NonNullable<Changed["kind"]>;
+  onToggle?: () => void;
+  kind: Kind;
   change?: Changed;
   children: ReactNode;
   end?: ReactNode;
 }) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <button
-        type="button"
-        aria-expanded={props.open}
-        onClick={props.onToggle}
-        className="flex min-w-0 flex-1 basis-72 items-center gap-3 rounded-md px-1 py-2 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
-      >
+  const row = "flex min-w-0 flex-1 basis-72 items-center gap-3 rounded-md px-1 py-2 text-left";
+  const inside = (
+    <>
+      {props.onToggle ? (
         <ChevronRight
           aria-hidden
           className={cn(
@@ -164,25 +184,51 @@ function Line(props: {
             props.open && "rotate-90",
           )}
         />
-        <Mark kind={props.kind} />
-        <Pair change={props.change} />
-        <span className="min-w-0 flex-1 text-sm">{props.children}</span>
-      </button>
+      ) : (
+        <span aria-hidden className="size-4 shrink-0" />
+      )}
+      <Mark kind={props.kind} />
+      <Pair change={props.change} kind={props.kind} />
+      <span className="min-w-0 flex-1 text-sm break-words">{props.children}</span>
+    </>
+  );
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {props.onToggle ? (
+        <button
+          type="button"
+          aria-expanded={props.open}
+          onClick={props.onToggle}
+          className={cn(
+            row,
+            "outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring",
+          )}
+        >
+          {inside}
+        </button>
+      ) : (
+        <div className={row}>{inside}</div>
+      )}
       {props.end}
     </div>
   );
 }
 
 /** One change between the video now and the thread's edit. */
-export function ChangeRow(props: { change: Changed }) {
-  const [open, setOpen] = useState(false);
+export function ChangeRow(props: { change: Changed; open: boolean; onToggle: () => void }) {
   const c = props.change;
+  const opens = pictured(c);
   return (
     <li className="border-b py-1 last:border-b-0">
-      <Line open={open} onToggle={() => setOpen(!open)} kind={c.kind ?? "changed"} change={c}>
+      <Line
+        open={props.open}
+        onToggle={opens ? props.onToggle : undefined}
+        kind={c.kind ?? "changed"}
+        change={c}
+      >
         {c.text}
       </Line>
-      {open && (
+      {opens && props.open && (
         <div className="pb-3 pl-8">
           <Large change={c} />
         </div>
@@ -206,12 +252,17 @@ export function HistoryRow(props: {
   const [v, ...rest] = props.versions;
   if (!v) return null;
   const all = props.versions;
-  const first = v.changes.find((c) => quick(c.after) || quick(c.before)) ?? v.changes[0];
+  const first =
+    v.changes.find((c) => quick(c.after) || quick(c.before)) ??
+    v.changes.find(pictured) ??
+    v.changes[0];
+  const opens = unfolds(all);
   const go = (x: VersionInfo) =>
     props.back(x) && (
       <Button
         variant="outline"
         size="sm"
+        className={TOUCH}
         disabled={props.busy}
         title={props.busy ? BUSY : undefined}
         onClick={() => props.onBack(x)}
@@ -223,13 +274,13 @@ export function HistoryRow(props: {
     <li className="border-b py-1 last:border-b-0" data-saves={all.length}>
       <Line
         open={open}
-        onToggle={() => setOpen(!open)}
+        onToggle={opens ? () => setOpen(!open) : undefined}
         kind={markOf(all.flatMap((x) => x.changes))}
         change={first}
         end={go(v)}
       >
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="font-medium">{v.title}</span>
+          <span className="min-w-0 font-medium">{v.title}</span>
           {rest.length > 0 && <span className="text-muted-foreground">{all.length} saves</span>}
           {/* The thread's own newest, and the one the video is: not always the same (#441). */}
           {props.latest && <Badge>Latest</Badge>}
@@ -237,7 +288,7 @@ export function HistoryRow(props: {
           <span className="text-xs text-muted-foreground tabular-nums">{ago(v.at, props.now)}</span>
         </span>
       </Line>
-      {open && (
+      {opens && open && (
         <div className="grid gap-3 pb-3 pl-8">
           {v.changes.map((c, n) => (
             // Changes have no id of their own, and their order never changes within a version.

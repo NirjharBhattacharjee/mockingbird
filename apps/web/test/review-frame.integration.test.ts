@@ -3,12 +3,12 @@ import { mkdtempSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  allText,
   buildPage,
   chromePath,
   launch,
   removeDir,
   sideShows,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 import { shot } from "./serve.ts";
@@ -48,9 +48,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.click("New project");
           await page.type('[role="dialog"] input', "Frame film");
           await page.click("Create", '[role="dialog"] button');
-          await page.until(
-            `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
-          );
+          await startChanges(page);
 
           const threads = join(root, "home", "threads");
           const [rel] = new Bun.Glob("**/videos/*/project.json").scanSync(threads);
@@ -75,11 +73,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           saveVersion(dir);
 
           await page.eval("window.old = true; location.reload()");
+          await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+          await startChanges(page);
           await page.until(
             `!window.old && ${versionsIn("document.querySelector('#review-panel')")} > 2`,
           );
-          // The pictures are on the Review tab, and load once it shows.
-          await sideShows(page, "Review");
+          // The pictures are on the Changes tab, and load once it shows.
+          await sideShows(page, "Changes");
           // History's newest row, opened to its large pictures (#666).
           await page.click("History", "#review-panel button");
           const card = `document.querySelector('#review-panel [aria-label="History"] > li')`;
@@ -103,10 +103,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           const later = new Date(Date.now() + 60_000);
           utimesSync(join(dirname(file), "a.mp4"), later, later);
           await page.eval("window.old = true; location.reload()");
+          await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+          await startChanges(page);
           await page.until(
             `!window.old && ${versionsIn("document.querySelector('#review-panel')")} > 2`,
           );
-          await sideShows(page, "Review");
+          await sideShows(page, "Changes");
           await page.click("History", "#review-panel button");
           await page.until(card);
           await page.eval(`${card}.querySelector("button").click()`);

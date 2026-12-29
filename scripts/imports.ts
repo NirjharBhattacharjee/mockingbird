@@ -30,8 +30,8 @@ export const DOMAINS: Record<string, string[]> = {
   transcript: ["inspect", "install"],
   effects: ["inspect", "install"], // inspect: track's path points
   // effects: the filters a sheet is drawn through; project: one edit saves every clip's grade;
-  // render: a clip's framing; inspect: samples, scenes, probe
-  colour: ["effects", "project", "render", "inspect", "install"],
+  // render: a clip's framing; inspect: samples, scenes, probe; transcript: words already heard, for color_read
+  colour: ["effects", "project", "render", "transcript", "inspect", "install"],
   motion: ["inspect", "install"], // inspect: probe, HDR to SDR
   screen: ["motion", "install"],
   captions: ["transcript", "motion", "install"],

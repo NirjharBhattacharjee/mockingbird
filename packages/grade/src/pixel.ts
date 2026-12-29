@@ -8,6 +8,7 @@ import { density, holdColour } from "./density.ts";
 import { type Grade, SMALL } from "./index.ts";
 import { apply, DECODE, TO_709, type V3 } from "./inputs.ts";
 import { type Lut, sample } from "./lut.ts";
+import { rolloffOf } from "./rolloff.ts";
 import { oklabOff, oklabStages } from "./secondary.ts";
 import { tone, toneCurve, toneOff } from "./tone.ts";
 import { warpOf } from "./warp.ts";
@@ -15,6 +16,18 @@ import { warpOf } from "./warp.ts";
 /** The display transform for log footage: scene light to display light, `WHITE` (5 stops over grey) reaching 1. */
 const WHITE = 6;
 const filmic = (x: number) => (x <= 0 ? 0 : (x * (1 + x / WHITE ** 2)) / (1 + x));
+
+/**
+ * A level of a picture back to where its light adds up, which is where a cast went in and is
+ * taken out: out of the roll-off most cameras have, or of what `filmic` does to a log input.
+ */
+export function unrolled(input: Grade["input"]): (v: number) => number {
+  const camera = rolloffOf(1);
+  if (input === "rec709" && camera) return camera.off;
+  const scene = (y: number) =>
+    (WHITE ** 2 * (y - 1 + Math.sqrt((1 - y) ** 2 + (4 * y) / WHITE ** 2))) / 2;
+  return (v) => scene(v ** 2.4) ** (1 / 2.4);
+}
 
 const C = [0, 1, 2] as const;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -35,6 +48,8 @@ type Stages = {
   gains: V3;
   norm: number;
   ev: number;
+  /** Light in and out of the camera's own roll-off, when `rolloff` says so. */
+  rolloff: ReturnType<typeof rolloffOf>;
   lift: V3;
   gain: V3;
   gamma: V3;
@@ -57,6 +72,7 @@ function stagesOf(g: Grade): Stages {
       gains,
       norm: 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2],
       ev: 2 ** g.exposure,
+      rolloff: g.input === "rec709" ? rolloffOf(g.rolloff) : undefined,
       lift: ch.map((c) => g.liftM + g[`lift${c}`]) as V3,
       gain: ch.map((c) => g.gainM * g[`gain${c}`]) as V3,
       gamma: ch.map((c) => g.gammaM * g[`gamma${c}`]) as V3,
@@ -84,13 +100,19 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
   const log = g.input !== "rec709";
   const light = g.exposure !== 0 || g.temperature !== 0 || g.tint !== 0;
   if (log || light) {
+    const { rolloff } = st;
+    if (rolloff) for (const i of C) c[i] = rolloff.off(c[i]);
     if (g.input === "rec709") for (const i of C) c[i] **= 2.4;
     else {
       const decode = DECODE[g.input];
       c = apply(TO_709[g.input], [decode(c[0]), decode(c[1]), decode(c[2])]);
     }
-    if (light) for (const i of C) c[i] = (c[i] * st.gains[i] * st.ev) / st.norm;
+    if (light) {
+      for (const i of C) c[i] = (c[i] * st.gains[i] * st.ev) / st.norm;
+      rolloff?.hold(c, Math.min(...rgb), g.temperature / 100, -g.tint / 200);
+    }
     for (const i of C) c[i] = (log ? filmic(c[i]) : Math.max(0, c[i])) ** (1 / 2.4);
+    if (rolloff) for (const i of C) c[i] = rolloff.on(c[i]);
   }
   if (st.cdl) c = cdl(c, g);
   for (const i of C) {

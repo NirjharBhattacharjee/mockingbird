@@ -7,9 +7,11 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { ffmpeg, GAP, layout } from "../contact-sheet.ts";
 import type { Effect } from "../effects/catalog.ts";
+import { RGB } from "../effects/clear.ts";
 import { pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
+import { is601, RGB_709, TO_709 } from "../inspect/matrix.ts";
 import { even, probe, SQUARE } from "../inspect/probe.ts";
 import { stillFolder } from "../inspect/still-folder.ts";
 import { seekable } from "../inspect/stream.ts";
@@ -98,17 +100,26 @@ async function draw(rows: Row[], first: number, file: string): Promise<void> {
   await ffmpeg(
     [
       ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", "-"],
-      ...["-frames:v", "1", "-q:v", "2", file],
+      // Three fifths of what 2 takes and it looks the same, so both sheets of six clips fit in a reply.
+      ...["-frames:v", "1", "-q:v", "4", file],
     ],
     sheet,
   );
 }
 
 /** `shot`'s moment through `effects`, `w`x`h` RGB. */
-async function still(shot: Seen, effects: Effect[], w: number, h: number): Promise<Uint8Array> {
-  const { transfer } = await probe(shot.path, { grid: false });
+export async function still(
+  shot: Seen,
+  effects: Effect[],
+  w: number,
+  h: number,
+): Promise<Uint8Array> {
+  const { transfer, pix, matrix } = await probe(shot.path, { grid: false });
+  // Every filter from here on reads BT.709, so a picture that isn't is made it, as the render
+  // makes it: a photo's JPEG is BT.601, and an orange box in one was drawn redder than it is.
+  const old = is601(matrix) && shot.base.input === "rec709";
   const into = [
-    toSdrFor(transfer) ?? "",
+    toSdrFor(transfer) ?? (RGB.test(pix) ? RGB_709 : old ? TO_709 : ""),
     `${SQUARE}${shot.crop ? `,${shot.crop.filter}` : ""}`,
     `scale=${w}:${h}:flags=area`,
   ];
@@ -137,7 +148,7 @@ async function still(shot: Seen, effects: Effect[], w: number, h: number): Promi
 }
 
 /** `n` in white on black at a row's top left corner. */
-function number(sheet: Uint8Array, width: number, x: number, y: number, n: number) {
+export function number(sheet: Uint8Array, width: number, x: number, y: number, n: number) {
   const digits = String(n);
   const dot = 4;
   const [w, h] = [(digits.length * 4 + 1) * dot, 7 * dot];

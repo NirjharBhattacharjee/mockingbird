@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Glob } from "bun";
 
 /** The calls that leave pictures to look at: `frames`, `scopes` with `images`, and `color_grade`'s sheets. */
-const KINDS = ["frames", "scopes", "grade"] as const;
+export const KINDS = ["frames", "scopes", "grade"] as const;
 
 /** How long the stills of a thread's earlier calls are kept: the newest calls', and the last hour's. */
 const [CALLS, RECENT_MS] = [10, 3_600_000];

@@ -1,6 +1,6 @@
 import { type Bar, GRADE_DEFAULTS, type Grade, goneSaid, type Timeline } from "@mockingbird/wire";
 import { CircleAlert, Columns2, Palette, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { storedView, storeView } from "@/lib/colour-view";
 import { type Editor, useEditor } from "@/lib/editor";
@@ -24,6 +24,7 @@ import { GROUPS, pageOf, VIEW_NAMES, type View, ViewTabs } from "../colour/views
 import { Wipe } from "../colour/wipe";
 import { WheelsPage } from "../colour/zones";
 import { Button } from "../ui/button";
+import { EditorTrouble } from "../video/panel";
 import { Row } from "../video/row";
 import { Strip } from "../video/strip";
 
@@ -66,17 +67,25 @@ export function GradingPages(props: {
   picture?: boolean;
 }) {
   const { e, s } = props;
-  const empty = (why: string) => (
+  const page = (what: ReactNode) => (
     <div
       id={props.dock && "dock-page"}
       role="tabpanel"
       aria-label={VIEW_NAMES[props.view]}
-      className="min-h-0 flex-1"
+      className={cn("min-h-0 flex-1", props.dock && "overflow-y-auto")}
     >
-      <Empty>{why}</Empty>
+      {what}
     </div>
   );
+  const empty = (why: string) => page(<Empty>{why}</Empty>);
   if (!e) return empty("Grade each clip here once the video has loaded.");
+  // Not a video still to be made: its files are gone, or can't be read.
+  if (!e.video.timelines.length && (e.video.missing || e.video.damaged?.length))
+    return page(
+      <div className={cn("grid gap-2", props.dock && "px-4 py-2")}>
+        <EditorTrouble />
+      </div>,
+    );
   if (!e.video.looks)
     return empty("This copy of mockingbird can't grade yet. Update it to grade here.");
   if (!e.tl || !s.clip)
@@ -287,7 +296,7 @@ function Grading(props: {
             {/* The page on the left and the scope on the right, or one under the other in less room. */}
             <div className="flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[minmax(0,1fr)_16.375rem] @4xl/colour:items-start @4xl/colour:gap-6">
               {page}
-              <Scopes src={showing} one />
+              <Scopes src={showing} />
             </div>
           </div>
           {dock.slot &&
@@ -370,7 +379,7 @@ function Grading(props: {
             onPick={(c) => e.seek(onBar(c, c.start))}
           />
           {page}
-          {wipe || <Scopes src={showing} one={props.picture} />}
+          {wipe || <Scopes src={showing} />}
           {/* On the side panel's bottom edge: stuck at minus the scroller's padding, so nothing
               scrolls by under it. */}
           <div className="sticky -bottom-(--pad) -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2">
@@ -415,7 +424,16 @@ function GradingStrip(props: {
   );
   return (
     <div ref={root} className="px-4 pt-2">
-      <Strip tl={tl} time={e.time} player={e.player} onSeek={e.seek} onPlay={dock.onPlay} dock>
+      <Strip
+        key={tl.name}
+        thread={e.thread.id}
+        tl={tl}
+        time={e.time}
+        player={e.player}
+        onSeek={e.seek}
+        onPlay={dock.onPlay}
+        dock
+      >
         <Row
           name="Clips"
           tl={tl}

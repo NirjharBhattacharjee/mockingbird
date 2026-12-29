@@ -1,12 +1,14 @@
 import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingbird/wire";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
 import { cn } from "@/lib/utils";
-import { SECTIONS } from "./easy";
+import { Choices } from "./choice";
+import { DIM, SET } from "./number";
 import { SECONDARY } from "./secondary";
+import { Section } from "./section";
 
-/** The curve's height; it is as wide as its column. */
-const HEIGHT = 200;
+/** The curve's height, which leaves a 28 px line under it; it is as wide as its column. */
+const HEIGHT = 164;
 /**
  * One curve an editor edits. A `flat` curve is a line across the middle until it's moved (y 0.5
  * changes nothing), and a `wrap` one comes back to where it began, as hue does. `strip` is a
@@ -26,7 +28,15 @@ const CHANNELS: Channel[] = [
   { k: "curveG", name: "Green", colour: "#5be37d" },
   { k: "curveB", name: "Blue", colour: "#6aa2ff" },
 ];
+/** What a hue curve is called on the page. Its own name is in its tooltip and said after. */
+const SHORT: Partial<Record<GradeCurve, string>> = {
+  hueHue: "Hue",
+  hueSat: "Saturation",
+  hueLuma: "Brightness",
+};
 const HIT = 0.05;
+/** Where a point's 10 px dot goes along a side, 0 to 1. */
+const inside = (n: number) => `clamp(5px, ${n * 100}%, calc(100% - 5px))`;
 
 /**
  * The Curves page: the four curves of the picture's light (luma and each colour) beside the
@@ -39,7 +49,7 @@ export function Curves(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className={SECTIONS}>
+    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-2">
       <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
       <CurveEditor {...props} label="Secondary curve" heading="By hue" channels={SECONDARY} />
     </div>
@@ -162,7 +172,11 @@ export function CurveEditor(props: {
     put(ps.filter((_, n) => n !== i));
     setSel(Math.max(0, i - 1));
   };
+  /** Whether a key has changed the curve since it was last kept. */
+  const keyed = useRef(false);
   const key = (e: KeyboardEvent) => {
+    // It can shut while it has the focus.
+    if (props.disabled) return;
     const p = ps[sel] ?? ps[0] ?? [0, 0];
     const by = 0.01 * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
     if (e.key === "[" || e.key === "]") {
@@ -173,35 +187,36 @@ export function CurveEditor(props: {
     else if (e.key === "ArrowRight") move(sel, [p[0] + by, p[1]]);
     else if (e.key === "Delete" || e.key === "Backspace") remove(sel);
     else return;
+    keyed.current = true;
     e.preventDefault();
   };
 
   return (
-    <section className="grid min-w-0 content-start gap-1.5" aria-label={props.heading}>
-      <h4 className="text-(length:--text-label) font-medium text-muted-foreground">
-        {props.heading}
-      </h4>
-      <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
-        {channels.map((c) => (
-          <button
-            key={c.k}
-            type="button"
-            aria-pressed={ch === c.k}
-            onClick={() => {
-              setCh(c.k);
-              setSel(0);
-            }}
-            className={cn(
-              "flex h-6 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
-              ch === c.k && "bg-accent text-foreground",
-            )}
-          >
-            <span className="size-1.5 rounded-full" style={{ background: c.colour }} aria-hidden />
-            {c.name}
-            {props.g[c.k] !== "" && <span className="sr-only"> (changed)</span>}
-          </button>
-        ))}
-      </div>
+    <Section
+      name={props.heading}
+      actions={
+        <Choices
+          label={props.label}
+          value={ch}
+          onPick={(k) => {
+            setCh(k);
+            setSel(0);
+          }}
+          options={channels.map((c) => {
+            const name = SHORT[c.k] ?? c.name;
+            const said = [name !== c.name && c.name, props.g[c.k] !== "" && "changed"];
+            return {
+              value: c.k,
+              name,
+              title: `${c.name} curve`,
+              said: said.flatMap((w) => (w ? `, ${w}` : [])).join(""),
+              // Luma's own near white is for the dark graph: here it's the theme's text colour.
+              dot: c.flat ? undefined : c.k === "curve" ? "var(--foreground)" : c.colour,
+            };
+          })}
+        />
+      }
+    >
       <div
         className={cn("relative w-full", props.disabled && "pointer-events-none opacity-50")}
         style={{ height: HEIGHT }}
@@ -247,9 +262,18 @@ export function CurveEditor(props: {
           }}
           onKeyDown={key}
           onKeyUp={(e) => {
-            if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
+            if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+            keyed.current = false;
+            props.onCommit();
           }}
         />
+        {here.strip && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 rounded-b-md"
+            style={{ background: here.strip }}
+            aria-hidden
+          />
+        )}
         {ps.map(([x, y], i) => (
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: points are their order.
@@ -258,14 +282,12 @@ export function CurveEditor(props: {
               "pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2",
               i === sel ? "bg-white" : "bg-(--viewer)",
             )}
-            style={{ left: `${x * 100}%`, top: `${(1 - y) * 100}%`, borderColor: colour }}
+            // Whole on the graph, also at its edges.
+            style={{ left: inside(x), top: inside(1 - y), borderColor: colour }}
             aria-hidden
           />
         ))}
       </div>
-      {here.strip && (
-        <div className="h-1.5 w-full rounded-full" style={{ background: here.strip }} aria-hidden />
-      )}
       <CurveText
         key={ch}
         value={props.g[ch]}
@@ -277,7 +299,7 @@ export function CurveEditor(props: {
           props.onCommit();
         }}
       />
-    </section>
+    </Section>
   );
 }
 
@@ -289,28 +311,52 @@ function CurveText(props: {
   disabled?: boolean;
   onCommit: (v: string) => void;
 }) {
-  const [text, setText] = useState(props.value);
+  const { value } = props;
+  const [text, setText] = useState(value);
+  // The same, for the blur right after what changed it.
+  const latest = useRef(value);
   const [why, setWhy] = useState<string>();
-  useEffect(() => setText(props.value), [props.value]);
+  const type = useCallback((s: string) => {
+    latest.current = s;
+    setText(s);
+    setWhy(undefined);
+  }, []);
+  useEffect(() => type(value), [type, value]);
   const keep = () => {
-    const err = curveError(text);
+    const to = latest.current.trim();
+    const err = curveError(to);
     setWhy(err);
-    if (!err && text.trim() !== props.value) props.onCommit(text.trim());
+    if (!err && to !== value) props.onCommit(to);
   };
   return (
-    <div className="grid gap-0.5">
+    <div className="relative">
       <input
         aria-label={props.label}
         aria-invalid={!!why}
         placeholder={props.placeholder}
+        title="The curve's points, to type: x/y pairs from 0 to 1"
         disabled={props.disabled}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         onBlur={keep}
-        onKeyDown={(e) => e.key === "Enter" && keep()}
-        className="h-8 w-full rounded-sm border border-input bg-background px-1.5 font-mono text-(length:--text-label) tabular-nums outline-none focus:border-ring aria-invalid:border-destructive"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") type(value);
+          else if (e.key !== "Enter") return;
+          e.currentTarget.blur();
+        }}
+        className={cn(
+          "-mx-1.25 block h-7 w-[calc(100%+0.625rem)] rounded-sm bg-transparent px-1.25 ring-inset text-(length:--text-label) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) placeholder:text-current hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive",
+          text === "" ? DIM : SET,
+        )}
       />
-      {why && <span className="text-(length:--text-label) text-destructive">{why}</span>}
+      {why && (
+        <span
+          role="alert"
+          className="absolute bottom-full left-0 z-10 mb-1 w-max max-w-full rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
+        >
+          {why}
+        </span>
+      )}
     </div>
   );
 }

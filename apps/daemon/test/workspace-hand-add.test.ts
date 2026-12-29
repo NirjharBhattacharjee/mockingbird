@@ -27,7 +27,7 @@ test("footage is added from the project's library, whole, at the end (#407)", as
 test("only footage the library lists can be added: no path, nothing outside it (#407)", async () => {
   const { hand, file } = await setup({ probe: six });
   const before = readFileSync(file, "utf8");
-  const gone = "That footage isn't in the project's library any more. Reload the page.";
+  const gone = "That footage isn't in the project's Files any more. Reload the page.";
   for (const name of ["../a.mp4", "/etc/hosts", "footage/a.mp4", "b.mp4", "pic.png"]) {
     const res = await hand([{ op: "add", name }]);
     expect([name, res.status, res.json.error]).toEqual([name, 400, gone]);
@@ -65,7 +65,7 @@ test("footage renamed while it's being measured isn't added under its old name (
   const res = await adding;
   expect([res.status, res.json.error]).toEqual([
     400,
-    "That footage isn't in the project's library any more. Reload the page.",
+    "That footage isn't in the project's Files any more. Reload the page.",
   ]);
   expect(readFileSync(file, "utf8")).toBe(before);
 });
@@ -105,7 +105,7 @@ test("in one change adding two pieces of footage, the first renamed while the se
   const res = await adding;
   expect([res.status, res.json.error]).toEqual([
     400,
-    "That footage isn't in the project's library any more. Reload the page.",
+    "That footage isn't in the project's Files any more. Reload the page.",
   ]);
   expect(readFileSync(file, "utf8")).toBe(before);
 });

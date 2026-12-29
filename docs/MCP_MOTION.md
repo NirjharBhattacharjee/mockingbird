@@ -128,7 +128,14 @@ there. On Linux and Windows, WebGL is drawn in software.
   long. `false` draws each frame once in all: the 3D template took 1.9 s
   against 4.0 s, and a 1080p page at 2.6 s a frame drew 16 frames in 41 s, where
   without it the render failed after 60 s.
-- **Speed.** Tabs capture at once, one per core up to 8. On an 8-core M3, 5 s of
+- **Speed.** Tabs capture at once, one per core up to 8, or as many as fit when a
+  large picture would take Chrome and ffmpeg past a third of the computer's
+  memory, 4 GB at most (#1357): a 4K page over a video gets four with 16 GB and one
+  with 8 GB. A page drawn with WebGL or WebGPU gets four at most, since more took
+  memory and no less time. Each ffmpeg is held to a few threads: with one or more a
+  core, 4K over a video took 0.9 GB more and as long. And a tab cleans up every 30
+  frames it draws, as Chrome keeps what a frame is done with: 30 s over a 1080p
+  video reached 2.8 GB and was still climbing, and now stays at 2. On an 8-core M3, 5 s of
   a title over a 1080x1920 video at 30 fps took 2.2 to 2.6 s, with the sound
   mixed and levelled, and the whole motion pass of a 6:28 1080p30 edit 542 s.
   The first render after a pull is slower (5.7 s) while macOS checks the new

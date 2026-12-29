@@ -303,7 +303,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
     expect(await clear("logo.png", {})).toBe(false);
     // Nothing else is said of a still for its blend alone.
     const still = { path: at("solid.png"), from: 0, to: 1, blend: "screen" as const };
-    expect(await read(still, true)).toEqual(still);
+    expect(await read(still, true)).toEqual({ ...still, still: true });
   });
 
   test("a masked effect on a short clip plays it once, as without the mask (#1071)", async () => {

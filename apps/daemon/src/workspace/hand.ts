@@ -38,7 +38,7 @@ export type { Probe };
 /** The most operations one change may carry, or one a clip in a video with more clips (#861). */
 export const MAX_OPS = 50;
 
-const NOT_IN_LIBRARY = "That footage isn't in the project's library any more. Reload the page.";
+const NOT_IN_LIBRARY = "That footage isn't in the project's Files any more. Reload the page.";
 const UNMEASURED = "That footage couldn't be read, so it wasn't added. Check it plays.";
 const ALONE = "Fix one word at a time.";
 

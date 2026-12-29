@@ -131,7 +131,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
     expect(await showing()).toBe("Showing Youtube, mockingbird");
     expect((await rows(page, 'ul[aria-label="Threads in Youtube"]')).length).toBe(2);
     expect((await rows(page, WAITS)).length).toBe(1);
-    await page.until(`document.querySelector('#sidebar button[aria-label="Library of Youtube"]')`);
+    await page.until(`document.querySelector('#sidebar button[aria-label="Files of Youtube"]')`);
 
     // By its address, as Back does.
     await page.eval(`location.hash = "trip-1"`);

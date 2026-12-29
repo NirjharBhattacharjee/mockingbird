@@ -2,6 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFolder, isEdit, on } from "./holds.ts";
 import { runSync, type Steps } from "./steps.ts";
+import { unreadable } from "./told.ts";
 
 /**
  * What each file beside the edit (a picture, a source) was when the thread last had the
@@ -51,15 +52,16 @@ export function isCopy(top: string, had: Had, name: string): boolean {
 export const isOlder = (had: Had, name: string, theirs: string, mine: string): boolean =>
   !isEdit(name) && !!theirs && !!mine && theirs !== mine && had[name]?.id === mine;
 
-/** Each file version `id` of the folder at `top` holds, with git's id of what's in it. */
+/** Each file version `id` of the folder at `top` holds, with git's id of what's in it. Throws when git can't say (#1355). */
 export function treeOf(top: string, id: string): Map<string, string> {
   return runSync(treeSteps(top, id));
 }
 
 function* treeSteps(top: string, id: string): Steps<Map<string, string>> {
   const r = yield { dir: top, args: ["ls-tree", "-r", "-z", id] };
+  if (!r.ok) throw unreadable(top, r.err);
   // Each "<mode> <type> <id>\t<path>".
-  const lines = r.ok ? r.out.split("\0").filter(Boolean) : [];
+  const lines = r.out.split("\0").filter(Boolean);
   return new Map(
     lines.map((l) => {
       const at = l.indexOf("\t");

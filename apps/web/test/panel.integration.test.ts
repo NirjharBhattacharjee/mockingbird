@@ -6,6 +6,7 @@ import {
   newThreadIn,
   type Page,
   showOnly,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
@@ -26,7 +27,10 @@ const count = (page: Page, selector: string) =>
   page.eval<number>(`${DOCK}.querySelectorAll(${JSON.stringify(selector)}).length`);
 const visible = (page: Page, expression: string) =>
   page.eval<boolean>(`!!(${expression}) && (${expression}).getBoundingClientRect().width > 0`);
-const versions = (page: Page) => page.eval<number>(versionsIn(PANEL));
+const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -140,6 +144,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}?.querySelector("video")`);
     await page.until(`${DOCK}.querySelector('[data-row="Clips"] button')`);
     expect(await count(page, '[data-row="Clips"] button')).toBe(5);
+    await startChanges(page);
     const text = await panelText(page);
     for (const seen of ["Preview", "What changed", "History", "Keep this version"]) {
       expect(text).toContain(seen);
@@ -400,8 +405,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       expect(await size(phone, `aside [aria-label="${label}"]`)).toEqual([44, 44]);
     }
     expect((await size(phone, 'aside [aria-label="New thread in Lisbon interview"]'))[1]).toBe(44);
+    // Another project's files are in a dialog.
+    await showOnly(phone, "Podcast episode 12");
     await phone.eval(
-      `document.querySelector('[aria-label="Library of Lisbon interview"]').click()`,
+      `document.querySelector('[aria-label="Files of Podcast episode 12"]').click()`,
     );
     await phone.until(`document.querySelector('[role="dialog"]')`);
     expect(await size(phone, '[role="dialog"] > button:last-child')).toEqual([44, 44]);

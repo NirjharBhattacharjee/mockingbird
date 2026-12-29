@@ -285,7 +285,10 @@ export async function drawCaptions(
         returnByValue: true,
       })
         .then((r) => r.result.value)
-        .catch(() => "");
+        .catch(async () => {
+          await (chrome as Chrome).send("Browser.getVersion"); // gone, it says why at once (#1357)
+          return "";
+        });
       if (at === `${folder} complete`) break;
       if (Date.now() > end) throw new Error(`the caption page didn't load: ${at}`);
       await Bun.sleep(20);

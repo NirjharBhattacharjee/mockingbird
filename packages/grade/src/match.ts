@@ -317,6 +317,7 @@ export function matchSamples(
     exposure: base.exposure,
     temperature: base.temperature,
     tint: base.tint,
+    rolloff: base.rolloff,
     ...Object.fromEntries(FINISH_KEYS.map((k) => [k, base[k]])),
   };
   const grade = changed({

@@ -191,12 +191,14 @@ export function TimelineView(props: {
         <div className="grid justify-items-center gap-2 rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
           <p>Nothing is on the timeline yet. Ask the agent, or add footage yourself.</p>
           <Button variant="outline" size="sm" onClick={() => w.library(thread.project)}>
-            <Images /> Add from the library
+            <Images /> Add from Files
           </Button>
         </div>
       )
     ) : (
       <Strip
+        key={tl.name}
+        thread={thread.id}
         tl={tl}
         time={props.time}
         player={props.player}

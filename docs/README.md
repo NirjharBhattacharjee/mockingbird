@@ -119,8 +119,9 @@ again. Quit the desktop app and stop `mockingbird workspace` first, or it
 removes nothing. `--yes` answers for you, and keeps your work and a copy of
 the words.
 
-It leaves ffmpeg and the other tools, and doesn't edit your agents' settings:
-it prints how to take mockingbird out of them. A Homebrew install says to run
+Your project folders always stay, and it lists them. It leaves ffmpeg and the
+other tools, and doesn't edit your agents' settings: it prints how to take
+mockingbird out of them. A Homebrew install says to run
 `brew uninstall mockingbird`. On Windows a running program can't be deleted,
 so it names what to delete by hand.
 
@@ -159,7 +160,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird models` | Lists the Whisper models you have. `models use <file>` picks one, `--language <code>` for one language only, `--default` goes back. |
 | `mockingbird models pull` | Downloads the speech models. `models pull <name or URL>` downloads any Whisper model, checked against its sha256 (a name like `large-v3-turbo`, a Hugging Face link, or any https link with `--sha256`). With `setup`, the only commands that use the network. |
 | `mockingbird status` | Whether the models, ffmpeg and whisper-server are installed. |
-| `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and library. |
+| `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and files. |
 | `mockingbird workspace` | Serves the workspace on this computer and prints its link: projects, threads and a conversation with your agent. `--port <n>` picks the port. Ctrl+C stops it. |
 | `mockingbird uninstall` | Removes mockingbird, after asking. Your own work stays unless you say otherwise. |
 

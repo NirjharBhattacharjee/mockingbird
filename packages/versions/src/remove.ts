@@ -1,4 +1,5 @@
-import { rmSync } from "node:fs";
+import { lstatSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 // The path goes in the environment, not the script: quotes of every kind can end a PowerShell string.
 const POWERSHELL = [
@@ -7,6 +8,19 @@ const POWERSHELL = [
   "-Command",
   `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:MB_DIR) } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`,
 ];
+
+/**
+ * Removes `path` and what's in it, never through a link. Bun's own recursive delete (1.4.2) stops
+ * part way, without a word, where macOS keeps a file's details in a `._` file beside it, as on an
+ * exFAT drive: that one goes with the file, and Bun takes it for the end. The rest goes one by one
+ * (#1370).
+ */
+export function removeAll(path: string): void {
+  rmSync(path, { recursive: true, force: true });
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of readdirSync(path)) removeAll(join(path, name));
+  rmdirSync(path);
+}
 
 /**
  * Deletes a folder and everything in it. On Windows a folder something still
@@ -23,7 +37,7 @@ const POWERSHELL = [
  */
 export async function removeDir(
   dir: string,
-  remove: (dir: string) => void = (d) => rmSync(d, { recursive: true, force: true }),
+  remove: (dir: string) => void = removeAll,
   tries = 50,
   scratch = false,
 ): Promise<void> {

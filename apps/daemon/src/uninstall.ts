@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
@@ -15,6 +15,7 @@ import {
   sizeOf,
   sortHome,
   tooBig,
+  workspace,
   workspaceOpen,
 } from "./uninstall-home.ts";
 import { AGENTS, toolsLeft } from "./uninstall-left.ts";
@@ -142,6 +143,10 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   // Windows can't delete a running program: Bun in <home>\bin, and the command in the clone (#878).
   const removeCode = ownClone && !windows;
   const bin = join(mb, "bin");
+  // Read now: the list can go with the user's own work. One inside the home is named with that.
+  const projects = (usual ? workspace(join(mb, "workspace.db")).projects : []).filter(
+    (dir) => !dir.startsWith(realpathSync.native(mb) + sep),
+  );
 
   const { ours: found, theirs } = sorted;
   // The clone can be in there too, and it's listed as the code.
@@ -258,6 +263,15 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     k.model || k.unread ? `${line(k)}\n    Delete it by hand if you don't want it.` : line(k),
   );
   if (left.length) left.push("Installing mockingbird again finds all of that where it was.");
+  if (projects.length) {
+    left.push(
+      [
+        "Your projects, each with its footage and finished videos. Delete by hand any you don't want:",
+      ]
+        .concat(projects)
+        .join("\n    "),
+    );
+  }
   if (!usual && existsSync(mb)) {
     const at = realpathSync(mb);
     const size = tooBig(at, home) ? "" : ` (${sizeOf(at)})`;

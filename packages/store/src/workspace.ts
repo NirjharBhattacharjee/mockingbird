@@ -116,6 +116,8 @@ export type Workspace = Parts & {
   /** Archives a project, or brings it back. Its folder is never touched. */
   archiveProject(id: string, archived: boolean): void;
   renameProject(id: string, name: string): void;
+  /** Takes a project off the list, with the settings kept under its id. Its threads are deleted first, by `deleteThread`. */
+  deleteProject(id: string): void;
   /** A project's threads, or every thread, the one that moved last first. */
   threads(projectId?: string): WorkspaceThread[];
   thread(id: string): WorkspaceThread | undefined;
@@ -253,6 +255,12 @@ export function openWorkspace(path: string): Workspace {
     },
     renameProject: (id, name) => {
       db.run("UPDATE project SET name = ?2 WHERE id = ?1", [id, name]);
+    },
+    deleteProject: (id) => {
+      db.transaction(() => {
+        db.run("DELETE FROM setting WHERE substr(key, -length(?1)) = ?1", [`:${id}`]);
+        db.run("DELETE FROM project WHERE id = ?", [id]);
+      })();
     },
     threads: (projectId) =>
       db

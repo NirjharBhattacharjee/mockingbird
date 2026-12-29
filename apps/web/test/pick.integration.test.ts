@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch, type Page, sideShows, versionsIn } from "./browser.ts";
+import {
+  allText,
+  GIT_WORDS,
+  type launch,
+  type Page,
+  sideShows,
+  startChanges,
+  versionsIn,
+} from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -14,9 +22,9 @@ const PANEL = `document.querySelector('#review-panel')?.parentElement`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 /** What the side panel shows, the picked tab only, as a person sees it. */
 const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
-/** What the Review tab shows in What changed and History: picked to be read, then Video picked again. */
+/** What the Changes tab shows in What changed and History: picked to be read, then Video picked again. */
 const reviewText = async (page: Page) => {
-  await sideShows(page, "Review");
+  await sideShows(page, "Changes");
   await page.click("What changed", "#review-panel button");
   let text = await panelText(page);
   await page.click("History", "#review-panel button");
@@ -24,7 +32,10 @@ const reviewText = async (page: Page) => {
   await sideShows(page, "Video");
   return text;
 };
-const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
+const versions = async (page: Page) => {
+  await startChanges(page);
+  return page.eval<number>(versionsIn(PANEL));
+};
 const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${id}"]`);
 const pressed = (page: Page, el: string) =>
   page.eval<string>(`${el}?.getAttribute("aria-pressed") ?? ""`);

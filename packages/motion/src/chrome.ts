@@ -50,6 +50,10 @@ export type Launch = {
   folders?: string[];
 };
 
+/** Why Chrome or one of its tabs most likely stopped by itself. It doesn't say, and memory is nearly always why (#1357). */
+export const NO_ROOM =
+  "stopped working, most likely because the computer ran short of memory. Close other apps and try again";
+
 /** A paused request, as Fetch.requestPaused gives it. */
 type Paused = { requestId: string; request: { url: string } };
 
@@ -153,11 +157,13 @@ export async function launchChrome(
       `Can't start Chrome at ${program}: it isn't there or can't run. Run \`mockingbird setup\` to download it, or point MOCKINGBIRD_CHROME at a Chrome that runs.`,
     );
   }
+  let killed = false;
+  const kill = () => {
+    killed = true;
+    proc.kill("SIGKILL");
+  };
   // A cancelled call (#729) kills its Chrome; the draw then fails and closes it as on any error.
-  proc.once(
-    "exit",
-    onCancel(() => proc.kill("SIGKILL")),
-  );
+  proc.once("exit", onCancel(kill));
   const input = proc.stdio[3] as Writable;
   const output = proc.stdio[4] as Readable;
   let said = "";
@@ -175,7 +181,11 @@ export async function launchChrome(
   };
   proc.on("error", fail);
   proc.on("exit", (code, signal) => {
-    fail(new Error(`Chrome stopped (${signal ?? `exit ${code}`}): ${said.trim().slice(-500)}`));
+    const why =
+      signal === "SIGKILL" && !killed
+        ? `Chrome ${NO_ROOM}`
+        : `Chrome stopped (${signal ?? `exit ${code}`}): ${said.trim().slice(-500)}`;
+    fail(new Error(why));
   });
 
   // Each distinct line once: every tab of a render loads the page and logs the same.
@@ -218,6 +228,12 @@ export async function launchChrome(
       if (message.method === "Target.attachedToTarget") {
         for (const domain of ["Runtime.enable", "Log.enable"])
           send(domain, {}, message.params.sessionId).catch(() => {});
+        continue;
+      }
+      // A crashed tab never answers, and what it was drawing can't be finished without it. So nothing
+      // waits on, not for the other tabs either: frames are taken in order, and one may be slow (#1357).
+      if (message.method === "Inspector.targetCrashed") {
+        fail(new Error(`one of Chrome's tabs ${NO_ROOM}`));
         continue;
       }
       if (message.method === "Runtime.consoleAPICalled") {
@@ -298,7 +314,7 @@ export async function launchChrome(
   const close = async () => {
     if (proc.exitCode === null && proc.signalCode === null) {
       const exited = new Promise((r) => proc.once("exit", r));
-      proc.kill("SIGKILL");
+      kill();
       await exited;
     }
     // On Windows, Chrome's child processes hold the profile for a moment

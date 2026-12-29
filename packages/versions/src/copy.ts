@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mustSteps } from "./git.ts";
+import { removeAll } from "./remove.ts";
 import type { Steps } from "./steps.ts";
 
 /** Where `ownCopySteps` moves a copy's threads, until `kept` says what to do with them. */
-const aside = (dir: string) => join(dir, ".git", "mockingbird-worktrees-aside");
+export const aside = (dir: string) => join(dir, ".git", "mockingbird-worktrees-aside");
 const listed = (dir: string) => join(dir, ".git", "worktrees");
 
 /**
@@ -49,7 +50,7 @@ export function kept(dir: string) {
   const now = () => Object.fromEntries(names.map((n) => [n, read(join(dir, ".git", n))]));
   const had = now();
   return {
-    done: () => tidy(() => rmSync(aside(dir), { recursive: true, force: true })),
+    done: () => tidy(() => removeAll(aside(dir))),
     failed() {
       const left = now();
       return ({ index = true }: { index?: boolean } = {}) => {
@@ -67,7 +68,7 @@ export function kept(dir: string) {
           });
         }
         if (!existsSync(aside(dir))) return;
-        tidy(() => rmSync(listed(dir), { recursive: true, force: true }));
+        tidy(() => removeAll(listed(dir)));
         tidy(() => renameSync(aside(dir), listed(dir)));
       };
     },

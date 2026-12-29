@@ -69,7 +69,8 @@ instead.
    0.5).
    Punch in with `zoom` per **retention-editing**.
    Grade per `guide("color-grade", section: "Grade the project")`:
-   one `color_grade` call does every clip in the project.
+   look at the clips with `color_read`, then one `color_grade` call does
+   them all.
    Read more of that page only when you need it: "Say what you
    see" when the sheet looks wrong, "Log and HDR" when a tool says a clip reads
    as log, "Across the cuts" for shots that don't sit together, "Match a

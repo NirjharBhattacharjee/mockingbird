@@ -4,6 +4,7 @@ import { onClock } from "@mockingbird/audio";
 import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
+import { opening } from "../src/render/insert.ts";
 import { soundGraph } from "../src/render/sound-graph.ts";
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
@@ -121,6 +122,26 @@ test("an HDR clip is brought to SDR before anything else, HDR b-roll too (#252)"
   // HDR b-roll is converted before it's trimmed and scaled; a plain insert isn't.
   expect(graph).toContain("[2:v]lut3d=file=/hlg.cube,trim=duration=1.0");
   expect(graph).toContain("[3:v]trim=duration=0.5");
+});
+
+test("a still is read and brought to size once, then repeated for as long as it shows (#1376)", () => {
+  expect(opening([{ path: "/photo.jpg" }, { path: "/b-roll.mp4" }])).toEqual(
+    ["/photo.jpg", "/b-roll.mp4"].flatMap((path) => ["-i", path]),
+  );
+  const at = { start: 1, end: 3, still: true };
+  const moves = [
+    { at: 0, zoom: 1 },
+    { at: 2, zoom: 1.5 },
+  ];
+  const drawn = [at, { ...at, moves }, { ...at, blend: "screen" }, { ...at, still: false }].map(
+    (insert) =>
+      renderGraph([{ from: 0, to: 4 }], { audio: false, fps: 30, inserts: [insert] })
+        .split(";")
+        .find((step) => step.startsWith("[1:v]")),
+  );
+  const once = /^\[1:v\]scale=.*,crop=.*,loop=-1:1,trim=duration=2\.0\d+,/;
+  expect(drawn.map((step) => once.test(step ?? ""))).toEqual([true, true, true, false]);
+  expect(drawn[3]).toStartWith("[1:v]trim=duration=2.0");
 });
 
 test("renderGraph adds no colour label of its own (#252)", () => {

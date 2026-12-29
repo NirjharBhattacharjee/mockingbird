@@ -44,7 +44,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("unsaved grades", () => {
     const page = await graded();
     await page.eval("window.holdEdit = true");
     await saveGrade(page);
-    await dockShows(page, "Video");
+    await dockShows(page, "Timeline");
     await page.eval("window.holdEdit = false");
     await page.until(`!(${asks})`, 10_000);
   }, 60_000);

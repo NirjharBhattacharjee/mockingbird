@@ -1,6 +1,6 @@
-import { linkSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { runBoundedProcess } from "@mockingbird/video";
+import { clearBeside, publish, removeTree, runBoundedProcess } from "@mockingbird/video";
 
 export async function publishContactSheet(
   out: string,
@@ -9,6 +9,7 @@ export async function publishContactSheet(
   signal?: AbortSignal,
 ) {
   const { width, height, sheet } = image;
+  await clearBeside(dirname(out));
   const dir = mkdtempSync(join(dirname(out), ".mockingbird-sheet-"));
   try {
     const ppm = join(dir, "sheet.ppm");
@@ -34,8 +35,8 @@ export async function publishContactSheet(
       undefined,
       signal,
     );
-    linkSync(png, out);
+    publish(png, out);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    await removeTree(dir);
   }
 }

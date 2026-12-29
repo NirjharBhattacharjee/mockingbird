@@ -18,6 +18,9 @@ export const NOTE: AgentEvent = {
     "The earlier conversation couldn't be picked up, so Claude is starting a new one from this message.\n\n",
 };
 
+/** What's used here of the SDK's `Query`. */
+type Turn = AsyncIterable<SDKMessage> & Pick<Query, "close">;
+
 const errorOf = (m: SDKMessage): string => {
   if (m.type !== "result" || !m.is_error) return "";
   return m.subtype === "success" ? m.result : m.errors.join("\n");
@@ -28,11 +31,11 @@ const errorOf = (m: SDKMessage): string => {
  * `again` starts says it instead, once; when that starts nothing, the failure stands.
  */
 export async function* orAgain(
-  query: Query,
-  again: () => Query | undefined,
+  query: Turn,
+  again: () => Turn | undefined,
 ): AsyncGenerator<SDKMessage> {
   let quiet = true;
-  let next: Query | undefined;
+  let next: Turn | undefined;
   try {
     for await (const m of query) {
       if (quiet && LOST.test(errorOf(m))) next = again();

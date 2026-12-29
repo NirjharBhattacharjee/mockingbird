@@ -95,7 +95,8 @@ async function named(home: string, ws: Workspace, ids: Set<string>): Promise<Set
     texts.forEach(see);
     await Bun.sleep(0);
   }
-  // Archived projects too: a project is never taken off the list, only archived.
+  // Archived projects too. One taken off the list had no folder left to read (#1362), and any
+  // thread folder of its that's still here is read as every other is.
   const projects = ws.projects(true);
   const threads = ws.threads();
   const ownThreads = threadsHome(home);

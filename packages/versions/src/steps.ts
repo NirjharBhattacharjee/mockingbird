@@ -12,7 +12,13 @@ import { basename, dirname, join, resolve } from "node:path";
 export type Cmd = { dir: string; args: string[]; stdin?: string };
 
 /** What a run of git said: its output as text and as bytes, for a reader that counts them. */
-export type Run = { ok: boolean; out: string; err: string; bytes: Buffer };
+export type Run = {
+  ok: boolean;
+  no: boolean;
+  out: string;
+  err: string;
+  bytes: Buffer;
+};
 
 /** A chain of git runs that ends with a `T`. */
 export type Steps<T> = Generator<Cmd, T, Run>;
@@ -21,8 +27,10 @@ export type Steps<T> = Generator<Cmd, T, Run>;
  * Arguments go straight to git, never through a shell. File names come back unquoted, so a
  * Bangla or accented name reads as itself. autocrlf off: Windows' git turns it on for
  * everyone, and a project file put back from a version would come back with CRLF line ends.
+ * git never tidies by itself: after some thousand saves one of them set it off, 18 s and 755 MB of
+ * memory for 500 MB of pictures, and it forgets a thread whose folder is away. `tidy` does that.
  */
-const argv = ({ dir, args }: Cmd) => [
+export const argv = ({ dir, args }: Pick<Cmd, "dir" | "args">) => [
   "git",
   "-C",
   dir,
@@ -30,11 +38,64 @@ const argv = ({ dir, args }: Cmd) => [
   "core.quotePath=false",
   "-c",
   "core.autocrlf=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
   ...args,
 ];
 
+/**
+ * What `git rev-parse --local-env-vars` lists, and one that only older gits do. Not the two that
+ * carry the user's settings: git passes those on to another repository too, and some containers
+ * have no others.
+ */
+const ELSEWHERE = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_CONFIG",
+  "GIT_DIR",
+  "GIT_GRAFT_FILE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_INTERNAL_SUPER_PREFIX",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_PREFIX",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_SHALLOW_FILE",
+  "GIT_WORK_TREE",
+]);
+
+/**
+ * The environment of every git run (#1355): the process's, less what would point git at another
+ * repository, inherited from a hook or an editor's terminal. Nor is a run traced: its lines would
+ * read as git complaining. New projects' ids are SHA-1, whatever the computer is set to: they're
+ * matched as 40 characters, and an old git ignores this where it refuses `--object-format`. Its
+ * words are English, for `complaints`; `LC_ALL` would change how it matches Bangla letters too.
+ * `more` is for this run alone.
+ */
+export function gitEnv(more: Record<string, string> = {}): Record<string, string | undefined> {
+  const ours = { GIT_DEFAULT_HASH: "sha1", LANGUAGE: "en", ...more };
+  const theirs = Object.entries(process.env).filter(([name]) => {
+    const n = name.toUpperCase(); // Windows takes a name in any case
+    return !ELSEWHERE.has(n) && !n.startsWith("GIT_TRACE") && !(n in ours);
+  });
+  return { ...Object.fromEntries(theirs), ...ours };
+}
+
+/** Whether there's a git to run, on the PATH as it is now: Bun looks on the one it was started with. */
+export const hasGit = () => Bun.which("git", { PATH: process.env.PATH ?? "" }) !== null;
+
+/** What git says went wrong in `err`. Not a warning: it gives one on every run for a settings folder it can't read. */
+export const complaints = (err: string): string[] =>
+  err.split("\n").filter((line) => line.trim() && !line.startsWith("warning: "));
+
 const result = (code: number | null, out: Buffer, err: string): Run => ({
   ok: code === 0,
+  // git's own no, to a question it could answer: it says nothing more. A failure says why, or was
+  // stopped by the system and has no code (#1355).
+  no: code === 1 && !complaints(err).length,
   out: out.toString(),
   err: err.trim(),
   bytes: out,
@@ -105,11 +166,8 @@ function once(cmd: Cmd): Run {
   const r = Bun.spawnSync(argv(cmd), {
     stdin,
     // No lock is taken just to save git time later, so ending the run leaves none.
-    ...(limit && {
-      timeout: limit.ms,
-      killSignal: "SIGKILL",
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-    }),
+    env: gitEnv(limit && { GIT_OPTIONAL_LOCKS: "0" }),
+    ...(limit && { timeout: limit.ms, killSignal: "SIGKILL" }),
   });
   const ended = !!limit && !!r.exitedDueToTimeout;
   const took = performance.now() - from;
@@ -124,7 +182,7 @@ function once(cmd: Cmd): Run {
 let said: Map<string, { top: string; kind: string; run: Run }> | undefined;
 
 /** Runs that only look, and change no answer. */
-const LOOKS = new Set(["cat-file", "diff", "show", "status"]);
+const LOOKS = new Set(["cat-file", "diff", "for-each-ref", "reflog", "show", "status"]);
 
 /**
  * The kind of answer `args` gets, by what can change it: `folder`, `head` or `index`. None for a
@@ -169,8 +227,9 @@ export function exec(cmd: Cmd): Run {
   const had = kind && said.get(key);
   if (had) return had.run;
   const run = tried(cmd);
-  if (kind) said.set(key, { top, kind, run });
-  else drop(top, cmd.args);
+  // A git that failed may answer the next time: that's nothing to keep (#1355).
+  if (kind && (run.ok || run.no)) said.set(key, { top, kind, run });
+  if (!kind) drop(top, cmd.args);
   return run;
 }
 
@@ -197,7 +256,7 @@ function tried(cmd: Cmd): Run {
 async function execAsync(cmd: Cmd): Promise<Run> {
   for (let tries = 0; ; tries++) {
     const stdin = cmd.stdin === undefined ? "ignore" : new Blob([cmd.stdin]);
-    const p = Bun.spawn(argv(cmd), { stdin, stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawn(argv(cmd), { env: gitEnv(), stdin, stdout: "pipe", stderr: "pipe" });
     const [out, err, code] = await Promise.all([
       new Response(p.stdout).arrayBuffer(),
       new Response(p.stderr).text(),

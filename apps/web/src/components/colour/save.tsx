@@ -24,7 +24,7 @@ const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5";
 export type InRow = {
   /** Where the agent's question goes: after the row, so the keyboard gets to it in the order it's seen. */
   asks: HTMLElement | null;
-  /** On the timeline, which has nothing of its own to save: there's no button until there is. */
+  /** On the timeline, which has nothing of its own to save: it says so only while there is, or there just was. */
   timeline?: boolean;
 };
 
@@ -48,10 +48,15 @@ export function SaveGrade(props: {
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
   const { hand, thread, video } = e;
+  /** On the timeline with no grade to save: a change being made is one of its own, which this says nothing of. */
+  const idle = dock?.timeline && !s.unsaved.length;
+  const busy = hand.busy && !idle;
+  // Saved from the timeline, it says so there for a minute or two, and for as long as its question is open.
+  const quiet = idle && !keeping && !(s.savedTime && now - s.savedTime < 60_000);
   /** The note, and the end of it, which goes first where the dock's row is short of room. */
   const [text, more = ""] = s.off
     ? ["The agent is working", ". You can grade once it's done."]
-    : hand.busy
+    : busy
       ? ["Saving…"]
       : s.conflicts.length
         ? [`${cap(clips(s.conflicts))} changed while yours was unsaved.`]
@@ -72,7 +77,7 @@ export function SaveGrade(props: {
   const asks = s.conflicts.length > 0 && !s.off;
   const note = text && (
     <>
-      {hand.busy && !s.off && (
+      {busy && !s.off && (
         <LoaderCircle
           className="size-3.5 shrink-0 animate-spin text-muted-foreground"
           aria-hidden
@@ -85,8 +90,8 @@ export function SaveGrade(props: {
           "text-(length:--text-secondary) text-muted-foreground",
           dock && !asks && "relative mr-1 min-w-0 shrink-[99] truncate",
           // Discard and Save say it where there's no room for more; while it's saving, this does.
-          dock && !asks && !hand.busy && "@max-2xl/dock:sr-only",
-          dock?.timeline && s.unsaved.length > 0 && !hand.busy && "@max-4xl/dock:sr-only",
+          dock && !asks && !busy && "@max-2xl/dock:sr-only",
+          dock?.timeline && s.unsaved.length > 0 && !busy && "@max-4xl/dock:sr-only",
         )}
       >
         {text}
@@ -108,8 +113,9 @@ export function SaveGrade(props: {
       </span>
     </>
   );
-  const keeps = !s.unsaved.length && !hand.busy && s.savedTime && video.canKeep;
+  const keeps = !s.unsaved.length && !busy && s.savedTime && video.canKeep;
 
+  if (quiet) return null;
   return (
     <>
       {!asks && note}
@@ -132,7 +138,7 @@ export function SaveGrade(props: {
           variant="outline"
           size="sm"
           className={small}
-          disabled={thread.running}
+          disabled={thread.running || hand.busy}
           onClick={() => setKeeping(true)}
         >
           <span>
@@ -153,7 +159,7 @@ export function SaveGrade(props: {
           Discard
         </Button>
       )}
-      {!(dock?.timeline && !s.unsaved.length && !hand.busy) && (
+      {!idle && (
         <Button
           size="sm"
           // Shut with nothing to save, it gives its room to Keep, and while it's saving to the note.

@@ -94,8 +94,20 @@ export function fakeLibrary(o: {
     library: async (project: string): Promise<Library> => {
       const clip = (await o.clip) ?? "";
       const l = of(project);
+      // A browser test sets window.manyFake to that many more clips, for a long list.
+      const more = Array.from(
+        { length: (globalThis as { manyFake?: number }).manyFake ?? 0 },
+        (_, n) =>
+          item(
+            "footage",
+            `clip ${String(n + 1).padStart(3, "0")}.mp4`,
+            6e6 + n * 1e6,
+            1,
+            (n % 12) * 30,
+          ),
+      );
       return structuredClone({
-        items: l.items.map((i) => (i.kind === "footage" ? { ...i, url: clip } : i)),
+        items: [...l.items, ...more].map((i) => (i.kind === "footage" ? { ...i, url: clip } : i)),
         finished: l.finished.map((f) => ({ ...f, url: clip })),
       });
     },
@@ -128,7 +140,7 @@ export function fakeLibrary(o: {
     changeFile: async (project: string, what: "remove" | "rename", f: LibraryFile) => {
       const l = of(project);
       const i = l.items.find((x) => x.kind === f.kind && x.name === f.name);
-      if (!i) throw new Error("That file isn't in this project's library.");
+      if (!i) throw new Error("That file isn't in this project's Files.");
       if (i.name === "interview.mov") {
         const done = what === "remove" ? "removed" : "renamed";
         throw new Error(`interview.mov can't be ${done} while Interview uses it.`);

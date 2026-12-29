@@ -66,7 +66,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
   const tab = (page: Page) => page.eval<string>(`${TAB}?.dataset.view ?? ""`);
   const side = (page: Page) =>
     page.eval<string>(
-      `document.querySelector('#side-tabs [aria-selected="true"]')?.textContent.trim() ?? ""`,
+      `document.querySelector('#side-tabs [aria-selected="true"]')?.firstChild.textContent ?? ""`,
     );
   /** What in the dock's row is cut off, past its edges or over something beside it. */
   const cramped = (page: Page) =>
@@ -253,14 +253,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
   test("a grading page, its clips and play bring up the player and leave the keyboard alone; the timeline's clips don't", async () => {
     const page = await open();
     await page.until(TAB);
-    await sideShows(page, "Review");
-    // A clip on the timeline: Review stays.
+    await sideShows(page, "Changes");
+    // A clip on the timeline: Changes stays.
     const clip = (n: number) =>
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]')[${n}]`;
     await page.until(clip(1));
     await page.eval(`${clip(1)}.click()`);
     await page.until(`${clip(1)}.getAttribute("aria-pressed") === "true"`);
-    expect(await side(page)).toBe("Review");
+    expect(await side(page)).toBe("Changes");
     // A grading tab: Video, with the keyboard still on the grading tab.
     const wheels = `document.querySelector('#dock [data-view="wheels"]')`;
     await page.eval(`${wheels}.focus(); ${wheels}.click()`);
@@ -271,7 +271,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     expect(await page.eval<string>(`${clip(1)}.getAttribute("aria-label")`)).toStartWith("Clip 2,");
     expect(await page.eval<string>(`${clip(1)}.getAttribute("aria-current")`)).toBe("true");
     // A clip there: the side panel opens on Video even from hidden.
-    await sideShows(page, "Review");
+    await sideShows(page, "Changes");
     await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
     await page.until(`!document.querySelector("#review-panel").offsetWidth`);
     await page.eval(`${clip(2)}.focus(); ${clip(2)}.click()`);
@@ -286,14 +286,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     expect(await page.eval<boolean>(`${clip(2)}.classList.contains("cursor-grab")`)).toBe(false);
   }, 60_000);
 
-  test("play works with the Video tab closed: it opens and plays from where the playhead was", async () => {
+  test("play works from another tab: Video shows and plays from where the playhead was", async () => {
     const page = await open();
     await page.until(`document.querySelector("#review-panel video")?.readyState >= 1`);
     await page.eval(
       `window.plays = []; HTMLMediaElement.prototype.play = function () { window.plays.push(this.currentTime); return Promise.resolve(); }; 0`,
     );
-    await page.eval(`document.querySelector('#side-tabs [aria-label="Close Video"]').click()`);
-    await page.until(`!document.querySelector("video")`);
+    await sideShows(page, "Changes");
+    await page.until(`!document.querySelector("video").offsetWidth`);
     // A second in: the fake's render is two seconds of the 96 s timeline.
     const at = await page.eval<{ x: number; y: number }>(
       `(() => { const r = document.querySelector("#dock [data-ruler]").getBoundingClientRect(); return { x: r.left + r.width / 96, y: r.top + 5 }; })()`,
@@ -472,12 +472,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
 
   test("a change's before and after wipe with the handle, and with the arrow keys", async () => {
     const page = await open({ dock: false });
-    await sideShows(page, "Review");
-    // A row of What changed opens to its wipe (#666).
+    await sideShows(page, "Changes");
+    // The first row of What changed is open to its wipe from the start (#666).
     const row = (n: number) =>
       `document.querySelectorAll('#review-panel [aria-label="What changed"] > li')[${n}]`;
-    await page.until(row(0));
-    await page.eval(`${row(0)}.querySelector("button").click()`);
     const handle = `${row(0)}.querySelector('[role="slider"]')`;
     await page.until(handle);
     await page.eval(`${handle}.scrollIntoView({ block: "center" })`);

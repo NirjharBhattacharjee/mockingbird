@@ -81,4 +81,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a sheet's pictures (integ
       }
     }
   }, 60_000);
+
+  test("a photo has its own colours, whichever way its file keeps them", async () => {
+    const orange = [0xc0, 0x40, 0x30];
+    for (const name of ["photo.jpg", "photo.png"]) {
+      const photo = join(dir, name);
+      ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=0xC04030:s=640x360",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "1",
+        photo,
+      );
+      const [file = ""] = await sheets([await row(photo)]);
+      const [w = 0, h = 0] = (await probe(file)).size.split("x").map(Number);
+      // The middle of the first of its two pictures.
+      const at = ["-vf", `crop=8:8:${w >> 2}:${h >> 1},scale=1:1:flags=area`];
+      const drawn = ffmpeg("-i", file, ...at, "-f", "rawvideo", "-pix_fmt", "rgb24", "-");
+      rmSync(dirname(file), { recursive: true, force: true });
+      for (const [k, v] of orange.entries())
+        expect(Math.abs((drawn[k] as number) - v)).toBeLessThanOrEqual(4);
+    }
+  }, 60_000);
 });

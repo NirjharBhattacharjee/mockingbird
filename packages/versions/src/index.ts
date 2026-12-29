@@ -27,7 +27,7 @@ export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { namedIn, plays } from "./plays.ts";
 export { readyToKeep } from "./ready.ts";
-export { removeDir } from "./remove.ts";
+export { removeAll, removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
 export { type Stay, stays } from "./stays.ts";
 export {
@@ -53,4 +53,5 @@ export {
   threadDir,
   threads,
 } from "./threads.ts";
+export { tidy, tidyDue } from "./tidy.ts";
 export { Told } from "./told.ts";

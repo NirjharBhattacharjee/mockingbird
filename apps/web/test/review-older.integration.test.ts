@@ -2,7 +2,16 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, removeDir, versionsIn } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  removeDir,
+  sideShows,
+  startChanges,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Review past its first page of versions, and a thread whose files are gone
@@ -35,9 +44,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         await page.click("New project");
         await page.type('[role="dialog"] input', "Older film");
         await page.click("Create", '[role="dialog"] button');
-        await page.until(
-          `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
-        );
+        await startChanges(page);
 
         // More versions than a page holds.
         const threads = join(root, "home", "threads");
@@ -53,14 +60,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         const all = versions(dir, 1000).length;
         const items = `${versionsIn("document.querySelector('#review-panel')")}`;
         await page.eval("window.old = true; location.reload()");
+        await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+        await startChanges(page);
         await page.until(`!window.old && ${items} > 0`);
         await page.click("History", "#review-panel button");
         await page.until(`${allText("document.body")}.includes("The newest 30 of")`);
         expect(await body()).toContain(`The newest 30 of ${all} versions.`);
         expect(await page.eval<number>(items)).toBe(30);
-        await page.click("Show older", "#review-panel button");
+        await sideShows(page, "Changes");
+        const older = `[...document.querySelectorAll("#review-panel button")].find((b) => b.innerText === "Show older")`;
+        await page.eval(`${older}.focus(), ${older}.click()`);
         await page.until(`${items} === ${all}`);
         expect(await body()).not.toContain("The newest");
+        // Show older has gone, and the keyboard is on the first of the rows it brought.
+        await page.until(`!${older}`);
+        expect(
+          await page.eval<number>(
+            `[...document.querySelectorAll('#review-panel [aria-label="History"] > li')].findIndex((li) => li.contains(document.activeElement))`,
+          ),
+        ).toBe(30);
 
         // A page that only lengthens the one fold keeps paging until there are 10 rows (#686):
         // 70 saves of one title fill two pages, and the 20 titles before them make the rows.
@@ -69,6 +87,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
           saveVersion(dir, "Same title");
         }
         await page.eval("window.old = true; location.reload()");
+        await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+        await startChanges(page);
         await page.until(`!window.old && ${items} > 0`);
         await page.click("History", "#review-panel button");
         await page.until(`${items} >= 90`, 20_000);

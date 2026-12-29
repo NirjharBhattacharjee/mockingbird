@@ -34,10 +34,65 @@ target, so the balance between speech and sounds doesn't change with it. With
 through the same step, at −14 LUFS.
 It never overwrites a file.
 
-Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
-100 clips (`CLIPS_PER_PASS`), unless transitions join more than that in a row. More are cut and joined in batches of up to
-100, encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
-demuxer, and then given the overlays, sound and loudness in one last pass.
+**How much one pass takes (#1356).** Each clip in a pass is an input with a decoder and
+frames of its own, so a pass is held to `jobMemory()` (`src/memory.ts`): a third of the
+computer's memory, 4 GB at most. `room` (`render/room.ts`) works out what a pass
+takes, from the width times height of each picture:
+
+| What | Memory |
+|---|---|
+| Any pass | 200 MB, and 90 bytes a pixel of the finished picture, and 12 more for each core up to 16 |
+| HDR in it | 64 bytes a pixel of the biggest HDR source |
+| Each clip and insert | 28 bytes a pixel of its source, 44 in RGB, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; twice that for a clip that comes in with a transition, and 8 more for one that `moves`. A photo is read once: 3.3 bytes for each it decodes to, as its file is held too, so 5 a pixel for most JPEGs, 10 in RGB, 13 see-through, and twice that in 16-bit |
+| A clip's effects, an insert, an adjustment layer | 48 bytes a pixel of what it's drawn on (an insert's box), and 28 for each mask; nothing for `vignette`, `sharpen`, `crop`, `freeze`, `stabilize`, `blur` without one |
+| A `grade` | 12 bytes a pixel, and for its finishing `sharpen` 24, `vignette` 36, `halation` 52, `diffusion` 64, `bloom` 84, `grain` 88 |
+| `reverse` | 1.6 bytes a pixel for each frame it plays; twice that with a mask or on a layer |
+| `interpolate` | 300 bytes a pixel, however long the clip |
+
+Every filter keeps pictures of its own until the pass ends, so a grade's finishing adds up clip by
+clip. On 16 GB a 1080p pass takes 63 clips, 23 graded by `color_grade`, which lets the edges down
+with a vignette, and 8 with grain and halation too; a 4K HDR one takes 7, 3 and 1. The sum is on
+the high side of what was measured on an M3 with 8 cores, by up to 1.5 times:
+
+| 1080p | MB | 4K | MB |
+|---|---|---|---|
+| 4 clips | 649 | 8-bit, 1 clip | 1,639 |
+| 16 clips | 1,160 | 8-bit, 6 clips | 2,772 |
+| 16 clips, 15 faded in | 1,766 | 8-bit, 4 clips graded | 3,969 |
+| 16 clips graded | 2,414 | HDR, 1 clip | 2,222 |
+| 6 s backwards | 1,016 | HDR, 8 clips | 3,899 |
+| 4 clips and 3 inserts | 1,630 | HDR, 3 clips graded | 3,865 |
+| 4 clips and 3 graphics in ProRes 4444 | 1,437 | HDR, 2 clips, 5 effects each | 3,051 |
+| 4 clips and 20 stickers in small boxes | 665 | HDR, 1 clip with grain, halation and a vignette | 3,517 |
+| 4 clips and a photo of 12 megapixels | 710 | HDR, 14 clips, before | 5,036 |
+| 8 clips with grain, halation and a vignette | 3,540 | the same, in parts | 3,720 |
+| 4 clips with all six finishings | 3,520 | | |
+
+A draft, clips of a second, JPEGs and footage that's quick to decode can take half of the sum.
+A photo laid over the video is read and brought to size once, then repeated in the graph (`loop`).
+Read again for each frame, as ffmpeg's `-loop 1` does, that one took 1,621 MB and 6.2 s where it
+takes 710 MB and 1.8 s now, and four in a row passed 3,600 MB where they take 970, with the same
+frames (#1376). A photo to measure with needs a camera's grain: one drawn flat takes far less.
+Decoded in software, as where there's no hardware decoder, 4 clips of 4K HEVC took 2,559 MB and
+3 of HDR 2,675.
+
+A clip with `reverse` or `interpolate` can't be drawn in parts, so it may take a third of the
+computer's memory, past 4 GB too. One that takes more is refused before anything is drawn, with
+the longest that works (`checkHeld`). On 16 GB with 8 cores, `reverse` has room for about 50 s at
+1080p and 8 at 4K, and `interpolate` for 4K; on 8 GB, for 22 s, 1 to 2 s, and not for 4K. A longer
+one split into clips in the opposite order plays the same, a part at a time.
+
+An ffmpeg the system kills says the memory ran out, and a copy that ran out isn't tried again as a
+full pass, which takes more. A segment that's full ends after its last clip that marks an end:
+ending it at the last that fits, a clip taken out of 4K HDR footage drew 47 of 50 segments again,
+and now 3 of 54.
+
+It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
+takes more is drawn in segments, as a project is, though only a project's are kept, and only
+cuts from a source that can be copied still are. Where segments can't be used, and in an edit
+of more than 100 clips that isn't a project, the clips are cut and joined in batches, encoded
+near-lossless (x264 CRF 10, PCM sound), joined with the concat demuxer, and then given the
+overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
 Where one ends at a J or L cut, the sound is joined apart from the picture,
 so it keeps its lead (#740).
@@ -237,8 +292,8 @@ What was measured, and what happens when something goes wrong:
   open. Joined in batches first (#901), 300 took 1,701 MB, and 500 took
   1,817 MB with an adjustment layer and 1,855 MB with a logo, but 106.8 s against
   58.4 s, and any change under the layer draws all of it again. More than 100
-  clips all joined by transitions can't be parted: they go in one ffmpeg, and
-  the edit is refused only if that runs out of memory, threads or open files.
+  clips all joined by transitions, or fewer that are too much for the memory, can't be parted: they
+  go in one ffmpeg, and the edit is refused only if that runs out of memory, threads or open files.
   About 450 clips did.
 - Text is keyed by its words, not its pixels, because Chrome's edges vary a
   little.

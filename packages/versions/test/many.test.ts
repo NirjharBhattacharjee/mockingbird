@@ -55,7 +55,7 @@ test("read together, each version's changes are what reading it alone says (#584
   expect(alone[0]).toEqual([]); // the empty version
 });
 
-test("pairs it can't read together are read one at a time, and an unreadable one says nothing", () => {
+test("pairs it can't read together are read one at a time, and an unreadable one isn't said to have no changes", () => {
   const dir = history();
   const [, newest = "", older = ""] = versions(dir).map((v) => v.id);
   const asked: [string, string][] = [
@@ -68,7 +68,7 @@ test("pairs it can't read together are read one at a time, and an unreadable one
     expect(changesMany(dir, asked)).toEqual([
       changes(dir, "root", newest),
       changes(dir, older, newest),
-      [],
+      undefined,
     ]);
   } finally {
     quiet.mockRestore();

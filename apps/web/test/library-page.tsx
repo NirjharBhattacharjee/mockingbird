@@ -20,6 +20,11 @@ const item = (name: string): LibraryItem => ({
 let items = [item("talk.mp4")];
 const heard = new Set<(m: ServerMessage) => void>();
 const asked = { library: 0, upload: 0, changes: 0 };
+/** How long the list takes to come, so that one asked for after it can overtake it. */
+let slow = 0;
+const tell = () => {
+  for (const on of heard) on({ type: "library", project: "p" });
+};
 const t = {
   subscribe: (on: (m: ServerMessage) => void) => {
     heard.add(on);
@@ -27,19 +32,26 @@ const t = {
   },
   library: async (): Promise<Library> => {
     asked.library++;
-    return { items: structuredClone(items), finished: [] };
+    const now = structuredClone(items);
+    if (slow) await new Promise((r) => setTimeout(r, slow));
+    return { items: now, finished: [] };
   },
   upload: async () => {
     asked.upload++;
     return "/tmp/x";
   },
   addFiles: async () => [],
-  changeFile: async (_: string, __: string, f: LibraryFile) => {
+  changeFile: async (_: string, what: string, f: LibraryFile) => {
     asked.changes++;
     // The server looks at the disk: a file that's gone isn't in the library.
     if (!items.some((i) => i.name === f.name)) {
-      throw new Error("That file isn't in this project's library.");
+      throw new Error("That file isn't in this project's Files.");
     }
+    // Any rename here is to the name it has, which changes nothing and tells nobody.
+    if (what !== "remove") return;
+    items = items.filter((i) => i.name !== f.name);
+    // The page hears of it just after its reply, with the list it then asks for on its way.
+    setTimeout(tell, 5);
   },
 } as unknown as Transport;
 
@@ -51,8 +63,16 @@ createRoot(document.body.appendChild(document.createElement("div"))).render(
 );
 Object.assign(window, {
   asked,
+  slowly: (ms: number) => {
+    slow = ms;
+  },
   /** The file goes from the disk, and nobody tells the page. */
   vanish: () => {
     items = [];
+  },
+  /** The library holds these now, and the page is told, as when another window changes it. */
+  hold: (names: string[]) => {
+    items = names.map(item);
+    tell();
   },
 });

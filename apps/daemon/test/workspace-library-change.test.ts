@@ -431,7 +431,7 @@ test("a file that goes while older versions are searched is said as not there, w
       expect([what, res.status, res.json.error]).toEqual([
         what,
         404,
-        "That file isn't in this project's library.",
+        "That file isn't in this project's Files.",
       ]);
       await add([make("logo.png")]); // back for the next try
     }

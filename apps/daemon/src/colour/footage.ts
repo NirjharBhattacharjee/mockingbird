@@ -31,7 +31,7 @@ export const drawn = (effects: Effect[], dir: string) =>
     .map((e) => (typeof e.file === "string" ? { ...e, file: resolve(dir, e.file) } : e));
 /** What a film grade keeps of a clip's own, the camera's part and the finishing, and its mark. */
 const KEPT = new Set<string>([
-  ...["name", "fitted", "input", "exposure", "temperature", "tint"],
+  ...["name", "fitted", "input", "exposure", "temperature", "tint", "rolloff"],
   ...FINISH_KEYS,
 ]);
 /** The clip's `grade`, whole, or the default when it has none. */
@@ -46,7 +46,7 @@ export const ungraded = (effects: Effect[]) =>
     .filter((e) => !isWindow(e))
     .map((e) => (colours(e) && filmOf(gradeOf([e])) ? effect(correction(gradeOf([e]))) : e));
 /** Whether somebody made a look here, or changed the one a fit made. */
-const byHand = (effects: Effect[]) =>
+export const byHand = (effects: Effect[]) =>
   effects.some(
     (e) =>
       colours(e) &&
@@ -59,12 +59,16 @@ const RETIMES = ["reverse", "freeze"];
 export type Item = { id: string; path: string; effects?: Effect[]; moves?: unknown[] };
 export type Found = { shots: Shot[]; items: Map<string, Item>; left: Record<string, string> };
 
-/** The project's footage: its clips, and the inserts that are pictures of the same world. */
+/**
+ * The project's footage: its clips, and the inserts that are pictures of the same world. Each is
+ * framed `side` pixels on its long side: enough to read, and too few for a still to look at.
+ */
 export async function footageIn(
   project: Project,
   dir: string,
   named?: string[],
   follow = false,
+  side = 640,
 ): Promise<Found> {
   const out: Found = { shots: [], items: new Map(), left: {} };
   const first = project.clips[0];
@@ -93,7 +97,7 @@ export async function footageIn(
       : effects.some((e) => e.name === "chromakey")
         ? "it's keyed over the cut, and a grade would fill the hole back in"
         : !named && byHand(effects)
-          ? "it has a grade of its own; name it in `clips` to replace it"
+          ? "it has a grade of its own; to replace it, name it in `clips`, in a call without `places`"
           : undefined;
     if (why) {
       out.left[id] = why;
@@ -106,9 +110,9 @@ export async function footageIn(
       loose: c.moves?.length ? "camera moves" : retimed && `a \`${retimed.name}\` effect`,
     });
   };
-  /** The part of a picture shown in a `w`x`h` hole, small. */
+  /** The part of a picture shown in a `w`x`h` hole, `side` on its long side. */
   const shown = (w: number, h: number, at?: Partial<ReturnType<typeof framing>>) => {
-    const k = 640 / Math.max(w, h);
+    const k = side / Math.max(w, h);
     const small = `${even(w * k)}x${even(h * k)}`;
     return { filter: frame({ from: 0, to: 1, ...at }, small).slice(1), size: small };
   };

@@ -21,18 +21,22 @@ comments beside its code.
 - **Versions.** Every save is a version: the user sees before and after as
   stills, can go back to any one, and can keep a thread's as the video's
   current one.
-- **The preview.** The thread's video, where a caption, text or b-roll can be
+- **The side panel.** Four tabs beside the conversation, always there: Video,
+  Files, Side chat and Changes.
+- **The preview.** In Video: the thread's video, where a caption, text or b-roll can be
   selected in the picture and changed there.
 - **The bottom pane.** One row of tabs under the conversation: the timeline,
   then a page for each part of a grade. Every tab has the clips in the same
   place, and opening a grading page brings the preview up beside it.
 - **The timeline.** The clips, texts, overlays, sound and captions, each on its
-  row: add from the library, trim, split, reorder, delete.
-- **The library.** Each project's footage, pictures, music, fonts and finished
-  videos.
+  row: add from Files, trim, split, reorder, delete.
+- **Files.** Each project's footage, pictures, music, fonts and finished
+  videos, as a tree. The open project's is the Files tab. Any other project's
+  opens from the list, over the page.
 - **Agents.** The agent CLIs on this computer, and what they used.
 - **Side chats.** More conversations in a project, each with its own copy of
-  the edit, answering while the open thread's agent works.
+  the edit, answering while the open thread's agent works. All of them are in
+  the Side chat tab, one at a time, picked from the menu its name opens.
 - **The grading pages.** The open clip's grade by hand, with a match to a
   reference ([COLOUR.md §11](./COLOUR.md#11-the-colour-tab)).
 
@@ -43,7 +47,7 @@ and carry the same weight.
 
 1. **No git words in the UI.** No commit, branch, merge, SHA or worktree in
    anything a user reads. The words are version, thread, go back, keep, so
-   Review isn't called Diff.
+   the tab with what an edit changed is Changes, not Diff.
 2. **Pictures before words.** A change is shown as stills first. The
    sentence describing it comes second.
 3. **One UI.** The workspace is a web app the engine serves. The desktop app
@@ -101,8 +105,8 @@ In `apps/web/src/lib`, read these first:
 |---|---|
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
 | A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
-| Versions | a git repository inside the project folder |
-| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames`, and the pictures `scopes` and `color_grade` make for it to look at, are in its hidden `.stills/`, where it can open them without asking the user: in no version, and all but the newest 10 calls' go once an hour old, unless the edit uses them (#969) |
+| Versions | a git repository inside the project folder. What only a deleted thread's versions held is cleared once it's an hour old, with anything else no version names any more: when a thread is deleted, or at the next start. Thousands of files of versions are packed into one then too. git's own tidying is off, since it can forget a thread whose folder is away (#1362) |
+| Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each. Stills an agent takes with `frames`, and the pictures `scopes` and `color_grade` make for it to look at, are in its hidden `.stills/`, where it can open them without asking the user: in no version, and all but the newest 10 calls' go once an hour old, unless the edit uses them (#969). Settling a thread, or archiving its project, clears its previews and every still the edit doesn't use; a full render stays (#1362) |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
@@ -153,7 +157,18 @@ answering (#1077).
 - The page never applies a change before the server says yes, and it can't
   approve a look. The button for the full video is the user's yes to it.
 - There's no dock (the bottom pane) below 1024 px. There the timeline is under
-  the player, and Colour is a tab in the side panel.
+  the player, and Colour is a fifth tab in the side panel. In a window that's
+  widened with Colour picked, Video shows.
+- In code and in saved settings the Files tab is `library` and Changes is
+  `review`, the names they had. `surfaces.ts` reads every shape the settings
+  have had, and `layout.tabs` is only read, so a window with an older page
+  still finds its own.
+- The player is in the Video tab, so that tab is always on the page. The others
+  are put on it when they're first picked, then stay, hidden. Colour doesn't:
+  hidden, it would still drive the player's picture.
+- The video pauses when it goes out of sight: another tab picked, the side panel
+  shut, or the conversation shown in a narrow window. Play in the dock brings
+  the Video tab back. A sound playing in Files pauses the same way.
 - A restarted engine has a new token, so an old page must be opened again from
   the printed link.
 

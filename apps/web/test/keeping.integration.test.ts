@@ -18,6 +18,7 @@ import {
   launch,
   type Page,
   removeDir,
+  startChanges,
   versionsIn,
 } from "./browser.ts";
 
@@ -113,6 +114,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       page.allowError(/^404 from .*\/still\?/); // the footage isn't really a video
       await page.until(`document.documentElement.dataset.ready === "true"`);
       await page.click("Tabs", "header button");
+      await startChanges(page);
       await page.until(`${versionsIn(PANEL)} > 0`);
       return page;
     };
@@ -130,14 +132,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     };
     const settle = (page: Page, title: string) => more(page, title, "Settle");
 
-    test("an edit that can't be kept says why in Review, with no way to keep it", async () => {
+    test("an edit that can't be kept says why in Changes, with no way to keep it", async () => {
       const { s, ids, dirs, home } = await setup(1);
       await edited(dirs[0] ?? "", "Hello");
       const main = join(realpathSync.native(join(home, "Film")), "videos", "Film");
       renameSync(main, join(home, "away"));
       symlinkSync(join(home, "away"), main, "junction");
       const page = await opened(s, ids[0] ?? "");
-      await page.click("Review", '#review-panel [role="tab"]');
+      await page.click("Changes", '#review-panel [role="tab"]');
       await page.until(`${PANEL}.innerText.includes("can't be kept")`);
       const said = await page.eval<string>(`${PANEL}.innerText`);
       expect(said).toContain('the folder "videos/Film" in the project is a link to another folder');
@@ -182,7 +184,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await listed(page)).toEqual(["Added to mockingbird | Latest | In the video"]);
       await edited(dirs[0] ?? "", "Hello");
       await page.eval("window.old = true; location.reload()");
-      await page.until(`!window.old && ${PANEL} && ${versionsIn(PANEL)} === 2`);
+      await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+      await startChanges(page);
+      await page.until(`${versionsIn(PANEL)} === 2`);
       expect(await listed(page)).toEqual([
         'Text "Hello" added at 0:00.0 | Latest',
         "Added to mockingbird | In the video",

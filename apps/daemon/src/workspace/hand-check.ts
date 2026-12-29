@@ -36,7 +36,7 @@ const NOT_SHOWN = "A word in the captions can't have { } < > or * in it, so noth
 const SIZE =
   "A text can be from a quarter to four times the size of the captions, so nothing was changed.";
 const NO_FONT =
-  "That font isn't one the video can use, so nothing was changed. Pick one from the list, or bring it into the library.";
+  "That font isn't one the video can use, so nothing was changed. Pick one from the list, or add it to Files.";
 
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const seconds = (v: unknown) => number(v) && (v as number) >= 0;

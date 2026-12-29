@@ -15,7 +15,7 @@ import { onTimeline } from "./library";
 import { stillThere } from "./pick";
 import { useChange } from "./use-change";
 import type { VideoState } from "./use-video";
-import { type Choice, shownOf, timelineOf } from "./video";
+import { type Choice, emptied, shownOf, timelineOf } from "./video";
 
 /**
  * What the player, the timeline and the versions share: where the player
@@ -34,8 +34,8 @@ export type Editor = {
   tl?: Timeline;
   hand: Hand;
   seek: (seconds: number) => void;
-  /** Plays, or pauses what's playing. With the Video tab shut, it plays once that opens. */
-  play: () => void;
+  /** Plays, or pauses what's playing. Missing with nothing to play. */
+  play?: () => void;
   played: (seconds: number) => void;
   seeked: (v: HTMLVideoElement) => void;
   /** A render is ready to play; `same` when it's of the video the last one was of. */
@@ -91,13 +91,10 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     if (player.current) player.current.currentTime = seconds;
     setTime(seconds);
   };
-  /** Play was pressed with no player on the page. */
-  const wanted = useRef(false);
   const play = () => {
     const v = player.current;
-    if (!v) wanted.current = !!shown && !wanted.current;
-    else if (v.paused) v.play().catch(() => {});
-    else v.pause();
+    if (v?.paused) v.play().catch(() => {});
+    else v?.pause();
   };
   const played = (seconds: number) => {
     sent.current = undefined;
@@ -130,8 +127,6 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     const to = sent.current ?? (again ? time : undefined);
     if (to === undefined) played(player.current?.currentTime ?? 0);
     else seek(to);
-    if (wanted.current) player.current?.play().catch(() => {});
-    wanted.current = false;
   };
   const tl = timelineOf(video, shown, chosen);
   // The library adds footage to the video showing here.
@@ -200,7 +195,7 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
           tl,
           hand,
           seek,
-          play,
+          play: shown && !emptied(shown, tl) ? play : undefined,
           played,
           seeked,
           loaded,

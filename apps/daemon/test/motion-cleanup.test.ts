@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cancellable } from "@mockingbird/motion/children";
 import { removeDir } from "@mockingbird/versions";
+import { jobMemory } from "../src/memory.ts";
 import { sandboxed } from "../src/motion/run.ts";
 
 // What a cancelled draw leaves behind (#940).
@@ -43,6 +44,24 @@ test.skipIf(process.platform === "win32")(
     }
   },
 );
+
+test("whatever is drawn, the runner is told how much memory it may take (#1357)", async () => {
+  const real = Bun.spawn;
+  let given = "";
+  const runner = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], options: object) => {
+    if (!cmd.some((part) => part.endsWith("runner.ts"))) return real(cmd, options);
+    given = cmd.at(-1) as string;
+    return real([process.execPath, "-e", ""], options);
+  }) as typeof Bun.spawn);
+  try {
+    await sandboxed({ script: "a.html" }, "the page");
+    expect(JSON.parse(given)).toEqual({ script: "a.html", memory: jobMemory() });
+  } finally {
+    runner.mockRestore();
+  }
+  expect(jobMemory(8 * 1024 ** 3)).toBe((8 * 1024 ** 3) / 3);
+  expect(jobMemory(64 * 1024 ** 3)).toBe(4 * 1024 ** 3);
+});
 
 test("a draw's clean-up tries its folder again", async () => {
   const real = Bun.spawn;
