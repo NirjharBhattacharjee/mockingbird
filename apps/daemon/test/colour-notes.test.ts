@@ -138,9 +138,11 @@ describe("color_notes", () => {
       [{ said: " \n " }, "1 to 160 characters"],
       [{ said: "x".repeat(161) }, "got 161"],
       [{ said: 5 }, "1 to 160 characters"],
-      ...["a\u0007b", "a\u202Eb", "a\u200Bb", "a\u200F", "half \ud83d", `a${hidden("b")}`].map(
-        (said) => [{ said }, "characters in it that don't show"] as const,
-      ),
+      ...[
+        ...["a\u0007b", "a\u202Eb", "a\u200Bb", "a\u200F", "half \ud83d", `a${hidden("b")}`],
+        // Blank, or like another note to look at: a joiner is only for what's written with one.
+        ...["\u200D", "\u2800", "a \uFFFC", "pink\u200D", "pink\uFE0F", "নীল\u200D\u200D"],
+      ].map((said) => [{ said }, "characters in it that don't show"] as const),
       [{ remove: 9 }, "no colour note 9"],
       [{ said: "x", clip: "c7", project: file }, "it has c1"],
       [{ said: "x", clip: "c1", project: join(home, "none.json") }, "No project at"],
@@ -148,7 +150,15 @@ describe("color_notes", () => {
       await expect(notes(args)).rejects.toThrow(new RegExp(why, "i"));
     expect(existsSync(db())).toBe(false);
     // Letters are counted, not bytes, and one that joins Bangla letters is one of them.
-    const kept = [`${"ক".repeat(158)}\u200D😀`, "نیم\u200Cفاصله ❤️\u200D🔥 1️⃣ 🇧🇩"];
+    const kept = [
+      ...[
+        `${"ক".repeat(158)}\u200D😀`,
+        "র\u200D্যাক নীল",
+        "نیم\u200Cفاصله ۲۰\u200Cام",
+        "क्\u200Dष नीला",
+      ],
+      ...["❤️\u200D🔥 👩\u200D👩\u200D👧 👍🏽 1️⃣ 🇧🇩 ☀\uFE0E", "Café, Zoë: 5° “warm” — 日本語"],
+    ];
     for (const said of kept) await notes({ said });
     expect(rows().map((n) => n.said)).toEqual(kept);
   });

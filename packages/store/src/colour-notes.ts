@@ -27,12 +27,14 @@ export const COLOUR_NOTES = `CREATE TABLE IF NOT EXISTS colour_note (
   created_at  INTEGER NOT NULL
 )`;
 
+/** Words as they're compared. The joiners Bangla, Persian and emoji are written with show nothing of their own. */
 const plain = (said: string) =>
   said
+    .replace(/\u200C|\u200D|\uFE0E|\uFE0F/g, "")
     .normalize("NFC")
     .toLowerCase()
     .replace(/\s+/g, " ")
-    .replace(/[ .!?…।]+$/, "")
+    .replace(/[\s…\p{Sentence_Terminal}]+$/u, "")
     .trim();
 
 /** Whether two notes are one, but for case, spacing and a full stop at the end: the same fact, or the same words of the same video's grade. */

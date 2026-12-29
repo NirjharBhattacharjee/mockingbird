@@ -48,8 +48,15 @@ test("a full stop at the end doesn't make a second note, and another word does",
   const ids = ["cream walls", "Cream walls.", "cream walls !", "cream walls…", "cream walls?!"];
   expect(ids.map((said) => store.keepColourNote(fact(said))?.id)).toEqual([1, 1, 1, 1, 1]);
   expect(store.keepColourNote(fact("ঘরটা নীল"))?.id).toBe(2);
+  // Nor in another script, nor a joiner that changes nothing to see.
   expect(store.keepColourNote(fact("ঘরটা নীল।"))?.id).toBe(2);
+  expect(store.keepColourNote(fact("ঘরটা নীল\u200D"))?.id).toBe(2);
   expect(store.keepColourNote(fact("cream walls, not white"))?.id).toBe(3);
+  expect(
+    ["دیوار سفید", "دیوار سفید۔", "壁は白", "壁は白。"].map(
+      (s) => store.keepColourNote(fact(s))?.id,
+    ),
+  ).toEqual([4, 4, 5, 5]);
   store.close();
 });
 
