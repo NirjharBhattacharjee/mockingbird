@@ -63,9 +63,8 @@ a white shirt can have a tint of its own.
 - Not a caption, a logo or a QR code drawn on the video: no light fell on it.
 - Name the same thing in the shot next to it, under the same `name`: the
   reply says how far apart the two are.
-- Nothing white or grey (a third of the stills we tried)? Use a neighbour in
-  the same place, or a pale thing whose colour you know, with its hex. A brand's
-  colour, which must stay exact, is a thing too.
+- Nothing white or grey? Use a neighbour in the same place, or a pale thing
+  whose colour you know, with its hex. A brand's colour is a thing too.
 
 ### Step 4: measure
 
@@ -77,10 +76,11 @@ a white shirt can have a tint of its own.
 ] }
 ```
 
-`color_read` takes 16 things a call, so do every place at once. `x` and `y`
-are where the thing is in that clip's still, 0 to 1 across and down. The
-square it measures is small: **look at the crops**, and send again a point
-that missed or came back with a doubt.
+`color_read` takes 16 things a call, so measure several places at once. `x` and
+`y` are where the thing is in that clip's still, 0 to 1 across and down. The
+square it measures is small: **look at the crops**, and send again a point that
+missed or came back with a doubt. Go by its `camera` reading: that's the whole
+fault, and no grade changes it. `now` is how it looks since.
 
 **Is it the camera or the light?** What a camera did is on everything, so your
 things say, and the reply groups those that read alike: `wall, floor, table leg
@@ -112,8 +112,9 @@ it: a night, a dark wall, a deep sky, snow, fog, a screen, a light in the
 picture (the sun, sun on water, a window, a lamp). If something does, send
 nothing. If nothing does, the camera did it, by about that number.
 
-**How much of it to send.** All of a green, a magenta or a shot too dark. Three
-quarters of an orange, a blue or a shot too bright: blind, judges put that over
+**How much of it to send.** A number in a reply, or in a doubt, is the whole
+fault. For a green, a magenta or a shot too dark, send all of it. For an orange,
+a blue or a shot too bright, send three quarters: blind, judges put that over
 all of it 36 times in 44, as all of it can look cold, yellow or dull. Beside a
 right shot of the same place, send all of the difference, or the cut jumps.
 
@@ -133,9 +134,9 @@ One call for all the places, saved as one edit:
 - **Every clip goes in a place, the right ones too**, with nothing else said.
   One left out stays as it came and stands out beside the rest.
 - `cast` takes out what you send and no more, fading toward white as the
-  camera's did, and a new one replaces the last. Measured again, the quarter you
-  left still reads, and so does the film's own warmth, 0.1 of orange in
-  `natural` and 0.3 in `warm`. Neither is a miss.
+  camera's did. A new one replaces the last, so send the whole amount, never
+  what's left. Check by `now`, where the quarter you left still reads, and so
+  does the film's own warmth, 0.1 of orange in `natural` and 0.3 in `warm`.
 - Open the `sheets`, and read `doubts` and `apart`, the clips that read
   unlike the first of their place. If one is still plainly tinted, or darker
   than its neighbours, send its place again.
@@ -149,9 +150,8 @@ paths of the strip and the stills in cut order, and the mood. Ask which shots
 have a wrong colour or brightness, or stand out from the one beside them. Don't
 say what you changed. Settle what it finds as in step 4.
 
-With no second agent in your client, measure a thing in each place that you
-haven't used yet, read the strip from the last shot to the first, and tell
-the user nobody else has checked it.
+With no second agent in your client, measure a new thing in each place, read
+the strip from last to first, and tell the user nobody else has checked it.
 
 **Ask the user** at most two questions a video, only for a fact no frame can
 settle: "is that wall white or cream?" Flag the rest in your report to them.
@@ -165,7 +165,7 @@ Each goes in a place or beside `clips`, but `white` only beside `clips`.
 | A cast you've measured | `cast: {blue: 0.7}`, `orange` or `blue` to 3 stops, `green` or `magenta` to 1.5 | takes out exactly that, at any `strength`. A new one replaces the last; `{}` says the camera had it right |
 | A shot made too dark or too bright | `exposure`: 1 is a stop up, -1 a stop down, 0 clears it | the grade builds on it. Left alone it lifts a dark picture by a third or less, since it could be night |
 | Light that really is coloured | `light: "keep"` | leaves it as the camera saw it |
-| One white or grey spot you're sure of | `white: {x, y}`, a point in the sheet's picture | reads the light off it and takes all of it out |
+| One white or grey spot you're sure of | `white: {x, y}`, a point in the sheet's picture | reads the light off it and takes all of it out, orange and blue too: `cast` can leave the quarter that looks best |
 | A cast, and no reading to give | `light: "white"` | takes out most of what the engine reads. Not with a blue sky in view: it takes much of the blue |
 | People in shade in front of something bright | `relight: 1` to `1.5` | a soft window of light that follows their faces. Not for dark skin in good light: that's right as it is. None on a clip with camera moves, `reverse` or `freeze` |
 | Right, but too much, or a night that came out as day | `strength: 0.5` to `0.8`; for the night, `film: "moody"` too | goes back toward the camera's picture |
@@ -189,8 +189,8 @@ side by side and saves nothing, to show the user when the look isn't settled:
 | `crisp` | bright, clean and neutral, deep black | news, tech, documentary, winter |
 | `off` | only the camera's faults put right | a shot you'll grade by hand |
 
-With `places`, say it in each; two films in one video show at the cut. A file
-in no project, `{clip: {path, from, to}}`, gets its `effect` back, unsaved.
+With `places`, say one in each, not `all`; two in one video show at the cut. A
+file in no project, `{clip: {path, from, to}}`, gets its `effect` back, unsaved.
 
 ## 3. Judge the sheets
 
@@ -234,8 +234,8 @@ in the colour tab too. `effects` lists every setting and its range. `edit`'s
 - **Other apps.** `color_lut` reads a colourist's CDL or `.cube`, writes a
   grade as one, and with `hald` makes an image to grade elsewhere.
 
-A later `color_grade` of the clip keeps its input, exposure, temperature, tint
-and finishing, and fits the rest again: other changes by hand are lost.
+A later `color_grade` of the clip keeps its input, exposure, temperature, tint,
+finishing and windows, and fits the rest again: other changes by hand are lost.
 
 ## 5. Log and HDR footage
 
@@ -250,10 +250,10 @@ first, so grade the picture you're shown.
 ## 6. Across the cuts
 
 Read the strip in order. A shot that stands out moves toward the others, not
-they toward it: by the difference in a thing that's in both (step 4), on top
-of any `cast` and `exposure` they have. If it still doesn't sit, use section 7
-with a rendered moment of a good shot as the `reference` and `contentTolerance`
-0.8. A cut to a different picture on purpose, such as a screen, keeps its look.
+they toward it: its `cast` is a good one's plus all of the `camera` difference
+in a thing that's in both, and its `exposure` likewise. If it still doesn't sit,
+use section 7 with a rendered moment of a good shot as the `reference` and
+`contentTolerance` 0.8. A screen you cut to keeps its own look.
 
 ## 7. Match a reference
 
