@@ -6,10 +6,10 @@ import { gains } from "../../packages/grade/src/film-aims.ts";
 import { doubtsIn } from "./call.ts";
 import { type Fault, gains as faultGains, NONE, planted, through } from "./fault.ts";
 import { type Answers, agreed } from "./labels.ts";
-import { neutral } from "./make.ts";
+import { keyFolder, neutral } from "./make.ts";
 import { type Cast, castLeft, engineAt } from "./measure.ts";
 import { faulty, plant, projects } from "./plan.ts";
-import { effectsOf } from "./result.ts";
+import { effectsOf, votesIn } from "./result.ts";
 import { type Arm, bar, barTable, missedBy, perClip, type Row, right, table } from "./score.ts";
 
 const stops = (v: number, was: number) => 2.4 * Math.log2(v / was);
@@ -336,6 +336,38 @@ test("the bar, all five parts of it", () => {
   expect(barTable(bar(was, now, []))).toContain("within 0.1 of a tolerance is the same");
   expect(table(now)).toContain("| Casts put right | 11 of 17");
   expect(table(now)).toContain("p1 (9)");
+});
+
+test("a sheet is one vote: a place's two sheets both wait for theirs, and one answered twice stops the count", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "eyes-votes-"));
+  const folder = join(dir, "run");
+  const answer = (rank: string) => ({ rank, verdict: { A: 2, B: 1, C: 0 } });
+  const answers = (file: string, a: object) =>
+    Bun.write(join(folder, "sheets", file), JSON.stringify(a));
+  const last = async () => {
+    const { votes, waiting } = await votesIn(folder);
+    return bar(arm("today", []), arm("new", []), votes, waiting)[4];
+  };
+  try {
+    // Two clips of one video, then one of another.
+    const key = {
+      "001": ["v-0", "camera", "today", "new"],
+      "002": ["v-1", "new", "camera", "today"],
+      "003": ["w-0", "today", "new", "camera"],
+    };
+    await Bun.write(join(keyFolder(folder), "sheets.json"), JSON.stringify(key));
+    await answers("answers-1.json", { "001": answer("CBA"), "003": answer("BB") });
+    expect(await votesIn(folder)).toMatchObject({
+      ...{ waiting: 2, votes: [{ video: "v", rank: ["new", "today", "camera"] }] },
+    });
+    expect((await last())?.met).toBeUndefined();
+    await answers("answers-2.json", { "002": answer("ACB"), "003": answer("ABC") });
+    expect(await last()).toMatchObject({ met: false, numbers: "over on 2, under on 1" });
+    await answers("answers-2-again.json", { "002": answer("ACB") });
+    expect(votesIn(folder)).rejects.toThrow("Sheet 002 has an answer in answers-2");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test("outside the bar: big casts apart, which way each was missed, light against the clean clip, a line a clip", () => {

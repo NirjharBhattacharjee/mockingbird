@@ -187,23 +187,35 @@ async function read(arm: Key["arms"][number], p: Project, secret: string): Promi
 }
 
 const answersIn = (dir: string) => readdirSync(dir).filter((f) => /^answers.*\.json$/.test(f));
-/** The judges' votes in `folder`'s sheets, the camera's picture left in, and how many sheets have none yet. */
-async function votesIn(folder: string): Promise<{ votes: Vote[]; waiting: number }> {
+/**
+ * The judges' votes in `folder`'s sheets, the camera's picture left in, and
+ * how many sheets have none yet. A sheet is one vote, so one with an answer
+ * in two files stops the count.
+ */
+export async function votesIn(folder: string): Promise<{ votes: Vote[]; waiting: number }> {
   const dir = join(folder, "sheets");
   const file = join(keyFolder(folder), "sheets.json");
   if (!existsSync(file)) return { votes: [], waiting: 0 };
-  const key = await Bun.file(file).json();
-  const all = await Promise.all(
-    answersIn(dir).map(async (f) =>
-      votesOf(key, await Bun.file(join(dir, f)).json(), (n) =>
+  const key: Record<string, string[]> = await Bun.file(file).json();
+  const votes: Vote[] = [];
+  const answered = new Map<string, string>();
+  for (const f of answersIn(dir)) {
+    const answers: Parameters<typeof votesOf>[1] = await Bun.file(join(dir, f)).json();
+    for (const [sheet, answer] of Object.entries(answers)) {
+      const [vote] = votesOf(key, { [sheet]: answer }, (n) =>
         console.error(`${f}: ${n} doesn't rank every row once; left out`),
-      ),
-    ),
-  );
-  const votes = all.flat();
-  const voted = new Set(votes.map((v) => v.video));
-  const drawn = Object.values(key as Record<string, string[]>);
-  return { votes, waiting: drawn.filter(([video = ""]) => !voted.has(video)).length };
+      );
+      if (!vote) continue;
+      const before = answered.get(sheet);
+      if (before)
+        throw new Error(
+          `Sheet ${sheet} has an answer in ${before} and in ${f}, and it's one vote. Move one of the files away.`,
+        );
+      answered.set(sheet, f);
+      votes.push(vote);
+    }
+  }
+  return { votes, waiting: Object.keys(key).length - answered.size };
 }
 
 /** The tables, and with `clips` a line for each clip. One project that can't be scored leaves the others their numbers. */

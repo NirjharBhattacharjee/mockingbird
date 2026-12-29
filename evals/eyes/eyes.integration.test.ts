@@ -129,7 +129,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const folder = join(dir, "scored");
     const secret = keyFolder(folder);
     const none = { label: "neutral", fault: NONE };
-    const clips = ["own", "file", "lost"].map((id) => ({ id, from: `${id}-0`, ...none }));
+    const clips = ["own", "file", "lost", "nofile"].map((id) => ({ id, from: `${id}-0`, ...none }));
     const p1 = { name: "p1", clips };
     const p2 = { name: "p2", clips: [{ id: "none", from: "none-0", ...none }] };
     for (const kind of ["clean", "faulty"]) {
@@ -157,6 +157,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     saved.clips[0].effects = [{ name: "grade", lut: "match-dim" }];
     saved.clips[1].effects = [{ name: "lut", file: "dim.cube" }];
     saved.clips[2].effects = [{ name: "grade", lut: "match-lost" }];
+    saved.clips[3].effects = [{ name: "lut", file: "nowhere.cube" }];
     await Bun.write(project, JSON.stringify(saved));
     const key = { set: "run", seed: 1, projects: [p1, p2] };
     const arms = [{ name: "new", engine: ROOT, folder: arm }];
@@ -172,15 +173,16 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const out = await new Response(run.stdout).text();
     expect(await run.exited).toBe(0);
     const [{ rows, failed }] = await Bun.file(join(secret, "score.json")).json();
-    const [own, file, lost] = rows;
+    const [own, file, lost, nofile] = rows;
     expect(own.light).toBeLessThan(-5);
     // The two ways to a LUT round apart by a level or so, which is a quarter of a stop this dark.
     expect(Math.abs(file.light - own.light)).toBeLessThan(0.5);
     expect([own.other, file.other, !!own.broken]).toEqual([true, true, false]);
     expect(lost.broken).toContain("match-lost");
+    expect(nofile.broken).toContain("nowhere.cube");
     expect(failed.map((f: { project: string }) => f.project)).toEqual(["p2"]);
     expect(out).toContain("Not scored, and in no number here | p2");
-    expect(out.match(/^\| new \| p1 /gm)?.length).toBe(3);
+    expect(out.match(/^\| new \| p1 /gm)?.length).toBe(4);
     expect([
       ...new Bun.Glob("**").scanSync({ cwd: join(user, ".mockingbird"), dot: true }),
     ]).toEqual([]);

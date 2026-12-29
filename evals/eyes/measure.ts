@@ -118,23 +118,24 @@ export async function finished(
   const k = Math.min(w / cw, h / ch);
   const [pw, ph] = [cw, ch].map((v) => 2 * Math.round((v * k) / 2)) as [number, number];
   const some = effects.filter((x) => tints(x) && x.mask?.shape !== "subject");
-  const graph = [
-    `[0:v]${SQUARE},scale=${pw}:${ph}:flags=area[a]`,
-    ...stepsIn(
-      home,
-      e,
-      some,
-      "[a]",
-      "[b]",
-      { width: pw, height: ph, fps: 30, length: seconds },
-      "s",
-    ),
-    `[b]scale=in_color_matrix=bt709,format=rgb24,pad=${w}:${h}:-1:-1:0x7c7c7c[c]`,
-  ];
-  const rgb = await ffmpeg([
-    ...["-ss", String(seconds / 2), "-i", clip, "-filter_complex", graph.join(";"), "-map", "[c]"],
-    ...["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-  ]);
+  const to = { width: pw, height: ph, fps: 30, length: seconds };
+  const through = (list: Effect[]) => {
+    const graph = [
+      `[0:v]${SQUARE},scale=${pw}:${ph}:flags=area[a]`,
+      ...stepsIn(home, e, list, "[a]", "[b]", to, "s"),
+      `[b]scale=in_color_matrix=bt709,format=rgb24,pad=${w}:${h}:-1:-1:0x7c7c7c[c]`,
+    ].join(";");
+    return ffmpeg([
+      ...["-ss", String(seconds / 2), "-i", clip, "-filter_complex", graph, "-map", "[c]"],
+      ...["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    ]);
+  };
+  const rgb = await through(some).catch(async (error) => {
+    if (!some.length) throw error;
+    // With the clip read well without them, it's the effects that can't be used: a LUT file that isn't there, say.
+    await through([]);
+    throw new Broken(error instanceof Error ? error.message : String(error));
+  });
   const at = { x: (w - pw) >> 1, y: (h - ph) >> 1, w: pw, h: ph };
   return { rgb, at };
 }
