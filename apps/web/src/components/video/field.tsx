@@ -21,6 +21,8 @@ export function Field(props: {
   number?: boolean;
   /** What the number is of, shown when it's pointed at. */
   hint?: string;
+  /** Said after the number in the dock, which has no sentence under it. */
+  unit?: string;
   /** The least and most the arrows go to; from 0 up without it. */
   range?: readonly [number, number];
   disabled: boolean;
@@ -96,6 +98,14 @@ export function Field(props: {
             setTyped(next);
           }}
         />
+      )}
+      {props.unit && (
+        <span
+          aria-hidden
+          className="-ml-1.5 hidden text-(length:--text-panel) text-muted-foreground in-[.dock]:inline"
+        >
+          {props.unit}
+        </span>
       )}
     </div>
   );

@@ -67,7 +67,9 @@ export function Row(props: {
         className={cn(
           "relative cursor-pointer overflow-hidden rounded-md",
           // Tall enough for a finger where the panel fills a narrow window, or on a touch screen.
-          props.tall ? "h-11" : "h-7.5 bg-muted/35 max-lg:h-10 pointer-coarse:h-10",
+          props.tall
+            ? "h-11"
+            : "h-7.5 bg-[color:color-mix(in_oklab,light-dark(var(--border),var(--muted))_40%,transparent)] max-lg:h-10 pointer-coarse:h-10",
         )}
         {...(grading && { role: "group", "aria-label": "Clips" })}
         onClick={seekTo}
@@ -167,7 +169,9 @@ export function Row(props: {
                 <span
                   data-dot={mark}
                   className={cn(
-                    "absolute top-1 right-1 size-2.5 rounded-full border-2",
+                    "absolute top-1 size-2.5 rounded-full border-2",
+                    // Beside the mark for a file that's gone, not on it.
+                    bar.missing ? "right-5.5" : "right-1",
                     mark === "unsaved"
                       ? "border-primary! bg-(--viewer)"
                       : "border-(--viewer)! bg-primary",

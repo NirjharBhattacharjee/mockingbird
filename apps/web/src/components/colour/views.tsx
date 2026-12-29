@@ -90,9 +90,11 @@ export function ViewTabs<T extends Tab>(props: {
           aria-selected={view === v}
           onClick={() => props.set(v)}
           onKeyDown={(ev) => {
-            const by = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
-            if (!by) return;
-            const next = tabs[(tabs.indexOf(v) + by + tabs.length) % tabs.length] as T;
+            const at = tabs.indexOf(v);
+            const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[ev.key];
+            if (to === undefined) return;
+            ev.preventDefault();
+            const next = tabs.at(to % tabs.length) as T;
             props.set(next);
             (
               ev.currentTarget.parentElement?.querySelector(
@@ -101,14 +103,18 @@ export function ViewTabs<T extends Tab>(props: {
             )?.focus();
           }}
           data-view={v}
+          aria-controls={dock && view === v ? "dock-page" : undefined}
           tabIndex={view === v ? 0 : -1}
           className={cn(
             "h-7 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
             dock
-              ? "relative rounded-md px-2.5 hover:text-foreground @max-4xl/dock:px-2 @max-2xl/dock:px-1.5"
-              : "rounded-sm px-2",
+              ? "relative rounded-md px-2.5 hover:text-foreground pointer-coarse:h-9 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5"
+              : "rounded-sm px-2 max-lg:h-9 pointer-coarse:h-9",
             view === v &&
-              (dock ? "bg-muted text-foreground" : "bg-background text-foreground shadow-sm"),
+              (dock
+                ? // A light theme's muted is all but the pane's own colour.
+                  "bg-[color:light-dark(var(--border),var(--muted))] text-foreground"
+                : "bg-background text-foreground shadow-sm"),
             // The line between the timeline and the grading pages, in the space this leaves for it.
             v === "timeline" &&
               "mr-4 after:pointer-events-none after:absolute after:inset-y-1.5 after:-right-2.25 after:w-px after:bg-border @max-2xl/dock:mr-2 @max-2xl/dock:after:-right-1",
@@ -122,7 +128,7 @@ export function ViewTabs<T extends Tab>(props: {
                 className={cn(
                   "rounded-full bg-primary",
                   dock
-                    ? "absolute top-1 right-1 size-1.25"
+                    ? "absolute top-1 right-1 size-1.25 @max-4xl/dock:top-0.5 @max-4xl/dock:right-0.5"
                     : "ml-1 inline-block size-1.5 align-middle",
                 )}
                 aria-hidden

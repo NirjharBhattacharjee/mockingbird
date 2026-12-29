@@ -123,8 +123,10 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   /** The video the last render was of, also after the player went with its tab and came back. */
   const of = useRef<string>(undefined);
   const loaded = (same: boolean) => {
-    const again = same || (!!shown?.video && shown.video === of.current);
-    of.current = shown?.video;
+    // A render that says no video, as an older one, is only ever the same as itself.
+    const video = shown?.video ?? shown?.name;
+    const again = same || (!!video && video === of.current);
+    of.current = video;
     const to = sent.current ?? (again ? time : undefined);
     if (to === undefined) played(player.current?.currentTime ?? 0);
     else seek(to);

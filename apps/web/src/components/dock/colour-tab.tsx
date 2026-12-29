@@ -41,6 +41,8 @@ function Empty(props: { children: string }) {
 export type InDock = {
   /** Where Save grade and the page's own buttons go: the dock's one row. */
   slot: HTMLElement | null;
+  /** Where the agent's question about an unsaved grade goes: a strip under that row. */
+  asks: HTMLElement | null;
   /** Plays or pauses the video; missing with none. */
   onPlay?: () => void;
   /** A clip was clicked. */
@@ -218,11 +220,13 @@ function Grading(props: {
   );
   const page = (
     <div
+      id={dock && "dock-page"}
       role="tabpanel"
       aria-label={VIEW_NAMES[view]}
       className="@container flex min-w-0"
-      // New for each clip too: a number half typed for one clip is never saved to the next.
-      key={`${view}|${clip.id}`}
+      // New for each clip too, and each video, whose first clips share an id: a number half typed
+      // for one clip is never saved to the next.
+      key={`${view}|${tl.name}|${clip.id}`}
     >
       {view === "basic" && (
         <Easy
@@ -282,7 +286,7 @@ function Grading(props: {
           </div>
           {dock.slot &&
             createPortal(
-              <SaveGrade e={e} s={s} dock>
+              <SaveGrade e={e} s={s} dock={{ asks: dock.asks }}>
                 <Compare on={compare} set={setCompare} disabled={!preview.src} dock />
                 <More
                   onPage={view === "match" ? undefined : () => reset(GROUPS[view])}

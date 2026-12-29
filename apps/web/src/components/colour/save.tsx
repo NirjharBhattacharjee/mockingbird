@@ -1,5 +1,6 @@
-import { LoaderCircle, Undo2 } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
 import { useWorkspace } from "@/lib/context";
 import type { Editor } from "@/lib/editor";
 import type { useGrading } from "@/lib/grade-draft";
@@ -19,18 +20,26 @@ export const ICON = "size-7 text-muted-foreground pointer-coarse:size-9";
 /** A button with words there. */
 const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2";
 
+/** What the dock's row gives Save grade. */
+export type InRow = {
+  /** Where the agent's question goes: after the row, so the keyboard gets to it in the order it's seen. */
+  asks: HTMLElement | null;
+  /** On the timeline, which has nothing of its own to save: there's no button until there is. */
+  timeline?: boolean;
+};
+
 /**
  * Save grade (#661): what's unsaved, saving or saved, the buttons to save
  * (Cmd/Ctrl+S) or discard it, the question when the agent changed a clip
  * under a grade not saved yet, and, once saved in a thread whose edit isn't
  * the video's yet, a way to keep it in the video. In the dock's row (`dock`)
  * the note is cut short where there's no room for it, and words go from the
- * buttons; the agent's question goes on a line of its own under the row.
+ * buttons; the agent's question has a strip of its own under the row.
  */
 export function SaveGrade(props: {
   e: Editor;
   s: ReturnType<typeof useGrading>;
-  dock?: boolean;
+  dock?: InRow;
   /** The grading page's own buttons, after the note. */
   children?: ReactNode;
 }) {
@@ -73,8 +82,9 @@ export function SaveGrade(props: {
         title={dock ? text : undefined}
         className={cn(
           "text-(length:--text-secondary) text-muted-foreground",
-          dock && "relative mr-1 min-w-0 truncate",
-          dock && !asks && "@max-2xl/dock:sr-only",
+          dock && !asks && "relative mr-1 min-w-0 truncate",
+          // Discard and Save say it where there's no room for more; while it's saving, this does.
+          dock && !asks && !hand.busy && "@max-2xl/dock:sr-only",
         )}
       >
         {dock && text.endsWith(where) ? (
@@ -88,30 +98,39 @@ export function SaveGrade(props: {
     </>
   );
 
+  const question = asks && (
+    <>
+      {note}
+      <span className={cn("flex gap-1", dock && "ml-auto")}>
+        <Button size="sm" className={small} onClick={() => s.resolve(true)}>
+          Keep mine
+        </Button>
+        <Button variant="outline" size="sm" className={small} onClick={() => s.resolve(false)}>
+          Use the agent's
+        </Button>
+      </span>
+    </>
+  );
+  const keeps = !s.unsaved.length && !hand.busy && s.savedTime && video.canKeep;
+
   return (
     <>
-      {asks ? (
-        <div
-          data-asks
-          className={
-            dock
-              ? "contents @max-6xl/dock:order-last @max-6xl/dock:flex @max-6xl/dock:h-10 @max-6xl/dock:basis-full @max-6xl/dock:items-center @max-6xl/dock:justify-end @max-6xl/dock:gap-1"
-              : "contents"
-          }
-        >
-          {note}
-          <Button size="sm" className={small} onClick={() => s.resolve(true)}>
-            Keep mine
-          </Button>
-          <Button variant="outline" size="sm" className={small} onClick={() => s.resolve(false)}>
-            Use the agent's
-          </Button>
-        </div>
-      ) : (
-        note
-      )}
+      {!asks && note}
+      {asks && !dock && question}
+      {asks &&
+        dock?.asks &&
+        createPortal(
+          <div
+            data-asks
+            className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5"
+          >
+            <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+            {question}
+          </div>,
+          dock.asks,
+        )}
       {props.children}
-      {!s.unsaved.length && !hand.busy && s.savedTime && video.canKeep && (
+      {keeps && (
         <Button
           variant="outline"
           size="sm"
@@ -120,7 +139,8 @@ export function SaveGrade(props: {
           onClick={() => setKeeping(true)}
         >
           <span>
-            Keep<span className="@max-4xl/dock:sr-only"> it in the video</span>
+            Keep<span className="@max-4xl/dock:sr-only"> it</span> in
+            <span className="@max-4xl/dock:sr-only"> the</span> video
           </span>
         </Button>
       )}
@@ -128,26 +148,32 @@ export function SaveGrade(props: {
         <Button
           variant="ghost"
           size="sm"
-          className={cn("text-muted-foreground", small)}
+          className={cn(
+            "text-muted-foreground",
+            small,
+            hand.busy && dock && "@max-2xl/dock:hidden",
+          )}
           disabled={s.off || hand.busy}
           title="Discard what isn't saved"
           onClick={s.discard}
         >
-          <Undo2 className="hidden @max-2xl/dock:block" aria-hidden />
-          <span className="@max-2xl/dock:sr-only">Discard</span>
+          Discard
         </Button>
       )}
-      <Button
-        size="sm"
-        className={small}
-        disabled={!s.canSave}
-        title="Save grade (⌘S or Ctrl+S)"
-        onClick={s.save}
-      >
-        <span>
-          Save<span className="@max-4xl/dock:sr-only"> grade</span>
-        </span>
-      </Button>
+      {!(dock?.timeline && !s.unsaved.length && !hand.busy) && (
+        <Button
+          size="sm"
+          // Shut with nothing to save, it gives its room to Keep.
+          className={cn(small, keeps && dock && "@max-2xl/dock:hidden")}
+          disabled={!s.canSave}
+          title="Save grade (⌘S or Ctrl+S)"
+          onClick={s.save}
+        >
+          <span>
+            Save<span className="@max-4xl/dock:sr-only"> grade</span>
+          </span>
+        </Button>
+      )}
       <Ask
         thread={thread.id}
         asking={keeping ? { kind: "keep" } : undefined}

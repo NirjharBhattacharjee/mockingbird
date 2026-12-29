@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { clipAt } from "./clip-at";
 import type { Editor } from "./editor";
 import { changed, gradeOp, same } from "./grade";
-import { typing } from "./keys";
+import { overlayOpen, typing } from "./keys";
 import { whenAnswered } from "./use-change";
 
 /**
@@ -302,7 +302,8 @@ export function useGrading(e: Editor | undefined) {
       if (ev.key.toLowerCase() !== "s" || !(ev.metaKey || ev.ctrlKey)) return;
       // Not while typing outside Colour (the chat), not a key already taken, and not Shift or Alt with it.
       const field = typing(ev.target) ? (ev.target as HTMLElement) : undefined;
-      if (ev.shiftKey || ev.altKey || ev.defaultPrevented) return;
+      // Nor behind a dialog or a menu, which has the keyboard.
+      if (ev.shiftKey || ev.altKey || ev.defaultPrevented || overlayOpen()) return;
       if (field && !field.closest("[data-colour]")) return;
       ev.preventDefault();
       // Leaving a number or a curve keeps what's typed in it, drawn before the save reads it (#956).

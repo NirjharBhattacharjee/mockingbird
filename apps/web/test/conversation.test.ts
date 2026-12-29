@@ -72,6 +72,8 @@ test("a look's approval or a tool's permission that Stop ended reads Not answere
 test("the ruler's times are whole seconds a step apart, with none cut off at the end (#951)", () => {
   expect(ticks(7, 4)).toEqual([0, 2, 4]);
   expect(ticks(96, 8)).toEqual([0, 12, 24, 36, 48, 60, 72, 84]);
+  // The last step is the end's, which says how long it all is.
+  expect(ticks(96, 7)).toEqual([0, 15, 30, 45, 60, 75]);
   expect(ticks(0.8, 8)).toEqual([0]);
   // Longer than the longest step has room for.
   expect(ticks(36_000, 4)).toEqual([0, 9000, 18_000, 27_000]);

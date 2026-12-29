@@ -84,7 +84,7 @@ function EditorPlayer() {
 }
 
 /** The open thread's timeline: under the player in a narrow window, and in the dock at 1024 px and wider. */
-export function EditorTimeline(props: { dock?: boolean; onPlay?: () => void }) {
+export function EditorTimeline(props: { dock?: boolean; onPlay?: () => void; trouble?: boolean }) {
   const e = useEditor();
   if (!e) return null;
   // Not an empty timeline to fill: the thread's files are gone (#568).
@@ -99,6 +99,7 @@ export function EditorTimeline(props: { dock?: boolean; onPlay?: () => void }) {
       hand={e.hand}
       player={e.player}
       dock={props.dock}
+      trouble={props.trouble}
       onPlay={e.shown && (props.onPlay ?? e.play)}
     />
   );

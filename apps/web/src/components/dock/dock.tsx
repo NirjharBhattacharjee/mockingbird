@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { RotateCw, X } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 import { storedView, storeView } from "@/lib/colour-view";
 import { useEditor } from "@/lib/editor";
@@ -11,7 +11,8 @@ import {
   useFolding,
   useRefocus,
 } from "@/lib/layout";
-import { showVideo, toggleDock } from "@/lib/surfaces";
+import { showVideo, toggleDock, videoShows } from "@/lib/surfaces";
+import { useNow } from "@/lib/use-now";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { SaveGrade } from "../colour/save";
@@ -87,6 +88,11 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
   const view: Tab = layout.docked === "timeline" ? "timeline" : page;
   // Where the grading page puts its own buttons and Save grade.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Under the row: the agent's question about a grade not saved yet.
+  const [asks, setAsks] = useState<HTMLElement | null>(null);
+  // Saved from the timeline, it says so there for a minute or two.
+  const now = useNow();
+  const justSaved = !!s.savedTime && now - s.savedTime < 60_000;
   const pick = (v: Tab) => {
     if (v === "timeline") return set({ docked: v });
     storeView(v);
@@ -103,14 +109,16 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
 
   return (
     <div id="dock-panel" className="@container/dock flex min-h-0 flex-1 flex-col">
-      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b px-2 @max-2xl/dock:gap-0.5 @max-6xl/dock:has-data-asks:flex-wrap @max-6xl/dock:has-data-asks:pt-2">
+      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b pr-3 pl-4 @max-2xl/dock:gap-0.5 @max-2xl/dock:px-2">
         <ViewTabs view={view} set={pick} g={s.g} dock />
         <span className="flex-1" />
         {view === "timeline" ? (
           e && (
             <>
-              {s.unsaved.length > 0 && <SaveGrade e={e} s={s} dock />}
-              <WhichVideo video={e.video} tl={e.tl} hand={e.hand} unsaved={s.unsaved.length > 0} />
+              {(s.unsaved.length > 0 || justSaved) && (
+                <SaveGrade e={e} s={s} dock={{ asks, timeline: true }} />
+              )}
+              <WhichVideo video={e.video} tl={e.tl} hand={e.hand} dock />
               {!!e.tl?.length && <Shortcuts />}
             </>
           )
@@ -132,22 +140,33 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
           <X />
         </Button>
       </header>
-      {view !== "timeline" ? (
+      <div ref={setAsks} className="contents" />
+      {!e && props.state.error ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground">
+          <p>The video couldn't be loaded.</p>
+          <Button variant="outline" size="sm" onClick={props.state.reload}>
+            <RotateCw /> Try again
+          </Button>
+        </div>
+      ) : view !== "timeline" ? (
         <GradingPages
           e={e}
           s={s}
           view={view}
           setView={pick}
-          dock={{ slot, onPlay, onClip: () => set(showVideo) }}
+          dock={{ slot, asks, onPlay, onClip: () => set(showVideo) }}
         />
       ) : (
-        <div role="tabpanel" aria-label="Timeline" className="isolate flex min-h-0 flex-1 flex-col">
+        <div
+          id="dock-page"
+          role="tabpanel"
+          aria-label="Timeline"
+          className="isolate flex min-h-0 flex-1 flex-col"
+        >
           {e ? (
-            <EditorTimeline dock onPlay={onPlay} />
+            <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout, e.thread.project)} />
           ) : (
-            !props.state.error && (
-              <div aria-hidden className="skeleton mx-4 mt-9 ml-22 h-11 rounded-md" />
-            )
+            <div aria-hidden className="skeleton mx-4 mt-9 ml-22 h-11 rounded-md" />
           )}
         </div>
       )}

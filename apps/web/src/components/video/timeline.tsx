@@ -24,29 +24,37 @@ const WORKING =
 /** The rows under the clips, in the order they're drawn. */
 const ROWS: { kind: Kind; name: string; tone: string; of: (tl: Timeline) => Bar[] }[] = [
   { kind: "text", name: "Text", tone: "bg-primary/20", of: (tl) => tl.texts },
-  { kind: "overlay", name: "Overlays", tone: "bg-warning/30", of: (tl) => tl.inserts },
+  { kind: "overlay", name: "Overlays", tone: "bg-warning/20", of: (tl) => tl.inserts },
   { kind: "sound", name: "Sound", tone: "bg-success/25", of: (tl) => tl.sound },
 ];
 
 /**
- * Which of a project's videos the timeline is of, when it has several. An
- * icon stands for the name in a dock too narrow for it beside what's `unsaved`.
+ * Which of a project's videos the timeline is of, when it has several. In
+ * the dock's row (`dock`) an icon stands for the name where there's no room.
  */
 export function WhichVideo(props: {
   video: ThreadVideo;
   tl?: Timeline;
   hand: Hand;
-  unsaved?: boolean;
+  dock?: boolean;
 }) {
   const { video, tl, hand } = props;
   if (video.timelines.length < 2 || !tl) return null;
   return (
     <Select value={tl.name} onValueChange={(name) => hand.pick(name)}>
-      <SelectTrigger aria-label="Which video" title={tl.name} className="max-w-40">
-        {props.unsaved && (
+      <SelectTrigger
+        aria-label="Which video"
+        title={tl.name}
+        className={cn(
+          "max-w-40",
+          props.dock &&
+            "h-7 pointer-coarse:h-9 @max-2xl/dock:px-1.5 @max-2xl/dock:[&>svg:last-child]:hidden",
+        )}
+      >
+        {props.dock && (
           <Clapperboard className="hidden size-4 shrink-0 @max-2xl/dock:block" aria-hidden />
         )}
-        <span className={cn("truncate", props.unsaved && "@max-2xl/dock:sr-only")}>
+        <span className={cn("truncate", props.dock && "@max-2xl/dock:sr-only")}>
           <SelectValue />
         </span>
       </SelectTrigger>
@@ -102,6 +110,8 @@ export function TimelineView(props: {
   onPlay?: () => void;
   /** In the dock: it scrolls by itself, with what's selected in a line along its bottom. */
   dock?: boolean;
+  /** The player isn't on screen, so what's wrong with the files is said here. */
+  trouble?: boolean;
 }) {
   const { thread, video, hand } = props;
   const w = useWorkspace();
@@ -321,8 +331,8 @@ export function TimelineView(props: {
       <div ref={root} className="flex min-h-0 flex-1 flex-col" onBlurCapture={onBlurCapture}>
         <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4 py-2">
           {strip}
-          {/* With a video to show, the player says what's wrong with its files. */}
-          {video.timelines.length === 0 && <Trouble video={video} />}
+          {/* By the player when that's on screen: in one place, so it isn't read out twice. */}
+          {(props.trouble || video.timelines.length === 0) && <Trouble video={video} tl={tl} />}
         </div>
         {!empty && (
           <div className="flex max-h-3/5 min-h-13 shrink-0 flex-col justify-center gap-1.5 border-t px-4 py-2">

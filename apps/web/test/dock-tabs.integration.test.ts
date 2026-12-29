@@ -128,6 +128,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     expect(seen).toEqual(["basic", "wheels", "curves", "finish", "match", "timeline"]);
     await keydown(page, "document.activeElement", `{ key: "ArrowLeft" }`);
     await page.until(`${TAB}.dataset.view === "match"`);
+    // Home and End go to the first and the last, and the tab names the page it shows.
+    await keydown(page, "document.activeElement", `{ key: "Home" }`);
+    await page.until(`document.activeElement === ${TAB} && ${TAB}.dataset.view === "timeline"`);
+    await keydown(page, "document.activeElement", `{ key: "End" }`);
+    await page.until(`document.activeElement === ${TAB} && ${TAB}.dataset.view === "match"`);
+    expect(
+      await page.eval<string>(
+        `document.getElementById(${TAB}.getAttribute("aria-controls")).ariaLabel`,
+      ),
+    ).toBe("Match");
     // One list of tabs, and one stop for Tab in it.
     expect(
       await page.eval<number[]>(
@@ -148,6 +158,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     await shot(page, "timeline-unsaved.png");
     await page.click("Discard", "#dock-panel > header button");
     await page.until(`!${row}.includes("Save grade")`);
+    // Saved from the timeline, it says so there, with no button left for nothing.
+    await grade(page);
+    await dockShows(page, "Timeline");
+    await page.click("Save grade", "#dock-panel > header button");
+    await page.until(`${row}.includes("Saved just now")`);
+    expect(await page.eval<string>(row)).not.toContain("Save grade");
   }, 60_000);
 
   // A 1024 px window with the list open, at its first width and at its widest.
@@ -166,8 +182,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
         found[name] = await cramped(page);
         await shot(page, `row-${width}-${name.replaceAll(" ", "-")}.png`);
       };
+      await page.until(`document.querySelector('#dock [data-row="Clips"] button')`);
+      await page.until(`document.querySelector('#dock [aria-label="Which video"]')`);
       await look("timeline");
       await dockShows(page, "Finish");
+      await page.until(`document.querySelector('#dock [aria-label="More"]')`);
       await look("a page");
       await grade(page);
       await look("unsaved");
@@ -205,6 +224,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       for (const said of ["changed while yours was unsaved", "Keep mine", "Use the agent's"]) {
         expect(asked).toContain(said);
       }
+      // Under the row and after it, so Tab goes down the pane, and none of it past the edge.
+      expect(
+        await page.eval<boolean>(`(() => {
+          const [row, ask] = [document.querySelector("#dock-panel > header"), document.querySelector("#dock [data-asks]")];
+          const after = !!(row.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return after && ask.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 && ask.scrollWidth <= ask.clientWidth;
+        })()`),
+      ).toBe(true);
       expect(found).toEqual(Object.fromEntries(Object.keys(found).map((k) => [k, []])));
     },
     60_000,
@@ -269,6 +296,96 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     expect(await page.eval<boolean>(`document.activeElement === ${play}`)).toBe(true);
   }, 30_000);
 
+  test("the ruler is dragged along, says how long the video is, and has room for an hour's clock", async () => {
+    const page = await open();
+    const ruler = `document.querySelector("#dock [data-ruler]")`;
+    await page.until(ruler);
+    expect(await page.eval<string>(`${ruler}.querySelector("[data-end]").textContent`)).toBe(
+      "1:36",
+    );
+    const box = await page.eval<{ x: number; y: number; w: number }>(
+      `(() => { const r = ${ruler}.getBoundingClientRect(); return { x: r.left, y: r.top + 5, w: r.width }; })()`,
+    );
+    const head = () =>
+      page.eval<number>(`parseFloat(document.querySelector("#dock [data-playhead]").style.left)`);
+    await page.mouse("move", box.x + box.w / 4, box.y);
+    await page.mouse("down", box.x + box.w / 4, box.y);
+    await page.mouse("move", box.x + box.w / 2, box.y);
+    await page.until(
+      `Math.abs(parseFloat(document.querySelector("#dock [data-playhead]").style.left) - 50) < 1`,
+    );
+    // Past the end it stops there, and nothing scrolls for it.
+    await page.mouse("move", box.x + box.w + 10, box.y + 60);
+    await page.mouse("up", box.x + box.w + 10, box.y + 60);
+    expect(await head()).toBe(100);
+    const over = `(() => { const s = document.querySelector("#dock [data-zoom]"); return s.scrollWidth - s.clientWidth; })()`;
+    expect(await page.eval<number>(over)).toBe(0);
+    expect(await page.eval<string>("getSelection().toString()")).toBe("");
+    // Its clock, at the longest it gets.
+    expect(
+      await page.eval<number>(`(() => {
+        const time = document.querySelector('#dock button[aria-label="Play"]').parentElement.lastElementChild;
+        time.textContent = "1:00:00.0";
+        return ${ruler}.getBoundingClientRect().left - time.getBoundingClientRect().right;
+      })()`),
+    ).toBeGreaterThanOrEqual(0);
+  }, 30_000);
+
+  test("the graded picture leaves the player with the grading pages, and with the dock", async () => {
+    const page = await open();
+    await grade(page);
+    const graded = `document.querySelector("img[data-graded]")`;
+    await page.until(graded);
+    await dockShows(page, "Timeline");
+    await page.until(`!${graded}`);
+    await dockShows(page, "Basic");
+    await page.until(graded);
+    // What More offers: only what there is something to do for.
+    const more = `document.querySelector('#dock [aria-label="More"]')`;
+    await keydown(page, more, `{ key: "Enter" }`);
+    await page.until(`document.querySelector('[role="menuitem"]')`);
+    expect(
+      await page.eval<[string, boolean][]>(
+        `[...document.querySelectorAll('[role="menuitem"]')].map((i) => [i.textContent, i.ariaDisabled !== "true"])`,
+      ),
+    ).toEqual([
+      ["Reset this page", true],
+      ["Reset the whole grade", true],
+      ["Apply to every clip", true],
+    ]);
+    // Save's keys are the menu's while it's open.
+    await keydown(page, "document.activeElement", `{ key: "s", metaKey: true }`);
+    await page.click("Reset the whole grade", '[role="menuitem"]');
+    await page.until(`!document.querySelector("#dock-actions").textContent.includes("Unsaved")`);
+    await keydown(page, more, `{ key: "Enter" }`);
+    await page.until(`document.querySelector('[role="menuitem"]')`);
+    expect(
+      await page.eval<boolean>(
+        `[...document.querySelectorAll('[role="menuitem"]')][1].ariaDisabled === "true"`,
+      ),
+    ).toBe(true);
+    await keydown(page, "document.activeElement", `{ key: "Escape" }`);
+    await page.eval(`document.querySelector('#dock button[aria-label="Close the dock"]').click()`);
+    await page.until(`!${graded}`);
+  }, 60_000);
+
+  test("the list of keys shows whole over a dock at its least height", async () => {
+    const page = await open({ dockHeight: 180 });
+    const button = `document.querySelector('#dock button[aria-label="Keyboard shortcuts"]')`;
+    await page.until(button);
+    await page.eval(`${button}.click()`);
+    const list = `document.querySelector('section[aria-label="Keyboard shortcuts"]')`;
+    await page.until(list);
+    expect(
+      await page.eval<boolean>(`(() => {
+        const r = ${list}.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + 4);
+        return r.top >= 0 && r.bottom <= innerHeight && ${list}.contains(top);
+      })()`),
+    ).toBe(true);
+    await shot(page, "shortcuts.png");
+  }, 30_000);
+
   test("the timeline zooms about the pointer, steps by frame and splits at the player", async () => {
     const page = await open();
     const row = `document.querySelector('#dock-panel [data-row="Clips"]')`;
@@ -292,6 +409,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     await page.until(`Number(document.querySelector("#dock-panel [data-zoom]").dataset.zoom) > 2`);
     expect(await wide()).toBeGreaterThan(flat * 2);
     await shot(page, "timeline-tab.png");
+    // The grading pages show it as far in, at the same place.
+    const at2 = `(() => { const z = document.querySelector("#dock-panel [data-zoom]"); return [z.dataset.zoom, Math.round(z.scrollLeft)].join(); })()`;
+    const was = await page.eval<string>(at2);
+    await dockShows(page, "Basic");
+    await page.until(`document.querySelector("#dock-panel [data-zoom]")`);
+    expect(await page.eval<string>(at2)).toBe(was);
+    await dockShows(page, "Timeline");
+    expect(await page.eval<string>(at2)).toBe(was);
     await wheel(`{ ctrlKey: true, deltaY: 1000 }`);
     await page.until(`document.querySelector("#dock-panel [data-zoom]").dataset.zoom === "1.00"`);
 

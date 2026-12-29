@@ -15,6 +15,8 @@ import { Button } from "../ui/button";
 import { Field, TOUCH } from "./field";
 import { FontList } from "./text-style";
 
+const NO_CUT = "To split this clip, move the player to a moment inside it.";
+
 /** Words a save refused, by video and text id. */
 type Lost = Record<string, string | undefined>;
 
@@ -122,26 +124,29 @@ export function Inspector(props: {
     name: string,
     icon: ReactNode,
     ops: HandOp[],
-    more?: { describedBy?: string; waits?: boolean },
+    // `why`: what a press needs first, for the tooltip, which a shut button hasn't got.
+    more?: { describedBy?: string; waits?: boolean; why?: string },
   ) => (
-    <Button
-      variant="outline"
-      size="sm"
-      className={cn(
-        TOUCH,
-        "in-[.dock]:h-7 in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:px-2 in-[.dock]:text-(length:--text-secondary) in-[.dock]:hover:bg-foreground/8",
-      )}
-      title={name}
-      data-hand={name}
-      disabled={locked || (disabled && (!fieldOut || more?.waits)) || ops.length === 0}
-      aria-describedby={more?.describedBy}
-      onClick={() => {
-        setFieldOut(false);
-        onOps(ops);
-      }}
-    >
-      {icon} <span className="@max-4xl/dock:sr-only">{name}</span>
-    </Button>
+    <span className="contents in-[.dock]:inline-flex" title={more?.why}>
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn(
+          TOUCH,
+          "in-[.dock]:h-7 in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:px-2 in-[.dock]:text-(length:--text-secondary) in-[.dock]:hover:bg-foreground/8",
+        )}
+        title={name}
+        data-hand={name}
+        disabled={locked || (disabled && (!fieldOut || more?.waits)) || ops.length === 0}
+        aria-describedby={more?.describedBy}
+        onClick={() => {
+          setFieldOut(false);
+          onOps(ops);
+        }}
+      >
+        {icon} <span className="@max-4xl/dock:sr-only">{name}</span>
+      </Button>
+    </span>
   );
 
   /** A field of seconds; an empty one changes nothing. */
@@ -156,6 +161,7 @@ export function Inspector(props: {
       label={label}
       name={name}
       hint={SECONDS[kind]}
+      unit="s"
       value={String(Number(value.toFixed(2)))}
       disabled={locked}
       {...flag(name ?? label)}
@@ -172,7 +178,13 @@ export function Inspector(props: {
       // In the dock, one line along the bottom: what's grouped in the side panel all wraps as one there.
       className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground in-[.dock]:flex in-[.dock]:min-h-7 in-[.dock]:flex-wrap in-[.dock]:items-center in-[.dock]:gap-x-5 in-[.dock]:gap-y-2 in-[.dock]:rounded-none in-[.dock]:border-0 in-[.dock]:bg-transparent in-[.dock]:p-0"
     >
-      <h3 className="flex min-w-0 items-baseline gap-2 text-sm font-medium in-[.dock]:max-w-48 in-[.dock]:font-semibold">
+      <h3
+        className={cn(
+          "flex min-w-0 items-baseline gap-2 text-sm font-medium in-[.dock]:max-w-48 in-[.dock]:font-semibold",
+          // Its words are in the field beside it there.
+          kind === "text" && "in-[.dock]:sr-only",
+        )}
+      >
         <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground in-[.dock]:hidden">
           {NAMES[kind]}
         </span>
@@ -285,6 +297,7 @@ export function Inspector(props: {
             {act("Split here", <Scissors />, cut, {
               describedBy: cut.length ? undefined : hint,
               waits: true,
+              why: cut.length ? undefined : NO_CUT,
             })}
             {act("Move earlier", <ArrowLeft />, move(tl.clips, bar.id, -1))}
             {act("Move later", <ArrowRight />, move(tl.clips, bar.id, 1))}
@@ -294,7 +307,7 @@ export function Inspector(props: {
       </div>
       {kind === "clip" && cut.length === 0 && (
         <p id={hint} className="text-xs text-muted-foreground in-[.dock]:sr-only">
-          To split this clip, move the player to a moment inside it.
+          {NO_CUT}
         </p>
       )}
     </section>
