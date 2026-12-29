@@ -232,6 +232,7 @@ export function ThreadView(props: {
                 project={project}
                 state={video}
                 wide={wide}
+                showing={wide ? shown : view === "tabs"}
                 className={cn(
                   "flex lg:row-span-2 lg:row-start-1 max-lg:flex-1",
                   big ? "lg:col-start-1" : "lg:col-start-2 lg:border-l",

@@ -1,7 +1,7 @@
 import type { Project } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef } from "react";
 import { overlayOpen, typing } from "@/lib/keys";
-import { focusTab, type Layout, type SetLayout, useRefocus } from "@/lib/layout";
+import { type Layout, type SetLayout, useRefocus } from "@/lib/layout";
 import { type Kind, NAMES, openTab, tabsAt } from "@/lib/surfaces";
 import { tabAsks, useForget } from "@/lib/use-chats";
 import type { VideoState } from "@/lib/use-video";
@@ -23,6 +23,8 @@ export function SidePanel(props: {
   project: Project;
   state: VideoState;
   wide: boolean;
+  /** It's on screen. */
+  showing: boolean;
   className?: string;
 }) {
   const { layout, set, project, state, wide } = props;
@@ -70,7 +72,7 @@ export function SidePanel(props: {
     }[e.key];
     if (!to) return;
     set(openTab(to));
-    focusTab(to);
+    document.getElementById(`side-tab-${to}`)?.focus();
     e.preventDefault();
   };
 
@@ -110,7 +112,7 @@ export function SidePanel(props: {
                 <span className="text-muted-foreground tabular-nums"> {changes}</span>
               )}
               {k === "chat" && asks && (
-                <NeedsYou className="absolute top-1.5 right-1 @max-md:-right-px" />
+                <NeedsYou className="absolute top-1 right-1 @max-md:right-0.5" />
               )}
             </button>
           ))}
@@ -128,7 +130,14 @@ export function SidePanel(props: {
         >
           {/* Colour hidden would still drive the player's picture; its unsaved moves are kept. */}
           {(k === picked || (k !== "colour" && seen.current.has(k))) && (
-            <SurfaceBody kind={k} state={state} project={project} layout={layout} set={set} />
+            <SurfaceBody
+              kind={k}
+              state={state}
+              project={project}
+              layout={layout}
+              set={set}
+              showing={props.showing && k === picked}
+            />
           )}
         </div>
       ))}

@@ -18,6 +18,8 @@ export function SurfaceBody(props: {
   project: Project;
   layout: Layout;
   set: SetLayout;
+  /** It's on screen, and not only kept as it was. */
+  showing: boolean;
 }) {
   const { project } = props;
   switch (props.kind) {
@@ -37,7 +39,15 @@ export function SurfaceBody(props: {
         </div>
       );
     case "chat":
-      return <ChatTab key={project.id} project={project} layout={props.layout} set={props.set} />;
+      return (
+        <ChatTab
+          key={project.id}
+          project={project}
+          layout={props.layout}
+          set={props.set}
+          showing={props.showing}
+        />
+      );
     case "library":
       return <LibraryView key={project.id} project={project} />;
   }

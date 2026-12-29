@@ -4,9 +4,10 @@ import { pick, press, q } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
 /**
- * What's going on in a tab carries on when the tab goes out of sight (#675), in the pinned headless Chrome on the in-page fake server
+ * What's going on in a tab carries on when the tab goes out of sight or off
+ * the page (#675), in the pinned headless Chrome on the in-page fake server
  * (`?fake`): a grade save answered while the timeline shows, and a batch of
- * files coming into the library while another tab shows.
+ * files coming into the library while another tab, or another thread, shows.
  */
 
 const STATUS = `document.querySelector("#dock [role=status]")?.textContent ?? ""`;
@@ -90,7 +91,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a tab left mid-change (#6
     expect(await draft(page)).toBeNull();
   }, 60_000);
 
-  test("files coming into Files keep their progress and refusals while another tab shows", async () => {
+  test("files coming into Files keep their progress and refusals while another tab or thread shows", async () => {
     const page = await open();
     await sideShows(page, "Files");
     await page.until(`document.querySelector("#review-panel [data-group]")`);
@@ -110,6 +111,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a tab left mid-change (#6
     const side = `document.querySelector('#review-panel > [role="tabpanel"]:not([hidden])')`;
     await page.until(`${side}?.querySelector('[role="progressbar"]')`);
     expect(await page.eval<string>(`${side}.innerText`)).toContain("Adding 1 of 2");
+    // Another thread of the project takes the tab off the page and puts up one of its own.
+    await page.eval(`document.querySelector("#side-library").old = true; location.hash = "t1"`);
+    await page.until(`document.querySelector("#side-library")?.old !== true`);
+    await page.until(`${side}?.innerText.includes("Adding 1 of 2")`);
     await page.eval("delete window.holdFake");
     await page.until(`!${side}.querySelector('[role="progressbar"]')`);
     await page.until(`${side}.querySelector('[role="alert"]')`);

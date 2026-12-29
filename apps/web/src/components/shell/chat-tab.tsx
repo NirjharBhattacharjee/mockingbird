@@ -3,7 +3,7 @@ import { ChevronDown, MessagesSquare, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { type Layout, type SetLayout, useRefocus } from "@/lib/layout";
-import { keepChat, openChat } from "@/lib/surfaces";
+import { keepChat } from "@/lib/surfaces";
 import { chatOf, chatsOf, useNewChat } from "@/lib/use-chats";
 import { AgentLogo } from "../agent-logo";
 import { Confirm, failed } from "../confirm";
@@ -29,21 +29,29 @@ const USAGE =
  * Its name is a menu of them all, where one is picked or deleted, and New
  * chat starts another.
  */
-export function ChatTab(props: { project: Project; layout: Layout; set: SetLayout }) {
-  const { project, layout, set } = props;
+export function ChatTab(props: {
+  project: Project;
+  layout: Layout;
+  set: SetLayout;
+  /** The tab is on screen. */
+  showing: boolean;
+}) {
+  const { project, layout, set, showing } = props;
   const w = useWorkspace();
   const chats = chatsOf(project);
   const chat = chatOf(layout, project);
   const row = useRef<HTMLDivElement>(null);
+  // It can take a while. Whoever has gone to another tab since stays there, and finds it here.
   const newChat = useNewChat(
     project,
-    useCallback((id: string) => set((l) => openChat(l, project.id, id)), [set, project.id]),
+    useCallback((id: string) => set((l) => keepChat(l, project.id, id)), [set, project.id]),
   );
-  // The latest shows until one is picked, and then stays when another one answers.
+  // The latest shows until one is picked, and then stays when another one answers. Out of sight
+  // nothing is kept: it would write over what another window shows.
   const id = chat?.id;
   useEffect(() => {
-    if (id && layout.chats[project.id] !== id) set((l) => keepChat(l, project.id, id));
-  }, [set, id, layout.chats, project.id]);
+    if (showing && id && layout.chats[project.id] !== id) set((l) => keepChat(l, project.id, id));
+  }, [set, showing, id, layout.chats, project.id]);
   const [doomed, setDoomed] = useState<Thread>();
   // Asked once the menu has shut and given the keyboard back to its button, which is then where
   // it goes when the dialog shuts.
@@ -60,75 +68,95 @@ export function ChatTab(props: { project: Project; layout: Layout; set: SetLayou
     };
   }, [doomed, first]);
   const staying = useStaying(doomed?.id, "delete");
+  // The dot on the tab is another chat's: it's in the menu.
+  const other = chats.some((t) => t.waiting && t.id !== id);
+  const add = (alone?: boolean) => (
+    <Button
+      variant={alone ? "default" : "ghost"}
+      size="sm"
+      className="ml-auto px-2 max-lg:h-10 pointer-coarse:h-10"
+      disabled={w.link !== "up"}
+      // A double click's second click makes nothing: it made two side chats (#954).
+      onClick={(e) => e.detail < 2 && newChat()}
+    >
+      <Plus /> New chat
+    </Button>
+  );
   const agent = (t: Thread) => w.state.agents.find((a) => a.id === t.agent)?.name ?? t.agent;
 
   return (
     <>
-      <div ref={row} data-chats className="flex shrink-0 items-center gap-2 border-b px-2 py-1">
-        {chat && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="min-w-0 shrink px-2 max-lg:h-10 pointer-coarse:h-10"
-                aria-label={`Side chat: ${chatName(chat, chats)}`}
-              >
-                <span className="truncate">{chatName(chat, chats)}</span>
-                <ChevronDown className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-80"
-              onCloseAutoFocus={() => {
-                if (next.current) setDoomed(next.current);
-                next.current = undefined;
-              }}
-            >
-              <DropdownMenuRadioGroup
-                value={chat.id}
-                onValueChange={(to) => set((l) => openChat(l, project.id, to))}
-              >
-                {chats.map((t) => (
-                  <div key={t.id} className="flex items-center">
-                    <DropdownMenuRadioItem value={t.id} className="min-w-0 flex-1 max-lg:min-h-10">
-                      <AgentLogo id={t.agent} name={agent(t)} />{" "}
-                      <span className="truncate">{chatName(t, chats)}</span>
-                      {t.waiting && <NeedsYou className="inline-block shrink-0" />}
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuItem
-                      aria-label={`Delete ${chatName(t, chats)}`}
-                      title="Delete"
-                      className="shrink-0 max-lg:min-h-10 max-lg:min-w-10 max-lg:justify-center pointer-coarse:min-w-11 pointer-coarse:justify-center"
-                      onSelect={() => {
-                        next.current = t;
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </DropdownMenuItem>
-                  </div>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <p className="px-2 py-1.5 text-xs text-muted-foreground">{USAGE}</p>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto px-2 max-lg:h-10 pointer-coarse:h-10"
-          // A double click's second click makes nothing: it made two side chats (#954).
-          onClick={(e) => e.detail < 2 && newChat()}
-        >
-          <Plus /> New chat
-        </Button>
-      </div>
       {chat ? (
-        <SideChat key={chat.id} thread={chat} project={project} />
+        <>
+          <div ref={row} data-chats className="flex shrink-0 items-center gap-2 border-b px-2 py-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-w-0 shrink px-2 max-lg:h-10 pointer-coarse:h-10"
+                  aria-label={`Side chat: ${chatName(chat, chats)}${other ? ", another one needs you" : ""}`}
+                >
+                  <span className="truncate">{chatName(chat, chats)}</span>
+                  {other && (
+                    <span
+                      data-other
+                      className="size-1.5 shrink-0 rounded-full bg-warning"
+                      aria-hidden
+                    />
+                  )}
+                  <ChevronDown className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-80"
+                onCloseAutoFocus={() => {
+                  if (next.current) setDoomed(next.current);
+                  next.current = undefined;
+                }}
+              >
+                <DropdownMenuRadioGroup
+                  value={chat.id}
+                  onValueChange={(to) => set((l) => keepChat(l, project.id, to))}
+                >
+                  {chats.map((t) => (
+                    <div key={t.id} className="flex items-center">
+                      <DropdownMenuRadioItem
+                        value={t.id}
+                        className="min-w-0 flex-1 max-lg:min-h-10"
+                      >
+                        <AgentLogo id={t.agent} name={agent(t)} />{" "}
+                        <span className="truncate">{chatName(t, chats)}</span>
+                        {t.waiting && <NeedsYou className="inline-block shrink-0" />}
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuItem
+                        aria-label={`Delete ${chatName(t, chats)}`}
+                        title="Delete"
+                        className="shrink-0 max-lg:min-h-10 max-lg:min-w-10 max-lg:justify-center pointer-coarse:min-w-11 pointer-coarse:justify-center"
+                        onSelect={() => {
+                          next.current = t;
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                      </DropdownMenuItem>
+                    </div>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">{USAGE}</p>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {add()}
+          </div>
+          <SideChat key={chat.id} thread={chat} project={project} />
+        </>
       ) : (
-        <Empty icon={<MessagesSquare />} title="No side chats yet" text={USAGE} />
+        <Empty icon={<MessagesSquare />} title="No side chats yet" text={USAGE}>
+          <div ref={row} data-chats>
+            {add(true)}
+          </div>
+        </Empty>
       )}
       <Confirm
         open={!!doomed}

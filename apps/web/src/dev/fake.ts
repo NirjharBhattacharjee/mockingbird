@@ -188,6 +188,10 @@ export function fake(
       emit({ type: "state", state: snapshot() });
     },
     newThread: async (project, t) => {
+      // A browser test sets window.holdThread to keep a new thread or side chat from being made.
+      while ((globalThis as { holdThread?: boolean }).holdThread) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
       const id = `thread-${++ids}`;
       // As the server does, with no agent named a conversation starts as the last one used
       // did, in this project and else anywhere, while that agent is installed (#413).

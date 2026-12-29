@@ -298,6 +298,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       }
       await page.until(`${PANEL}.innerText.includes("No side chats yet")`);
       await page.until(`document.activeElement.textContent.trim() === "New chat"`);
+
+      // Two made in another window while Video shows here: the tab, out of sight, keeps neither as
+      // the one to show, so it opens on the latest.
+      await sideShows(page, "Video");
+      const listed = `fetch("/api/state").then((r) => r.json()).then((s) => s.projects[0])`;
+      for (const title of ["Theirs", "Theirs, later"]) {
+        await page.eval(
+          `${listed}.then((p) => fetch("/api/projects/" + encodeURIComponent(p.id) + "/threads", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ side: true, title }))} })).then((r) => { if (!r.ok) throw new Error(String(r.status)); })`,
+        );
+        await Bun.sleep(300); // the page hears of it and draws
+      }
+      await sideShows(page, "Side chat");
+      await page.until(CHAT);
+      expect(await page.eval<string>(CHAT)).toBe("Theirs, later");
     } finally {
       await chrome.close();
       await server.stop();

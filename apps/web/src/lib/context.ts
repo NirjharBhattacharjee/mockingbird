@@ -23,8 +23,8 @@ export type Workspace = {
   open: (thread: string | undefined) => void;
   /** Closes a thread, if it's the one that's open. */
   close: (thread: string) => void;
-  /** Starts a thread in a project with the agent, model and effort the last one used, and opens it. */
-  newThread: (project: string) => Promise<void>;
+  /** Starts a thread in a project with the agent, model and effort the last one used, and opens it. False when it didn't: it couldn't be made, or the person has opened another since. */
+  newThread: (project: string) => Promise<boolean>;
   /** Shows a project's files: the open project's in the Files tab, any other's over whatever is open. */
   library: (project: string) => void;
   /** Opens a project on one of its side chats, beside the thread used there last. */

@@ -105,9 +105,11 @@ export function surfacesOf(
         ? (tabs.find((t) => t.id === saved.picked) ?? { kind: saved.picked as Kind, id: "" })
         : tabs[0];
   const chats = Object.fromEntries(
-    Object.entries(saved.chats && typeof saved.chats === "object" ? saved.chats : {}).filter(
-      ([, id]) => typeof id === "string",
-    ),
+    Object.entries(
+      saved.chats && typeof saved.chats === "object" && !Array.isArray(saved.chats)
+        ? saved.chats
+        : {},
+    ).filter(([, id]) => typeof id === "string"),
   );
   return {
     picked: picked && KINDS.includes(picked.kind) ? picked.kind : "video",

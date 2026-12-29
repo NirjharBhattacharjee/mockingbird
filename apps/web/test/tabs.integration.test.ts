@@ -145,6 +145,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     await alt(page, 1);
     expect(await page.eval<string>(PICKED)).toBe("Changes");
     await page.eval("document.activeElement.blur()");
+    await page.eval(
+      `(() => { const b = document.querySelector('button[aria-label="More for Colour pass"]'); b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })); })()`,
+    );
+    await page.until(`document.querySelector('[role="menu"]')`);
+    await alt(page, 1);
+    expect(await page.eval<string>(PICKED)).toBe("Changes");
+    await page.key("Escape");
+    await page.until(`!document.querySelector('[role="menu"]')`);
+    await page.eval("document.activeElement.blur()");
     await altOnce(page, 1, "Video");
     // The side panel hidden, it opens on the tab.
     await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
@@ -158,7 +167,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     const at = async (key: string, name: string) => {
       await press(page, `{ key: "${key}" }`);
       await page.until(`${PICKED} === "${name}"`);
-      await page.until(`document.activeElement?.firstChild.textContent === "${name}"`);
+      // At once, so a Tab pressed right after goes on from there.
+      expect(await page.eval<string>("document.activeElement?.firstChild.textContent")).toBe(name);
     };
     await page.eval(`document.querySelector('#side-tabs [aria-selected="true"]').focus()`);
     await at("ArrowRight", "Files");

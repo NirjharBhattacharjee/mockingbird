@@ -120,7 +120,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
           whole: add.scrollWidth <= add.clientWidth,
           // The tabs still fit, with how many changes there are and the mark of the one that waits.
           tabs: tabs.scrollWidth <= tabs.clientWidth && /Changes \\d/.test(tabs.textContent),
-          marked: box(mark).width > 0 && box(mark).left >= words.getBoundingClientRect().right,
+          // In the tab it's of, and not over its words: beside them, or above in a narrow panel.
+          marked: box(mark).width > 0 && box(mark).right <= box(mark.closest("button")).right,
+          clear: box(mark).left >= box(words).right || box(mark).bottom <= box(words).top + 1,
+          // The one that waits isn't the one on screen, so the menu that has it says so.
+          other: !!menu.querySelector("[data-other]") && menu.ariaLabel.endsWith(", another one needs you"),
         };
       })()`);
       expect(row).toEqual({
@@ -130,12 +134,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
         whole: true,
         tabs: true,
         marked: true,
+        clear: true,
+        other: true,
       });
       await shot(page, `chat-${width}`);
     }
     await openMenu(page);
     expect(await page.eval<string[]>(names)).toEqual([LONG.slice(0, 48), "Ask me needs you"]);
     await shot(page, "chat-menu");
+    // On the one that waits, there's no other to point to.
+    await page.key("Escape");
+    await page.until(`!document.querySelector('[role="menu"]')`);
+    await pickIn(page, MENU, "Ask me");
+    await page.until(`${CHAT} === "Ask me" && !document.querySelector("[data-other]")`);
+  }, 60_000);
+
+  test("a new chat that's slow to come leaves you on the tab you went to, and is there after", async () => {
+    const page = await open();
+    await chat(page, "First");
+    await page.eval("window.holdThread = true");
+    await page.click("New chat", NEW);
+    await sideShows(page, "Files");
+    await page.eval(
+      `document.querySelector("#side-tab-library").focus(); delete window.holdThread`,
+    );
+    await Bun.sleep(500);
+    expect(await page.eval<boolean>(`${TAB}.checkVisibility()`)).toBe(false);
+    expect(await page.eval<string>(focused)).toBe("Files");
+    await sideShows(page, "Side chat");
+    await page.until(`${CHAT} === "New chat"`);
   }, 60_000);
 
   test("deleting: another chat, the one showing and the last, with the warning and the keyboard", async () => {
@@ -195,6 +222,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
     await page.until(openIn("Lisbon interview"));
     await page.until(`${CHAT} === "Ask me"`);
     await page.until(`${TAB}.checkVisibility() && ${TAB}.innerText.includes("Go ahead with it?")`);
+    // The row pressed went with its project, and the keyboard is on the tab.
+    await page.until(`document.activeElement.id === "side-tab-chat"`);
 
     // In the same project, its open thread settled: the side panel is gone, and the list says it.
     await page.eval(`location.hash = "t2"`);

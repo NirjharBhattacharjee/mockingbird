@@ -193,17 +193,20 @@ export function App({ transport: t }: { transport: Transport }) {
         setView("tabs");
         focusTab("library");
       },
-      sideChat: (project, chat) => {
-        setLayout((l) => openChat(l, project, chat));
-        setView("tabs");
+      sideChat: async (project, chat) => {
         const last = lastUsed(state.projects.filter((p) => p.id === project));
         // With every thread there settled, there's none it can be beside until a new one starts.
+        // Until then the project on screen keeps its own tab.
         if (last) w.open(last);
-        else w.newThread(project);
+        else if (!(await w.newThread(project))) return;
+        setLayout((l) => openChat(l, project, chat));
+        setView("tabs");
+        // The row pressed goes with the project it was in, and the keyboard with it.
+        focusTab("chat");
       },
       newThread: async (project) => {
         // A double click makes one conversation, not two.
-        if (making.current.has(project)) return;
+        if (making.current.has(project)) return false;
         making.current.add(project);
         const before = picks.current;
         // The server picks the agent, model and effort the last conversation used.
@@ -211,11 +214,11 @@ export function App({ transport: t }: { transport: Transport }) {
           making.current.delete(project),
         );
         // If the user picked another thread while this one was being made, they stay there.
-        if (made && picks.current === before) {
-          picks.current++;
-          setCurrent(made.thread);
-          setDrawer(false);
-        }
+        if (!made || picks.current !== before) return false;
+        picks.current++;
+        setCurrent(made.thread);
+        setDrawer(false);
+        return true;
       },
     };
     return w;
