@@ -233,8 +233,8 @@ framing, and a clip with effects is always encoded, never stream-copied.
 | `stabilize` | picture | `strength`, `zoom` (default 0.05: crops in 5%, or the moving edges show as doubled lines; 0 keeps the whole picture); ffmpeg's `deshake` |
 | `crop` | picture | `left`, `right`, `top`, `bottom`, each 0–0.5; on an insert the cut shows through |
 | `freeze` | picture | holds the clip's first frame for its length while the sound plays on |
-| `reverse` | picture and sound | plays the clip backwards; keep it short, it's held in memory |
-| `interpolate` | picture | smooth slow motion: new in-between frames in place of repeats. It's slow: 4 s at 720p took 9.5 s to render, not 0.7 |
+| `reverse` | picture and sound | plays the clip backwards. It's held in memory, so one longer than there's room for is refused: with 16 GB that's about 50 s at 1080p and 8 at 4K |
+| `interpolate` | picture | smooth slow motion: new in-between frames in place of repeats. It's slow: 4 s at 720p took 9.5 s to render, not 0.7. At 4K it needs a computer with 16 GB, and is refused on a smaller one |
 
 Any picture effect except `interpolate` (whose new frames are made for the whole clip) takes a `mask` to apply it to part of the frame only:
 `{shape: "rect" | "ellipse" | "polygon", x, y, w, h, feather, invert, end}`.

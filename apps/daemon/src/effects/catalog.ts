@@ -216,7 +216,7 @@ export const EFFECTS: Record<string, Entry> = {
   interpolate: {
     kind: "video",
     about:
-      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it can take more memory than a render may use, and is refused",
+      "Smooth slow motion: a slowed clip (speed under 1) gets new in-between frames from the motion instead of repeated ones. Slow to render: 4 s at 720p took 9.5 s. At 4K it needs a computer with 16 GB, and is refused on a smaller one",
     params: {},
     // Placed by render before the frame rate is set, not in the effect chain.
     build: () => "",
@@ -225,7 +225,7 @@ export const EFFECTS: Record<string, Entry> = {
   reverse: {
     kind: "video",
     about:
-      "Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory, and one longer than there's room for is refused. With 16 GB or more that's about 36 s at 1080p and 4 at 4K",
+      "Plays the clip backwards, picture and sound. Keep it short: the clip is held in memory, and one longer than there's room for is refused. With 16 GB that's about 50 s at 1080p and 8 at 4K",
     params: {},
     build: () => "reverse",
     // Every frame it plays, whole: 1.5 bytes a pixel, and the rows ffmpeg pads.

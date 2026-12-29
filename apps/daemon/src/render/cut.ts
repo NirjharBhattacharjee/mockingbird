@@ -11,7 +11,7 @@ import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { heldAt } from "../inspect/held.ts";
 import { probe, SQUARE } from "../inspect/probe.ts";
 import { hold, isCached, trimCache } from "../install/cache.ts";
-import { jobMemory } from "../memory.ts";
+import { jobMemory, mostMemory } from "../memory.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { batches, CLIPS_PER_PASS, type Fits, fewEnough, inBatches, joinBatches } from "./batch.ts";
 import { inside, opened, stretch, timeline } from "./camera.ts";
@@ -127,7 +127,7 @@ async function renderCut(
     cache = false,
     onFrames = false,
     only,
-    memory = jobMemory(),
+    memory: given,
     language,
     progress: whole,
   }: Cut,
@@ -214,9 +214,12 @@ async function renderCut(
   }
   // A split is drawn tall whatever its source's size.
   const drawnAt = split && pixels(frameSize) < 1080 * 1920 ? "1080x1920" : frameSize;
+  const memory = given ?? jobMemory();
   const budget = { size: drawnAt, fps: rate, memory };
   const space = room(budget, (file) => pictures.get(file ?? path));
-  if (!soundOnly) checkHeld(place(shaped, rate), inserts, adjust, space, budget);
+  // Nothing can part these, so they're held only to what the computer has.
+  const most = { ...budget, memory: given ?? mostMemory() };
+  if (!soundOnly) checkHeld(place(shaped, rate), inserts, adjust, space, most);
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(

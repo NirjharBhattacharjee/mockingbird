@@ -63,13 +63,16 @@ on the high side of what was measured on an M3 with 8 cores, by up to 1.45 times
 Decoded in software, as where there's no hardware decoder, 4 clips of 4K HEVC took 2,559 MB and
 3 of HDR 2,675.
 
-A clip with `reverse` or `interpolate` that takes more than there is on its own is refused before
-anything is drawn, with the longest that works (`checkHeld`). On 16 GB or more, `reverse` has room
-for about 36 s at 1080p and 4 to 6 s at 4K, and `interpolate` at 4K is over it with 8 cores. A longer one split into clips in the opposite order plays
-the same, a part at a time. An ffmpeg the system kills says the memory
-ran out, and a copy that ran out isn't tried again as a full pass, which takes more. A segment
-that's full ends after its last clip that marks an end: ending it at the last that fits, a clip
-taken out of 4K HDR footage drew 47 of 50 segments again, and now 3 of 54.
+A clip with `reverse` or `interpolate` can't be drawn in parts, so it may take a third of the
+computer's memory, past 4 GB too. One that takes more is refused before anything is drawn, with
+the longest that works (`checkHeld`). On 16 GB with 8 cores, `reverse` has room for about 50 s at
+1080p and 8 at 4K, and `interpolate` for 4K; on 8 GB, for 22 s, 1 to 2 s, and not for 4K. A longer
+one split into clips in the opposite order plays the same, a part at a time.
+
+An ffmpeg the system kills says the memory ran out, and a copy that ran out isn't tried again as a
+full pass, which takes more. A segment that's full ends after its last clip that marks an end:
+ending it at the last that fits, a clip taken out of 4K HDR footage drew 47 of 50 segments again,
+and now 3 of 54.
 
 It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
 takes more is drawn in segments, as a project is, and only cuts from a source that can be

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { cancellable } from "@mockingbird/motion/children";
-import { jobMemory } from "../src/memory.ts";
+import { jobMemory, mostMemory } from "../src/memory.ts";
 import { batches, CLIPS_PER_PASS, type Over } from "../src/render/batch.ts";
 import { place } from "../src/render/place.ts";
 import { checkHeld, fewest, room } from "../src/render/room.ts";
@@ -165,7 +165,8 @@ describe("an effect that keeps its pictures (#1356)", () => {
   const reverse = [{ name: "reverse" }];
   const check = (gb: number, size: string, clip: Partial<Clip>) => {
     const r = on(gb, size);
-    return () => checkHeld(cut(1, "uhd", clip), [], [], r, r.look);
+    const most = { ...r.look, memory: mostMemory(gb * GB) };
+    return () => checkHeld(cut(1, "uhd", clip), [], [], r, most);
   };
   test("reverse is refused past the longest there's room for, which then goes", () => {
     expect(check(16, HD, { to: 20, effects: reverse })).not.toThrow();
@@ -183,6 +184,9 @@ describe("an effect that keeps its pictures (#1356)", () => {
     expect(check(16, UHD, { to: longest + 0.2, effects: reverse })).toThrow();
     // Twice as fast, it holds half as many.
     expect(check(16, UHD, { to: 2 * longest, speed: 2, effects: reverse })).not.toThrow();
+    // Nothing can part it, so a bigger computer has room for more: the 4 GB a pass is planned at isn't its limit.
+    expect(longest).toBeGreaterThan(7);
+    expect(check(64, UHD, { to: 4 * longest, effects: reverse })).not.toThrow();
   });
 
   test("so is a layer's or an insert's, and interpolate at a size there's no room for", () => {
@@ -192,6 +196,7 @@ describe("an effect that keeps its pictures (#1356)", () => {
     expect(() => checkHeld([], [{ ...layer, path: "hd" }], [], r, r.look)).toThrow("Insert 1 has");
     const slow = { speed: 0.5, effects: [{ name: "interpolate" }] };
     expect(check(16, HD, slow)).not.toThrow();
+    expect(check(16, UHD, slow)).not.toThrow();
     expect(check(8, UHD, slow)).toThrow("Take it off, or render at a smaller size.");
   });
 });
