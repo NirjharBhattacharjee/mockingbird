@@ -5,6 +5,7 @@ import { dropGrades } from "@/lib/grade-draft";
 import { lastUsed } from "@/lib/last";
 import { useRefocus } from "@/lib/layout";
 import { nameHint } from "@/lib/names";
+import { usePicked } from "@/lib/use-picked";
 import { AgentsView } from "./agents";
 import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
@@ -44,6 +45,7 @@ export function Sidebar({
   // Folded or unfolded from the keyboard, it goes to the button that undoes it, which is a new one.
   useRefocus(rail, unfold);
   const [ask, setAsk] = useState<Ask>();
+  const list = usePicked();
   const staying = useStaying(ask?.kind === "delete" ? ask.thread.id : undefined, "delete");
   const [agents, setAgents] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -54,6 +56,7 @@ export function Sidebar({
   const openFolder = (folder: string, find?: string) =>
     failed(async () => {
       const { project, already } = await w.t.newProject({ folder, project: find });
+      list.reveal(project);
       const p = w.state.projects.find((x) => x.id === project);
       if (!already || !p) return;
       const last = lastUsed([p]);
@@ -108,9 +111,14 @@ export function Sidebar({
               <X />
             </Button>
           </div>
-          <ThreadList onAsk={setAsk} onFolder={addFolder} />
+          <ThreadList {...list} onAsk={setAsk} onFolder={addFolder} />
           <div className="grid gap-1 border-t p-3">
-            <Settled open={settled} onToggle={() => setSettled((s) => !s)} onAsk={setAsk} />
+            <Settled
+              open={settled}
+              onToggle={() => setSettled((s) => !s)}
+              onAsk={setAsk}
+              onBack={list.reveal}
+            />
             <div className="flex gap-1">
               <Button
                 variant="ghost"

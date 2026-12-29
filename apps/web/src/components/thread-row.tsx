@@ -46,6 +46,10 @@ export function ProjectName({ name, hint }: { name: string; hint?: string }) {
   );
 }
 
+/** The same in words, for a label. */
+export const called = (p: Project, hint: Map<string, string>) =>
+  [p.name, hint.get(p.id)].filter(Boolean).join(", ");
+
 /** One thread: what it's called and when it last moved, over its project and its agent. */
 export function ThreadRow({
   thread,
@@ -106,9 +110,10 @@ export function ThreadRow({
           <span className={cn("min-w-0 flex-1 truncate text-sm", active && "font-medium")}>
             {title}
           </span>{" "}
+          {/* Unseen under the menu's button where that covers it, but still read out. */}
           <time
             dateTime={new Date(thread.updatedAt).toISOString()}
-            className="shrink-0 text-(length:--text-label) text-muted-foreground tabular-nums group-focus-within:invisible group-hover:invisible group-has-data-[state=open]:invisible"
+            className="shrink-0 text-(length:--text-label) text-muted-foreground tabular-nums md:not-pointer-coarse:group-focus-within:opacity-0 md:not-pointer-coarse:group-hover:opacity-0 md:not-pointer-coarse:group-has-data-[state=open]:opacity-0"
           >
             <span aria-hidden>{time.short}</span>
             <span className="sr-only">{time.words}</span>
@@ -117,7 +122,11 @@ export function ThreadRow({
         <span className="flex min-w-0 items-center gap-1.5 text-(length:--text-label) text-muted-foreground">
           {/* One that waits is under Needs you, which says so for it. */}
           {thread.running && !thread.waiting && (
-            <LoaderCircle className="size-3 shrink-0 animate-spin" aria-label="Working" />
+            <LoaderCircle
+              className="size-3 shrink-0 animate-spin"
+              role="img"
+              aria-label="Working"
+            />
           )}{" "}
           <ProjectName name={project.name} hint={hint} />{" "}
           <AgentLogo id={thread.agent} name={agent} className="ml-auto" />
@@ -129,7 +138,7 @@ export function ThreadRow({
             variant="ghost"
             size="icon-sm"
             // Over the time, which gives way to it. A finger can't hover, so there it always shows.
-            className="absolute top-1 right-1 size-6 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 max-md:top-1.5 max-md:opacity-100 pointer-coarse:top-1.5 pointer-coarse:opacity-100"
+            className="absolute top-1 right-1 size-6 opacity-0 focus-visible:ring-offset-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 max-md:top-1.5 max-md:opacity-100 pointer-coarse:top-1.5 pointer-coarse:opacity-100"
             aria-label={`More for ${title}`}
           >
             <Ellipsis />

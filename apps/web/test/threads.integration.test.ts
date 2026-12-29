@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { State } from "@mockingbird/wire";
 import { type launch, newThreadIn, type Page, pickIn, showOnly } from "./browser.ts";
 import { many, STILL } from "./many-projects.ts";
@@ -17,6 +17,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
   let prefs: object;
   /** The changes the page asked the server for. */
   let asked: string[];
+  /** What it answers a new project or thread with. */
+  let made: object;
+  let pages: Page[] = [];
 
   beforeAll(async () => {
     ({ server, chrome, close } = await servePage(async (req) => {
@@ -26,7 +29,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
       if (pathname === "/api/prefs") return Response.json(prefs);
       if (req.method === "POST") {
         asked.push(pathname);
-        return Response.json({ thread: "made" });
+        return Response.json(made);
       }
       return Response.json({ error: "Not here." }, { status: 404 });
     }));
@@ -34,14 +37,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
   afterAll(async () => {
     await close?.();
   });
+  afterEach(async () => {
+    for (const page of pages) await page.close();
+    pages = [];
+  });
   beforeEach(() => {
     state = many();
     prefs = {};
     asked = [];
+    made = { thread: "made" };
   });
 
   const open = async (o: { width?: number; dark?: boolean; at?: string } = {}) => {
     const page = await chrome.open("about:blank");
+    pages.push(page);
     page.allowError(/404|Not here/);
     await page.first(STILL);
     await page.view({ width: o.width ?? 1280, height: 900, dark: o.dark });
@@ -55,7 +64,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
       li.querySelector("span > span").innerText,
       li.querySelector("time [aria-hidden]").innerText,
       li.querySelector("button > span:last-child").innerText.replace(/\\s+/g, " ").trim(),
-      [...li.querySelectorAll("img, [role=img]")].find((e) => e.checkVisibility()).getAttribute(li.querySelector("img") ? "alt" : "aria-label"),
+      [...li.querySelectorAll("img, [role=img]")].filter((e) => e.checkVisibility()).at(-1).getAttribute(li.querySelector("img") ? "alt" : "aria-label"),
     ].join(" | "))`);
   const REST = 'ul[aria-label="All threads"]';
   const WAITS = 'section[aria-labelledby="needs-you"]';
@@ -119,7 +128,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
         `document.querySelector('#sidebar button[aria-label^="Showing"]').ariaLabel`,
       );
     await showOnly(page, "Youtube · mockingbird");
-    expect(await showing()).toBe("Showing Youtube");
+    expect(await showing()).toBe("Showing Youtube, mockingbird");
     expect((await rows(page, 'ul[aria-label="Threads in Youtube"]')).length).toBe(2);
     expect((await rows(page, WAITS)).length).toBe(1);
     await page.until(`document.querySelector('#sidebar button[aria-label="Library of Youtube"]')`);
@@ -175,23 +184,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
   }, 30_000);
 
   test("each agent's own logo is drawn, in the version for the theme", async () => {
-    for (const [theme, dark] of [
-      ["latte", false],
-      ["frappe", true],
-      ["macchiato", true],
-      ["mocha", true],
-      ["classic", false],
-      ["classic", true],
+    // A theme of its own colours keeps its logos whatever the computer is set to; the rest follow it.
+    for (const [theme, dark, drawn] of [
+      ["latte", false, "light"],
+      ["latte", true, "light"],
+      ["frappe", true, "dark"],
+      ["macchiato", true, "dark"],
+      ["mocha", true, "dark"],
+      ["mocha", false, "dark"],
+      ["classic", false, "light"],
+      ["classic", true, "dark"],
+      ["system", false, "light"],
+      ["system", true, "dark"],
     ] as const) {
       prefs = { theme };
       const page = await open({ dark });
-      await page.until(`document.documentElement.dataset.theme === "${theme}"`);
+      await page.until(
+        `document.documentElement.dataset.theme === "${theme === "system" ? (dark ? "mocha" : "latte") : theme}"`,
+      );
       const logos = `[...document.querySelectorAll("#sidebar li img[data-logo]")].filter((i) => i.checkVisibility())`;
       await page.until(`${logos}.every((i) => i.complete)`);
       const seen = await page.eval<Record<string, string>>(
         `Object.fromEntries(${logos}.map((i) => [i.dataset.logo, i.naturalWidth > 0 ? i.src.split("/").pop().replace(/-[^-]*$/, "") : "broken"]))`,
       );
-      const two = (id: string) => (dark ? `${id}-dark` : id);
+      const two = (id: string) => (drawn === "dark" ? `${id}-dark` : id);
       expect({ theme, dark, seen }).toEqual({
         theme,
         dark,
@@ -204,7 +220,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
       });
       // One each: the other version isn't there as well.
       expect(await page.eval<number>(`${logos}.length`)).toBe(5);
-      await page.close();
     }
   }, 60_000);
 
@@ -219,11 +234,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
     ).toBe(false);
     // What tells two projects of one name apart is what has to be read.
     expect(
-      await page.eval<string[]>(`[...document.querySelectorAll("#sidebar li.row")]
+      await page.eval<[string, boolean][]>(`[...document.querySelectorAll("#sidebar li.row")]
         .flatMap((li) => [...li.querySelectorAll("span")].filter((s) => /^ · /.test(s.textContent) && !s.children.length))
-        .filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent)`),
-    ).toEqual([]);
+        .map((s) => [s.textContent, s.scrollWidth > s.clientWidth])`),
+    ).toEqual([
+      [" · mockingbird", false],
+      [" · repos", false],
+      [" · mockingbird", false],
+    ]);
     await shot(page, "threads-220");
+    // With one project showing, its row of buttons is at its fullest.
+    await showOnly(page, "Youtube · mockingbird");
+    expect(
+      await page.eval<string[]>(`(() => {
+        const edge = document.querySelector("#sidebar").getBoundingClientRect().right;
+        return [...document.querySelectorAll("#sidebar button")]
+          .filter((b) => b.checkVisibility() && b.getBoundingClientRect().right > edge)
+          .map((b) => b.ariaLabel ?? b.innerText);
+      })()`),
+    ).toEqual([]);
+    await shot(page, "threads-220-one");
 
     const phone = await open({ width: 390 });
     await phone.eval(`document.querySelector('[aria-label="Show projects"]').click()`);
@@ -239,6 +269,75 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
       ),
     ).toEqual([44, 44]);
     await shot(phone, "threads-phone");
+  }, 30_000);
+
+  test("what's brought back or opened is in the list, though another project was showing alone", async () => {
+    const page = await open();
+    const say = () => page.eval(`window.say(${JSON.stringify({ type: "state", state })})`);
+    const alone = async (name: string) => {
+      await showOnly(page, name);
+      await page.until(`!document.querySelector('${REST}')`);
+    };
+    // The project brought back.
+    await alone("Podcast episode 12");
+    await page.eval(
+      `document.querySelector('#sidebar button[aria-label^="Showing"]').dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
+    );
+    for (const item of ["Archived projects (1)", "Bring back Old reel"])
+      await page.click(item, '[role="menuitem"]');
+    await page.until(`document.querySelector('${REST}')`);
+
+    // A settled thread of another project; one of its own leaves it showing alone.
+    await page.click("", '#sidebar button[aria-label="Settled threads: 1"]');
+    await alone("Podcast episode 12");
+    await page.click("Bring back", "#sidebar section button");
+    await page.until(`document.querySelector('${REST}')`);
+    await showOnly(page, "Youtube · mockingbird");
+    await page.click("Bring back", "#sidebar section button");
+    while (asked.length < 3) await Bun.sleep(5);
+    // Answered after it, so the page has had its answer to that one.
+    await page.eval(`fetch("/api/state").then((r) => r.text())`);
+    expect((await rows(page, 'ul[aria-label="Threads in Youtube"]')).length).toBe(2);
+    expect(asked).toEqual([
+      "/api/projects/p-old",
+      "/api/threads/cap-done",
+      "/api/threads/cap-done",
+    ]);
+
+    // A folder that's open already, and holds no thread to go to.
+    made = { project: "p-empty", already: true };
+    await page.click("Open a folder", "#sidebar button");
+    await page.until(`document.querySelector('[role="dialog"] input')`);
+    await page.type('[role="dialog"] input', "/Users/me/Movies/Wedding");
+    await page.click("Open", '[role="dialog"] button');
+    await page.until(`document.querySelector('${REST}')`);
+
+    // The last one left isn't still picked when the others are back, its own thread open throughout.
+    await page.eval(`location.hash = "pod-1"`);
+    await page.until(`document.querySelector('li[data-project="p-pod"][data-picked="true"]')`);
+    await alone("Podcast episode 12");
+    const all = state.projects;
+    state.projects = all.filter((p) => p.id === "p-pod");
+    await say();
+    await page.until(`!document.querySelector('#sidebar button[aria-label="Show all projects"]')`);
+    state.projects = all;
+    await say();
+    await page.until(`document.querySelector('${REST}')`);
+  }, 30_000);
+
+  test("a thread's time is read out when the row is in use, and stays in sight on a phone", async () => {
+    const time = (page: Page) =>
+      page.eval<string[]>(`(() => {
+        const row = document.querySelector('#sidebar li.row[data-picked="true"]');
+        row.querySelector("button").focus();
+        const s = getComputedStyle(row.querySelector("time"));
+        return [row.querySelector("time .sr-only").textContent, s.visibility, s.opacity];
+      })()`);
+    expect(await time(await open())).toEqual(["18 hours ago", "visible", "0"]);
+    const phone = await open({ width: 390 });
+    await phone.eval(`document.querySelector('[aria-label="Show projects"]').click()`);
+    await phone.until(`document.querySelector("#sidebar").getBoundingClientRect().left === 0`);
+    expect(await time(phone)).toEqual(["18 hours ago", "visible", "1"]);
   }, 30_000);
 
   test("with no project the list offers the two ways to start one, and an archived one can come back", async () => {
@@ -267,10 +366,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
       await page.eval<number>(`document.querySelectorAll("#sidebar nav [role=alert]").length`),
     ).toBe(1);
     expect(
-      await page.eval<number>(
-        `[...document.querySelectorAll("#sidebar nav [role=alert] button")].filter((b) => b.innerText.includes("Find its folder")).length`,
+      await page.eval<string[]>(
+        `[...document.querySelectorAll("#sidebar nav [role=alert] button")].map((b) => b.ariaLabel)`,
       ),
-    ).toBe(2);
+    ).toEqual(["Find its folder: Summer in Lisbon", "Find its folder: youtube, repos"]);
     const chat = `document.querySelector('${WAITS} [data-side-chat="p-trip"]')`;
     expect(await page.eval<string>(`${chat}.innerText`)).toContain("Summer in Lisbon");
     // It opens beside that project's last thread, and isn't listed once that's open.

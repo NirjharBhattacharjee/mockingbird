@@ -13,15 +13,25 @@ export function Settled({
   open,
   onToggle,
   onAsk,
+  onBack,
 }: {
   open: boolean;
   onToggle: () => void;
   onAsk: (a: Ask) => void;
+  /** A thread of this project is back in the list. */
+  onBack: (project: string) => void;
 }) {
   const w = useWorkspace();
   const settled = settledOf(w.state.projects);
   const hint = hints(w.state.projects);
   const count = settled.length;
+  const bringBack = async (thread: string, project: string) => {
+    const back = await w.run(async () => {
+      await w.t.changeThread(thread, { archived: false });
+      return true;
+    });
+    if (back) onBack(project);
+  };
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div>
@@ -52,11 +62,7 @@ export function Settled({
                     <ProjectName name={project.name} hint={hint.get(project.id)} />
                   </span>
                 </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => w.run(() => w.t.changeThread(t.id, { archived: false }))}
-                >
+                <Button variant="ghost" size="sm" onClick={() => bringBack(t.id, project.id)}>
                   Bring back
                 </Button>
                 <Button

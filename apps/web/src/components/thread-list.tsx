@@ -11,13 +11,13 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { byUse, hints, type Listed, listed, waitingOn } from "@/lib/threads";
 import { useNow } from "@/lib/use-now";
+import { ALL, type usePicked } from "@/lib/use-picked";
 import { cn } from "@/lib/utils";
-import { type Ask, ProjectName, ThreadRow } from "./thread-row";
+import { type Ask, called, ProjectName, ThreadRow } from "./thread-row";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -36,9 +36,6 @@ import {
 /** Whether a project has a thread in the list, waiting or not. */
 const holds = (p: Project) => p.threads.some((t) => !t.archived && !t.side);
 
-/** The switcher's value for every project: no project's id is empty. */
-const ALL = "";
-
 /**
  * Every project's threads in one list, each row naming its project, under the
  * ones that wait for the user. The switcher shows one project alone; that's
@@ -46,16 +43,19 @@ const ALL = "";
  * hides is opened, so nothing stays out of sight.
  */
 export function ThreadList({
+  picked,
+  pick,
+  reveal,
+  open,
   onAsk,
   onFolder,
-}: {
+}: ReturnType<typeof usePicked> & {
   onAsk: (a: Ask) => void;
   /** Opens a folder: a moved project's by its id, once the user points at where it went (#415). */
   onFolder: (find?: string) => void;
 }) {
   const w = useWorkspace();
   const now = useNow();
-  const [picked, setPicked] = useState(ALL);
   const projects = byUse(w.state.projects);
   const archived = w.state.projects.filter((p) => p.archived);
   const hint = hints(projects);
@@ -63,15 +63,8 @@ export function ThreadList({
   const only =
     projects.length === 1 ? projects[0] : projects.find((p) => picked !== ALL && p.id === picked);
   const shown = only ? [only] : projects;
-  // Brought back later, an archived one isn't still picked.
-  if (picked !== ALL && !projects.some((p) => p.id === picked)) setPicked(ALL);
   const waiting = waitingOn(projects);
   const threads = listed(projects, only?.id);
-
-  const open = projects.find((p) => p.threads.some((t) => t.id === w.current))?.id;
-  useEffect(() => {
-    if (w.current && open) setPicked((p) => (p === open ? p : ALL));
-  }, [w.current, open]);
 
   // A side chat has no row of its own. The open project's is marked on the side panel's icon.
   const chats = projects.filter(
@@ -87,7 +80,7 @@ export function ThreadList({
       hint={hint.get(l.project.id)}
       now={now}
       onAsk={onAsk}
-      onOnly={l.project === only ? undefined : () => setPicked(l.project.id)}
+      onOnly={l.project === only ? undefined : () => pick(l.project.id)}
     />
   );
 
@@ -118,9 +111,9 @@ export function ThreadList({
             hint={hint}
           />
         )}
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1 empty:hidden">
           {projects.length > 1 || archived.length > 0 ? (
-            <Switcher {...{ projects, archived, only, hint }} onPick={setPicked} />
+            <Switcher {...{ projects, archived, only, hint, pick, reveal }} />
           ) : (
             only && (
               <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{only.name}</span>
@@ -132,7 +125,7 @@ export function ThreadList({
               size="icon-sm"
               aria-label="Show all projects"
               title="Show all projects"
-              onClick={() => setPicked(ALL)}
+              onClick={() => pick(ALL)}
             >
               <X />
             </Button>
@@ -141,7 +134,7 @@ export function ThreadList({
         </div>
       </div>
       <nav aria-label="Threads" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <Missing projects={shown} onFind={onFolder} />
+        <Missing projects={shown} hint={hint} onFind={onFolder} />
         {waiting.length + chats.length > 0 && (
           <section aria-labelledby="needs-you" className="mb-2 border-b pb-2">
             <h2
@@ -176,16 +169,23 @@ function Switcher({
   archived,
   only,
   hint,
-  onPick,
+  pick,
+  reveal,
 }: {
   projects: Project[];
   archived: Project[];
   only?: Project;
   hint: Map<string, string>;
-  onPick: (project: string) => void;
-}) {
+} & Pick<ReturnType<typeof usePicked>, "pick" | "reveal">) {
   const w = useWorkspace();
   const all = projects.length ? "All projects" : "No projects";
+  const bringBack = async (id: string) => {
+    const back = await w.run(async () => {
+      await w.t.changeProject(id, { archived: false });
+      return true;
+    });
+    if (back) reveal(id);
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -193,15 +193,18 @@ function Switcher({
           variant="ghost"
           size="sm"
           className="min-w-0 flex-1 justify-start px-2 text-sm max-md:h-11 pointer-coarse:h-11"
-          aria-label={`Showing ${only?.name ?? all.toLowerCase()}`}
+          aria-label={`Showing ${only ? called(only, hint) : all.toLowerCase()}`}
         >
-          <span className="truncate">{only?.name ?? all}</span>
+          {/* Cut at its end, unlike in a row: beside the buttons there's no room for all of both. */}
+          <span className="truncate">
+            {only ? [only.name, hint.get(only.id)].filter(Boolean).join(" · ") : all}
+          </span>
           <ChevronsUpDown className="ml-auto text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
         {projects.length > 0 && (
-          <DropdownMenuRadioGroup value={only?.id ?? ALL} onValueChange={onPick}>
+          <DropdownMenuRadioGroup value={only?.id ?? ALL} onValueChange={pick}>
             {projects.length > 1 && (
               <DropdownMenuRadioItem value={ALL}>{all}</DropdownMenuRadioItem>
             )}
@@ -223,7 +226,7 @@ function Switcher({
                 <DropdownMenuItem
                   key={p.id}
                   disabled={w.link !== "up"}
-                  onSelect={() => w.run(() => w.t.changeProject(p.id, { archived: false }))}
+                  onSelect={() => bringBack(p.id)}
                 >
                   <span className="truncate">Bring back {p.name}</span>
                 </DropdownMenuItem>
@@ -277,7 +280,7 @@ function NewThread({
         data-new-thread
         className="justify-start max-md:h-11 pointer-coarse:h-11"
         disabled={off}
-        aria-label={`New thread in ${only.name}`}
+        aria-label={`New thread in ${called(only, hint)}`}
         onClick={() => w.newThread(only.id)}
       >
         <Plus /> New thread
@@ -300,7 +303,7 @@ function NewThread({
         {projects.map((p) => (
           <DropdownMenuItem
             key={p.id}
-            aria-label={`New thread in ${p.name}`}
+            aria-label={`New thread in ${called(p, hint)}`}
             onSelect={() => w.newThread(p.id)}
           >
             <ProjectName name={p.name} hint={hint.get(p.id)} />
@@ -326,7 +329,12 @@ function ProjectBar({ project, onAsk }: { project: Project; onAsk: (a: Ask) => v
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`More for ${project.name}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="mr-0.5"
+            aria-label={`More for ${project.name}`}
+          >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
@@ -344,7 +352,15 @@ function ProjectBar({ project, onAsk }: { project: Project; onAsk: (a: Ask) => v
 }
 
 /** The projects whose folder is gone, in one box however many: a drive unplugged can take them all. */
-function Missing({ projects, onFind }: { projects: Project[]; onFind: (project: string) => void }) {
+function Missing({
+  projects,
+  hint,
+  onFind,
+}: {
+  projects: Project[];
+  hint: Map<string, string>;
+  onFind: (project: string) => void;
+}) {
   const w = useWorkspace();
   const missing = projects.filter((p) => p.missing);
   if (!missing.length) return null;
@@ -358,10 +374,14 @@ function Missing({ projects, onFind }: { projects: Project[]; onFind: (project: 
       <ul className="grid max-h-40 gap-1 overflow-y-auto">
         {missing.map((p) => (
           <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+            <span className="min-w-0 flex-1 font-medium">
+              <ProjectName name={p.name} hint={hint.get(p.id)} />
+            </span>
             <Button
               variant="outline"
               size="sm"
+              className="max-md:h-11 pointer-coarse:h-11"
+              aria-label={`Find its folder: ${called(p, hint)}`}
               disabled={w.link !== "up"}
               onClick={() => onFind(p.id)}
             >
@@ -383,6 +403,7 @@ function SideChatRow({ project, hint }: { project: Project; hint?: string }) {
       <button
         type="button"
         className="grid min-w-0 flex-1 gap-1 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        disabled={!last && w.link !== "up"}
         // With every thread there settled, there's none it can be beside until a new one starts.
         onClick={() => (last ? w.open(last) : w.newThread(project.id))}
       >
