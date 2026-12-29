@@ -10,6 +10,8 @@ import { type Context, Refuse } from "./runs.ts";
 
 /** How many files a dialog names; the rest are a number (#1070). */
 const NAMED = 5;
+/** What a preview is made of. A script or a voice with "-draft-2" in its name is somebody's work. */
+const PREVIEW = /\.(mp4|mov|webm|srt)$/i;
 
 /**
  * Whether the thread at `dir` has an edit the project at `main` hasn't got: what the page asks
@@ -36,7 +38,7 @@ function onlyThere(dir: string, main: string, found: Stays["files"]): Stays["fil
   const files = new Map<string, Stays["files"][number]>();
   for (const f of found) {
     const { draft, board } = kindOf(f.name);
-    if (draft || board || files.has(f.name)) continue;
+    if ((draft && PREVIEW.test(f.name)) || board || files.has(f.name)) continue;
     const path = join(dir, f.name);
     const at = lstatSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
     if (!have.some((h) => same(h, { ...f, path, at }))) files.set(f.name, f);

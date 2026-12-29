@@ -105,6 +105,9 @@ test("a finished video the project hasn't got is named, whatever it's called, an
 test("any other file that's only in the thread is something to lose, big or small", async () => {
   const s = await open();
   const names = ["bed.wav", "captions.srt", "thumb.png", "talk-matte.mp4", "half-made.mp4"];
+  // Not a preview for its name, nor a tool's for its folder's.
+  names.push("script-draft-2.md", "build/final.wav");
+  mkdirSync(s.film("build"));
   for (const name of [...names, "master.mkv", "scene.blend"]) {
     writeFileSync(s.film(name), "only here");
     if (name === "scene.blend") truncateSync(s.film(name), 6 << 20);

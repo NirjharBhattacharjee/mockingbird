@@ -222,30 +222,32 @@ export const sources = (top: string) => beside(top).filter((name) => isSource(jo
 
 /** Folders that tools fill, which nobody typed. */
 const BUILT = /^(node_modules|target|build|dist|venv|__pycache__)$/;
+/** Those of them that never hold anything else. An agent can put a finished sound in its `build`. */
+const TOOLS = /^(node_modules|venv|__pycache__)$/;
 
 /**
  * Those that would be sources but for their size (#1070): no version holds one, so nothing brings
  * it to the project. In a video's folder, however deep, whatever its project file says.
  */
 export const tooBig = (top: string) =>
-  [...new Set([...beside(top), ...within(top, "videos")])].filter((name) => {
+  [...new Set([...beside(top), ...within(top, "videos", BUILT)])].filter((name) => {
     const [path, s] = [join(top, name), on(join(top, name))];
     return !!s?.isFile() && s.size > MOST && !NOT_SOURCE.test(path) && !isStream(path);
   });
 
-/** Every file in `folder` and below, but the edit's own types and what's hidden, linked or built. */
-function within(top: string, folder: string, unread?: () => void): string[] {
+/** Every file in `folder` and below, but the edit's own types and what's hidden, linked or in a folder that `skip` names. */
+function within(top: string, folder: string, skip: RegExp, unread?: () => void): string[] {
   return entries(join(top, folder), unread).flatMap((e) => {
-    if (hidden(e.name) || BUILT.test(e.name)) return [];
+    if (hidden(e.name) || skip.test(e.name)) return [];
     const name = folder ? `${folder}/${e.name}` : e.name;
-    if (on(join(top, name))?.isDirectory()) return within(top, name, unread);
+    if (on(join(top, name))?.isDirectory()) return within(top, name, skip, unread);
     return isEdit(name) && !isLibrary(name) ? [] : [name];
   });
 }
 
 /** The same of all of the thread at `top`, but for empty files. `unread` hears of a folder that can't be read. */
 export const allIn = (top: string, unread: () => void) =>
-  within(top, "", unread).filter((name) => {
+  within(top, "", TOOLS, unread).filter((name) => {
     const s = on(join(top, name));
     return !!s?.isFile() && s.size > 0;
   });
