@@ -155,7 +155,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.mouse("move", r.x + r.w * 0.9, y);
     expect(await share(page)).toBeLessThan(0.15);
 
-    await page.eval(`${VIDEO}.play()`);
+    await page.eval(`${VIDEO}.loop = true; ${VIDEO}.play()`);
     await page.until(`!${VIDEO}.paused`);
     await page.mouse("down", r.x + r.w * 0.2, y);
     await page.until(`${VIDEO}.paused`);
@@ -317,6 +317,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.eval("window.old = true; location.reload()");
     await page.until(`!window.old && ${VIDEO}?.readyState >= 1`);
     expect(await page.eval<string>(state)).toBe("0.8,false,1.5");
+  }, 30_000);
+
+  test("the bar says how loud a new render is, when another window changed it", async () => {
+    const page = await open();
+    await ready(page);
+    const muted = (is: boolean) =>
+      page.until(`${VIDEO}.muted === ${is} && ${control("Mute")}.ariaPressed === "${is}"`);
+    await press(page, control("Mute"));
+    await muted(true);
+    // The other window turns the sound on, all the way up, as every new player starts.
+    await page.eval(`(() => {
+      const key = "mockingbird:prefs";
+      const all = { ...JSON.parse(localStorage.getItem(key)), "player.muted": false, "player.volume": 1 };
+      localStorage.setItem(key, JSON.stringify(all));
+      dispatchEvent(new StorageEvent("storage", { key }));
+      window.was = ${VIDEO};
+    })()`);
+    await page.click("Render a preview", "button:not(:disabled)");
+    await page.until(`${VIDEO} && ${VIDEO} !== window.was && ${VIDEO}.readyState >= 1`);
+    await muted(false);
+    expect(await page.eval<string>(`${control("Volume")}.value`)).toBe("1");
+    await press(page, control("Mute"));
+    await muted(true);
   }, 30_000);
 
   test("full screen takes the picture and the bar, and isn't offered where it can't be", async () => {

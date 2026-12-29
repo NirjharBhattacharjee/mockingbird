@@ -183,6 +183,8 @@ export const Controls = memo(function Controls(props: {
     v.addEventListener("ratechange", rate, on);
     moved();
     rate();
+    // A new player says nothing of a sound it starts with, which another window may have changed.
+    setSound({ volume: v.volume, muted: v.muted });
     return () => {
       off.abort();
       cancelAnimationFrame(next);
