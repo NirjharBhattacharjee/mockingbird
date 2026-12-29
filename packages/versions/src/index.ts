@@ -55,4 +55,4 @@ export {
   threads,
 } from "./threads.ts";
 export { tidy, tidyDue } from "./tidy.ts";
-export { Told } from "./told.ts";
+export { NoGit, Told } from "./told.ts";

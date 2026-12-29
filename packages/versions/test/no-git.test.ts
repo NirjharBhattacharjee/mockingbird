@@ -21,7 +21,7 @@ import { NoGit } from "../src/told.ts";
 
 /** With no git to run, what needs none goes on, and the rest says what to install (#1361). */
 
-const PATH = process.env.PATH;
+const { PATH, ProgramFiles } = process.env;
 const dirs: string[] = [];
 let log: Mock<typeof console.error>;
 beforeEach(() => {
@@ -29,6 +29,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.env.PATH = PATH;
+  if (ProgramFiles === undefined) delete process.env.ProgramFiles;
+  else process.env.ProgramFiles = ProgramFiles;
   log.mockRestore();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
@@ -37,8 +39,9 @@ const temp = () => {
   dirs.push(d);
   return d;
 };
+/** Windows is looked at in Program Files too. */
 const noGit = () => {
-  process.env.PATH = temp();
+  process.env.PATH = process.env.ProgramFiles = temp();
 };
 /** A project with a version. */
 function project() {
