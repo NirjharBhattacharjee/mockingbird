@@ -122,7 +122,14 @@ test("the light line says what was taken out as the camera's, and where", async 
   );
   expect(light).toContain("(`cast`)");
   const [right] = await place([clip("c1", "a")], { cast: {}, film: "crisp" });
-  expect(sceneWords(right as Scene, {}).light).toContain("taken out: nothing; now reads neutral");
+  expect(sceneWords(right as Scene, {}).light).toBe(
+    "the camera's, taken out: nothing; now reads neutral (`cast`)",
+  );
+  // What's left may be a wall's: it says how sure it is, and what it goes by.
+  const [wall] = await place([clip("c1", "a", { warm: 0.8 })], { cast: {}, film: "crisp" });
+  expect(sceneWords(wall as Scene, {}).light).toMatch(
+    /now reads 0\.\d+ stops warm, sure \d\.\d of 1, off what's bright and plain: a light's/,
+  );
 });
 
 test("a face's hue is never minus nothing", () => {

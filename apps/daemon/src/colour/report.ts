@@ -58,6 +58,10 @@ export const NUMBERS =
 /** How sure a reading of the light has to be to say anything of it. */
 const SURE = 0.2;
 
+/** Whether a light is far enough off neutral to ask what it is. */
+const far = ({ warm, green }: { warm: number; green: number }) =>
+  Math.abs(warm) > 0.35 || Math.abs(green) > 0.15;
+
 /** What was taken out of a scene's light, and what somebody said of it. */
 function lightWords({ before, took, light, shots }: Scene): string {
   const read = before.light.sure >= SURE;
@@ -69,9 +73,11 @@ function lightWords({ before, took, light, shots }: Scene): string {
     const now = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
     const where = `temperature ${temperature}, tint ${t}${rest && `, and ${rest} in the fit`}`;
     const all = tint(own) || "too little to see";
+    // Read again it goes by other surfaces, and a cast that's out can seem to be there still.
+    const off = `, sure ${before.light.sure.toFixed(1)} of 1, off what's bright and plain: a light's colour, or a wall's own`;
     return `the camera's, taken out: ${own.warm || own.green ? `${all} (${where})` : "nothing"}; now ${
       read
-        ? `reads ${tint(now) || "neutral"}`
+        ? `reads ${tint(now) || "neutral"}${far(now) ? off : ""}`
         : "there's nothing bright and plain enough to read it off"
     } (\`cast\`)`;
   }
@@ -105,8 +111,11 @@ export function tonesBefore(clips: Seen[], now: Seen[]): Tones {
 export const skinWords = ({ hue, chroma, luma }: NonNullable<Tones["skin"]>) =>
   `${Math.round(hue) || 0}° ${chroma.toFixed(3)} ${luma.toFixed(2)}`;
 
+/** What a call asked for, as far as its words go. `alone` is a file in no project: its camera's settings go in `base`. */
+type Asked = Pick<Order, "relight" | "camera"> & { alone?: boolean };
+
 /** What a scene's grade measured and did (docs/COLOUR_FILM.md). `asked` is what the call asked for. */
-export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera">) {
+export function sceneWords(scene: Scene, asked: Asked) {
   const { after, strength } = scene;
   const before = scene.was ?? scene.before;
   const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
@@ -128,15 +137,14 @@ export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera"
 /** What only somebody who sees the picture can settle, and what to do about it. */
 function doubtsOf(
   { before, was: came = before, after, took, shots, light }: Scene,
-  { relight, camera }: Pick<Order, "relight" | "camera">,
+  { relight, camera, alone }: Asked,
 ): string[] {
   const out: string[] = [];
   const [was, is] = [before.q[6] as number, after.q[6] as number];
   // All but black: there's nothing to doubt.
   if (was < 0.05) return out;
   const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
-  const tinted =
-    before.light.sure > SURE && (Math.abs(left.warm) > 0.35 || Math.abs(left.green) > 0.15);
+  const tinted = before.light.sure > SURE && far(left);
   if (tinted && light === "auto")
     out.push(
       `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If the camera was set wrong and white things look tinted, grade these clips again with light "white", or better with \`white\` on something in the picture that should be white or grey.`,
@@ -166,7 +174,7 @@ function doubtsOf(
         raised
           ? `Nothing in it was bright, so it was brought up ${(2.4 * Math.log2(is / was)).toFixed(1)} stops.`
           : `It's still dark: its light tones are at ${lit.toFixed(2)}.`
-      } A day shot too dark wants \`exposure\`, in stops, on these clips. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
+      } A day shot too dark wants \`exposure\`, in stops, ${alone ? "in `base`" : "on these clips"}. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
     );
   const face = after.skin?.face ? after.skin : undefined;
   if (face && came.skin && came.skin.luma > 0.78)

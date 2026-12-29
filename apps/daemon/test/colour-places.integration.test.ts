@@ -199,6 +199,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     );
   }, 60_000);
 
+  test("every film side by side has the cast and the exposure the call says", async () => {
+    const c1 = { project: projectOf("films", [{ path: blue }]), clips: ["c1"], film: "all" };
+    /** The middle of each picture on the sheet: the clip as it came, then a film each. */
+    const across = async (args: object) => {
+      const { sheets } = await grade({ ...c1, ...args });
+      const vf = ["-vf", "scale=5:1:flags=area,format=rgb24", "-f", "rawvideo", "-"];
+      const { stdout } = Bun.spawnSync(["ffmpeg", "-v", "error", "-i", sheets[0], ...vf]);
+      const px = Array.from({ length: 5 }, (_, i) => [...stdout.subarray(3 * i, 3 * i + 3)]);
+      return px.map(([r = 0, g = 0, b = 0]) => ({ warm: 2.4 * Math.log2(r / b), light: g }));
+    };
+    const [came, said] = [await across({}), await across({ cast: { blue: 0.7 }, exposure: -3 })];
+    expect(said[0]).toEqual(came[0]);
+    for (const i of [1, 2, 3, 4]) {
+      expect(said[i]?.warm).toBeGreaterThan((came[i]?.warm as number) + 0.4);
+      expect(said[i]?.light).toBeLessThan(0.8 * (came[i]?.light as number));
+    }
+  }, 60_000);
+
   test("a window alone in a place leaves the grades there as they are", async () => {
     const file = projectOf("window", [{ path: room }, { path: blue }]);
     await grade({ project: file });

@@ -92,7 +92,9 @@ export async function gradeFile(
     ...(light ? { window: light.effect ?? null, relit: light.said } : {}),
     sheets: await sheets([{ shot, looks: [before, after] }]),
     ...(await faceless()),
-    ...(scene ? { film: scene.film, numbers: NUMBERS, ...sceneWords(scene, { relight }) } : {}),
+    ...(scene
+      ? { film: scene.film, numbers: NUMBERS, ...sceneWords(scene, { relight, alone: true }) }
+      : {}),
   };
 }
 
