@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type launch, type Page, sideShows } from "./browser.ts";
+import { type launch, type Page, showOnly, sideShows } from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -166,9 +166,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the file tree (integratio
 
   test("in the dialog, Escape clears the search first and closes the library next", async () => {
     const page = await open({ width: 1440, height: 900 });
-    await page.eval(
-      `document.querySelector('nav button[aria-label="Library of Lisbon interview"]').click()`,
-    );
+    await showOnly(page, "Lisbon interview");
+    await page.click("", 'nav button[aria-label="Library of Lisbon interview"]');
     const field = `${VIEWER}?.querySelector('input[type="search"]')`;
     await page.until(field);
     await page.eval(`${field}.focus()`);
