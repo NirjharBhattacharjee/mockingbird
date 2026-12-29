@@ -8,7 +8,7 @@ const USAGE = `Usage: mockingbird projects [command]
   (nothing)                    the projects mockingbird knows
   new <name> [--in <folder>]   a new project folder, with its first video
   add <folder>                 a folder that already holds an edit, as it is
-  show <project>               a project's videos and what's in its library
+  show <project>               a project's videos and files
   import <project> <file...>   copy footage, sound, pictures or fonts in
       --link                   leave each file where it is, and link to it
       --as <kind>              ${KINDS.join(", ")}: a voiceover is footage

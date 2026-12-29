@@ -504,7 +504,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     const tram = `document.querySelector('#side-library [data-key="footage/tram on the hill.mp4"]')`;
     await page.until(tram);
     await page.eval(`${tram}.click()`);
-    const add = `document.querySelector('#side-library button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    const add = `document.querySelector('#side-library button[aria-label="Add to the timeline: tram on the hill.mp4"]')`;
     await page.until(add);
     await shot(page, "add-library");
     // A large recording takes a while to read, and the library says it's being added (#1233).

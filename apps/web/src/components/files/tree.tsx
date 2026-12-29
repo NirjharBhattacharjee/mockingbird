@@ -109,7 +109,7 @@ export function FileTree(props: {
       if (group && !isOpen(group.key)) toggle(group.key);
       else if (group?.files.length) go(all[n + 1]);
     } else if (e.key === "ArrowLeft") {
-      if (!group) go(row.parentElement?.closest<HTMLElement>(ITEM));
+      if (!group) go(row.closest("[data-group]")?.querySelector<HTMLElement>(ITEM));
       else if (isOpen(group.key)) toggle(group.key);
     } else if (e.key === "Enter" || e.key === " ") {
       const file = groups.flatMap((g) => g.files).find((f) => f.key === key);
@@ -140,25 +140,21 @@ export function FileTree(props: {
         const open = isOpen(g.key);
         const name = `${id}-${g.key}`;
         return (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: the tree has the keys.
-          <div
-            key={g.key}
-            role="treeitem"
-            aria-level={1}
-            aria-expanded={open}
-            aria-labelledby={name}
-            aria-describedby={open && !g.files.length ? `${name}-empty` : undefined}
-            tabIndex={tab(g.key)}
-            data-key={g.key}
-            data-group={g.title}
-            className="outline-none [&:focus-visible>.row]:shadow-[0_0_0_2px_var(--ring)]"
-            onClick={(e) => {
-              // A screen reader presses the item itself, and a hand its row; its files and its empty words aren't it.
-              const at = e.target as HTMLElement;
-              if (at.closest(ITEM) === e.currentTarget && !at.closest("p")) toggle(g.key);
-            }}
-          >
-            <div className={cn("row pl-1 font-medium", ROW)}>
+          // The rows sit beside their group's own, not in it, so what it's called is what it shows.
+          <div key={g.key} data-group={g.title}>
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: the tree has the keys. */}
+            <div
+              role="treeitem"
+              aria-level={1}
+              aria-expanded={open}
+              aria-owns={open && g.files.length ? `${name}-files` : undefined}
+              aria-labelledby={name}
+              aria-describedby={open && !g.files.length ? `${name}-empty` : undefined}
+              tabIndex={tab(g.key)}
+              data-key={g.key}
+              className={cn("row pl-1 font-medium", ROW)}
+              onClick={() => toggle(g.key)}
+            >
               <ChevronRight
                 className={cn(
                   "size-4 shrink-0 text-muted-foreground transition-transform duration-(--dur-1)",
@@ -181,7 +177,7 @@ export function FileTree(props: {
             )}
             {open && g.files.length > 0 && (
               // biome-ignore lint/a11y/useSemanticElements: a tree's group of rows, not a form's fields.
-              <div role="group" aria-labelledby={name}>
+              <div id={`${name}-files`} role="group" aria-labelledby={name}>
                 {g.files.map((f) => (
                   // biome-ignore lint/a11y/useKeyWithClickEvents: the tree has the keys.
                   <div

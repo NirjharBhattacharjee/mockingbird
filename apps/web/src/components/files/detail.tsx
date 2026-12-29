@@ -58,7 +58,7 @@ export function FileDetail(props: {
                 <Button
                   variant="secondary"
                   className={cn("px-3", TALL)}
-                  aria-label={`Add ${f.name} to the timeline`}
+                  aria-label={`Add to the timeline: ${f.name}`}
                   disabled={working || adding !== undefined}
                   onClick={async () => {
                     setAdding(f.name);

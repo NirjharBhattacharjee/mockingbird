@@ -20,7 +20,7 @@ const counts = (page: Page) =>
 /** Opens the group `title` if it's shut, and picks its file `name`, so its preview shows. */
 const pick = async (page: Page, title: string, name: string) => {
   const group = `${LIB}.querySelector('[data-group="${title}"]')`;
-  await page.eval(`${group}.ariaExpanded === "true" || ${group}.querySelector(".row").click()`);
+  await page.eval(`${group}.querySelector('[aria-expanded="false"]')?.click()`);
   const row = `[...${group}.querySelectorAll("[data-file]")].find((r) => r.querySelector("[title]").title === ${JSON.stringify(name)})`;
   await page.until(row);
   await page.eval(`${row}.focus(), ${row}.click()`);
@@ -203,7 +203,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
       "Finished videos": 0,
     });
     await page.eval(
-      `${LIB}.querySelectorAll('[data-group][aria-expanded="false"] > .row').forEach((r) => r.click())`,
+      `${LIB}.querySelectorAll('[data-group] > [aria-expanded="false"]').forEach((r) => r.click())`,
     );
     await page.until(`!${LIB}.querySelector('[aria-expanded="false"]')`);
     const empty = await text(page);
@@ -376,7 +376,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await page.until(`${which}.innerText === "Short"`);
     await library(page, "Lisbon interview");
     await pick(page, "Footage", "tram on the hill.mp4");
-    const add = `${LIB}.querySelector('button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    const add = `${LIB}.querySelector('button[aria-label="Add to the timeline: tram on the hill.mp4"]')`;
     await page.until(`${add} && !${add}.disabled`);
     await page.eval(`${add}.click()`);
     await page.until(`${clips}.length > 0`);
