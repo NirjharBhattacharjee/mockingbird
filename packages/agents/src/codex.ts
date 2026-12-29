@@ -162,6 +162,9 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
               command: s.command,
               args: s.args ?? [],
               env: s.env ?? {},
+              // A day. Codex cuts a call off after a minute, or five, and a long render or one
+              // that waits its turn (#1360) takes more. Stopping the turn still stops it.
+              tool_timeout_sec: 86_400,
             };
           }
           const place = {

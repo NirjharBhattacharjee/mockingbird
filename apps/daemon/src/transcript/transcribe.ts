@@ -203,19 +203,19 @@ export async function transcribe(
     );
   };
   if (to !== undefined && to <= (from ?? 0)) throw await nothing();
-  // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
-  const audio: PcmAudio = await sounded(path, async () =>
-    loadAudio(await oneClock(path), {
-      signal: callSignal(),
-      ...(from !== undefined && from > 0 ? { from } : {}),
-      ...(to === undefined ? {} : { to }),
-    }),
-  );
-  const rate = audio.sampleRate;
-  if (!audio.samples.length) throw await nothing();
-  const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;
-  // Its turn (#1360) is taken before any model starts: `enginesFor` can start two, one after the other.
+  // Its turn (#1360) comes before the decode: only the stretch asked for is decoded, but 8 hours
+  // are about 920 MB of PCM (#332), which each call that waits would hold.
   return withTurn(async () => {
+    const audio: PcmAudio = await sounded(path, async () =>
+      loadAudio(await oneClock(path), {
+        signal: callSignal(),
+        ...(from !== undefined && from > 0 ? { from } : {}),
+        ...(to === undefined ? {} : { to }),
+      }),
+    );
+    const rate = audio.sampleRate;
+    if (!audio.samples.length) throw await nothing();
+    const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;
     // A whisper-server per call, since two requests can run at once.
     const picked = await enginesFor(audio, choice, log);
     const { engines } = picked;

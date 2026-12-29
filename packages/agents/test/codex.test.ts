@@ -83,6 +83,7 @@ test("a new thread is given the folder, the tools, the model and the instruction
         command: "bun",
         args: ["cli.ts", "mcp"],
         env: { HOME_DIR: "/h" },
+        tool_timeout_sec: 86_400,
       },
     },
   });

@@ -80,7 +80,7 @@ export async function clipWords(
     sample.samples.set(p, at);
     at += p.length;
   }
-  // Its turn (#1360), as in transcribe.ts.
+  // Its turn (#1360) is taken before any model starts: `enginesFor` can start two, one after the other.
   return withTurn(async () => {
     // A whisper-server per call, since two requests can run at once.
     const { engines, language, model } = await enginesFor(sample, choice, log);

@@ -153,19 +153,28 @@ export function engineCalls(): { ask: AskEngine; close(): Promise<void> } {
   return {
     ask: async ({ limitMs, ...o }) => {
       if (closed) throw new Error(ENDED);
-      // The page waits for this one, so it doesn't wait long for its turn (#1360): that's no
-      // time run out, which is remembered, so the next ask tries again.
-      const wait = limitMs && { MOCKINGBIRD_TURN_WAIT_MS: String(Math.min(30_000, limitMs / 2)) };
-      const call = callTool({ ...o, ...(wait && { env: wait }) });
-      open.add(call);
       let late = false;
-      const timer =
-        limitMs === undefined
-          ? undefined
-          : setTimeout(() => {
-              late = true;
-              void call.stop();
-            }, limitMs);
+      let timer: Timer | undefined;
+      const stopIn = (ms: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          late = true;
+          void call.stop();
+        }, ms);
+      };
+      // The page waits for this one, so it doesn't wait long for its turn (#1360): that's no
+      // time run out, which is remembered, so the next ask tries again. Nor does what it waits
+      // come out of its own time, or a slow picture would be taken for one that's too slow.
+      const wait = limitMs && Math.min(30_000, limitMs / 2);
+      const call = callTool({
+        ...o,
+        ...(wait && {
+          env: { MOCKINGBIRD_TURN_WAIT_MS: String(wait) },
+          progress: { token: "ask", on: () => {}, waiting: () => stopIn(wait + limitMs) },
+        }),
+      });
+      open.add(call);
+      if (limitMs !== undefined) stopIn(limitMs);
       try {
         return await call.done;
       } catch (error) {

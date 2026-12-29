@@ -180,7 +180,7 @@ Settings, as environment variables:
 | The agent can't find `mockingbird` | Give its MCP config the full path: `command -v mockingbird` prints it. |
 | `Whisper model not found` | `mockingbird models pull`. |
 | `whisper-server not ready` | `mockingbird doctor` names the fix for your system. |
-| A long file stops partway | The agent cut the call off. In Claude Code, raise `MCP_TOOL_TIMEOUT` (ms). |
+| A long file stops partway | The agent cut the call off. In Claude Code, raise `MCP_TOOL_TIMEOUT` (ms); in Codex, `tool_timeout_sec` under `[mcp_servers.mockingbird]`. |
 | A name comes out wrong | `mockingbird dictionary add "<the right spelling>"`, or `"<what it writes> => <the right spelling>"`. |
 | `command not found: bun` | Open a new terminal window. |
 

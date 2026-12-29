@@ -15,8 +15,9 @@ import { telling } from "../src/mcp/call.ts";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
 import type { Tool } from "../src/mcp/types.ts";
+import { transcribe } from "../src/transcript/transcribe.ts";
 import { BUSY, places, WAITING, withTurn } from "../src/turn.ts";
-import { engineCalls } from "../src/workspace/engine.ts";
+import { engineCalls, TOO_LONG } from "../src/workspace/engine.ts";
 import { takePlaces } from "./turn-setup.ts";
 
 /** Heavy jobs take turns, by every engine on the computer together (#1360). */
@@ -235,27 +236,53 @@ test("a call with no progressToken is sent nothing, and the wait is logged once"
   }
 });
 
-test("the workspace's short calls wait half their time for a turn, 30 s at most; others for ever", async () => {
+/** Asks a stand-in engine that says how long it may wait. With `after`, it waits that long for its turn first, in ms. */
+function asking() {
   const engine = join(home, "engine.ts");
   writeFileSync(
     engine,
-    `for await (const line of console) {
-      const { id, method } = JSON.parse(line);
+    `const say = (m) => console.log(JSON.stringify({ jsonrpc: "2.0", ...m }));
+    for await (const line of console) {
+      const { id, method, params } = JSON.parse(line);
+      if (method === "initialize") say({ id, result: {} });
+      if (method !== "tools/call") continue;
+      const { after } = params.arguments;
+      const about = { ...params._meta, progress: 1e-6, message: ${JSON.stringify(WAITING)} };
+      if (after) say({ method: "notifications/progress", params: about });
+      await Bun.sleep(after ?? 0);
       const text = process.env.MOCKINGBIRD_TURN_WAIT_MS ?? "no limit";
-      const result = method === "initialize" ? {} : { content: [{ type: "text", text }] };
-      if (id) console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      say({ id, result: { content: [{ type: "text", text }] } });
     }`,
   );
   const calls = engineCalls();
-  const ask = (limitMs?: number) =>
+  cleanups.push(() => void calls.close());
+  return (limitMs?: number, after?: number) =>
     calls.ask({
       ...{ engine: { command: process.execPath, args: [engine] }, dir: home },
-      ...{ name: "render", args: {}, limitMs },
+      ...{ name: "render", args: { after }, limitMs },
     });
+}
+
+test("the workspace's short calls wait half their time for a turn, 30 s at most; others for ever", async () => {
+  const ask = asking();
   expect(await Promise.all([ask(120_000), ask(20_000), ask()])).toEqual([
     "30000",
     "10000",
     "no limit",
   ]);
-  await calls.close();
+});
+
+test("what a short call waits for its turn doesn't come out of its own time, which still ends", async () => {
+  const ask = asking();
+  const [slow, stuck] = await Promise.allSettled([ask(2000, 2200), ask(300, 60_000)]);
+  expect(slow).toEqual({ status: "fulfilled", value: "1000" });
+  expect(stuck).toMatchObject({ status: "rejected", reason: { message: TOO_LONG } });
+});
+
+test("a transcription that waits has decoded nothing yet: 8 hours of sound are 920 MB", async () => {
+  cleanups.push(takePlaces(home));
+  process.env.MOCKINGBIRD_TURN_WAIT_MS = "1";
+  const file = join(home, "talk.wav");
+  writeFileSync(file, "no sound in here");
+  await expect(transcribe(file, () => {})).rejects.toThrow(BUSY);
 });
