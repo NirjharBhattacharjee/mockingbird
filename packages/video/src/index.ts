@@ -5,6 +5,7 @@ export {
   type NormalizationOptions,
   type NormalizationSource,
   normalizeScreen,
+  publish,
 } from "./normalize.ts";
 export { runBoundedProcess } from "./process.ts";
 export {
@@ -15,6 +16,7 @@ export {
   type VideoMetadata,
   type VideoSource,
 } from "./source.ts";
+export { BESIDE, clearBeside, clearStale, DAY, removeTree } from "./stale.ts";
 export {
   addRationals,
   compareRationals,
