@@ -120,9 +120,10 @@ does not make a landscape demo a vertical social short.
    Report the numbers and the clips. The fix is in **color-grade**:
    `color_grade` on those clips again with what you see in them (`cast`,
    `exposure`, `light`, `relight`), such as `exposure` 0.5 on clip 2, or
-   `color_match` to bring one to a reference. For a `cast`, give what the
-   thing reads in the camera's picture. A look or more saturation over a
-   wrong grade moves the right shots too.
+   `color_match` to bring one to a reference. A `cast` goes by what a thing
+   reads in the camera's picture: three quarters of an orange or a blue, so
+   the quarter left is no fault, and all of a green or a magenta. A look or
+   more saturation over a wrong grade moves the right shots too.
 6. **Ending.** The last still and the last words. A word cut in half fails.
    Report an unfinished sentence, or an ending on a frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read

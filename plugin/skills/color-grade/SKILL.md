@@ -42,8 +42,7 @@ project that's graded already, `camera: true` shows what the camera made. A
 clip that `cuts to another picture` is several shots, and its still may be a
 dissolve: `frames` shows the rest, and `edit` splits it if one grade won't do.
 
-The reply has numbers too. Answer these from the pictures before you go by
-them, or you'll bend what you see to fit:
+Answer these from the pictures before the numbers, or you'll see what they say:
 
 - What is it: day or night, indoors or out? What's said, and what's the mood?
 - What lights it? Look for a lamp, neon, a stage, a coloured wall or leaves, in
@@ -86,8 +85,7 @@ that missed or came back with a doubt.
 **Is it the camera or the light?** What a camera did is on everything, so your
 things say, and the reply groups those that read alike: `wall, floor, table leg
 together {"orange":0.82}; shirt apart`. Where a reading and your eyes disagree,
-measure a second thing: an agent called a picture fine, "a blue backdrop", when
-its grey shirt read a full stop blue.
+measure a second thing before you go by either.
 
 | What you have | Most likely | Say |
 |---|---|---|
@@ -98,7 +96,7 @@ its grey shirt read a full stop blue.
 | It looks tinted, and the things in it read neutral | the place: sand, leaves, paint | nothing |
 | Nothing to name and no neighbour | your eyes and the engine's reading are all there is | that reading as `cast` if both see the same cast; if not, nothing, and flag it |
 
-**How much?** All of the first of these you have, never a number between two.
+**How big is it?** The first of these you have, never a number between two.
 Where we had put a cast in a good clip, each was right to a third of a stop:
 
 1. The same wall or floor in the next shot of that room, when that shot is
@@ -109,11 +107,15 @@ Where we had put a cast in a good clip, each was right to a third of a stop:
 Under 0.3 of orange or blue, or 0.12 of green or magenta, isn't yet a fault.
 
 **Exposure has a reading too**: how many stops darker or lighter than most
-clips each shot came. Past 0.8 darker or 0.6 lighter, look for what explains
-it: a night, a dark wall, a deep sky, snow, fog, a screen. If something does,
-send nothing. If nothing does, the camera did it: send the whole number, right
-to half a stop for 11 shots in 12. By eye, agents sent half, which is wrong
-either way, and were right for 3. The same thing in the next shot tells as well.
+clips each shot came. Past 0.9 darker or 0.8 lighter, look for what explains
+it: a night, a dark wall, a deep sky, snow, fog, a screen, a light in the
+picture (the sun, sun on water, a window, a lamp). If something does, send
+nothing. If nothing does, the camera did it, by about that number.
+
+**How much of it to send.** All of a green, a magenta or a shot too dark. Three
+quarters of an orange, a blue or a shot too bright: blind, judges put that over
+all of it 36 times in 44, as all of it can look cold, yellow or dull. Beside a
+right shot of the same place, send all of the difference, or the cut jumps.
 
 ### Step 5: decide
 
@@ -130,13 +132,12 @@ One call for all the places, saved as one edit:
 
 - **Every clip goes in a place, the right ones too**, with nothing else said.
   One left out stays as it came and stands out beside the rest.
-- **Send the whole number.** `cast` takes out that and no more, fading toward
-  white as the camera's did. A new one replaces the last. Beside its old self a
-  right picture looks too cold, too warm or too bright: don't trim the number,
-  measure the thing again. The film's own warmth goes on top, 0.1 of orange in
-  `natural` and 0.3 in `warm`: that isn't a miss.
+- `cast` takes out what you send and no more, fading toward white as the
+  camera's did, and a new one replaces the last. Measured again, the quarter you
+  left still reads, and so does the film's own warmth, 0.1 of orange in
+  `natural` and 0.3 in `warm`. Neither is a miss.
 - Open the `sheets`, and read `doubts` and `apart`, the clips that read
-  unlike the first of their place. If one is still tinted, or still darker
+  unlike the first of their place. If one is still plainly tinted, or darker
   than its neighbours, send its place again.
 
 ### Step 6: a fresh check
@@ -194,8 +195,7 @@ in no project, `{clip: {path, from, to}}`, gets its `effect` back, unsaved.
 ## 3. Judge the sheets
 
 Each numbered pair is a clip before and after. Open them at full size: people
-first, then sky, whites and blacks. In blind rankings of 800 sheets, these
-sent a picture back:
+first, then sky, whites and blacks. What sent pictures back in blind rankings:
 
 - **Skin** that's pink, orange, green or grey, or a face you can't read. A
   face can be dark because the person is: does it look alive?
