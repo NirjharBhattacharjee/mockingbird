@@ -229,7 +229,8 @@ export const Controls = memo(function Controls(props: {
         onLostPointerCapture={() => {
           const h = held.current;
           held.current = undefined;
-          if (h?.playing && h.v === player.current) h.v.play().catch(() => {});
+          // Taken away because another tab was picked, it stays paused, as every hidden video does.
+          if (h?.playing && h.v === player.current && h.v.offsetParent) h.v.play().catch(() => {});
         }}
       >
         <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted" />

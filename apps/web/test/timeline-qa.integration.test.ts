@@ -168,8 +168,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
       await press(page, "Delete");
       await saved(page, start);
       // The first takes out one clip of two, and its preview is made.
-      if (name === "Cold open") await page.until(`${PANEL}.querySelector("video") && !${BAR}`);
+      if (name === "Cold open") {
+        await page.until(`${PANEL}.querySelector("video")?.readyState >= 2 && !${BAR}`);
+        await page.eval(
+          `(() => { const v = ${PANEL}.querySelector("video"); v.loop = true; return v.play(); })()`,
+        );
+        await page.until(`document.querySelector('button[aria-label="Pause"]')`);
+      }
     }
+    // It was playing when its last clip went, and doesn't count as playing any more.
+    await page.until(`!document.querySelector('button[aria-label="Pause"]')`);
     const said = "This video has no clips yet, so there's nothing to preview.";
     await page.until(`(${allText(PANEL)}).includes(${JSON.stringify(said)})`);
     // A draft would fail and say it again; none is made.

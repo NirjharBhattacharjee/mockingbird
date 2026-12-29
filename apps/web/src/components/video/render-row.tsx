@@ -41,9 +41,8 @@ export function RenderRow(props: {
   useRefocus(making && (props.stop ? "stoppable" : "making"), find);
   const name = (
     <span className="truncate" title={`${kindSaid(shown)}, ${madeWhen(shown, now)}`}>
-      <span className="font-medium text-foreground">{kindSaid(shown)}</span>
-      <span aria-hidden> · </span>
-      {madeWhen(shown, now)}
+      <span className="font-medium text-foreground">{kindSaid(shown)}</span>{" "}
+      <span aria-hidden>·</span> {madeWhen(shown, now)}
     </span>
   );
   return (

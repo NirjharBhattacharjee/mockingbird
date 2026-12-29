@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type launch, type Page, pickIn } from "./browser.ts";
+import { type launch, type Page, pickIn, sideShows } from "./browser.ts";
 import { fill, pick, rows, saved, versions } from "./hand-page.ts";
 import { servePage, shot } from "./serve.ts";
 
@@ -161,6 +161,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     await page.until(`${VIDEO}.paused`);
     await page.mouse("up", r.x + r.w * 0.2, y);
     await page.until(`!${VIDEO}.paused`);
+
+    // Another tab picked with the track still held: it isn't heard from there.
+    await page.eval(`${VIDEO}.loop = true`);
+    await page.mouse("down", r.x + r.w * 0.2, y);
+    await page.until(`${VIDEO}.paused`);
+    await count(page);
+    await sideShows(page, "Files");
+    await page.mouse("up", r.x + r.w * 0.2, y);
+    await Bun.sleep(200);
+    expect(await page.eval<string[]>("acts")).toEqual([]);
   }, 30_000);
 
   test("the keys do what the browser's player did, each once", async () => {
@@ -350,11 +360,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     expect(await none.eval<boolean>(`!${control("Full screen")}`)).toBe(true);
   }, 30_000);
 
+  test("on a phone, full screen is the whole screen, and the picture isn't held to half of it", async () => {
+    const page = await open({ width: 390, height: 844, at: "&shape=9x16#t2" });
+    await ready(page);
+    expect((await rect(page, VIDEO)).h).toBeLessThanOrEqual(844 / 2 + 1);
+    await press(page, control("Full screen"));
+    await page.until(`document.fullscreenElement?.contains(${BAR})`);
+    await page.until(`${VIDEO}.getBoundingClientRect().height > 600`);
+    const bar = await rect(page, BAR);
+    expect(bar.y + bar.h).toBeGreaterThan(800);
+    expect(bar.y + bar.h).toBeLessThanOrEqual(844);
+  }, 30_000);
+
   test("a file that won't play says so in words", async () => {
     const page = await open();
     await ready(page);
     const said = `document.querySelector('[data-player] [role="alert"]')?.innerText`;
     expect(await page.eval<boolean>(`!${said}`)).toBe(true);
+    const marks = `document.querySelectorAll("[data-mark]").length`;
+    await page.until(`${marks} > 0`);
     await page.eval(
       `window.src = ${VIDEO}.src; ${VIDEO}.src = URL.createObjectURL(new Blob(["not a video"], { type: "video/webm" })); 0`,
     );
@@ -362,6 +386,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     expect(await page.eval<string>(said)).toBe(
       "This video can't be played. Its file may have been moved or deleted.",
     );
+    // Nor are there marks behind the words, for Tab to land on.
+    expect(await page.eval<number>(marks)).toBe(0);
     await shot(page, "wont-play");
     // One that loads after all takes the words away.
     await page.eval(`${VIDEO}.src = window.src`);
@@ -379,6 +405,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     const menu = `${ROW}.querySelector('[aria-haspopup="menu"]')`;
     await page.until(menu);
     expect(await page.eval<string>(`${menu}.innerText`)).toMatch(/^Preview · /);
+    // The dot isn't read out, so the words on each side of it have a space of their own.
+    const heard = `(() => { const m = ${menu}.cloneNode(true); for (const e of m.querySelectorAll("[aria-hidden]")) e.remove(); return m.textContent; })()`;
+    expect(await page.eval<string>(heard)).toMatch(/^Preview +just now/);
     await press(page, menu);
     await page.until(`document.querySelectorAll('[role="menuitem"]').length === 2`);
   }, 30_000);

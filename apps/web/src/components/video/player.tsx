@@ -71,7 +71,8 @@ export function Player(props: {
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
   // Nor may its last frame's time be taken for the new one's.
   const following = useRef(0);
-  const playingKey = shown && shown.url + shown.name;
+  const none = emptied(shown, props.tl);
+  const playingKey = shown && !none && shown.url + shown.name;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
   useEffect(
     () => () => {
@@ -125,7 +126,6 @@ export function Player(props: {
     </p>
   );
 
-  const none = emptied(shown, props.tl);
   if (!shown || none) {
     // Before anything is rendered, the colour tab's still is the only picture there is, and
     // what the box said moves under it.
@@ -180,6 +180,7 @@ export function Player(props: {
   };
 
   const key = shown.url + shown.name;
+  const lost = broken === key || !shown.url;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the keys of the controls in it. */}
@@ -236,21 +237,25 @@ export function Player(props: {
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show
             (#569), so they wait for the draft on its way. With none coming, they show again.
-            One being dragged stays until it's let go: a save may land mid-drag (#1104). */}
-          {of && !graded.graded && (held || !(shown.stale && making?.video === of.name)) && (
-            <Picture
-              player={props.player}
-              render={key}
-              tl={of}
-              time={props.time}
-              picked={hand.open && of === props.tl ? hand.picked : undefined}
-              disabled={hand.off}
-              onPick={(to) => hand.pick(of.name, to)}
-              onOps={(ops) => hand.edit(of.name, ops)}
-              onHold={setHeld}
-            />
-          )}
-          {(broken === key || !shown.url) && (
+            One being dragged stays until it's let go: a save may land mid-drag (#1104). Nor are
+            there any behind the words that a file can't be played. */}
+          {of &&
+            !lost &&
+            !graded.graded &&
+            (held || !(shown.stale && making?.video === of.name)) && (
+              <Picture
+                player={props.player}
+                render={key}
+                tl={of}
+                time={props.time}
+                picked={hand.open && of === props.tl ? hand.picked : undefined}
+                disabled={hand.off}
+                onPick={(to) => hand.pick(of.name, to)}
+                onOps={(ops) => hand.edit(of.name, ops)}
+                onHold={setHeld}
+              />
+            )}
+          {lost && (
             <p
               role="alert"
               className="absolute inset-0 grid place-content-center bg-neutral-900 px-6 text-center text-sm text-balance text-neutral-300"
@@ -291,7 +296,7 @@ function Stage(props: { ratio: number; least?: boolean; children: ReactNode }) {
   return (
     <div
       className={cn(
-        "grid min-h-0 grow-0 place-items-center [container-type:size] max-lg:max-h-[min(50vh,28rem)] in-[:fullscreen]:max-h-none in-[:fullscreen]:grow",
+        "grid min-h-0 grow-0 place-items-center [container-type:size] max-lg:max-h-[min(50vh,28rem)] in-[:fullscreen]:max-h-none! in-[:fullscreen]:grow",
         props.least && "min-h-24",
       )}
       style={{ flexBasis: tall(props.ratio) }}
