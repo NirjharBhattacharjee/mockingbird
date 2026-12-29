@@ -36,6 +36,11 @@ const save = (page: Page) =>
   );
 const status = (page: Page) =>
   page.eval<string>(`document.querySelector("#dock [role=status]")?.textContent ?? ""`);
+/** Says the footage was shot in S-Log3. */
+const shotIn = (page: Page) =>
+  page.eval(
+    `(() => { const s = document.querySelector('#dock-panel select[aria-label="Shot in"]'); s.value = "slog3"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+  );
 const press = (page: Page, init: string, type = "keydown") =>
   page.eval(`document.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, ...${init} }))`);
 
@@ -83,7 +88,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await scope("Wave");
 
     // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.
-    await page.click("S-Log3", "#dock-panel button");
+    await shotIn(page);
     await page.click("Warm film", "#dock-panel button");
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, unsaved"]')`);
     expect(await status(page)).toBe("Unsaved on clip 1");
@@ -157,17 +162,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
   }, 60_000);
 
-  test("at 1440 x 900 Basic, Hex and Curves show whole, with no scrollbar", async () => {
+  test("at 1440 x 900 every page shows whole, with no scrollbar", async () => {
     const page = await open("t2", true, { width: 1440, height: 900 });
     await page.until(`!document.querySelector("#dock [role=status]")`);
-    for (const view of ["Basic", "Hex", "Curves"]) {
+    for (const view of ["Basic", "Hex", "Curves", "Finish", "Match"]) {
       await page.click(view, '#dock-panel [role="tab"]');
       await Bun.sleep(300);
       if (shots) await page.shot(join(shots, `colour-1440-${view}.png`));
-      const [scroll, client] = await page.eval<number[]>(
-        `(() => { const p = document.querySelector("#dock-panel [role=tabpanel]").parentElement.parentElement; return [p.scrollWidth, p.clientWidth]; })()`,
+      const over = await page.eval<{ across: number; down: number }>(
+        `(() => { const p = document.querySelector("#dock-panel [role=tabpanel]").parentElement.parentElement; return { across: p.scrollWidth - p.clientWidth, down: p.scrollHeight - p.clientHeight }; })()`,
       );
-      expect({ view, scroll }).toEqual({ view, scroll: client as number });
+      expect({ view, ...over }).toEqual({ view, across: 0, down: 0 });
     }
     // The player above keeps a sensible height.
     expect(
@@ -233,7 +238,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     // before the input is saved, the exposure.
     await page.click("Warm film", "#dock-panel button");
     await save(page);
-    await page.click("S-Log3", "#dock-panel button");
+    await shotIn(page);
     await page.until(`window.fakeGradeOps.length >= 1`, 5_000);
     await Bun.sleep(300);
     await page.eval(`document.querySelector('[role="slider"][aria-label="Exposure"]').focus()`);

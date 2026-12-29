@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { round, WHEELS, ZONE_WHEELS } from "@/lib/grade";
 import { Button } from "../ui/button";
-import { Numbers } from "./numbers";
+import { NumberTables } from "./numbers";
 import { Section } from "./section";
 import { Slider } from "./slider";
 import { Honeycomb, NAMES } from "./wheel";
@@ -45,12 +45,8 @@ export function WheelsPage(props: {
   if (typing)
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-3 @4xl/colour:h-[218px] @4xl/colour:gap-0">
-        {/* Opened here until Numbers has no fold of its own, with its three tables side by side. */}
-        <div
-          ref={(el) => el?.querySelector("details")?.setAttribute("open", "")}
-          className="min-h-0 flex-1 @4xl/colour:[&_details>div]:grid-cols-[minmax(0,1.32fr)_minmax(0,1fr)_auto] @4xl/colour:[&_details>div]:gap-x-4 [&_summary]:hidden"
-        >
-          <Numbers {...props} />
+        <div className="min-h-0 flex-1">
+          <NumberTables {...props} />
         </div>
         <Button
           ref={swap}

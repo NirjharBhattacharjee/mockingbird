@@ -128,7 +128,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       expect(await page.eval<string>(BADGE)).toBe(" · 0:00.0");
       await shot("colour-engine-1-before.png");
 
-      await page.click("S-Log3", "#dock-panel button");
+      await page.eval(
+        `(() => { const s = document.querySelector('#dock-panel select[aria-label="Shot in"]'); s.value = "slog3"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+      );
       await saveGrade(page);
       await page.until(`document.querySelector('[aria-label="Clip 1, log, graded"]')`, 20_000);
       expect(await gradeSaved()).toEqual({ name: "grade", input: "slog3" });

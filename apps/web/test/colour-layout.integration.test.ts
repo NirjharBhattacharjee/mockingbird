@@ -23,7 +23,7 @@ const EMPTY = `(() => {
   return { page: p.getAttribute("aria-label"), width: Math.round(box.width), empty: Math.max(0, (box.right - right) / box.width) };
 })()`;
 
-/** How wide each colour wheel's master slider track is, in px. */
+/** How wide each hexagon's brightness track is, in px. */
 const TRACKS = `[...document.querySelectorAll('#dock-panel [role="slider"][aria-label$=" master"]')].map((el) => Math.round(el.getBoundingClientRect().width))`;
 
 /** What in the side panel's Colour tab is cut off: wider than its box, or past the panel's edges. */
@@ -94,10 +94,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       for (const name of await tabs(page, "#dock-panel")) {
         await pick(page, "#dock-panel", name);
         found.push(await page.eval(EMPTY));
-        if (name === "Wheels") tracks = await page.eval(TRACKS);
+        if (name === "Hex") tracks = await page.eval(TRACKS);
       }
-      console.log(`wheel master tracks at ${width}: ${tracks.join(", ")} px`);
-      // Each wheel's master slider has room to be dragged.
+      console.log(`brightness tracks at ${width}: ${tracks.join(", ")} px`);
+      // Each hexagon's brightness has room to be dragged.
       expect(tracks.length).toBe(4);
       for (const t of tracks) expect(t).toBeGreaterThanOrEqual(80);
       console.log(
@@ -120,9 +120,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       cut[name] = await page.eval(CUT);
       if (shots) await page.shot(join(shots, `side-360-${name.toLowerCase()}.png`));
     }
-    // Numbers open on Wheels: its tables (wheel R G B, zone a b, the CDL) fit too.
-    await pick(page, "#review-panel", "Wheels");
-    await page.eval(`document.querySelector("#review-panel details").open = true`);
+    // The numbers in the hexagons' place: their tables (R G B, zone a b, the CDL) fit too.
+    await pick(page, "#review-panel", "Hex");
+    await page.click("Show", "#review-panel [role=tabpanel] button");
     await Bun.sleep(300);
     cut.Numbers = await page.eval(CUT);
     if (shots) await page.shot(join(shots, "side-360-numbers.png"));
@@ -179,18 +179,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     const page = await open(1440, 900);
     await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
-    await pick(page, "#dock-panel", "Wheels");
-    await page.eval(`document.querySelector("#dock-panel details").open = true`);
+    await pick(page, "#dock-panel", "Hex");
+    await page.click("Show", "#dock-panel [role=tabpanel] button");
     await Bun.sleep(300);
     const cut: Record<number, { clipped: string[]; cols: number; scrolls: boolean }> = {};
     for (let w = 360; w <= 1400; w += 40) {
       // The container's width alone changes: the dock's own box is set.
       cut[w] = await page.eval(`(() => {
-        const d = document.querySelector("#dock-panel details");
-        const box = d.parentElement;
+        const box = document.querySelector('#dock-panel [role="tabpanel"][aria-label="Hex"]');
+        const d = box.firstElementChild;
         box.style.width = "${w}px";
         box.style.maxWidth = "${w}px";
-        const grid = d.querySelector("div");
+        const grid = d.querySelector('[aria-label="CDL"]').parentElement;
         const r = d.getBoundingClientRect();
         const cdl = d.querySelector('[aria-label="CDL"]').getBoundingClientRect();
         const out = [...d.querySelectorAll("section")].filter((el) => {
@@ -202,7 +202,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       })()`);
       if (w === 800 && shots) {
         await page.eval(
-          `document.querySelector("#dock-panel details").scrollIntoView({ block: "start" })`,
+          `document.querySelector('#dock-panel [aria-label="Primaries"]').scrollIntoView({ block: "start" })`,
         );
         await Bun.sleep(200);
         await page.shot(join(shots, "numbers-800.png"));

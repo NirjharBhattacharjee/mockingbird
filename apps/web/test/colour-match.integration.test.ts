@@ -294,19 +294,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(2)).highlights).toBeLessThan(0);
     await quiet(page);
 
-    await view(page, "Wheels");
-    // Every number is under Numbers.
-    await page.click("Numbers", "#dock-panel summary");
+    await view(page, "Hex");
     const at = await centre(page, '[data-wheel="shadows"]');
     await page.mouse("move", at.x, at.y);
     await page.mouse("down", at.x, at.y);
-    await page.mouse("move", at.x + at.w / 4, at.y);
-    await page.mouse("up", at.x + at.w / 4, at.y);
+    await page.mouse("move", at.x, at.y - at.w / 4);
+    await page.mouse("up", at.x, at.y - at.w / 4);
     const zone = await sent(3);
-    // Half way to the rim on the right is a positive Oklab a, and no b.
+    // Up is red, which is a positive Oklab a and some b.
     expect(zone.shadowA).toBeGreaterThan(0.02);
-    expect(zone.shadowB ?? 0).toBeCloseTo(0, 2);
+    expect(zone.shadowB).toBeGreaterThan(0);
     await quiet(page);
+    // Every number is in the hexagons' place.
+    await page.click("Show", "#dock-panel [role=tabpanel] button");
     await typed(page, "Highlights blue to yellow", "0.05");
     expect((await sent(4)).highB).toBe(0.05);
     await quiet(page);
@@ -338,9 +338,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect(wrap[0]?.split("/")[1]).toBe(wrap[1]?.split("/")[1] ?? "x");
     await quiet(page);
 
-    // The CDL's numbers are under Numbers on Wheels, left open from before.
-    await view(page, "Wheels");
-    await page.until(`document.querySelector("#dock-panel details[open]")`);
+    // The CDL's numbers are with the hexagons', left showing from before.
+    await view(page, "Hex");
+    await page.until(`document.querySelector('#dock-panel [aria-label="CDL"]')`);
     await typed(page, "CDL slope red", "1.2");
     expect((await sent(8)).cdlSlopeR).toBe(1.2);
     await quiet(page);
@@ -360,8 +360,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(11)).lut).toBe("moody-teal");
     if (shots) {
       await page.until(`document.querySelector('[data-view="finish"]')`);
-      await view(page, "Wheels");
-      await page.shot(join(shots, "colour-wheels.png"));
+      await view(page, "Hex");
+      await page.shot(join(shots, "colour-hex.png"));
       await view(page, "Curves");
       await page.shot(join(shots, "colour-curves.png"));
     }

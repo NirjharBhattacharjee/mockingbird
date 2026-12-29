@@ -20,8 +20,6 @@ export function Slider(props: {
   /** A background for the track, such as blue to orange for temperature: it isn't filled. */
   track?: string;
   disabled?: boolean;
-  /** Hides the label, for a slider whose name is said beside it. */
-  bare?: boolean;
   /** What the setting does, for the tooltip. */
   about?: string;
   /** What a screen reader calls it, when the label alone isn't enough. */
@@ -77,21 +75,11 @@ export function Slider(props: {
   };
 
   return (
-    <div
-      className={cn(
-        "grid items-center",
-        // Bare, in a wheel's column: the number goes under the track when the column is narrow,
-        // so the track keeps room to drag.
-        props.bare
-          ? "grid-cols-1 justify-items-center gap-1 @[9rem]:grid-cols-[1fr_auto] @[9rem]:justify-items-stretch @[9rem]:gap-2"
-          : "h-8 grid-cols-[4.75rem_minmax(0,1fr)_auto] gap-2.5",
-      )}
-    >
+    <div className="grid h-8 grid-cols-[4.75rem_minmax(0,1fr)_auto] items-center gap-2.5">
       <span
         className={cn(
           "truncate text-(length:--text-secondary) text-muted-foreground",
           props.disabled && "opacity-50",
-          props.bare && "sr-only",
         )}
       >
         {label}

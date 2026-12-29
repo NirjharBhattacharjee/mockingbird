@@ -1,5 +1,4 @@
 import { GRADE_ABOUT, GRADE_RANGES, type Grade, type GradeNumber } from "@mockingbird/wire";
-import { ChevronRight } from "lucide-react";
 import { WHEELS, ZONE_WHEELS } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 import { CDL_ROWS } from "./cdl";
@@ -114,32 +113,5 @@ export function NumberTables(props: Props) {
       <Table {...props} name="Zones" columns="ab" rows={ZONES} />
       <Table {...props} name="CDL" columns="RGB" rows={CDL_ROWS} />
     </div>
-  );
-}
-
-/** Whether Numbers was left open, so it stays so on the next clip or page. */
-let wasOpen = false;
-
-/** The tables folded under the wheels, until that page shows them in the wheels' place. */
-export function Numbers(props: Props) {
-  return (
-    <details
-      open={wasOpen}
-      onToggle={(e) => {
-        wasOpen = e.currentTarget.open;
-      }}
-      className="group"
-    >
-      <summary className="flex h-8 w-fit cursor-pointer list-none items-center gap-1 rounded-md px-2 text-(length:--text-secondary) font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          className="size-4 transition-transform duration-(--dur-1) group-open:rotate-90"
-          aria-hidden
-        />
-        Numbers
-      </summary>
-      <div className="pt-2">
-        <NumberTables {...props} />
-      </div>
-    </details>
   );
 }

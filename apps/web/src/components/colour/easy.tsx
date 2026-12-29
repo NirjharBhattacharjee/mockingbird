@@ -48,9 +48,7 @@ const COLOUR: readonly Row[] = [
   ...TONE.filter(([k]) => k === "vibrance"),
   ["density", "Density"],
 ];
-/** The Match page's sections side by side, as many as fit, each as wide as the others. */
-export const SECTIONS =
-  "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] content-start gap-x-6 gap-y-3";
+
 /**
  * The Basic page: light, colour and what the footage was shot in, and a
  * look with how much of it and a LUT. Picking the input and a look is enough

@@ -114,7 +114,7 @@ function useTheme() {
  * A scope, drawn from the picture the player shows (`src`), with a picker for which. Wide, it's
  * as tall as the page beside it.
  */
-export function Scopes(props: { src?: string; one?: boolean }) {
+export function Scopes(props: { src?: string }) {
   const { src } = props;
   const [kind, setKind] = useState<Kind>("waveform");
   const canvas = useRef<HTMLCanvasElement>(null);

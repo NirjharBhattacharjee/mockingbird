@@ -296,7 +296,7 @@ function Grading(props: {
             {/* The page on the left and the scope on the right, or one under the other in less room. */}
             <div className="flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[minmax(0,1fr)_16.375rem] @4xl/colour:items-start @4xl/colour:gap-6">
               {page}
-              <Scopes src={showing} one />
+              <Scopes src={showing} />
             </div>
           </div>
           {dock.slot &&
@@ -379,7 +379,7 @@ function Grading(props: {
             onPick={(c) => e.seek(onBar(c, c.start))}
           />
           {page}
-          {wipe || <Scopes src={showing} one={props.picture} />}
+          {wipe || <Scopes src={showing} />}
           {/* On the side panel's bottom edge: stuck at minus the scroller's padding, so nothing
               scrolls by under it. */}
           <div className="sticky -bottom-(--pad) -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2">
