@@ -101,7 +101,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
     await sideShows(page, "Video");
     expect(await page.eval<string[]>(started)).toEqual(["side-video", "side-library"]);
 
-    for (const width of [360, 484]) {
+    for (const [width, font] of [
+      [360, "system-ui"],
+      // As wide as DejaVu Sans, which Linux may have for its own.
+      [360, "Verdana"],
+      [484, "Verdana"],
+    ] as const) {
+      await page.eval(`document.documentElement.style.setProperty("--font-ui", "${font}")`);
       await page.eval(
         `document.querySelector("#review-panel").parentElement.style.setProperty("--review", "${width}px")`,
       );
@@ -117,7 +123,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side panel's tabs", (
         };
       })()`);
       expect(row).toEqual({ scrolls: 0, over: 0, under: true });
-      await shot(page, `tabs-${width}.png`);
+      await shot(page, `tabs-${width}-${font}.png`);
     }
   }, 60_000);
 

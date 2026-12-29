@@ -85,8 +85,8 @@ export function SidePanel(props: {
           id="side-tabs"
           role="tablist"
           aria-label="Tabs"
-          // All of them fit from 360 px; a panel squeezed under that scrolls them.
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto @max-md:gap-0"
+          // All of them fit from 360 px, in a font as wide as Linux's too; squeezed under that, they scroll.
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] @max-md:gap-0"
         >
           {tabs.map((k, n) => (
             <button
@@ -99,7 +99,7 @@ export function SidePanel(props: {
               tabIndex={k === picked ? 0 : -1}
               title={wide ? `${NAMES[k]} (Alt+${n + 1})` : undefined}
               className={cn(
-                "relative h-9 shrink-0 whitespace-nowrap rounded-md px-3 text-(length:--text-panel) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 @max-md:px-1.25",
+                "relative h-9 shrink-0 whitespace-nowrap rounded-md px-3 text-(length:--text-panel) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 @max-md:px-1.25 lg:@max-sm:text-(length:--text-secondary) lg:@max-sm:tracking-tight",
                 k === picked ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-accent",
               )}
               onClick={() => set(openTab(k))}
