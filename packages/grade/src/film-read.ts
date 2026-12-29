@@ -217,8 +217,9 @@ function leastWarm(rgb: ArrayLike<number>, open: ArrayLike<number>, wide: boolea
  * warmth and green, in stops, by the same amount, so the light is where most
  * of them gather, given that it's seldom far off neutral. `wide` when
  * something says the camera's off, so a light far from neutral is likelier.
+ * Over `top` a pixel is burnt.
  */
-export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false): Light {
+export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false, top = 0.985): Light {
   const far = wide ? [1, 0.35] : [0.5, 0.2];
   const least = leastWarm(rgb, p.open, wide);
   const all = Array.from({ length: p.n }, (_, i) => at(rgb, i))
@@ -232,7 +233,7 @@ export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false): Ligh
   ) as [number];
   // Clipped white says nothing: it's white in any light.
   const px = all
-    .filter((v) => v.y >= Math.max(0.12, bright) && Math.max(...v.c) <= 0.985)
+    .filter((v) => v.y >= Math.max(0.12, bright) && Math.max(...v.c) <= top)
     .map((v) => v.stops);
   if (!px.length) return none;
   /** How many gather round this light, and their middle. */
