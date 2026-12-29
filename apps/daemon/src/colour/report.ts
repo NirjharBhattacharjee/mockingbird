@@ -1,9 +1,17 @@
 /** A match's metrics in words (docs/COLOUR.md §9): what to read to decide whether to adjust. */
-import { type Metrics, ZONES } from "@mockingbird/grade";
-import type { Tones } from "@mockingbird/grade/film-read";
+import { GRADE_DEFAULTS, type Metrics, ZONES } from "@mockingbird/grade";
+import {
+  type FilmRead,
+  pickFaces,
+  readFilm,
+  sameLight,
+  type Tones,
+} from "@mockingbird/grade/film-read";
 import { footageWords } from "@mockingbird/grade/footage";
+import { gradeAll } from "@mockingbird/grade/solve";
 import { MANY } from "../inspect/samples.ts";
-import type { Scene } from "./grade.ts";
+import type { Graded, Scene } from "./grade.ts";
+import type { Order } from "./project.ts";
 
 /** A delta of Oklab a, b or L as "0.02 redder", or nothing when it's under 0.005. */
 const by = (v: number, plus: string, minus: string) =>
@@ -44,27 +52,48 @@ const tint = (l: { warm: number; green: number }) =>
 export const NUMBERS =
   "before > after. light: read off what's bright and plain, and what was taken out. tone: luma's 5th, 50th and 95th percentiles. colour: chroma's 95th. faces: hue, chroma and luma (finished films: 41 to 58°, 0.03 to 0.09)";
 
-/** What a scene's grade measured and did (docs/COLOUR_FILM.md). `relight` is what was asked for. */
-export function sceneWords(whole: Scene, relight?: number) {
-  const { before, after, strength } = whole;
-  const took = { warm: strength * whole.took.warm, green: strength * whole.took.green };
-  const scene = { ...whole, took };
-  const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
-  const doubts = doubtsOf(scene, relight);
+/** How sure a reading of the light has to be to say anything of it. */
+const SURE = 0.2;
+
+/** What was taken out of a scene's light, and what somebody said of it. */
+function lightWords({ before, took, light, shots }: Scene): string {
+  const read = before.light.sure >= SURE;
+  if (typeof light === "object" && "cast" in light) {
+    const { temperature = 0, tint: t = 0 } = shots[0]?.base ?? {};
+    const { cast } = light;
+    const own = { warm: cast.warm - temperature / 100, green: cast.green + t / 200 };
+    const rest = tint(cast);
+    const now = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
+    const where = `temperature ${temperature}, tint ${t}${rest && `, and ${rest} in the fit`}`;
+    const all = tint(own) || "too little to see";
+    return `the camera's, taken out: ${own.warm || own.green ? `${all} (${where})` : "nothing"}; now ${
+      read
+        ? `reads ${tint(now) || "neutral"}`
+        : "there's nothing bright and plain enough to read it off"
+    } (\`cast\`)`;
+  }
   // It holds for the next grade too, so whoever reads this can take it back.
   const said =
-    typeof whole.light === "object"
+    typeof light === "object"
       ? " (`white`, off the point given)"
-      : whole.light === "auto"
+      : light === "auto"
         ? ""
-        : ` (\`light: "${whole.light}"\`)`;
+        : ` (\`light: "${light}"\`)`;
+  return `${
+    read
+      ? `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`
+      : "nothing bright and plain enough to read it off, so it stays as it came: `white` if it's wrong"
+  }${said}`;
+}
+
+/** What a scene's grade measured and did (docs/COLOUR_FILM.md). `asked` is what the call asked for. */
+export function sceneWords(scene: Scene, asked: Pick<Order, "relight" | "camera">) {
+  const { before, after, strength } = scene;
+  const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
+  const doubts = doubtsOf(scene, asked);
   return {
     ...(strength === 1 ? {} : { strength }),
-    light: `${
-      before.light.sure < 0.2
-        ? "nothing bright and plain enough to read it off, so it stays as it came: `white` if it's wrong"
-        : `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`
-    }${said}`,
+    light: lightWords(scene),
     tone: both((r) => [1, 3, 5].map((i) => (r.q[i] as number).toFixed(2)).join(" ")),
     colour: both((r) => r.chroma.toFixed(3)),
     ...(before.skin?.face && after.skin
@@ -81,14 +110,17 @@ export function sceneWords(whole: Scene, relight?: number) {
 }
 
 /** What only somebody who sees the picture can settle, and what to do about it. */
-function doubtsOf({ before, after, took, shots, light }: Scene, relight?: number): string[] {
+function doubtsOf(
+  { before, after, took, shots, light }: Scene,
+  { relight, camera }: Pick<Order, "relight" | "camera">,
+): string[] {
   const out: string[] = [];
   const [was, is] = [before.q[6] as number, after.q[6] as number];
   // All but black: there's nothing to doubt.
   if (was < 0.05) return out;
   const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
   const tinted =
-    before.light.sure > 0.2 && (Math.abs(left.warm) > 0.35 || Math.abs(left.green) > 0.15);
+    before.light.sure > SURE && (Math.abs(left.warm) > 0.35 || Math.abs(left.green) > 0.15);
   if (tinted && light === "auto")
     out.push(
       `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If the camera was set wrong and white things look tinted, grade these clips again with light "white", or better with \`white\` on something in the picture that should be white or grey.`,
@@ -108,9 +140,17 @@ function doubtsOf({ before, after, took, shots, light }: Scene, relight?: number
   }
   const odd = shots.find((s) => s.kind.kind !== "display" && s.base.input === "rec709");
   if (odd) out.push(`${odd.id}: ${footageWords(odd.kind)}`);
-  if (is > 1.3 * was)
+  const lit = after.q[5] as number;
+  const raised = is > 1.3 * was;
+  // 0 is an answer too: it's as bright as it should be.
+  const said = camera?.exposure !== undefined || shots.some((s) => s.base.exposure !== 0);
+  if (raised || (lit < 0.5 && !said))
     out.push(
-      `Nothing in it was bright, so it was brought up ${(2.4 * Math.log2(is / was)).toFixed(1)} stops. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
+      `${
+        raised
+          ? `Nothing in it was bright, so it was brought up ${(2.4 * Math.log2(is / was)).toFixed(1)} stops.`
+          : `It's still dark: its light tones are at ${lit.toFixed(2)}.`
+      } A day shot too dark wants \`exposure\`, in stops, on these clips. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
     );
   const face = after.skin?.face ? after.skin : undefined;
   if (face && before.skin && before.skin.luma > 0.78)
@@ -126,4 +166,67 @@ function doubtsOf({ before, after, took, shots, light }: Scene, relight?: number
       `The faces are still ${face.hue < 32 ? "pink or red" : face.hue > 66 ? "yellow or green" : "strongly coloured"} (hue ${face.hue.toFixed(0)}°, chroma ${face.chroma.toFixed(3)}; finished films sit at 41 to 58 and 0.03 to 0.09). A coloured light on them is fine; anything else isn't: look at a full-size still.`,
     );
   return out;
+}
+
+/** How to read `apartWords`, said once. */
+export const APART =
+  "clips that read unlike the first of their place: as the camera made them > less what `cast`, `exposure` and the balance took out of each, by arithmetic and not a second look. Either what's in view differs, or it's a second camera, which is a place of its own.";
+
+/** A shot's light and tones as its camera made them, which are its log's own until they're through its `input`. */
+function cameraRead({ px, read, base: { input } }: Graded): FilmRead {
+  if (input === "rec709") return read;
+  const rgb = gradeAll(px.rgb, { ...GRADE_DEFAULTS, input });
+  return readFilm(rgb, px, pickFaces(rgb, px));
+}
+
+/** What a scene's grade took out of a shot: stops of warmth and of green, and of light. */
+const takenOut = ({ took }: Scene, { base }: Graded) => ({
+  warm: took.warm - base.temperature / 100,
+  green: took.green + base.tint / 200,
+  light: -base.exposure,
+});
+
+/** The clips of one place, graded as `scenes`, that aren't read as in its first clip's light, by id: in what, and how far. */
+export function apartWords(scenes: Scene[]): Record<string, string> {
+  const all = scenes.flatMap((scene) =>
+    scene.shots.map((s) => ({ id: s.id, scene, read: cameraRead(s), out: takenOut(scene, s) })),
+  );
+  const [first] = all;
+  if (!first) return {};
+  return Object.fromEntries(
+    all
+      .filter((c) => !sameLight(first.read, c.read))
+      .map((c) => {
+        // As `sameLight` has it, in stops of light.
+        const tone = (i: number) => {
+          const [is, was] = [c, first].map((v) => (v.read.q[i] as number) + 0.02) as [
+            number,
+            number,
+          ];
+          return 2.4 * Math.log2(is / was);
+        };
+        const less = (k: keyof typeof c.out) => c.out[k] - first.out[k];
+        const row = (what: string, was: number, out: number, plus: string, minus: string) => {
+          const say = (v: number) =>
+            Math.abs(v) < 0.05 ? "alike" : `${Math.abs(v).toFixed(2)} ${v > 0 ? plus : minus}`;
+          const [then, now] = [say(was), say(was - out)];
+          if (then === "alike" && now === "alike") return [];
+          return [`${what} ${then}${c.scene === first.scene ? "" : ` > ${now}`}`];
+        };
+        const dim = [first, c].find((v) => v.read.light.sure < SURE);
+        const [a, b] = [first.read.light, c.read.light];
+        const parts = [
+          ...(dim
+            ? [`warmth and green unknown: nothing bright and plain enough in ${dim.id}`]
+            : [
+                ...row("warmth", b.warm - a.warm, less("warm"), "warmer", "cooler"),
+                ...row("green", b.green - a.green, less("green"), "greener", "more magenta"),
+              ]),
+          ...row("middle", tone(3), less("light"), "lighter", "darker"),
+          ...row("highlights", tone(5), less("light"), "lighter", "darker"),
+        ];
+        const same = c.scene === first.scene ? "; they share one grade, so as far apart after" : "";
+        return [c.id, `beside ${first.id}, in stops: ${parts.join(", ")}${same}`];
+      }),
+  );
 }

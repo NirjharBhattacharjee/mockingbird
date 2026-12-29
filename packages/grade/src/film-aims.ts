@@ -59,10 +59,15 @@ export const FILM_MOODS = Object.keys(MOODS) as [Mood, ...Mood[]];
  * What to do about the light's colour. No measurement tells a camera set
  * wrong from a lamp, sand or a hazy sky, so `auto` takes out only some of it.
  * Whoever can see the picture knows: `white` takes it all out, `keep` leaves
- * it, and pixels off something white in the shot settle it.
+ * it, and pixels off something white in the shot settle it. A `cast` is what
+ * the camera put in, in stops: what the clip's own temperature and tint
+ * couldn't hold of it, so that and nothing the picture reads is taken out.
  */
 export const FILM_LIGHTS = ["auto", "white", "keep"] as const;
-export type FilmLight = (typeof FILM_LIGHTS)[number] | { white: ArrayLike<number> };
+export type FilmLight =
+  | (typeof FILM_LIGHTS)[number]
+  | { white: ArrayLike<number> }
+  | { cast: { warm: number; green: number } };
 
 /** `c` with each channel times its gain. */
 const times = (c: V3, k: V3) => c.map((v, i) => v * (k[i] as number)) as V3;
@@ -85,7 +90,7 @@ const FACE = 10;
 const FACE_HUE = [44, 56] as const;
 /** How much of the likeliest cast `auto` takes out. Blind judges like half of it as well as none and better than all: most cameras had it right. */
 const HALF = 0.5;
-/** The most `auto` takes out, the most `white` does, and the most for a spot somebody says is white: daylight's balance under a lamp is 2.5 stops off. */
+/** The most `auto` takes out, the most `white` does, and the most for a spot somebody says is white or a cast they give: daylight's balance under a lamp is 2.5 stops off. */
 const AUTO = { warm: 0.225, green: 0.1 };
 const ALL = { warm: 1.2, green: 0.6 };
 const SPOT = { warm: 3, green: 1.5 };
@@ -107,6 +112,8 @@ export function whiteBalance(
     green: clamp(green, -most.green, most.green),
   });
   if (light === "keep") return { warm: 0, green: 0 };
+  if (typeof light === "object" && "cast" in light)
+    return held(light.cast.warm - lean, light.cast.green);
   if (light !== "auto") return held(r.light.warm - lean, r.light.green);
   // The normal equations of a two-unknown least squares, a row at a time.
   let [a, b, d, x, y] = [0, 0, 0, 0, 0];

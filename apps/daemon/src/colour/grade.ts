@@ -29,7 +29,7 @@ export type Ask = {
   /** Each one left out stays what a shot was last graded for: at first `natural`, all of it, in `auto` light. */
   film?: Film;
   strength?: number;
-  light?: "auto" | "white" | "keep";
+  light?: FilmLight;
   /** A point of a shot's picture that's white or grey, 0 to 1 across and down. */
   white?: { clip?: string; x: number; y: number; at?: number };
 };
@@ -93,8 +93,13 @@ export async function seeAll(
   return seen.filter((s): s is Seen => !!s);
 }
 
-/** Grades `seen`, a take at a time, in the order the takes first appear. */
-export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
+/**
+ * Grades `seen`, a take at a time, in the order the takes first appear. In
+ * one `place`, somebody who sees them says they share a room, a light and a
+ * camera, so they share a grade whatever file they're from and however they
+ * read: what's in view moves a reading further than one light does.
+ */
+export async function gradeAll(seen: Seen[], ask: Ask, place = false): Promise<Scene[]> {
   /** What a shot is graded for and from: two that differ in it share nothing. */
   const spot = ask.white && { white: await whiteAt(seen, ask.white) };
   const how = ({ base }: Seen) => {
@@ -110,7 +115,10 @@ export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
   for (const x of seen) {
     const own = JSON.stringify(how(x));
     const scene = scenes.find(
-      ([a]) => a?.path === x.path && sameLight(a.read, x.read) && JSON.stringify(how(a)) === own,
+      ([a]) =>
+        a &&
+        (place || (a.path === x.path && sameLight(a.read, x.read))) &&
+        JSON.stringify(how(a)) === own,
     );
     if (scene) scene.push(x);
     else scenes.push([x]);

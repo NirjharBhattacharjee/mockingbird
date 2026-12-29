@@ -44,7 +44,14 @@ Three kinds of evidence, each for what it can show:
    keyframes is missed, and so can be a slow dissolve inside a long clip. A
    flash isn't reported: the same picture is back within a quarter of a second.
 2. **Share.** Cuts from one take, in the same light (`sameLight`), get one
-   curve and one balance, so a jump cut doesn't show.
+   curve and one balance, so a jump cut doesn't show. In one of `places`,
+   somebody who sees the clips says they're one room, one light and one camera
+   setting, and that decides: they share whatever file they're from and
+   however they read. A reading moves with what's in view, and 12 of 20 pairs
+   of stretches of one video fail `sameLight`. The reply's `apart` lists the
+   clips that fail it. Clips that differ in `input`, exposure, temperature,
+   tint or what was said of them are still fitted apart. A second camera in
+   the room is a second place, with a `cast` of its own.
 3. **Light** (`whiteBalance`). The light is where the warmth and green of the
    brightest pixels gather. A clear sky doesn't count, because taking its
    blue out turns it grey. `auto` takes out half of the likeliest cast, no
@@ -53,6 +60,15 @@ Three kinds of evidence, each for what it can show:
    white. The mark in `fitted` keeps what they said, with the film and the
    strength, so the next grade of that clip holds to it until somebody says
    something else. A spot is kept as its colour.
+
+   `cast` is what the camera put in, in stops: all of it goes, at any
+   `strength`, and nothing the engine reads is added to it. The first stop of
+   orange or blue, and half a stop of green or magenta, go in the clip's own
+   `temperature` and `tint`, which work in scene light. The rest, up to 3 and
+   1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
+   stops of warmth and of green. The film's own warmth still goes on top. What
+   a cast burnt out in one channel has no colour to bring back, so a white
+   beach 2 stops too blue comes out yellow.
 4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
    curve through many points runs on each channel and turned a red chair
    green. Blacks go down and never up. A dim picture's middle gets some
@@ -69,7 +85,15 @@ Three kinds of evidence, each for what it can show:
 Steps 4 and 5 run six times in a loop through the same pixel maths the
 render uses. `temperature`, `tint` and `exposure` stay as the clip has them,
 and the fit's own balance goes in `gainR/G/B`. So grading a graded clip gives
-the same grade.
+the same grade. Only `cast` and `exposure` replace them, and both say how the
+clip should be against the camera's picture, so the same call twice changes
+nothing.
+
+A call that names `clips` grades them whatever they are. `places` doesn't: a
+call that puts a whole video in places leaves a grade made by hand, a screen,
+a slide and a blended insert as they are, and lists them. All the places are
+saved as one edit. Nothing marks a clip as part of a place, so a later call
+without `places` shares by file and light again.
 
 ## 3. The bench
 
@@ -174,7 +198,8 @@ phone video of trees that was harsh before it was graded.
 ## 4. What the numbers can't see
 
 - **Whether an orange picture is a lamp or a mistake.** The reply's `doubts`
-  says so, and the agent has to look.
+  says so, and the agent has to look. The same goes for a dark one: a night, or
+  a day shot too dark, which `exposure` puts right.
 - **Small smears.** A hue edge along hair, or a sky in two blues, passes
   every check. The playbook has the agent look at full-size stills.
 - **Taste.** The judges rank ordinary footage. A deliberate silent-film or

@@ -853,11 +853,37 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
     "name": "scopes",
   },
   {
-    "description": "Grade footage as a film's colourist would. Give it a \`project\` and one call grades every clip and saves it as one edit. It reads each clip's light, tones and faces, lets cuts from one take share a tone curve and a white balance so a jump cut doesn't show, and fits each shot's faces and vignette on their own, aimed at where finished films put blacks, faces and colour. It isn't a filter: two pictures get two grades, made of \`grade\` settings a person can change. Night stays dark. Returns \`sheets\`, each numbered pair a clip before and after: only someone looking can tell whether an orange picture is a lamp or a camera set wrong. \`scenes\` says which clips are in each, what was measured before and after, and \`doubts\`: what the numbers can't settle, and the setting that would. \`clips\` with \`light\`, \`white\` or \`relight\` grades some of them again. Screens, slides, drawings and clips whose grade somebody made or changed by hand are left alone and listed with the reason; name one in \`clips\` to grade it anyway. A clip's \`input\` (its camera's log), exposure, temperature, tint and finishing are kept and built on, so set \`input\` first for log footage. To match a film frame or another clip instead, use \`color_match\`.",
+    "description": "Grade footage as a film's colourist would. Give it a \`project\` and one call grades every clip and saves it as one edit. It reads each clip's light, tones and faces, lets cuts from one take share a tone curve and a white balance so a jump cut doesn't show, and fits each shot's faces and vignette on their own, aimed at where finished films put blacks, faces and colour. It isn't a filter: two pictures get two grades, made of \`grade\` settings a person can change. Night stays dark. Returns \`sheets\`, in the reply as far as they fit, each numbered pair a clip before and after: only someone looking can tell whether an orange picture is a lamp or a camera set wrong. \`scenes\` says which clips are in each, what was measured before and after, and \`doubts\`: what the numbers can't settle, and the setting that would. \`clips\` with \`light\`, \`white\` or \`relight\` grades some of them again. \`cast\` takes out exactly what you say the camera put in, and \`exposure\` lights a shot made too dark. \`places\` says which clips are one room in one light, and grades each place as one, all in one edit; \`apart\` says which of them read unlike their first. A later call without \`places\` groups them by file and light again. Screens, slides, drawings and clips whose grade somebody made or changed by hand are left alone and listed with the reason; name one in \`clips\` to grade it anyway. A clip's \`input\` (its camera's log), exposure, temperature, tint and finishing are kept and built on, so set \`input\` first for log footage. To match a film frame or another clip instead, use \`color_match\`.",
     "inputSchema": {
       "properties": {
         "base": {
           "description": "With \`clip\`: its \`grade\` now (no \`name\`), whose input, exposure, temperature, tint and finishing are kept",
+          "type": "object",
+        },
+        "cast": {
+          "description": "For \`clips\`: what the camera put in that shouldn't be there, in stops, such as {blue: 0.7}. Of the camera's picture, so twice is the same as once. All of it goes at any \`strength\`, and later grades hold to it. {}: the camera had it right",
+          "properties": {
+            "blue": {
+              "maximum": 3,
+              "minimum": 0,
+              "type": "number",
+            },
+            "green": {
+              "maximum": 1.5,
+              "minimum": 0,
+              "type": "number",
+            },
+            "magenta": {
+              "maximum": 1.5,
+              "minimum": 0,
+              "type": "number",
+            },
+            "orange": {
+              "maximum": 3,
+              "minimum": 0,
+              "type": "number",
+            },
+          },
           "type": "object",
         },
         "clip": {
@@ -888,6 +914,12 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
           },
           "type": "array",
         },
+        "exposure": {
+          "description": "For \`clips\`: stops of light for a shot made too dark (1) or too bright (-1). Replaces the clip's own \`exposure\`; 0 clears it",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "number",
+        },
         "film": {
           "description": "Default: the film a clip was graded for before, or \`natural\`. \`natural\`: real light, soft highlights, deep but open shadows. \`warm\`: golden skin, teal shade. \`moody\`: low key, thin cold colour. \`crisp\`: bright, clean and neutral, deep black. \`all\`: a sheet of the four on each scene, nothing saved. \`off\`: only the camera's faults, white balance and a dark exposure",
           "enum": [
@@ -908,6 +940,85 @@ Each op is an object, like {op:"add", type:"clip", path:"/abs/talk.mp4", from:2,
             "keep",
           ],
           "type": "string",
+        },
+        "places": {
+          "description": "Instead of the rest: groups of clips, each in one room, one light and one camera setting, graded as one whatever files they're from. A second camera is a second place. A grade made by hand and a screen stay as they are, even named",
+          "items": {
+            "properties": {
+              "cast": {
+                "properties": {
+                  "blue": {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number",
+                  },
+                  "green": {
+                    "maximum": 1.5,
+                    "minimum": 0,
+                    "type": "number",
+                  },
+                  "magenta": {
+                    "maximum": 1.5,
+                    "minimum": 0,
+                    "type": "number",
+                  },
+                  "orange": {
+                    "maximum": 3,
+                    "minimum": 0,
+                    "type": "number",
+                  },
+                },
+                "type": "object",
+              },
+              "clips": {
+                "description": "Their ids",
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "exposure": {
+                "maximum": 5,
+                "minimum": -5,
+                "type": "number",
+              },
+              "film": {
+                "enum": [
+                  "natural",
+                  "warm",
+                  "moody",
+                  "crisp",
+                  "off",
+                ],
+                "type": "string",
+              },
+              "light": {
+                "enum": [
+                  "auto",
+                  "white",
+                  "keep",
+                ],
+                "type": "string",
+              },
+              "relight": {
+                "maximum": 2.5,
+                "minimum": 0,
+                "type": "number",
+              },
+              "strength": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number",
+              },
+            },
+            "required": [
+              "clips",
+            ],
+            "type": "object",
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "type": "array",
         },
         "project": {
           "description": "A project file: its clips are graded and saved. Or give \`clip\`",
