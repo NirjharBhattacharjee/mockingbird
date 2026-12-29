@@ -1,4 +1,4 @@
-import { dockShows, type Page, sideShows } from "./browser.ts";
+import { dockShows, type Page, showOnly, sideShows } from "./browser.ts";
 
 /**
  * The page's main screens and how to get to each on the fake (`?fake`), for the accessibility scan
@@ -57,6 +57,18 @@ const DESK: Screen[] = [
     at: "#t2",
     go: menu('button[aria-label^="More for Colour pass"]'),
     within: '[role="menu"]',
+  },
+  {
+    name: "project menu",
+    at: "#t2",
+    go: menu('button[aria-label="Showing all projects"]'),
+    within: '[role="menu"]',
+  },
+  {
+    name: "one project",
+    at: "#t2",
+    go: (page) => showOnly(page, "Podcast episode 12"),
+    within: "#sidebar",
   },
   {
     name: "dock menu",

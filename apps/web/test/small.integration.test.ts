@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type launch, type Page, sideShows } from "./browser.ts";
+import { type launch, newThreadIn, type Page, showOnly, sideShows } from "./browser.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -29,7 +29,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
   const NAV = `[...document.querySelectorAll("nav button")]`;
   const rows = (page: Page, title: string) =>
     page.eval<number>(
-      `${NAV}.filter((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).length`,
+      `${NAV}.filter((b) => b.querySelector("span > span")?.innerText === ${JSON.stringify(title)}).length`,
     );
   const title = (page: Page) => page.eval<string>(`document.querySelector("h1").innerText`);
   /** Presses a button as a person does: it takes the focus, then the click. */
@@ -46,7 +46,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     );
   /** A new thread in "Podcast episode 12", open, with its message box up. */
   const fresh = async (page: Page) => {
-    await press(page, "New thread in Podcast episode 12");
+    await newThreadIn(page, "Podcast episode 12");
     await page.until(`document.querySelector("#message")`);
   };
   /** Sends a message and waits until the agent has said its last word. */
@@ -57,8 +57,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     await page.until(`!document.querySelector("[data-progress]")`, 20_000);
   };
 
-  test("a double click on a project's + makes one conversation (#411)", async () => {
+  test("a double click on New thread makes one conversation (#411)", async () => {
     const page = await open({ width: 1280, height: 820 });
+    await showOnly(page, "Podcast episode 12");
     // Two clicks in one go, before the page can have heard of the first thread.
     await page.eval(`(() => {
       const b = document.querySelector('button[aria-label="New thread in Podcast episode 12"]');
@@ -71,9 +72,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     expect(await rows(page, "New thread 5")).toBe(1);
     expect(await rows(page, "New thread 6")).toBe(0);
     // Once the first is made, another can be, with the next number.
-    await press(page, "New thread in Podcast episode 12");
+    await newThreadIn(page, "Podcast episode 12");
     await page.until(
-      `${NAV}.filter((b) => b.querySelector("span")?.innerText === "New thread 6").length === 1`,
+      `${NAV}.filter((b) => b.querySelector("span > span")?.innerText === "New thread 6").length === 1`,
     );
   }, 30_000);
 

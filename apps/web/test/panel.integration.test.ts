@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch, type Page, versionsIn } from "./browser.ts";
+import {
+  allText,
+  GIT_WORDS,
+  type launch,
+  newThreadIn,
+  type Page,
+  showOnly,
+  versionsIn,
+} from "./browser.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -239,7 +247,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
     // A thread with no video at all has nothing to render, so it offers nothing.
-    await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
+    await newThreadIn(page, "Lisbon interview");
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
     expect(await panelText(page)).not.toContain("Render a preview");
   }, 30_000);
@@ -366,7 +374,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     for (const width of [1280, 430, 412, 375]) {
       const page = await open({ width, height: 900 }, "");
       // A new thread has nothing rendered: the empty player is what used to push the panel wide.
-      await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
+      await newThreadIn(page, "Lisbon interview");
       if (width < 1024) await page.click("Tabs", "header button");
       await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
       expect({ width, wide: await page.eval<boolean>(wide) }).toEqual({ width, wide: false });
@@ -387,13 +395,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       expect(r).toBe(44);
     }
     await phone.eval(`document.querySelector('[aria-label="Show projects"]').click()`);
-    for (const label of [
-      "Close the list",
-      "New thread in Lisbon interview",
-      "More for Lisbon interview",
-    ]) {
+    await showOnly(phone, "Lisbon interview");
+    for (const label of ["Close the list", "Show all projects", "More for Lisbon interview"]) {
       expect(await size(phone, `aside [aria-label="${label}"]`)).toEqual([44, 44]);
     }
+    expect((await size(phone, 'aside [aria-label="New thread in Lisbon interview"]'))[1]).toBe(44);
     await phone.eval(
       `document.querySelector('[aria-label="Library of Lisbon interview"]').click()`,
     );

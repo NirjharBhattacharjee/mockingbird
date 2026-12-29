@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, dockShows, GIT_WORDS, launch, type Page, removeDir } from "./browser.ts";
+import {
+  buildPage,
+  dockShows,
+  GIT_WORDS,
+  launch,
+  openIn,
+  type Page,
+  removeDir,
+} from "./browser.ts";
 
 /**
  * Side chats (#540, #664) against the real workspace server and the scripted
@@ -358,7 +366,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
         await page.click("New project");
         await page.type('[role="dialog"] input', name);
         await page.click("Create", '[role="dialog"] button');
-        await page.until(`document.querySelector("#sidebar section[aria-label='${name}']")`);
+        await page.until(openIn(name));
         await page.until(LOADED);
       };
       await project("First film");
@@ -403,7 +411,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       ).toEqual(["Message", "Message"]);
 
       // The waiting chat's project is marked only while another project is open.
-      const marked = `document.querySelector("#sidebar section[aria-label='First film']").innerText.includes("needs you")`;
+      const marked = `!!document.querySelector("#sidebar [data-side-chat]")?.innerText.includes("First film")`;
       expect(await page.eval<boolean>(marked)).toBe(false);
       // Settled from elsewhere, the open thread has no side panel, so its project is marked.
       await page.eval(`(async () => {
