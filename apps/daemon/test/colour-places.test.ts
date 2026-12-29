@@ -134,6 +134,19 @@ test("the light line says what was taken out as the camera's, and where", async 
   );
 });
 
+test("a file in no project is told of nothing that call refuses", async () => {
+  for (const light of ["auto", "white"] as const) {
+    // More than light "white" takes out by itself.
+    const [scene] = await place([clip("c1", "a", { warm: 2.4 })], { light, film: "crisp" });
+    const words = (alone: boolean) => JSON.stringify(sceneWords(scene as Scene, { alone }));
+    for (const only of ["`color_read`", "`cast`"]) {
+      expect(words(false)).toContain(only);
+      expect(words(true)).not.toContain(only);
+    }
+    expect(words(true)).toContain("`white`");
+  }
+});
+
 test("a face's hue is never minus nothing", () => {
   const skin = { rgb: [0.4, 0.4, 0.4] as V3, chroma: 0.026, luma: 0.39, face: 0.3 };
   expect(skinWords({ ...skin, hue: -0.3 })).toBe("0° 0.026 0.39");

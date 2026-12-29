@@ -64,7 +64,7 @@ const far = ({ warm, green }: { warm: number; green: number }) =>
   Math.abs(warm) > 0.35 || Math.abs(green) > 0.15;
 
 /** What was taken out of a scene's light, and what somebody said of it. */
-function lightWords({ before, took, light, shots }: Scene): string {
+function lightWords({ before, took, light, shots }: Scene, alone?: boolean): string {
   const read = before.light.sure >= SURE;
   if (typeof light === "object" && "cast" in light) {
     const { temperature = 0, tint: t = 0 } = shots[0]?.base ?? {};
@@ -92,7 +92,7 @@ function lightWords({ before, took, light, shots }: Scene): string {
   return `${
     read
       ? `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`
-      : "nothing bright and plain enough to read it off, so it stays as it came: `white` if it's wrong"
+      : `nothing bright and plain enough to read it off, so it stays as it came: ${alone ? "" : "`cast` or "}\`white\` if it's wrong`
   }${said}`;
 }
 
@@ -112,7 +112,7 @@ export function tonesBefore(clips: Seen[], now: Seen[]): Tones {
 export const skinWords = ({ hue, chroma, luma }: NonNullable<Tones["skin"]>) =>
   `${Math.round(hue) || 0}° ${chroma.toFixed(3)} ${luma.toFixed(2)}`;
 
-/** What a call asked for, as far as its words go. `alone` is a file in no project: its camera's settings go in `base`. */
+/** What a call asked for, as far as its words go. `alone` is a file in no project: `color_read` can't open it, and its camera's settings go in `base`. */
 type Asked = Pick<Order, "relight" | "camera"> & { alone?: boolean };
 
 /** What a scene's grade measured and did (docs/COLOUR_FILM.md). `asked` is what the call asked for. */
@@ -123,7 +123,7 @@ export function sceneWords(scene: Scene, asked: Asked) {
   const doubts = doubtsOf(scene, asked);
   return {
     ...(strength === 1 ? {} : { strength }),
-    light: lightWords(scene),
+    light: lightWords(scene, asked.alone),
     tone: both((r) => [1, 3, 5].map((i) => (r.q[i] as number).toFixed(2)).join(" ")),
     colour: both((r) => r.chroma.toFixed(3)),
     ...(before.skin?.face && after.skin
@@ -193,13 +193,22 @@ function doubtsOf(scene: Scene, asked: Asked): string[] {
   if ((before.q[6] as number) < 0.05) return out;
   const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
   const tinted = before.light.sure > SURE && far(left);
+  const point = "`white`, on something in it that's white or grey, takes out all that reads";
   if (tinted && light === "auto")
     out.push(
-      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If the camera was set wrong and white things look tinted, grade these clips again with light "white", or better with \`white\` on something in the picture that should be white or grey.`,
+      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If white things look tinted, the camera was set wrong: ${
+        asked.alone
+          ? point
+          : "`color_read` measures one, and `cast` takes out what it reads. `white` does both off a point"
+      }, and light "white" goes by the reading here.`,
     );
   if (tinted && light === "white")
     out.push(
-      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: light "white" goes only so far on what it reads by itself. \`white\` on something in the picture that should be white or grey takes out all of it.`,
+      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: light "white" goes only so far on what it reads by itself. ${
+        asked.alone
+          ? point
+          : "`cast` takes out all you say, once `color_read` has measured something white or grey, and `white` all that a point on one reads"
+      }.`,
     );
   for (const { id, cuts } of shots.filter((s) => s.cuts.length)) {
     const at = cuts.slice(0, 5).map((c) => Number(c.toFixed(2)));

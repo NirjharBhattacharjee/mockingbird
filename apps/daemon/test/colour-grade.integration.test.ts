@@ -41,7 +41,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     return file;
   };
   // Grey light falling off across a wall with a camera's noise: nothing in it is flat.
-  const wall = "gradients=c0=0x181818:c1=0xE0E0E0:x0=0:y0=0:x1=640:y1=360:speed=0.00001:";
+  // An end past the picture, or no seed, and ffmpeg picks its own: another wall on every run.
+  const wall = "gradients=c0=0x181818:c1=0xE0E0E0:x0=0:y0=0:x1=639:y1=359:seed=1:speed=0.00001:";
   const noise = "noise=alls=10:allf=t";
   const grade = async (args: Record<string, unknown>, progress?: (done: number) => void) => {
     const tool = colourTools.find((t) => t.name === "color_grade");
