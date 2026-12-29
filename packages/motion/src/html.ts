@@ -1,4 +1,3 @@
-import { availableParallelism } from "node:os";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import { type PageFont, type PageScene, pageClock } from "./clock.ts";
@@ -8,13 +7,7 @@ import { jpegs } from "./jpegs.ts";
 import { type CutText, offFrameWarning } from "./off-frame.ts";
 import { removeFile } from "./remove.ts";
 import { capture, onClock, openTab, type Tab } from "./tab.ts";
-
-/**
- * Tabs capturing at once, one per core up to 8. 150 frames of a title over a
- * 1080x1920 video on an 8-core M3: 1 tab 6.4 s, 2 tabs 3.2 s, 4 tabs 2.1 s,
- * 6 tabs 1.7 s, 8 tabs 1.6 s, 12 tabs 1.7 s.
- */
-const TABS = Math.min(8, availableParallelism());
+import { tabsFor } from "./tabs.ts";
 
 const STILL =
   "the page never moved: every frame is the same, and its script never set mockingbird.draw. If it's meant to move, set draw as the page loads, or before mockingbird.ready is done.";
@@ -43,7 +36,10 @@ type RenderOptions = {
   cues?: Cue[];
   /** Fonts the page can use by name, besides the system's. */
   fonts?: PageFont[];
+  /** Tabs capturing at once; without it, as many as fit in `memory`. */
   tabs?: number;
+  /** The bytes the whole draw is planned to stay under: Chrome and ffmpeg together (#1357). */
+  memory?: number;
   /** `drawVideo` is whether the page itself asked for the video, not the kit in case there is one. */
   onLoad?: (page: { audio: unknown; drawVideo: boolean }) => void;
   /**
@@ -104,7 +100,8 @@ async function render(
     audio = false,
     cues = [],
     fonts = [],
-    tabs: tabCount = TABS,
+    tabs: asked,
+    memory,
     onLoad = () => {},
     onWarning = () => {},
     onFonts = () => {},
@@ -119,6 +116,8 @@ async function render(
   // What the page is laid over; with alpha, that's done later.
   const base = alpha ? undefined : video;
   if (start && base) throw new Error("start is for a page on its own, not over a video");
+  const load = { width, height, video: !!video, alpha };
+  const tabCount = asked ?? tabsFor(load, memory);
   if (!(Number.isInteger(tabCount) && tabCount >= 1)) {
     throw new Error(`tabs must be a whole number, 1 or more; got ${tabCount}`);
   }
@@ -155,9 +154,11 @@ async function render(
       Array.from({ length: Math.min(tabCount, count) }, () => openTab(browser, page, scene, clock)),
     );
     // It remembers earlier frames, so one tab draws and captures them all, in order (#975).
-    if (tabs[0]?.everyFrame === true)
-      for (const { targetId } of tabs.splice(1))
-        await browser.send("Target.closeTarget", { targetId });
+    // Only a loaded page says it draws on the GPU, where a tab takes far more memory (#1357). One that
+    // starts to in a frame isn't known: tabs can't go once they're drawing.
+    const most = tabs[0]?.gpu && !asked ? tabsFor({ ...load, gpu: true }, memory) : tabs.length;
+    for (const { targetId } of tabs.splice(tabs[0]?.everyFrame === true ? 1 : most))
+      await browser.send("Target.closeTarget", { targetId });
     // Every tab sees every frame, so one looks for text the frame cuts (#1124), unless each draws only its own.
     if (tabs[0]?.everyFrame !== false)
       for (const tab of tabs.slice(1)) await onClock(browser, tab, "lookAway()", 0, fps);

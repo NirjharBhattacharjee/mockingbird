@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AsrResult } from "@mockingbird/asr";
+import { type AsrResult, WhisperServerEngine } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import { handle } from "../src/mcp/server.ts";
 import type { Tool } from "../src/mcp/types.ts";
@@ -151,6 +151,42 @@ test("a piece Whisper fails on is named, with where to look", async () => {
   await expect(run()).rejects.toThrow(
     "Couldn't transcribe 01:30-01:50: whisper-server didn't answer. `mockingbird doctor` checks whisper-server.",
   );
+});
+
+test("a speech engine that stopped is said, and one that's still there keeps its own words (#1357)", async () => {
+  // The real client, against a server that drops the request, and is then gone or not.
+  const run = async (stays: boolean) => {
+    const server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        data(socket, data) {
+          if (data.toString("latin1").startsWith("GET /health"))
+            return void socket.end("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
+          if (!stays) server.stop(true);
+          socket.terminate();
+        },
+      },
+    });
+    const asr = new WhisperServerEngine(`http://127.0.0.1:${server.port}`, "fake");
+    const { engines } = fakeEngines([[0, 5]], []);
+    try {
+      for await (const _ of hear(noise(5), 0, { ...engines, asr }));
+      return "";
+    } catch (error) {
+      return (error as Error).message;
+    } finally {
+      server.stop(true);
+    }
+  };
+  const gone = await run(false);
+  expect(gone).toStartWith("Couldn't transcribe 00:00-00:05: the speech engine stopped");
+  expect(gone).toContain("ran short of memory");
+  expect(gone).toContain("smaller speech model");
+  const there = await run(true);
+  expect(there).toStartWith("Couldn't transcribe 00:00-00:05: ");
+  expect(there).not.toContain("memory");
+  expect(there).toContain("`mockingbird doctor` checks whisper-server.");
 });
 
 test("on auto, every language heard is named with its minutes, and two give a caution", () => {

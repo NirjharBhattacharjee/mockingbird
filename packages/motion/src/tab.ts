@@ -10,6 +10,8 @@ export type Tab = {
   drawVideo: boolean | "given";
   /** What the page set (#975): true for one tab that draws every frame, false to draw only those captured. */
   everyFrame?: unknown;
+  /** It made a WebGL or WebGPU canvas as it loaded. */
+  gpu?: boolean;
 };
 
 /** A tab the size of the video, transparent, with the clock in and `page` loaded. */
@@ -63,7 +65,8 @@ export async function openTab(
   const { errors, audio, drawVideo, everyFrame } = ready as Tab & { errors: string[] };
   const failed = errors[0] ?? (chrome.refused[0] && `couldn't load ${chrome.refused[0]}`);
   if (failed) throw new Error(`${page} failed while loading: ${failed}`);
-  return { session, targetId, audio, drawVideo, everyFrame };
+  const gpu = (await evaluate(chrome, session, "window.__mockingbirdGpu === true")) as boolean;
+  return { session, targetId, audio, drawVideo, everyFrame, gpu };
 }
 
 /** Runs `call` on the page's clock in `tab`, naming `frame` if the page fails. */

@@ -50,6 +50,10 @@ export type Launch = {
   folders?: string[];
 };
 
+/** Why a tab that crashed most likely did. Chrome doesn't say, and memory is nearly always why (#1357). */
+const CRASHED =
+  "one of Chrome's tabs stopped working, most likely because the computer ran short of memory. Close other apps and try again, or make the page smaller or lighter";
+
 /** A paused request, as Fetch.requestPaused gives it. */
 type Paused = { requestId: string; request: { url: string } };
 
@@ -218,6 +222,12 @@ export async function launchChrome(
       if (message.method === "Target.attachedToTarget") {
         for (const domain of ["Runtime.enable", "Log.enable"])
           send(domain, {}, message.params.sessionId).catch(() => {});
+        continue;
+      }
+      // A crashed tab never answers, and what it was drawing can't be finished without it. So nothing
+      // waits on, not for the other tabs either: frames are taken in order, and one may be slow (#1357).
+      if (message.method === "Inspector.targetCrashed") {
+        fail(new Error(CRASHED));
         continue;
       }
       if (message.method === "Runtime.consoleAPICalled") {

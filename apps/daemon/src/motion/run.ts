@@ -11,6 +11,7 @@ import { toSdrFor } from "../inspect/hdr.ts";
 import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { fontFaces } from "../install/fonts.ts";
+import { jobMemory } from "../memory.ts";
 import { notDraft, requireFile } from "../runtime.ts";
 import { frameLines } from "./frames.ts";
 import { withFrames } from "./kit.ts";
@@ -40,7 +41,12 @@ export async function sandboxed(
   what: string,
   onFrame?: (done: number, count: number) => void,
 ): Promise<string> {
-  const given = JSON.stringify(onFrame ? { ...options, reportFrames: true } : options);
+  // Every page mockingbird draws goes through here, so none is drawn without a limit (#1357).
+  const given = JSON.stringify({
+    memory: jobMemory(),
+    ...options,
+    ...(onFrame && { reportFrames: true }),
+  });
   // The runner's temp folder, Chrome's profile with it, is removed from here: a cancel
   // kills the runner before it can clean up (#940).
   const temp = mkdtempSync(join(tmpdir(), "mockingbird-motion-"));
