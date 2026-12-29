@@ -111,7 +111,7 @@ describe("agents", () => {
     const vscode = join(h, "Library/Application Support/Code/User/mcp.json");
     expect(JSON.parse(readFileSync(vscode, "utf8")).servers.mockingbird.type).toBe("stdio");
     expect(readFileSync(join(h, ".codex", "config.toml"), "utf8")).toBe(
-      `model = "o4"\n\n[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(mbAt(h))}\nargs = ["mcp"]\n`,
+      `model = "o4"\n\n[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(mbAt(h))}\nargs = ["mcp"]\ntool_timeout_sec = 86400\n`,
     );
     // Run again: each one now has it, and nothing is added twice.
     expect(agents(mbAt(h), { home: h, which: none }).every((a) => a.registered)).toBe(true);
@@ -171,14 +171,12 @@ describe("agents", () => {
     const { file, codex, mb } = codexHome();
     const runs = `command = ${JSON.stringify(mb)}`;
     for (const toml of [
-      `[mcp_servers."mockingbird"]\n${runs}\n`,
-      `[ "mcp_servers" . 'mockingbird' ]\n${runs}\n`,
-      `[mcp_servers]\nmockingbird = { ${runs} }\n`,
-      `mcp_servers.mockingbird.${runs}\n`,
-      '[mcp_servers.mockingbird]\nurl = "http://127.0.0.1:1/mcp"\n',
+      `[mcp_servers."mockingbird"]\ntool_timeout_sec = 90\n${runs}\n`,
+      `[mcp_servers]\nmockingbird = { ${runs}, tool_timeout_sec = 90 }\n`,
+      `mcp_servers.mockingbird.${runs}\nmcp_servers.mockingbird.tool_timeout_sec = 90\n`,
     ]) {
       writeFileSync(file, toml);
-      expect([toml, codex()?.registered]).toEqual([toml, true]);
+      expect([toml, codex()?.registered, codex()?.stopsLongCalls]).toEqual([toml, true, false]);
       codex()?.register();
       expect(readFileSync(file, "utf8")).toBe(toml);
     }
@@ -196,6 +194,43 @@ describe("agents", () => {
     writeFileSync(file, "model = = 1\n");
     expect(() => codex()?.register()).toThrow(`${file} can't be read as TOML`);
     expect(readFileSync(file, "utf8")).toBe("model = = 1\n");
+  });
+
+  test("Codex's own limit for a call, too short for a long video, becomes a day, once (#1391)", () => {
+    const { file, codex, mb } = codexHome();
+    for (const [header, rest] of [
+      ["[mcp_servers.mockingbird]\n", `command = ${JSON.stringify(mb)} # mine\n[tui]\n`],
+      [`[ "mcp_servers" . 'mockingbird' ]\r\n`, `command = ${JSON.stringify(mb)}\r\n`],
+      ["[mcp_servers.mockingbird] # by hand\n", 'url = "http://127.0.0.1:1/mcp"'],
+    ] as const) {
+      writeFileSync(file, header + rest);
+      expect(codex()).toMatchObject({ registered: true, stopsLongCalls: true });
+      const want = `${header}tool_timeout_sec = 86400${header.endsWith("\r\n") ? "\r\n" : "\n"}${rest}`;
+      for (let n = 0; n < 2; n++) {
+        codex()?.register();
+        expect(readFileSync(file, "utf8")).toBe(want);
+        expect(codex()).toMatchObject({ registered: true, stopsLongCalls: false });
+      }
+    }
+    // Where it can't be put in, the file is left alone and the user told what to add.
+    const runs = `command = ${JSON.stringify(mb)}`;
+    const table = `[mcp_servers.mockingbird]\n${runs}\n`;
+    const inline = `[mcp_servers]\nmockingbird = { ${runs} }\n`;
+    for (const [toml, why] of [
+      [inline, "in a form this can't change"],
+      [`mcp_servers.mockingbird.${runs}\n`, "in a form this can't change"],
+      [table, "can't be written"],
+    ] as const) {
+      writeFileSync(file, toml);
+      // Something else is where the new file would be made.
+      if (toml === table) mkdirSync(`${file}.mockingbird-${process.pid}.tmp`);
+      expect(codex()).toMatchObject({ registered: true, stopsLongCalls: true });
+      expect(() => codex()?.register()).toThrow(why);
+      expect(() => codex()?.register()).toThrow(
+        "Add `tool_timeout_sec = 86400` to its mockingbird",
+      );
+      expect(readFileSync(file, "utf8")).toBe(toml);
+    }
   });
 
   test("a name elsewhere in Codex's config doesn't stop its table being added", () => {
@@ -220,6 +255,7 @@ describe("agents", () => {
         "",
         '[ mcp_servers."mockingbird" ] # the editor',
         "startup_timeout_sec = 20",
+        "tool_timeout_sec = 90",
         `  command = ${command}   # was moved`,
         `args = ${args} # how`,
         "",
@@ -260,7 +296,7 @@ describe("agents", () => {
     writeFileSync(file, "[mcp_servers.mockingbird]");
     codex()?.register();
     expect(readFileSync(file, "utf8")).toBe(
-      `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(mb)}\nargs = ["mcp"]\n`,
+      `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(mb)}\nargs = ["mcp"]\ntool_timeout_sec = 86400\n`,
     );
   });
 
@@ -520,7 +556,7 @@ describe("agents", () => {
         ".cursor/mcp.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
         ".gemini/settings.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
         [vscode]: JSON.stringify({ servers: { mockingbird: entry } }),
-        ".codex/config.toml": `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(command)}\nargs = ["mcp"]\n`,
+        ".codex/config.toml": `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(command)}\nargs = ["mcp"]\ntool_timeout_sec = 90\n`,
       };
       for (const [file, text] of Object.entries(texts)) writeFileSync(join(h, file), text);
       const found = agents(mbAt(h), { home: h, which: none });

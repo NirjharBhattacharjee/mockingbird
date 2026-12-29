@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PLUGIN } from "../src/guide.ts";
 import { pinnedChrome } from "../src/install/chrome.ts";
 import { FONT_FILES } from "../src/install/fonts.ts";
 import { FFMPEG_NEEDS } from "../src/install/probes.ts";
+import { tilde } from "../src/install/tilde.ts";
 import { pinnedWhisper } from "../src/install/whisper.ts";
 import { DEFAULT_ASR_MODEL } from "../src/runtime.ts";
 import { commandPath, doctor, setup } from "../src/setup.ts";
@@ -118,6 +119,53 @@ test("a no to the download still adds the agents, and setup exits 1 for the miss
   });
   expect(code).toBe(1);
   expect(existsSync(join(h, ".cursor", "mcp.json"))).toBe(true);
+});
+
+test("setup asks before it raises Codex's limit for a call, and says so when it can't (#1391)", async () => {
+  for (const [yes, writable] of [
+    [true, true],
+    [false, true],
+    [true, false],
+  ] as const) {
+    const raised = yes && writable;
+    const h = home();
+    const deps = {
+      ...mac,
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which: (n: string) => `/opt/homebrew/bin/${n}`,
+      run: () => ({ code: 0, out: ffmpegLists() }),
+    };
+    const runs = 'command = "mockingbird"\nargs = ["mcp"]\n';
+    const file = join(h, ".codex", "config.toml");
+    writeFileSync(file, `[mcp_servers.mockingbird]\n${runs}`);
+    // Something else is where the new file would be made.
+    if (!writable) mkdirSync(`${file}.mockingbird-${process.pid}.tmp`);
+    const said: string[] = [];
+    const log = (line: string) => said.push(line);
+    const asked: string[] = [];
+    const ask = (q: string) => q.startsWith("Codex") && asked.push(q) > 0 && yes;
+    await setup([], { ...deps, ask, log });
+    expect(asked).toEqual([
+      `Codex stops a tool within minutes, too soon for a long video. Give mockingbird a day in its settings (${tilde(file, h)})? [Y/n]`,
+    ]);
+    const limit = raised ? "tool_timeout_sec = 86400\n" : "";
+    expect(readFileSync(file, "utf8")).toBe(`[mcp_servers.mockingbird]\n${limit}${runs}`);
+    expect(said.some((l) => l.startsWith("Codex gives mockingbird a day now ("))).toBe(raised);
+    expect(said.some((l) => l.includes("can't be written, so"))).toBe(!writable);
+    expect(said.findLast((l) => /^[✓!] Codex/.test(l))).toMatch(
+      raised ? /^✓ Codex +has mockingbird$/ : /^! Codex .* stops it before a long video is done: /,
+    );
+    said.length = 0;
+    doctor(["--json"], { ...deps, log });
+    expect(JSON.parse(said.join("")).agents).toContainEqual({
+      name: "Codex",
+      where: file,
+      registered: true,
+      stopsLongCalls: !raised,
+    });
+  }
 });
 
 test("doctor checks Chrome, which MOCKINGBIRD_CHROME can stand in for", () => {

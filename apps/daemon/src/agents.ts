@@ -25,6 +25,8 @@ export type Agent = {
   /** The file mockingbird goes in, or the command that adds it. */
   where: string;
   registered: boolean;
+  /** It has mockingbird, but stops a call before a long video is done, which `register` puts right. */
+  stopsLongCalls?: boolean;
   /** Adds mockingbird, and gives anything the user should know about it; throws, saying what to add by hand, if it can't. */
   register: () => string | undefined;
 };
@@ -188,6 +190,12 @@ function jsonConfig(name: string, file: string, key: string, entry: Table, which
   };
 }
 
+/**
+ * A day for each call. Left alone, Codex stops one after a minute, or five in its newest, and a long
+ * video, or one that waits its turn (#1360), takes more (#1391).
+ */
+const PATIENCE = { tool_timeout_sec: 86_400 };
+
 /** Codex's config.toml. */
 function codexConfig(file: string, entry: Table, which: Which): Agent {
   const by = `Check that its [mcp_servers.mockingbird] runs ${JSON.stringify(entry.command)} with args ${JSON.stringify(entry.args)}.`;
@@ -201,26 +209,39 @@ function codexConfig(file: string, entry: Table, which: Which): Agent {
       );
     }
   };
+  // A limit of the user's own stays.
+  const limited = (old: unknown) => isTable(old) && "tool_timeout_sec" in old;
   // An unreadable config shows as not having mockingbird; register() then says why.
   let registered = false;
+  let stopsLongCalls = false;
   try {
-    registered = works(read().old, which);
+    const { old } = read();
+    registered = works(old, which);
+    stopsLongCalls = registered && !limited(old);
   } catch {}
   return {
     name: "Codex",
     where: file,
     registered,
+    stopsLongCalls,
     register: () => {
       const { text, old } = read();
-      if (works(old, which)) return;
-      checkArgs(old, entry, file);
-      const after = setCodex(text, entry);
+      const there = works(old, which);
+      if (there && limited(old)) return;
+      if (!there) checkArgs(old, entry, file);
+      const after = setCodex(text, { ...(!there && entry), ...(!limited(old) && PATIENCE) });
+      const hand = there ? "Add `tool_timeout_sec = 86400` to its mockingbird entry." : by;
       if (after === undefined) {
         throw new Error(
-          `${file} has its MCP servers in a form this can't change, so it was left alone. ${by}`,
+          `${file} has its MCP servers in a form this can't change, so it was left alone. ${hand}`,
         );
       }
-      replace(file, after);
+      try {
+        replace(file, after);
+      } catch (error) {
+        const why = error instanceof Error ? error.message : error;
+        throw new Error(`${file} can't be written, so it was left alone (${why}). ${hand}`);
+      }
     },
   };
 }

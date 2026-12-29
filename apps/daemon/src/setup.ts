@@ -77,7 +77,12 @@ export function doctor(
   // Each agent's state comes from its own config, so they're listed either way.
   const found = known?.agents ?? agents(command ?? "mockingbird", deps);
   if (args.includes("--json")) {
-    const agentList = found.map(({ name, where, registered }) => ({ name, where, registered }));
+    const agentList = found.map(({ name, where, registered, stopsLongCalls }) => ({
+      name,
+      where,
+      registered,
+      stopsLongCalls,
+    }));
     log(JSON.stringify({ checks: all, agents: agentList }, null, 2));
   } else {
     // The JSON above is for a program, which needs the paths whole.
@@ -89,9 +94,12 @@ export function doctor(
       if (!c.ok && c.fix) print(`  ${"".padEnd(width)}fix: ${c.fix}`);
     }
     for (const a of found) {
-      print(
-        `${a.registered ? "✓" : "!"} ${a.name.padEnd(width)}${a.registered ? "has mockingbird" : "doesn't have mockingbird yet: `mockingbird setup`"}`,
-      );
+      const has = a.stopsLongCalls
+        ? "has mockingbird, but stops it before a long video is done: `mockingbird setup`"
+        : a.registered
+          ? "has mockingbird"
+          : "doesn't have mockingbird yet: `mockingbird setup`";
+      print(`${a.registered && !a.stopsLongCalls ? "✓" : "!"} ${a.name.padEnd(width)}${has}`);
     }
     if (!command) {
       print(
@@ -231,18 +239,29 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
   const listed = agents(command, deps);
   const missing: Agent[] = listed.filter((a) => !a.registered);
   let failed = false;
+  const register = (a: Agent, done: string) => {
+    try {
+      changed = true;
+      const note = a.register();
+      log(done);
+      if (note) log(`${a.name}: ${note}`);
+      return true;
+    } catch (error) {
+      log(`${a.name}: ${error instanceof Error ? error.message : error}`);
+      return false;
+    }
+  };
   if (missing.length && ask(`Add mockingbird to ${missing.map((a) => a.name).join(", ")}? [Y/n]`)) {
     for (const a of missing) {
-      try {
-        changed = true;
-        const note = a.register();
-        log(`added mockingbird to ${a.name} (${a.where}); restart it to load the tools`);
-        if (note) log(`${a.name}: ${note}`);
-      } catch (error) {
-        failed = true;
-        log(`${a.name}: ${error instanceof Error ? error.message : error}`);
-      }
+      const done = `added mockingbird to ${a.name} (${a.where}); restart it to load the tools`;
+      if (!register(a, done)) failed = true;
     }
+  }
+  for (const a of listed.filter((a) => a.stopsLongCalls)) {
+    const file = tilde(a.where, deps.home);
+    const question = `${a.name} stops a tool within minutes, too soon for a long video. Give mockingbird a day in its settings (${file})? [Y/n]`;
+    // mockingbird works there without it, so one that can't be written doesn't fail setup.
+    if (ask(question)) register(a, `${a.name} gives mockingbird a day now (${file}); restart it`);
   }
   log("");
   const checked = doctor([], deps, changed ? undefined : { checks: first, agents: listed });

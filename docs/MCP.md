@@ -126,7 +126,7 @@ to that file unless a coordinate transform has been verified.
 A 27-minute recording took about 4½ minutes on an M3 MacBook Pro with the
 default `large-v3` model. If a client cuts a long call off, raise its limit:
 `MCP_TOOL_TIMEOUT` (milliseconds) in Claude Code, or `tool_timeout_sec` under
-`[mcp_servers.mockingbird]` in Codex's `config.toml`.
+`[mcp_servers.mockingbird]` in Codex's `config.toml`, which `setup` makes a day.
 
 ## Render options
 
