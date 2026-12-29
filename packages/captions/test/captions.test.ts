@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { wrap } from "../../motion/test/stand-in-chrome.ts";
 import {
   CAPTION_PRESETS,
   captionStyle,
@@ -251,6 +252,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drawCaptions (integration
     expect(await draw(["hi"], "/nonexistent/folder", 1080)).toBeUndefined();
   });
 });
+
+// Windows can't hand a Bun script the pipes.
+test.skipIf(process.platform === "win32")(
+  "a Chrome that crashes as the page loads is said at once, not after 15 s (#1357)",
+  async () => {
+    const started = performance.now();
+    expect(
+      await drawCaptions(["hi"], tmpdir(), 1080, undefined, { chrome: "crashes", wrap }),
+    ).toEqual({ error: expect.stringContaining("the computer ran short of memory") });
+    expect(performance.now() - started).toBeLessThan(5000);
+  },
+);
 
 test("a caption style is a preset, or fields laid over one", () => {
   expect(captionStyle(undefined)).toEqual(CAPTION_PRESETS.classic);

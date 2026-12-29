@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchChrome, renderHtml } from "../src/index.ts";
 import { chrome } from "./find-chrome.ts";
@@ -50,11 +50,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs (integration, #1357)
     return tabsOf(out);
   };
 
-  test("a small limit draws in one tab, and a WebGL page in no more than four", async () => {
+  test("a small limit draws in one tab, and a page on the GPU in four at most", async () => {
+    const cores = availableParallelism();
+    const memory = 4e9;
     expect(await draw(flat("little"), { memory: 1 })).toBe(1);
-    expect(await draw(webgl("gl"), { memory: 4e9 })).toBeLessThanOrEqual(4);
+    expect(await draw(flat("eight"), { memory })).toBe(Math.min(8, cores));
+    expect(await draw(webgl("gl"), { memory })).toBe(Math.min(4, cores));
     // One that's told how many has that many.
     expect(await draw(webgl("told"), { tabs: 5 })).toBe(5);
+    // Drawn over in a Chrome for WebGPU, and then it's known before a tab has loaded.
+    if (process.platform !== "darwin") return;
+    const late = counting(
+      "late",
+      'const x = c.getContext("2d"); const o = document.createElement("canvas");',
+      'if (n > 1) o.getContext("webgpu"); x.fillStyle = "rgb(" + [v, v, v] + ")"; x.fillRect(0, 0, 64, 64);',
+    );
+    expect(await draw(late, { memory })).toBe(Math.min(4, cores));
   }, 60_000);
 
   test("a tab that crashes is said at once, by the tabs that are still drawing too", async () => {
@@ -84,4 +95,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs (integration, #1357)
       await browser.close();
     }
   }, 30_000);
+
+  // Its pages are Chrome's own children on a Mac.
+  test.skipIf(process.platform !== "darwin")(
+    "a draw whose tabs are killed ends at once, with the second it was at and what to do",
+    async () => {
+      let killed = 0;
+      const onFrame = (done: number) => {
+        if (done < 2 || killed) return;
+        const listed = Bun.spawnSync(["ps", "-axo", "pid=,ppid=,command="]).stdout.toString();
+        const rows = listed.split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l) ?? []);
+        const mine = rows.filter((r) => Number(r[2]) === process.pid).map((r) => r[1]);
+        const pages = rows.filter((r) => mine.includes(r[2]) && r[3]?.includes("--type=renderer"));
+        killed = pages.length;
+        for (const [, pid] of pages) process.kill(Number(pid), "SIGKILL");
+      };
+      const started = performance.now();
+      await expect(draw(flat("killed"), { duration: 60, onFrame })).rejects.toThrow(
+        /^the page failed by .* s \(frame \d+\): one of Chrome's tabs stopped working, .* or make the page smaller or lighter$/,
+      );
+      expect(killed).toBeGreaterThan(0);
+      expect(performance.now() - started).toBeLessThan(15_000);
+    },
+    30_000,
+  );
 });

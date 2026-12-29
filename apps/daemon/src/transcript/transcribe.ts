@@ -1,4 +1,4 @@
-import { type AsrEngine, AsrRequestError, type AsrWord, stripNonSpeech } from "@mockingbird/asr";
+import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { SENTENCE_END } from "@mockingbird/timeline";
@@ -148,16 +148,6 @@ export const moreLine = (next: number, to?: number) =>
   `\n\nStopped at ${MAX_WORDS} words. Call again with \`from\`: ${next}${to === undefined ? "" : ` and \`to\`: ${to}`} for the rest.`;
 
 /**
- * Whether the speech engine ended while it was asked something. An error of its own means it
- * answered. After any other, nothing listens on its port only if it's gone: one that's busy still
- * takes the connection, so one that says nothing in two seconds is there (#1357).
- */
-async function stopped(asr: AsrEngine, error: unknown): Promise<boolean> {
-  if (error instanceof AsrRequestError || callSignal()?.aborted) return false;
-  return !(await Promise.race([asr.health(), Bun.sleep(2000).then(() => true)]));
-}
-
-/**
  * Whisper's words for `audio`, a piece at a time: VAD's speech, in chunks
  * of up to 30 seconds (an unbroken stretch up to MAX_PIECE_S), each with
  * where it starts and ends in the file, in ms, and the language Whisper
@@ -178,17 +168,11 @@ export async function* hear(
     try {
       result = await asr.transcribe(piece);
     } catch (error) {
-      const where = `Couldn't transcribe ${clock(offsetMs)}-${clock(endMs)}`;
-      if (await stopped(asr, error)) {
-        throw new Error(
-          `${where}: the speech engine stopped, most likely because the computer ran short of memory. Close other apps and try again, or use a smaller speech model (\`mockingbird models\` lists them).`,
-          { cause: error },
-        );
-      }
       const said = error instanceof Error ? error.message : String(error);
-      throw new Error(`${where}: ${said}. \`mockingbird doctor\` checks whisper-server.`, {
-        cause: error,
-      });
+      throw new Error(
+        `Couldn't transcribe ${clock(offsetMs)}-${clock(endMs)}: ${said}. \`mockingbird doctor\` checks whisper-server.`,
+        { cause: error },
+      );
     }
     yield { heard: result.words, offsetMs, endMs, language: languageCode(result.language) };
   }

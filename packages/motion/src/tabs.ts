@@ -20,11 +20,12 @@ export type Load = {
 
 /**
  * How many tabs draw at once: one per core up to 8, as long as Chrome and both ffmpegs should stay
- * under `memory` bytes, and always one (#1357). In MB, fitted a little high to whole draws measured
- * on an 8-core M3: 1080x1920 over a video took 1053, 1274, 1600 and 2097 with 1, 2, 4 and 8 tabs
- * (2528 with 8 for 30 s), 2160x3840 3961 and 4761 with 2 and 4, and WebGL at 1080x1920 1723, 2482
- * and 3995 with 2, 4 and 8.
- * ponytail: a page's own pictures aren't counted, and ffmpeg takes more on a computer with more cores.
+ * under `memory` bytes, and always one (#1357). In MB, and over what every draw measured on an
+ * 8-core M3 took. 3 or 4 s of a page of the kit's over a video: 805, 1350 and 2006 at 1080x1920 in
+ * 1, 4 and 8 tabs, and 2992, 3851 and 4143 at 2160x3840 in 2, 4 and 5. A tab takes more as it goes
+ * on: 9 s in those 5 took 4506. With no video 2150, 2851 and 4319 there in 2, 4 and 8; WebGL over a
+ * video at 1080x1920 1731 and 2566 in 2 and 4.
+ * ponytail: a page's own pictures aren't counted.
  */
 export function tabsFor(
   { width, height, video, alpha, gpu }: Load,
@@ -32,11 +33,8 @@ export function tabsFor(
   cores = availableParallelism(),
 ): number {
   const mp = (width * height) / 1e6;
-  const engine = 60;
-  const encoder = 90 + mp * (alpha ? 265 : 205);
-  const decoder = video ? mp * 115 : 0;
-  const browser = 100 + mp * 30;
-  const tab = gpu ? 60 + mp * 165 : 90 + mp * 40;
-  const fit = Math.floor((memory / 1e6 - engine - encoder - decoder - browser) / tab);
+  const rest = 250 + mp * ((alpha ? 200 : 150) + (video ? 110 : 0));
+  const tab = gpu ? 120 + mp * 170 : 100 + mp * 44;
+  const fit = Math.floor((memory / 1e6 - rest) / tab);
   return Math.max(1, Math.min(gpu ? GPU_TABS : 8, cores, fit));
 }

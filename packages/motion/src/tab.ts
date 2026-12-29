@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { settled } from "./busy.ts";
-import type { Chrome } from "./chrome.ts";
+import { type Chrome, NO_ROOM } from "./chrome.ts";
 
 export type Tab = {
   session: string;
@@ -95,8 +95,9 @@ async function naming<T>(tab: Tab, frame: number, fps: number, work: () => Promi
         ? "Draw less in each frame, or render it smaller."
         : "If no frame needs the ones before it, set `mockingbird.everyFrame = false` as the page loads, so a frame is drawn once and not by every tab. If not, draw less in each frame.";
     const slow = message.startsWith("Chrome didn't answer") ? `: its frames are slow. ${way}` : "";
+    const heavy = message.endsWith(NO_ROOM) ? ", or make the page smaller or lighter" : "";
     throw new Error(
-      `the page failed by ${(frame / fps).toFixed(2)} s (frame ${frame}): ${message}${slow}`,
+      `the page failed by ${(frame / fps).toFixed(2)} s (frame ${frame}): ${message}${slow}${heavy}`,
     );
   }
 }

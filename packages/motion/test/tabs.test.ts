@@ -9,11 +9,12 @@ test("tabs follow the picture's size and the memory a draw may take (#1357)", ()
   // A 1080p graphic keeps all eight, on a computer with 16 GB or 8 GB.
   expect(tabsFor(hd, 4 * GB, 8)).toBe(8);
   expect(tabsFor(hd, (8 * GB) / 3, 8)).toBe(8);
-  // 4K over a video took 4.0 GB in two tabs and 4.8 in four.
-  expect(tabsFor(uhd, 4 * GB, 8)).toBe(2);
+  // 9 s of 4K over a video took 4.5 GB in five tabs.
+  expect(tabsFor(uhd, 4 * GB, 8)).toBe(4);
+  expect(tabsFor(uhd, (8 * GB) / 3, 8)).toBe(1);
   // With no video there's none to decode, and transparency takes a bigger encoder.
-  expect(tabsFor({ ...uhd, video: false }, 4 * GB, 8)).toBe(4);
-  expect(tabsFor({ ...uhd, video: false, alpha: true }, 4 * GB, 8)).toBe(3);
+  expect(tabsFor({ ...uhd, video: false }, 4 * GB, 8)).toBe(6);
+  expect(tabsFor({ ...uhd, video: false, alpha: true }, 4 * GB, 8)).toBe(5);
 });
 
 test("a page drawn on the GPU gets fewer, and always one", () => {

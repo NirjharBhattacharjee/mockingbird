@@ -16,6 +16,10 @@ export class AsrRequestError extends Error {
   override name = "AsrRequestError";
 }
 
+/** What a speech engine the computer killed is told as: it couldn't say, and memory is nearly always why (#1357). */
+const KILLED =
+  "the speech engine stopped, most likely because the computer ran short of memory. Close other apps and try again, or use a smaller speech model (`mockingbird models` lists them)";
+
 /**
  * Sounds rather than words: Whisper writes "..." for a pause it still heard
  * something in, and bracketed tags like [BLANK_AUDIO] or [MUSIC] for the
@@ -86,6 +90,8 @@ export class WhisperServerEngine implements AsrEngine {
     private readonly timeoutMs = requestTimeoutMs,
     /** Abandons a request when it aborts. */
     private readonly signal?: AbortSignal,
+    /** Why the server ended, once a request to it failed and if it ended by itself. */
+    private readonly ended?: () => Promise<string | undefined>,
   ) {}
 
   async transcribe(
@@ -114,10 +120,14 @@ export class WhisperServerEngine implements AsrEngine {
         signal: AbortSignal.any([AbortSignal.timeout(ms), ...(this.signal ? [this.signal] : [])]),
       });
     } catch (error) {
-      if ((error as Error)?.name !== "TimeoutError") throw error;
-      throw new AsrRequestError(
-        `whisper-server didn't answer in ${Math.round(ms / 1000)} s for ${Math.round(seconds)} s of audio`,
-      );
+      if (this.signal?.aborted) throw error;
+      if ((error as Error)?.name === "TimeoutError") {
+        throw new AsrRequestError(
+          `whisper-server didn't answer in ${Math.round(ms / 1000)} s for ${Math.round(seconds)} s of audio`,
+        );
+      }
+      const why = await this.ended?.();
+      throw why ? new AsrRequestError(why, { cause: error }) : error;
     }
     if (!res.ok) throw new AsrRequestError(`whisper-server ${res.status}: ${await res.text()}`);
     return parseVerboseJson((await res.json()) as VerboseJson, strip);
@@ -272,14 +282,36 @@ export async function startWhisperServer({
       stderrTail = (stderrTail + decoder.decode(chunk, { stream: true })).slice(-2000);
     }
   })();
+  const running = () => proc.exitCode === null && proc.signalCode === null;
+  const why = async () => {
+    // A shell that started it says 137 for one that was killed.
+    if (proc.signalCode === "SIGKILL" || proc.exitCode === 137) return KILLED;
+    // A child it left running can hold stderr open: wait for the rest only briefly.
+    await Promise.race([drained, Bun.sleep(500)]);
+    return `whisper-server exited with ${proc.exitCode ?? proc.signalCode}: ${stderrTail}`;
+  };
+  let stopping = false;
+  const ended = async () => {
+    // A request fails a moment before the program is seen to have ended. One that's still there then
+    // has another reason.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise((resolve) => {
+      timer = setTimeout(resolve, 2_000);
+    });
+    await Promise.race([proc.exited, enough]);
+    clearTimeout(timer);
+    return running() || stopping || signal?.aborted ? undefined : why();
+  };
   const engine = new WhisperServerEngine(
     `http://127.0.0.1:${port}`,
     basename(modelPath, ".bin").replace(/^ggml-/, ""),
     language,
     undefined,
     signal,
+    ended,
   );
   const stop = async () => {
+    stopping = true;
     await endTree(proc, group, STOP_MS);
     await killed();
     await proc.exited;
@@ -291,13 +323,9 @@ export async function startWhisperServer({
       await stop();
       signal.throwIfAborted();
     }
-    if (proc.exitCode !== null || proc.signalCode !== null) {
+    if (!running()) {
       await stop();
-      // A child it left running can hold stderr open: wait for the rest only briefly.
-      await Promise.race([drained, Bun.sleep(500)]);
-      throw new AsrRequestError(
-        `whisper-server exited with ${proc.exitCode ?? proc.signalCode}: ${stderrTail}`,
-      );
+      throw new AsrRequestError(await why());
     }
     if (await engine.health()) return { engine, stop };
     await Bun.sleep(200);
