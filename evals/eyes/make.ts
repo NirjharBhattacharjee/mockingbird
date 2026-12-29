@@ -9,8 +9,10 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { toSdrFor } from "../../apps/daemon/src/inspect/hdr.ts";
@@ -80,18 +82,23 @@ export const readKey = (folder: string): Promise<Key> =>
 export const copy = (from: string, to: string) =>
   copyFileSync(from, to, constants.COPYFILE_FICLONE);
 
+/** Every file's time in a project: a clip copied or encoded later would say which has a fault. */
+const MADE = new Date("2026-01-01T12:00:00Z");
+
 /** `p` as a project file in `folder`, its clips' files beside it. */
 export async function writeProject(p: Project, clipsIn: string, folder: string): Promise<string> {
   mkdirSync(folder, { recursive: true });
   const clips = await Promise.all(
     p.clips.map(async ({ id }) => {
       copy(join(clipsIn, `${id}.mp4`), join(folder, `${id}.mp4`));
+      utimesSync(join(folder, `${id}.mp4`), MADE, MADE);
       const { seconds } = await probe(join(folder, `${id}.mp4`));
       return { id, path: `${id}.mp4`, from: 0, to: Number(seconds.toFixed(3)) };
     }),
   );
   const file = join(folder, "project.json");
   await Bun.write(file, JSON.stringify({ version: 1, size: "1920x1080", clips }, null, 2));
+  utimesSync(file, MADE, MADE);
   return file;
 }
 
@@ -121,6 +128,17 @@ export async function make(
   await build(folder, plant(some, set, seed), arms, set, seed);
 }
 
+/** Stops when a checkout's path has an arm's name in it as a word: its replies can hold the path, and an agent reads those. */
+export function neutral(arms: Record<string, string>) {
+  for (const engine of Object.values(arms))
+    for (const path of [resolve(engine), realpathSync(engine)]) {
+      const words = path.toLowerCase().split(/[^a-z0-9]+/);
+      const name = Object.keys(arms).find((n) => words.includes(n.toLowerCase()));
+      if (name)
+        throw new Error(`${path} has "${name}" in it, an arm's name: use a checkout elsewhere.`);
+    }
+}
+
 /** The clips, projects and briefs of `all` in `folder`, one lot an arm, and the key beside it. */
 export async function build(
   folder: string,
@@ -131,6 +149,7 @@ export async function build(
 ) {
   if (existsSync(folder) || existsSync(keyFolder(folder)))
     throw new Error(`${folder} or its key is there already: name a new folder.`);
+  neutral(arms);
   const secret = keyFolder(folder);
   const key: Key = {
     ...{ set, seed, projects: all },

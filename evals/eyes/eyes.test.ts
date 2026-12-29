@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gains } from "../../packages/grade/src/film-aims.ts";
 import { doubtsIn } from "./call.ts";
 import { type Fault, gains as faultGains, NONE, planted, through } from "./fault.ts";
 import { type Answers, agreed } from "./labels.ts";
+import { neutral } from "./make.ts";
 import { type Cast, castLeft, engineAt } from "./measure.ts";
 import { faulty, plant, projects } from "./plan.ts";
 import { effectsOf } from "./result.ts";
-import { type Arm, bar, barTable, type Row, right, table } from "./score.ts";
+import { type Arm, bar, barTable, missedBy, perClip, type Row, right, table } from "./score.ts";
 
 const stops = (v: number, was: number) => 2.4 * Math.log2(v / was);
 
@@ -178,6 +181,46 @@ test("what's left of a cast: all of it, none of it, or what a wrong grade put in
   expect(left([{ name: "lut" }], NONE).other).toBe(true);
 });
 
+test("a colour on a part of the picture, a look and a library LUT are flagged as unread", () => {
+  const other = (e: { name: string }[]) => castLeft(engine, e, NONE).other;
+  const mask = { shape: "ellipse" };
+  for (const name of ["grade", "color", "lut"]) expect(other([{ name, mask } as never])).toBe(true);
+  expect(other(grade({ look: "punchy" }))).toBe(true);
+  expect(other(grade({ lut: "match-1" }))).toBe(true);
+  expect(other(grade({ look: "punchy", lookMix: 0 }))).toBe(false);
+  expect(other([...grade({ temperature: 20 }), { name: "blur", mask } as never])).toBe(false);
+});
+
+test("a grade's rolloff bends the balance it's read with, and nothing of its tone does", () => {
+  const seen: object[] = [];
+  const soft = {
+    ...engine,
+    checkGrade: (g: unknown) => ({ ok: true as const, grade: g as never }),
+    saidOf: () => undefined,
+    gradePixel: (c: [number, number, number], g: object) => {
+      seen.push(g);
+      return c;
+    },
+  };
+  castLeft(soft, grade({ temperature: 20, rolloff: 1, contrast: 40 }), NONE);
+  expect(seen[0]).toMatchObject({ temperature: 20, rolloff: 1 });
+  expect((seen[0] as { contrast: number }).contrast).toBe(engine.defaults.contrast as number);
+});
+
+test("a checkout whose path has an arm's name in it is refused, through a link too", () => {
+  const dir = mkdtempSync(join(tmpdir(), "eyes-arms-"));
+  try {
+    for (const d of ["colour-today", "a1", "a2"]) mkdirSync(join(dir, d));
+    symlinkSync(join(dir, "colour-today"), join(dir, "b1"));
+    const arms = (today: string) => ({ today: join(dir, today), fresh: join(dir, "a2") });
+    expect(() => neutral(arms("a1"))).not.toThrow();
+    expect(() => neutral(arms("colour-today"))).toThrow('"today"');
+    expect(() => neutral(arms("b1"))).toThrow('"today"');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
 test("a thing's doubts are counted, and near white apart from the ones that missed", () => {
   const near = "near white, where a camera leaves about half of a cast";
   const line = (n: number, why: string) =>
@@ -238,6 +281,31 @@ test("a split clip is scored by the piece with its middle, and one that's gone i
   expect(bar(arm("today", []), arm("new", gone), [])[1]?.numbers).toBe("0, 1");
 });
 
+test("an adjustment layer over a clip's middle counts after the clip's own effects", () => {
+  const [own, a, b, c] = ["own", "a", "b", "c"].map((name) => [{ name }]) as [
+    { name: string }[],
+    ...{ name: string }[][],
+  ];
+  // c1 is at 0 to 2 in the video; c2 plays at double speed from 1.5, over its end, so its middle is at 2.5.
+  const clips = [
+    { id: "x", path: "c1.mp4", from: 1, to: 3, effects: own },
+    { id: "y", path: "c2.mp4", from: 0, to: 4, speed: 2, transition: { duration: 0.5 } },
+  ];
+  const long = new Map([
+    ["c1", 4],
+    ["c2", 4],
+  ]);
+  const layers = [
+    { from: 0.9, to: 1.1, effects: a },
+    { clip: "y", from: 0.9, to: 1.1, effects: b },
+    { from: 2.6, to: 9, effects: c },
+  ];
+  expect([...effectsOf(clips, long, layers)]).toEqual([
+    ["c1", [...own, ...(a ?? [])]],
+    ["c2", b ?? []],
+  ]);
+});
+
 test("the bar, all five parts of it", () => {
   const casts = (left: number, good: number) =>
     Array.from({ length: 16 }, (_, i) => row(`c${i}`, { warm: 1 }, { warm: i < good ? 0 : left }));
@@ -260,6 +328,39 @@ test("the bar, all five parts of it", () => {
   expect(met(was, arm("new", [...now.rows, ...moved]))[1]).toBe(false);
   expect(bar(was, now, []).at(-1)?.met).toBeUndefined();
   expect(barTable(bar(was, now, []))).toContain("6, 11");
+  // Nothing's settled on part of the answers, or on part of the projects.
+  expect(bar(was, now, votes(28, 47), 1)[4]).toMatchObject({ met: undefined });
+  const less = { ...now, failed: [{ project: "p2", why: "a | b" }] };
+  expect(met(was, less)).toEqual([undefined, undefined, undefined, undefined, true]);
+  expect(table(less)).toContain("in no number here | p2 (a b)");
+  expect(barTable(bar(was, now, []))).toContain("within 0.1 of a tolerance is the same");
   expect(table(now)).toContain("| Casts put right | 11 of 17");
   expect(table(now)).toContain("p1 (9)");
+});
+
+test("outside the bar: big casts apart, which way each was missed, light against the clean clip, a line a clip", () => {
+  const rows = [
+    row("big", { warm: -1.2 }, { warm: -0.5 }),
+    row("over", { warm: 0.8 }, { warm: -0.5 }),
+    row("side", { warm: 0.8 }, { warm: 0.4, green: 0.3 }),
+    row("ok", { green: 0.4 }),
+    { ...row("dark", { exposure: -1 }, {}, 0.1), clean: -0.7 },
+    { ...row("bad", {}), broken: "no\nLUT" },
+  ];
+  expect(rows.slice(0, 3).map(missedBy)).toEqual([
+    "too little warmth",
+    "too much warmth",
+    "too much green",
+  ]);
+  const text = table(arm("new", rows));
+  expect(text).toContain("past 1 stop of warmth or 0.5 of green | 0 of 1 ");
+  expect(text).toContain("Of the rest | 1 of 3 ");
+  expect(text).toContain("p1 big: too little warmth; p1 over: too much warmth; p1 side");
+  expect(text).toContain("| Too dark, put right | 1 of 1 ");
+  expect(text).toContain("too dark against the clean clip | 0 of 1 ");
+  expect(text).toContain("so a miss | p1 bad (no LUT)");
+  const lines = perClip([arm("new", rows)]).split("\n");
+  expect(lines.length).toBe(2 + rows.length);
+  expect(lines[2]).toBe("| new | p1 | big | cast | no | -0.50 | 0.00 | 0.00 |");
+  expect(lines[6]).toBe("| new | p1 | dark | too dark | yes | 0.00 | 0.00 | 0.10 |");
 });

@@ -150,10 +150,14 @@ bun run eval:eyes score <folder>
    is for one agent: a new one for each brief, the same model and effort for
    all. `p1-check.md` is for a fresh agent that may correct the grade, when
    that's what's tested. Give it to both arms or to neither.
-3. **`score`** reads the saved projects.
+   It stops when a checkout's path has an arm's name in it, as `colour-today`
+   has for `today`: an agent sees that path.
+3. **`score`** reads the saved projects. `--clips` adds a line for each clip:
+   its fault, whether it's right, and what's left.
 4. **`sheets`** draws each shot with its neighbours in the cut, a row a
    version, shuffled. A judge who built none of it answers `judge-*.md`, and
-   the next `score` counts the answers.
+   the next `score` counts the answers. It won't draw over sheets that have
+   answers: move those away first.
 
 What was planted is in `<folder>-key`, with the clean clips. No brief names
 it. To be sure an agent can't look, start each from its own folder, with a
@@ -193,7 +197,8 @@ is a model: no camera's own is known. Every clip is encoded the same way, in
 - **A cast**: what a grey surface still has of it after the clip's
   temperature, tint, wheels, gains, CDL and channel curves, less the warmth a
   film leaves in on purpose. Right within 0.35 stops of warmth and 0.13 of
-  green. A `color` or `lut` effect can't be read, and the table says so.
+  green. A `color` or `lut` effect, a grade's `look` or library `lut`, and
+  anything on a part of the picture can't be read, and the table says so.
 - **Too dark or too bright**: the finished picture's median, against the
   same checkout's plain grade of the clip with exactly that fault's stops
   taken out by its `exposure`. Right within half a stop.
@@ -202,6 +207,10 @@ is a model: no camera's own is known. Every clip is encoded the same way, in
   all can count as moved: beside graded ones it stands out.
 - **A clip the agent split** is scored by the piece with its middle, the frame
   the judges see. One whose middle is gone is a miss, and the table names it.
+- **An adjustment layer** over that frame counts after the clip's own effects.
+- **A grade its own engine can't use** is a miss, and the table says why. A
+  project the scorer itself can't read is named and left out of the numbers.
+  The bar's first four parts are then "not yet".
 - **The jump** at the cut between two clips of a place is how differently
   they miss, in tolerances. What's in view differs, so the pictures
   themselves aren't compared.
@@ -212,8 +221,17 @@ The bar was set before anything was run. The new arm has to meet all five:
 2. At most one more of the clips left alone moved.
 3. Its worst cast left no bigger. Green counts by its own tolerance.
 4. The cut between a place's two clips jumps less on more pairs than it jumps
-   more.
+   more. Two jumps within 0.1 of a tolerance of each other are the same.
 5. The judge puts it over the other on at least eight more clips than under.
+   It's "not yet" until every sheet has an answer.
+
+Three things in the table are outside the bar: casts past 1 stop of warmth
+or 0.5 of green counted apart from the rest; whether too little or too much of
+each missed cast was taken out; and the light of a clip made too dark or too
+bright against the same checkout's plain grade of it before the fault.
+
+The scorer's own notes stay in `~/.cache/mockingbird-bench/colour/home`, and it
+never opens `~/.mockingbird`.
 
 Ranges are 95%, over videos. The things measured with a doubt are the
 lines of a reply with `. doubt: ` in them. Those whose only reason is `near

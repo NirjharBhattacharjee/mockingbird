@@ -35,9 +35,12 @@ export async function engineAt(checkout: string): Promise<Engine> {
   };
 }
 
-/** The settings that change a grey's colour as a camera's balance does. The film's tint of shadows and highlights isn't one: it's its look. */
+/** What's saved on a clip that its engine can't use, as a render would find too: the agent's doing, not the test's. */
+export class Broken extends Error {}
+
+/** The settings that change a grey's colour as a camera's balance does, and `rolloff`, which bends them. The film's tint of shadows and highlights isn't one: it's its look. */
 const BALANCE =
-  /^(input|exposure|temperature|tint|(lift|gamma|gain|offset)[RGBM]|cdl\w+|curve[RGB])$/;
+  /^(input|exposure|temperature|tint|rolloff|(lift|gamma|gain|offset)[RGBM]|cdl\w+|curve[RGB])$/;
 /**
  * Display greys that stay in the middle tones: the biggest cast puts their
  * brightest channel at 0.63, under the 0.65 where a grade's `rolloff` starts to
@@ -51,14 +54,18 @@ export type Cast = { warm: number; green: number };
 /**
  * What's left of `fault`'s cast in a grey after `effects`, in stops. Warmth a
  * film leaves in on purpose isn't counted. `other` when something this can't
- * read, a `color` or a `lut`, colours the picture as well.
+ * read colours the picture as well: a `color`, a `lut`, a grade's own look or
+ * library LUT, or anything on a part of the picture.
  */
 export function castLeft(e: Engine, effects: Effect[], fault: Fault): Cast & { other: boolean } {
   let lean = 0;
   let greys = GREYS.map((v) => planted([v, v, v], fault));
+  let other = effects.some((x) => tints(x) && (x.name !== "grade" || x.mask));
   for (const { name: _, ...raw } of effects.filter((x) => x.name === "grade" && !x.mask)) {
     const c = e.checkGrade(raw);
-    if (!c.ok) throw new Error(c.error);
+    if (!c.ok) throw new Broken(c.error);
+    const { look, lookMix, lut, lutMix } = c.grade;
+    if ((look && lookMix) || (lut && lutMix)) other = true;
     const said = e.saidOf(c.grade);
     if (said && said.light !== "keep") lean += (e.moods[said.film]?.warm ?? 0) * said.strength;
     const some = Object.entries(c.grade).filter(([k]) => BALANCE.test(k));
@@ -75,12 +82,37 @@ export function castLeft(e: Engine, effects: Effect[], fault: Fault): Cast & { o
   return {
     warm: sum.warm - Math.min(most, Math.max(least, sum.warm)),
     green: sum.green,
-    other: effects.some((x) => tints(x) && x.name !== "grade" && !x.mask),
+    other,
   };
 }
 
-/** `clip`'s middle frame with what colours it in `effects`, whole, in `w`x`h` with mid-grey round it. */
-export async function finished(e: Engine, clip: string, effects: Effect[], w: number, h: number) {
+/**
+ * `e`'s filters for `effects`, its LUT library the one in `home`. An engine
+ * reads where its home is each time it builds a filter and nothing here waits,
+ * so no other picture sees the change.
+ */
+function stepsIn(home: string, e: Engine, ...given: Parameters<Engine["pictureSteps"]>) {
+  const was = process.env.MOCKINGBIRD_HOME;
+  process.env.MOCKINGBIRD_HOME = home;
+  try {
+    return e.pictureSteps(...given);
+  } catch (error) {
+    throw new Broken(error instanceof Error ? error.message : String(error));
+  } finally {
+    if (was === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = was;
+  }
+}
+
+/** `clip`'s middle frame with what colours it in `effects`, whole, in `w`x`h` with mid-grey round it. `home` is the engine's that made them. */
+export async function finished(
+  e: Engine,
+  clip: string,
+  effects: Effect[],
+  w: number,
+  h: number,
+  home: string,
+) {
   const { seconds, size } = await probe(clip);
   const [cw = 1, ch = 1] = size.split("x").map(Number);
   const k = Math.min(w / cw, h / ch);
@@ -88,7 +120,15 @@ export async function finished(e: Engine, clip: string, effects: Effect[], w: nu
   const some = effects.filter((x) => tints(x) && x.mask?.shape !== "subject");
   const graph = [
     `[0:v]${SQUARE},scale=${pw}:${ph}:flags=area[a]`,
-    ...e.pictureSteps(some, "[a]", "[b]", { width: pw, height: ph, fps: 30, length: seconds }, "s"),
+    ...stepsIn(
+      home,
+      e,
+      some,
+      "[a]",
+      "[b]",
+      { width: pw, height: ph, fps: 30, length: seconds },
+      "s",
+    ),
     `[b]scale=in_color_matrix=bt709,format=rgb24,pad=${w}:${h}:-1:-1:0x7c7c7c[c]`,
   ];
   const rgb = await ffmpeg([

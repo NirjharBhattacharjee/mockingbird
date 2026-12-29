@@ -16,6 +16,10 @@ export type Row = {
   other: boolean;
   /** Its middle, the frame that's judged, isn't in the project any more: a miss, whatever it was. */
   gone?: boolean;
+  /** Why its engine can't use what's saved on it: a miss too. */
+  broken?: string;
+  /** Too dark or too bright only, and outside the bar: how far the light is from the same engine's plain grade of the clip before its fault. */
+  clean?: number;
 };
 export type Used = {
   project: string;
@@ -25,7 +29,13 @@ export type Used = {
   doubts: number;
   white: number;
 };
-export type Arm = { name: string; rows: Row[]; used: Used[] };
+export type Arm = {
+  name: string;
+  rows: Row[];
+  used: Used[];
+  /** Projects the scorer couldn't read, which none of the numbers have. */
+  failed?: { project: string; why: string }[];
+};
 
 /** Nearer than this is right, in stops. */
 export const NEAR = { warm: 0.35, green: 0.13, light: 0.5 };
@@ -40,7 +50,7 @@ const castOk = ({ cast }: Row) =>
 const lightOk = ({ light }: Row) => Math.abs(light) <= NEAR.light;
 /** A fault that's put right, or a clip left alone that wasn't moved. */
 export const right = (r: Row) => {
-  if (r.gone) return false;
+  if (r.gone || r.broken) return false;
   const kind = kindOf(r);
   return kind === "cast" ? castOk(r) : kind === "exposure" ? lightOk(r) : castOk(r) && lightOk(r);
 };
@@ -78,10 +88,10 @@ const over = (rows: Row[], of: (r: Row) => number): Mean =>
     (v) => v.verdict.x as number,
   );
 const ranged = ([m, from, to]: Mean) => `${m.toFixed(2)} (${from.toFixed(2)} to ${to.toFixed(2)})`;
-const share = (rows: Row[]) => {
+const share = (rows: Row[], ok = right) => {
   if (!rows.length) return "none";
-  const [, from, to] = over(rows, (r) => +right(r));
-  const n = rows.filter(right).length;
+  const [, from, to] = over(rows, (r) => +ok(r));
+  const n = rows.filter(ok).length;
   return `${n} of ${rows.length} (${Math.round(100 * from)} to ${Math.round(100 * to)}%)`;
 };
 
@@ -90,6 +100,15 @@ const worst = (rows: Row[]) =>
     .filter((r) => kindOf(r) === "cast")
     .reduce<Row | undefined>((a, r) => (a && size(a.cast) >= size(r.cast) ? a : r), undefined);
 const castWords = ({ warm, green }: Cast) => `${warm.toFixed(2)} warm, ${green.toFixed(2)} green`;
+
+/** More than this of a cast isn't faded near white by a grade's `rolloff`, so those are counted apart. */
+const isBig = ({ fault }: Row) => Math.abs(fault.warm) > 1 || Math.abs(fault.green) > 0.5;
+/** Whether too little or too much of a cast was taken out, by the part of it that's furthest off. Turning a colour that had no fault is too much. */
+export function missedBy({ cast, fault }: Row): string {
+  const k = Math.abs(cast.warm) / NEAR.warm >= Math.abs(cast.green) / NEAR.green ? "warm" : "green";
+  return `too ${cast[k] * fault[k] > 0 ? "little" : "much"} ${k === "warm" ? "warmth" : "green"}`;
+}
+const cell = (s: string) => s.replace(/[\s|]+/g, " ").slice(0, 200);
 
 /** One table an arm. Ranges are 95%, over videos. */
 export function table(arm: Arm): string {
@@ -104,18 +123,38 @@ export function table(arm: Arm): string {
   const busy = arm.used.filter((u) => u.calls > 8).map((u) => `${u.project} (${u.calls})`);
   const other = arm.rows.filter((r) => r.other).map((r) => `${r.project} ${r.id}`);
   const gone = arm.rows.filter((r) => r.gone).map((r) => `${r.project} ${r.id}`);
+  const broken = arm.rows.flatMap((r) =>
+    r.broken ? [`${r.project} ${r.id} (${cell(r.broken)})`] : [],
+  );
+  const missed = cast
+    .filter((r) => !right(r) && !r.gone && !r.broken)
+    .map((r) => `${r.project} ${r.id}: ${missedBy(r)}`);
+  const cleanOk = (r: Row) => !r.gone && !r.broken && Math.abs(r.clean ?? 0) <= NEAR.light;
+  const failed = (arm.failed ?? []).map((f) => `${f.project} (${cell(f.why)})`);
   return [
     `## ${arm.name}`,
     "",
     "| What | Number |",
     "|---|---|",
     `| Casts put right | ${share(cast)} |`,
+    `| Of those past 1 stop of warmth or 0.5 of green | ${share(cast.filter(isBig))} |`,
+    `| Of the rest | ${share(cast.filter((r) => !isBig(r)))} |`,
+    `| Casts missed: too little taken out, or too much | ${missed.join("; ") || "none"} |`,
     ...line("Warmth left, stops", cast, (r) => r.cast.warm),
     ...line("Green left, stops", cast, (r) => r.cast.green),
     `| The worst cast left | ${bad ? `${castWords(bad.cast)}, ${bad.project} ${bad.id}` : "none"} |`,
     `| Too dark, put right | ${share(light.filter((r) => r.fault.exposure < 0))} |`,
     `| Too bright, put right | ${share(light.filter((r) => r.fault.exposure > 0))} |`,
     ...line("Light left, stops", light, (r) => r.light),
+    `| Outside the bar, too dark against the clean clip | ${share(
+      light.filter((r) => r.fault.exposure < 0),
+      cleanOk,
+    )} |`,
+    `| Outside the bar, too bright against the clean clip | ${share(
+      light.filter((r) => r.fault.exposure > 0),
+      cleanOk,
+    )} |`,
+    ...line("Light left against the clean clip, stops", light, (r) => r.clean ?? 0),
     `| Good clips not moved | ${share(alone.filter((r) => r.label === "neutral"))} |`,
     `| Coloured clips not moved | ${share(alone.filter((r) => r.label === "coloured"))} |`,
     ...line("Warmth put in or taken out of them", alone, (r) => r.cast.warm),
@@ -129,13 +168,37 @@ export function table(arm: Arm): string {
     `| Projects over 8 calls | ${busy.join(", ") || "none"} |`,
     `| Things measured, with a doubt, and only near white | ${sum("things")}, ${sum("doubts")}, ${sum("white")} |`,
     ...(gone.length ? [`| Taken out by the agent, so a miss | ${gone.join(", ")} |`] : []),
+    ...(broken.length
+      ? [`| Its engine can't use the grade, so a miss | ${broken.join(", ")} |`]
+      : []),
+    ...(failed.length ? [`| Not scored, and in no number here | ${failed.join(", ")} |`] : []),
     ...(other.length ? [`| Coloured by something this can't read | ${other.join(", ")} |`] : []),
   ].join("\n");
 }
 
+/** A line a clip: what was wrong with it, whether it's right now, and what's left. */
+export const perClip = (arms: Arm[]) =>
+  [
+    "| Arm | Project | Clip | Fault | Right | Warmth left | Green left | Light left |",
+    "|---|---|---|---|---|---|---|---|",
+    ...arms.flatMap(({ name, rows }) =>
+      rows.map((r) => {
+        const kind = kindOf(r);
+        const fault =
+          kind === "exposure" ? (r.fault.exposure < 0 ? "too dark" : "too bright") : kind;
+        const left = [r.cast.warm, r.cast.green, r.light].map((v) => v.toFixed(2));
+        return `| ${[name, r.project, r.id, fault, right(r) ? "yes" : "no", ...left].join(" | ")} |`;
+      }),
+    ),
+  ].join("\n");
+
 type Met = { what: string; met: boolean | undefined; numbers: string };
-/** The five parts of the bar: `now` against `was`, and the judge's votes, if there are any yet. */
-export function bar(was: Arm, now: Arm, votes: Vote[]): Met[] {
+/**
+ * The five parts of the bar: `now` against `was`, and the judge's votes.
+ * `waiting` sheets have none yet, and until none do the last part isn't
+ * settled. Nor are the others while a project of either isn't scored.
+ */
+export function bar(was: Arm, now: Arm, votes: Vote[], waiting = 0): Met[] {
   const fixed = (a: Arm) => a.rows.filter((r) => kindOf(r) !== "alone" && right(r)).length;
   const moved = (a: Arm) => a.rows.filter((r) => kindOf(r) === "alone" && !right(r)).length;
   const [f, g] = [fixed(was), fixed(now)];
@@ -146,7 +209,8 @@ export function bar(was: Arm, now: Arm, votes: Vote[]): Met[] {
   const [less, more] = [cuts.filter((d) => d < -SAME).length, cuts.filter((d) => d > SAME).length];
   const up = votes.filter((v) => v.rank.indexOf(now.name) < v.rank.indexOf(was.name)).length;
   const words = `${was.name} then ${now.name}`;
-  return [
+  const all = !was.failed?.length && !now.failed?.length;
+  const read: Met[] = [
     {
       what: "Faults put right: at least four thirds as many, and four more",
       ...{ met: g >= (4 / 3) * f && g >= f + 4, numbers: `${f}, ${g} (${words})` },
@@ -161,13 +225,18 @@ export function bar(was: Arm, now: Arm, votes: Vote[]): Met[] {
       numbers: [a, b].map((r) => (r ? castWords(r.cast) : "none")).join("; "),
     },
     {
-      what: "The cut between two clips of a place jumps less on more pairs than it jumps more",
+      what: `The cut between two clips of a place jumps less on more pairs than it jumps more; within ${SAME} of a tolerance is the same`,
       ...{ met: less > more, numbers: `less on ${less}, more on ${more}, of ${cuts.length}` },
     },
+  ];
+  return [
+    ...read.map((p) => (all ? p : { ...p, met: undefined })),
     {
       what: "The judge puts it over on at least eight more clips than under",
-      met: votes.length ? up - (votes.length - up) >= 8 : undefined,
-      numbers: votes.length ? `over on ${up}, under on ${votes.length - up}` : "no answers yet",
+      met: votes.length && !waiting ? up - (votes.length - up) >= 8 : undefined,
+      numbers: votes.length
+        ? `over on ${up}, under on ${votes.length - up}${waiting ? `, ${waiting} sheets without an answer` : ""}`
+        : "no answers yet",
     },
   ];
 }

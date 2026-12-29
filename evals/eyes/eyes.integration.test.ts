@@ -1,12 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ffmpeg } from "../blind/versions.ts";
 import { call, calls } from "./call.ts";
 import { type Fault, NONE } from "./fault.ts";
-import { encode, writeTool } from "./make.ts";
-import { castLeft, engineAt, finished, medianStops } from "./measure.ts";
+import { encode, keyFolder, writeProject, writeTool } from "./make.ts";
+import { Broken, castLeft, engineAt, finished, medianStops } from "./measure.ts";
+import { sheets } from "./result.ts";
 import { cutsInside } from "./still.ts";
 
 /** Faults planted in a synthetic grey ramp: they're there in the file, and the right grade takes them out of it. */
@@ -17,10 +18,11 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const [W, H] = [640, 360];
 const engine = await engineAt(ROOT);
 const source = join(dir, "source.mkv");
+const home = join(dir, "home");
 
 /** How far `clip` through `effects` is from grey, and its median light, in stops, off its pixels. */
 async function read(clip: string, effects: { name: string }[] = []) {
-  const p = await finished(engine, clip, effects, W, H);
+  const p = await finished(engine, clip, effects, W, H, home);
   const sum = [0, 0, 0];
   for (let i = 0; i < p.rgb.length; i++) sum[i % 3] = (sum[i % 3] ?? 0) + (p.rgb[i] ?? 0);
   const [r = 0, g = 0, b = 0] = sum.map((v) => 2.4 * Math.log2(v));
@@ -115,3 +117,84 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   },
   60_000,
 );
+
+/** A LUT that leaves only a tenth of the light on the screen. */
+const DIM = `LUT_3D_SIZE 2\n${Array.from({ length: 8 }, (_, i) =>
+  [i & 1, (i >> 1) & 1, i >> 2].map((v) => v / 10).join(" "),
+).join("\n")}\n`;
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "a project is scored with its own engine's LUTs and its own files, one that can't be doesn't stop the rest, and the real home stays shut",
+  async () => {
+    const folder = join(dir, "scored");
+    const secret = keyFolder(folder);
+    const none = { label: "neutral", fault: NONE };
+    const clips = ["own", "file", "lost"].map((id) => ({ id, from: `${id}-0`, ...none }));
+    const p1 = { name: "p1", clips };
+    const p2 = { name: "p2", clips: [{ id: "none", from: "none-0", ...none }] };
+    for (const kind of ["clean", "faulty"]) {
+      mkdirSync(join(secret, kind, "p1"), { recursive: true });
+      for (const { id } of clips)
+        await ffmpeg([
+          ...["-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=1", "-pix_fmt", "yuv420p"],
+          join(secret, kind, "p1", `${id}.mp4`),
+        ]);
+    }
+    const arm = join(folder, "1");
+    const at = join(arm, "p1");
+    const project = await writeProject(
+      p1 as Parameters<typeof writeProject>[0],
+      join(secret, "faulty", "p1"),
+      at,
+    );
+    const times = ["own.mp4", "file.mp4", "project.json"].map((f) => statSync(join(at, f)));
+    expect(new Set(times.map((t) => t.mtimeMs)).size).toBe(1);
+    expect(new Set(times.map((t) => t.birthtimeMs)).size).toBe(1);
+
+    await Bun.write(join(at, ".engine", "home", "luts", "match-dim.cube"), DIM);
+    await Bun.write(join(at, "dim.cube"), DIM);
+    const saved = await Bun.file(project).json();
+    saved.clips[0].effects = [{ name: "grade", lut: "match-dim" }];
+    saved.clips[1].effects = [{ name: "lut", file: "dim.cube" }];
+    saved.clips[2].effects = [{ name: "grade", lut: "match-lost" }];
+    await Bun.write(project, JSON.stringify(saved));
+    const key = { set: "run", seed: 1, projects: [p1, p2] };
+    const arms = [{ name: "new", engine: ROOT, folder: arm }];
+    await Bun.write(join(secret, "key.json"), JSON.stringify({ ...key, arms }));
+
+    const user = join(dir, "user");
+    mkdirSync(join(user, ".mockingbird"), { recursive: true });
+    const { MOCKINGBIRD_HOME: _, MOCKINGBIRD_PROJECTS: __, ...rest } = process.env;
+    const run = Bun.spawn(["bun", join(import.meta.dir, "index.ts"), "score", folder, "--clips"], {
+      env: { ...rest, HOME: user, MOCKINGBIRD_BENCH_COLOUR: join(dir, "bench") },
+      stdout: "pipe",
+    });
+    const out = await new Response(run.stdout).text();
+    expect(await run.exited).toBe(0);
+    const [{ rows, failed }] = await Bun.file(join(secret, "score.json")).json();
+    const [own, file, lost] = rows;
+    expect(own.light).toBeLessThan(-5);
+    // The two ways to a LUT round apart by a level or so, which is a quarter of a stop this dark.
+    expect(Math.abs(file.light - own.light)).toBeLessThan(0.5);
+    expect([own.other, file.other, !!own.broken]).toEqual([true, true, false]);
+    expect(lost.broken).toContain("match-lost");
+    expect(failed.map((f: { project: string }) => f.project)).toEqual(["p2"]);
+    expect(out).toContain("Not scored, and in no number here | p2");
+    expect(out.match(/^\| new \| p1 /gm)?.length).toBe(3);
+    expect([
+      ...new Bun.Glob("**").scanSync({ cwd: join(user, ".mockingbird"), dot: true }),
+    ]).toEqual([]);
+    expect(process.env.MOCKINGBIRD_HOME).not.toBe(join(at, ".engine", "home"));
+
+    const lut = [{ name: "grade", lut: "match-dim" }];
+    expect(finished(engine, join(at, "own.mp4"), lut, W, H, home)).rejects.toBeInstanceOf(Broken);
+  },
+  60_000,
+);
+
+test("sheets aren't drawn over ones that have answers", async () => {
+  const folder = join(dir, "answered");
+  await Bun.write(join(keyFolder(folder), "key.json"), JSON.stringify({ arms: [], projects: [] }));
+  await Bun.write(join(folder, "sheets", "answers-1.json"), "{}");
+  expect(sheets(folder)).rejects.toThrow("answers-1.json");
+});
