@@ -40,6 +40,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const clean of cleanups.splice(0)) await clean();
   delete process.env.MOCKINGBIRD_TURN_WAIT_MS;
+  delete process.env.MOCKINGBIRD_TURN_SAY;
   if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
   else process.env.MOCKINGBIRD_HOME = saved;
   rmSync(home, { recursive: true, force: true });
@@ -94,6 +95,20 @@ test("a second job waits for the first to end, and says so once", async () => {
   await Promise.all([first.done, second.done]);
   // Nothing beside the locks, which uninstall knows by name.
   expect(readdirSync(join(home, "turns")).filter((f) => !/^turn-\d\.lock$/.test(f))).toEqual([]);
+});
+
+test("one with its place at once says nothing, but for a draft of the workspace's, which says it has it", async () => {
+  const said: string[] = [];
+  const run = () =>
+    telling(
+      (text) => said.push(text),
+      () => withTurn(async () => "made"),
+    );
+  await run();
+  expect(said).toEqual([]);
+  process.env.MOCKINGBIRD_TURN_SAY = "1";
+  await run();
+  expect(said).toEqual([STARTED]);
 });
 
 test("a job inside a job has its place already, and one that fails gives it back", async () => {

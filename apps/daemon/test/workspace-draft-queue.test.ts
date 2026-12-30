@@ -239,3 +239,23 @@ test("through the routes: a change during the full video waits, and stop-render 
   expect(engine.asked.map((a) => a.stopped)).toEqual([true, false]);
   expect((await video()).rendering).toEqual({ video: "Film" });
 });
+
+test("through the routes: a change made as a message waits for a draft to stop has none beside the agent", async () => {
+  const { call, thread, hand, draft, video, engine } = await setup();
+  await draft();
+  await until(() => engine.asked.length === 1);
+  let go = () => {};
+  const [first] = engine.asked;
+  if (first) first.gone = new Promise<void>((r) => (go = r));
+  const sending = call(`/api/threads/${thread}/send`, { text: "go" });
+  await until(() => first?.stopped === true);
+  expect((await hand([{ op: "trim", id: "c1", from: 1 }])).status).toBe(200);
+  go();
+  expect((await sending).status).toBe(200);
+  // The change is there for the agent, and nothing makes a preview of it meanwhile.
+  await Bun.sleep(20);
+  expect(engine.asked.every((a) => a.stopped)).toBe(true);
+  const { rendering, timelines } = await video();
+  expect(rendering).toBeUndefined();
+  expect(timelines[0]?.clips[0]).toMatchObject({ from: 1 });
+});

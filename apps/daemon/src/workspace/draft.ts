@@ -50,7 +50,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress, wai
     dir,
     name: "render",
     args: { project: file, ...(!full && { draft: true }) },
-    env: { TMPDIR: temp, TEMP: temp, TMP: temp },
+    env: { TMPDIR: temp, TEMP: temp, TMP: temp, MOCKINGBIRD_TURN_SAY: "1" },
     progress: { token: "draft", on: progress, waiting },
   });
 
@@ -59,6 +59,8 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress, wai
   const end = (finished: boolean) => {
     ended ??= (async () => {
       await call.stop();
+      // Windows holds on to what a killed program had open for a moment more (#1039).
+      if (!finished && process.platform === "win32") await Bun.sleep(100);
       rmSync(temp, { recursive: true, force: true });
       if (finished) return;
       // Only this draft can have made them: a thread's draft is ended before an agent's turn starts there.
@@ -228,7 +230,7 @@ export function drafts(
     // The one before is gone, with what it left, before this one's engine starts.
     const gone = ending.get(thread) ?? Promise.resolve();
     const mine: Running = { video: video.name, ...whole, stop: () => gone };
-    // In place of one that waited its turn, it's taken to wait too until its engine says something.
+    // In place of one that waited its turn, it's taken to wait too until its engine says if it does.
     // Else each change by hand says a preview is being made, and a second later that it waits (#1360).
     if (waited) mine.waiting = true;
     const current = () => running.get(thread) === mine;
@@ -329,8 +331,11 @@ export function drafts(
       await ending.get(thread);
     },
 
-    /** Ends every draft, and waits for them to be gone, for at most `ms`. None starts after. */
-    async close(ms = 2000): Promise<void> {
+    /**
+     * Ends every draft, and waits for them to be gone, for at most `ms`: an engine that doesn't
+     * listen is killed after three seconds (`callTool`). None starts after.
+     */
+    async close(ms = 4000): Promise<void> {
       closing = true;
       queued.clear();
       for (const thread of [...running.keys()]) end(thread);
