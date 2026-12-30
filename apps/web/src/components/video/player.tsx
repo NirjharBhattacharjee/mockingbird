@@ -68,6 +68,10 @@ export function Player(props: {
   const frame = useRef<HTMLDivElement>(null);
   /** The graded still and the frame as shot are shown either side of a line. */
   const [wipe, setWipe] = useState(false);
+  // Here, not in the picture, so the line is where it was left when it plays, or its first render comes.
+  const [line, setLine] = useState(50);
+  const lineHeld = useRef(false);
+  const wiped = wipe ? { at: line, onAt: setLine, held: lineHeld } : undefined;
   // On a grading page alone. Kept, as the bar isn't drawn again for every frame that plays.
   const grading = !!graded.grade;
   const wiping = wipe && !!graded.graded && !graded.playing;
@@ -80,12 +84,14 @@ export function Player(props: {
         <Button
           variant={wiping ? "secondary" : "ghost"}
           size="icon-sm"
-          className={BUTTON}
+          className={cn(BUTTON, "aria-disabled:opacity-50")}
           aria-label="Before and after"
           aria-pressed={wiping}
-          disabled={nothing}
+          // Not `disabled`, which would take the keyboard off it at each cut, till the next still comes.
+          aria-disabled={nothing}
           title="Before and after"
           onClick={() => {
+            if (nothing) return;
             // It's a still that's wiped, so a video that's playing stops for it.
             player.current?.pause();
             setWipe(!wiping);
@@ -209,7 +215,7 @@ export function Player(props: {
       <>
         {still ? (
           <Stage ratio={16 / 9} least>
-            <Graded {...graded} wipe={wipe} controls={false} />
+            <Graded {...graded} wipe={wiped} controls={false} />
           </Stage>
         ) : (
           <div
@@ -294,7 +300,7 @@ export function Player(props: {
             as it is now: not an older one (`stale`), another video's or a look board. */}
           <Graded
             {...graded}
-            wipe={wipe}
+            wipe={wiped}
             controls={false}
             tl={of === props.tl && !shown.stale ? of : undefined}
             time={props.time}

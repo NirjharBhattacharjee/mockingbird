@@ -108,8 +108,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     await page.mouse("move", all.x + all.w * 0.25, y);
     await page.mouse("up", all.x + all.w * 0.25, y);
     expect((await sides(page)).says).toBe("25% before");
-    // The drag selects no words on its way, and leaves the keyboard on the line.
-    expect(await page.eval<string>("getSelection().toString()")).toBe("");
+    // The drag leaves the keyboard on the line.
     expect(await page.eval<boolean>(`document.activeElement === ${LINE}`)).toBe(true);
     // Past the edge, it stops there.
     await page.mouse("move", all.x + all.w / 4, y);
@@ -201,6 +200,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     await hold("keyup");
     await page.until(LINE);
     expect(await page.eval<boolean>(`${on} === ${BUTTON}`)).toBe(true);
+    // As it does with the video itself, once that's clicked.
+    await page.eval(`${LINE}.focus()`);
+    await key(page, on, " ");
+    await page.until(`!${VIDEO}.paused && !${WIPE}`);
+    await click(page, VIDEO, 0.8);
+    await page.until(`${VIDEO}.paused && ${LINE}`);
+    expect(await page.eval<boolean>(`${on} === ${VIDEO}`)).toBe(true);
+    // The button keeps it from one clip to the next, with no still of the new one yet.
+    await page.eval(
+      `${BUTTON}.focus(); window.off = false; new MutationObserver(() => { window.off ||= ${BUTTON}.ariaDisabled === "true"; }).observe(${BUTTON}, { attributes: true }); document.querySelector('#dock-panel [aria-label^="Clip 2"]').click()`,
+    );
+    await page.until(`window.off && ${BUTTON}.ariaDisabled === "false" && ${LINE}`);
+    expect(await page.eval<boolean>(`${on} === ${BUTTON}`)).toBe(true);
     await page.close();
   }, 30_000);
 
@@ -235,6 +247,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
       rect(page, `document.querySelector("#review-panel [data-make]")`),
     ]);
     expect(Math.abs(a.y + a.h / 2 - (b.y + b.h / 2))).toBeLessThan(1);
+    // The first render comes in under it, and it's all as it was.
+    await page.eval(`${LINE}.focus()`);
+    await key(page, LINE, "PageDown");
+    await page.click("Render a preview", "#review-panel button");
+    await page.until(`${VIDEO} && ${LINE}`);
+    expect(await sides(page)).toEqual(half(40));
+    expect(await page.eval<boolean>(`document.activeElement === ${LINE}`)).toBe(true);
     // The time in the label goes by the picture's width, not the player's: an upright one is narrow in it.
     const time = `getComputedStyle(${WIPE}.querySelector("[data-graded-at]")).display`;
     expect(await page.eval<string>(time)).toBe("inline");

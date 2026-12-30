@@ -22,6 +22,14 @@ export const tenths = (s: number) => {
 /** A still, and the frame as shot to wipe it with (`before`), when it's asked for. */
 type Still = { src: string; at?: number; compare?: boolean; before?: string };
 
+/** Before and after in one picture: how far across the line is, in percent, and who had the keyboard. */
+export type Wiping = {
+  at: number;
+  onAt: (at: number) => void;
+  /** The line had the keyboard when it went, and nothing has taken it since. */
+  held: RefObject<boolean>;
+};
+
 /** The picture at `src`, once it can be drawn. */
 const load = async (src: string) => {
   const image = new Image();
@@ -95,7 +103,7 @@ export function Graded(props: {
   time?: number;
   framed?: Timeline;
   shape?: number;
-  wipe?: boolean;
+  wipe?: Wiping;
   controls: boolean;
 }) {
   const r = props.shape;
@@ -130,11 +138,7 @@ export function Graded(props: {
       : undefined;
   // The whole frame, as most renders show it, stays on the video's own box.
   const views = all && !whole(all) ? all : undefined;
-  // Kept while it plays or the tab is closed, so the line is where it was left.
-  const [line, setLine] = useState(50);
-  /** The line had the keyboard when it went. */
-  const held = useRef(false);
-  const wiped = props.wipe && still && !shot.compare && shot.before && shot.under;
+  const wiped = still && !shot.compare && shot.before && shot.under ? props.wipe : undefined;
   const img = (src: string | undefined, before: boolean, crop?: Area, key?: number) => (
     <img
       key={key}
@@ -203,13 +207,11 @@ export function Graded(props: {
         // Drawn in the render's shape, so it fits the same box as a framed still.
         <canvas ref={live.canvas} data-live className="absolute inset-0 size-full object-contain" />
       )}
-      {wiped ? (
+      {wiped && shot ? (
         <Sides
           // The picture's own shape, so the line goes across the picture and not the bars beside it.
           ratio={views && r ? r : shot.image.naturalWidth / shot.image.naturalHeight}
-          at={line}
-          onAt={setLine}
-          held={held}
+          {...wiped}
           before={
             <>
               {framedStill(shot.before, true)}
@@ -264,30 +266,24 @@ const Badge = (props: { className: string; title?: string; children: ReactNode }
 /**
  * `before` left of a line `at` percent across, and `after` right of it. The line is dragged by its
  * handle. When it goes, as the video plays or it's all held as shot, the keyboard goes from it to the
- * video, whose keys work on, and comes back with it if it's still there (`held`).
+ * video, whose keys work on, and comes back with it unless it was taken anywhere meanwhile.
  */
-function Sides(props: {
-  ratio: number;
-  at: number;
-  onAt: (at: number) => void;
-  held: RefObject<boolean>;
-  before: ReactNode;
-  after: ReactNode;
-}) {
+function Sides(props: Wiping & { ratio: number; before: ReactNode; after: ReactNode }) {
   const { at, onAt, held } = props;
   const box = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const line = handle.current;
-    const video = () => line?.closest("[data-frame]")?.querySelector("video");
-    const on = document.activeElement;
-    if (held.current && (on === document.body || on === video()))
-      line?.focus({ preventScroll: true });
-    held.current = false;
+    if (held.current) line?.focus({ preventScroll: true });
     return () => {
       if (document.activeElement !== line) return;
+      line?.closest("[data-frame]")?.querySelector("video")?.focus({ preventScroll: true });
       held.current = true;
-      video()?.focus({ preventScroll: true });
+      const taken = () => {
+        held.current = false;
+      };
+      for (const e of ["focusin", "pointerdown"])
+        document.addEventListener(e, taken, { once: true, capture: true });
     };
   }, [held]);
   const to = (x: number) => {
@@ -315,7 +311,7 @@ function Sides(props: {
         className="pointer-events-auto cursor-ew-resize touch-none pointer-coarse:w-10"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          // Or the drag selects the page's words. The focus the press gives is lost with it.
+          // So that no browser takes the drag for one that selects words. The press then gives no focus.
           e.preventDefault();
           e.currentTarget.focus({ preventScroll: true });
           e.currentTarget.setPointerCapture(e.pointerId);

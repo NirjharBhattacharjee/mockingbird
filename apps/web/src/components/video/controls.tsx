@@ -259,7 +259,7 @@ export const Controls = memo(function Controls(props: {
           {paused ? <Play /> : <Pause />}
         </Button>
         {/* One line high: with no room for both, the length wraps out of sight and the time stays. */}
-        <span className="mr-auto h-4 overflow-hidden text-xs text-muted-foreground tabular-nums">
+        <span className="mr-auto h-[1lh] overflow-hidden text-xs text-muted-foreground tabular-nums">
           <span ref={now} className="whitespace-nowrap text-foreground" />{" "}
           <span className="whitespace-nowrap">
             / <span ref={total} />
