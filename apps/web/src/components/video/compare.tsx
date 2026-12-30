@@ -1,14 +1,24 @@
 import { ChevronsLeftRight } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type KeyboardEvent,
+  useRef,
+  useState,
+} from "react";
+import { clamp } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { shapeOf } from "@/lib/video";
 
-const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
+/** How far across `box` the pointer is, in percent. */
+export const across = (box: HTMLElement | null, x: number) => {
+  const b = box?.getBoundingClientRect();
+  return b?.width ? clamp(((x - b.left) / b.width) * 100, 0, 100) : undefined;
+};
 
 /**
  * Before and after in one frame, which `className` gives its size (the pictures fit inside it). The handle wipes from one to the other: it
- * follows the pointer 1:1 (a press anywhere in the frame takes it there),
- * and the arrow keys move it 2%, Shift 10%, Home and End to either end.
+ * follows the pointer 1:1 (a press anywhere in the frame takes it there).
  */
 export function Wipe(props: {
   before: string;
@@ -27,27 +37,9 @@ export function Wipe(props: {
   const frame = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const to = (x: number) => {
-    const box = frame.current?.getBoundingClientRect();
-    if (box?.width) setAt(clamp(((x - box.left) / box.width) * 100));
+    const next = across(frame.current, x);
+    if (next !== undefined) setAt(next);
   };
-  const key = (e: KeyboardEvent) => {
-    const by = e.shiftKey ? 10 : 2;
-    const next =
-      e.key === "ArrowLeft" || e.key === "ArrowDown"
-        ? at - by
-        : e.key === "ArrowRight" || e.key === "ArrowUp"
-          ? at + by
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? 100
-              : undefined;
-    if (next === undefined) return;
-    e.preventDefault();
-    setAt(clamp(next));
-  };
-  const share = Math.round(at);
-
   return (
     <div
       ref={frame}
@@ -92,31 +84,59 @@ export function Wipe(props: {
       />
       <Tag className="left-2">{props.names.before}</Tag>
       <Tag className="right-2">{props.names.after}</Tag>
-      <div
-        ref={handle}
-        role="slider"
-        tabIndex={0}
-        aria-label="How much of the before picture to show"
-        aria-orientation="horizontal"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={share}
-        aria-valuetext={`${share}% before`}
-        className="group absolute inset-y-0 z-10 w-6 -translate-x-1/2 outline-none"
-        style={{ left: `${at}%` }}
-        onKeyDown={key}
+      <Handle ref={handle} at={at} onAt={setAt} />
+    </div>
+  );
+}
+
+/**
+ * The line between a picture's before and after, `at` percent of the way across, and its handle.
+ * The arrow keys move it 2%, Shift or a page key 10%, and Home and End take it to either end.
+ */
+export function Handle(props: ComponentProps<"div"> & { at: number; onAt: (at: number) => void }) {
+  const { at, onAt, className, ...rest } = props;
+  const share = Math.round(at);
+  const key = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const by = e.shiftKey ? 10 : 2;
+    const next = {
+      ArrowLeft: at - by,
+      ArrowDown: at - by,
+      ArrowRight: at + by,
+      ArrowUp: at + by,
+      PageDown: at - 10,
+      PageUp: at + 10,
+      Home: 0,
+      End: 100,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    // Over the player, whose own keys these are too.
+    e.stopPropagation();
+    onAt(clamp(next, 0, 100));
+  };
+  return (
+    <div
+      {...rest}
+      role="slider"
+      tabIndex={0}
+      aria-label="How much of the before picture to show"
+      aria-orientation="horizontal"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={share}
+      aria-valuetext={`${share}% before`}
+      className={cn("group absolute inset-y-0 z-10 w-6 -translate-x-1/2 outline-none", className)}
+      style={{ left: `${at}%` }}
+      onKeyDown={key}
+    >
+      <span aria-hidden className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary" />
+      <span
+        aria-hidden
+        className="absolute top-1/2 left-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-(--viewer)"
       >
-        <span
-          aria-hidden
-          className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-primary"
-        />
-        <span
-          aria-hidden
-          className="absolute top-1/2 left-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-(--viewer)"
-        >
-          <ChevronsLeftRight className="size-4" />
-        </span>
-      </div>
+        <ChevronsLeftRight className="size-4" />
+      </span>
     </div>
   );
 }

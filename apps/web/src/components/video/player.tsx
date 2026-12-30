@@ -1,6 +1,14 @@
 import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
-import { CircleAlert, Film } from "lucide-react";
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { CircleAlert, Columns2, Film } from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/lib/context";
 import { useRefocus } from "@/lib/layout";
 import { useChange } from "@/lib/use-change";
@@ -11,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { emptied, kindSaid } from "@/lib/video";
 import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
-import { Controls, fullScreen, keptSpeed, playerKeys, playOrPause } from "./controls";
+import { BUTTON, Controls, fullScreen, keptSpeed, playerKeys, playOrPause } from "./controls";
 import { Graded } from "./graded";
 import { type Hand, Picture } from "./picture";
 import { Making, once, RenderRow } from "./render-row";
@@ -58,6 +66,42 @@ export function Player(props: {
   const [held, setHeld] = useState(false);
   /** The picture and its controls, which go full screen together. */
   const frame = useRef<HTMLDivElement>(null);
+  /** The graded still and the frame as shot are shown either side of a line. */
+  const [wipe, setWipe] = useState(false);
+  // Here, not in the picture, so the line is where it was left when it plays, or its first render comes.
+  const [line, setLine] = useState(50);
+  const lineHeld = useRef(false);
+  const wiped = wipe ? { at: line, onAt: setLine, held: lineHeld } : undefined;
+  // On a grading page alone. Kept, as the bar isn't drawn again for every frame that plays.
+  const grading = !!graded.grade;
+  const wiping = wipe && !!graded.graded && !graded.playing;
+  // Playing past a cut there's none till it's paused, and the button does that.
+  const nothing = !graded.graded && !graded.playing;
+  const { player } = props;
+  const wiper = useMemo(
+    () =>
+      grading && (
+        <Button
+          variant={wiping ? "secondary" : "ghost"}
+          size="icon-sm"
+          className={cn(BUTTON, "aria-disabled:opacity-50")}
+          aria-label="Before and after"
+          aria-pressed={wiping}
+          // Not `disabled`, which would take the keyboard off it at each cut, till the next still comes.
+          aria-disabled={nothing}
+          title="Before and after"
+          onClick={() => {
+            if (nothing) return;
+            // It's a still that's wiped, so a video that's playing stops for it.
+            player.current?.pause();
+            setWipe(!wiping);
+          }}
+        >
+          <Columns2 />
+        </Button>
+      ),
+    [grading, nothing, wiping, player],
+  );
   /** The render that couldn't be played. */
   const [broken, setBroken] = useState<string>();
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
@@ -171,7 +215,7 @@ export function Player(props: {
       <>
         {still ? (
           <Stage ratio={16 / 9} least>
-            <Graded {...graded} controls={false} />
+            <Graded {...graded} wipe={wiped} controls={false} />
           </Stage>
         ) : (
           <div
@@ -187,7 +231,12 @@ export function Player(props: {
             {progress}
           </div>
         )}
-        {still && progress}
+        {still && (
+          <div className="flex items-center gap-2">
+            {wiper}
+            <div className="min-w-0 flex-1">{progress}</div>
+          </div>
+        )}
         {alert}
       </>
     );
@@ -251,6 +300,7 @@ export function Player(props: {
             as it is now: not an older one (`stale`), another video's or a look board. */}
           <Graded
             {...graded}
+            wipe={wiped}
             controls={false}
             tl={of === props.tl && !shown.stale ? of : undefined}
             time={props.time}
@@ -286,7 +336,7 @@ export function Player(props: {
             </p>
           )}
         </Stage>
-        <Controls player={props.player} render={key} frame={frame} />
+        <Controls player={props.player} render={key} frame={frame} extra={wiper} />
       </div>
       <RenderRow
         outputs={outputs}

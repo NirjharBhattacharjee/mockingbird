@@ -175,6 +175,8 @@ export function fakeVideo(o: {
         v.canKeep = false;
         delete v.against;
       }
+      // `&unrendered`: a video to grade that nothing has been rendered of.
+      if (thread === "t2" && flags.has("unrendered")) v.outputs = [];
       if (thread === "t6") {
         // A look board is the newest render, and of no video's timeline (#420).
         const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };
