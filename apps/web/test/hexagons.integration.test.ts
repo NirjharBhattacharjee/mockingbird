@@ -70,6 +70,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     );
     await drawn(page);
   };
+  /** Waits for it to go a second without asking for a frame, however slow the machine is. */
+  const rested = async (page: Page) => {
+    const asked = () => page.eval<number>("window.frames_");
+    const until = Date.now() + 20_000;
+    for (let before = await asked(); ; ) {
+      await Bun.sleep(1_000);
+      const now = await asked();
+      if (now === before) return;
+      if (Date.now() > until) throw new Error("it never stops asking for frames");
+      before = now;
+    }
+  };
   /** Pointer events by hand, for Shift and for a second finger. */
   const point = (page: Page, name: string, type: string, x: number, y: number, more = "") =>
     page.eval(
@@ -274,11 +286,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     const page = await open();
     await drag(page, "lift", 0.3, 0.3);
     await page.mouse("move", 600, 200);
-    await Bun.sleep(2_500);
-    const asked = () => page.eval<number>("window.frames_");
-    const before = await asked();
-    await Bun.sleep(1_000);
-    expect((await asked()) - before).toBe(0);
+    await rested(page);
     const picture = `${CANVAS}.toDataURL()`;
     const dark = await page.eval<string>(picture);
     await page.eval(`document.documentElement.dataset.theme = "latte"`);
@@ -343,9 +351,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the honeycomb", () => {
     expect(await said(page, "gain")).toBe(held);
     // Nothing is left held, so it goes to rest.
     await page.mouse("move", 600, 200);
-    await Bun.sleep(2_500);
-    const before = await page.eval<number>("window.frames_");
-    await Bun.sleep(600);
-    expect((await page.eval<number>("window.frames_")) - before).toBeLessThan(3);
+    await rested(page);
   }, 60_000);
 });

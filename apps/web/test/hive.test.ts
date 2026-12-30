@@ -179,6 +179,22 @@ test("it sleeps at once untouched, and after a drag every pixel comes home", () 
   expect(hive.heat.every((h) => h === 0)).toBe(true);
 });
 
+test("it moves by the time that has passed, however long a frame takes", () => {
+  /** The ms from a drop to rest, with a frame every `frame` ms. */
+  const rests = (frame: number) => {
+    const hive = createHive(() => 0.5);
+    played(hive);
+    hive.leave();
+    let now = 320;
+    do now += frame;
+    while (hive.step(now) && now < 60_000);
+    return now - 320;
+  };
+  const usual = rests(1000 / 60);
+  // A slow machine's five frames a second, and a fast screen's seventy-two.
+  for (const frame of [200, 1000 / 72]) expect(Math.abs(rests(frame) - usual)).toBeLessThan(250);
+});
+
 test("a held pointer that stays where it is lets it sleep", () => {
   const hive = createHive();
   hive.over(...(CENTRES[1] as Point));

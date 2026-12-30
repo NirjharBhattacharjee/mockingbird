@@ -161,11 +161,15 @@ const clamp = (n: number, by: number) => Math.min(by, Math.max(-by, n));
 /** How long a ripple runs, in ms, and how many hexagons' sides it covers. */
 const RIPPLE = 900;
 const FAR = 4;
+/** One step of the movement, in ms. */
+const STEP = 1000 / 60;
+/** The most steps one frame makes up for: under four frames a second, it moves slower. */
+const MOST = 15;
 
 /**
  * The honeycomb's pixels as they move. The control says what the pointer does and where the pucks
- * are; `step` moves everything on by a sixtieth of a second, and says whether anything still is
- * moving. Once nothing is, every pixel is exactly where it rests. With `still` (reduced motion)
+ * are; `step` moves everything on by the time since the step before, in sixtieths of a second, and
+ * says whether anything still is moving. Once nothing is, every pixel is exactly where it rests. With `still` (reduced motion)
  * only light changes, and nothing leaves its place.
  */
 export function createHive(random: () => number = Math.random) {
@@ -189,6 +193,9 @@ export function createHive(random: () => number = Math.random) {
   };
   const pucks: Point[] = CENTRES.map(() => [0, 0]);
   let held = -1;
+  /** When the last step was, while something moves, and the time not yet moved through. */
+  let seen: number | undefined;
+  let owed = 0;
 
   const place = (k: number, [u, v]: Point = pucks[k] as Point): Point => {
     const [x, y] = CENTRES[k] as Point;
@@ -280,6 +287,47 @@ export function createHive(random: () => number = Math.random) {
     return busy;
   };
 
+  /** Moves everything on by a sixtieth of a second, and says if anything still moves. */
+  const tick = (now: number, still: boolean): boolean => {
+    let busy = false;
+    rings = still ? [] : rings.filter((r) => now - r.at < RIPPLE);
+    if (rings.length) busy = true;
+    if (still) {
+      wave.fill(0);
+      before.fill(0);
+    } else {
+      for (let r = 1; r < ROWS - 1; r++) {
+        for (let i = r * COLS + 1; i < (r + 1) * COLS - 1; i++) {
+          const round =
+            (wave[i - 1] as number) +
+            (wave[i + 1] as number) +
+            (wave[i - COLS] as number) +
+            (wave[i + COLS] as number);
+          before[i] = (round / 2 - (before[i] as number)) * 0.94;
+        }
+      }
+      [wave, before] = [before, wave];
+    }
+    for (let i = 0; i < heat.length; i++) {
+      const h = (heat[i] as number) * 0.93;
+      heat[i] = h < 0.1 ? 0 : h;
+      if (h >= 0.1) busy = true;
+    }
+    const at = held >= 0 ? held : pointer ? hexAt(...pointer) : -1;
+    for (let k = 0; k < 7; k++) {
+      const off = (k === at ? 1 : 0) - (hot[k] as number);
+      hot[k] = (hot[k] as number) + off * 0.16;
+      if (Math.abs(off) > 0.01) busy = true;
+    }
+    if (settle(now, still, 0.2) || busy) return true;
+    // Nothing to see moves any more, so what's left of it goes.
+    wave.fill(0);
+    before.fill(0);
+    for (let k = 0; k < 7; k++) hot[k] = k === at ? 1 : 0;
+    settle(now, still, 1);
+    return false;
+  };
+
   return {
     out,
     heat,
@@ -328,43 +376,20 @@ export function createHive(random: () => number = Math.random) {
       rings.push({ x, y, at: now });
     },
     step(now: number, still = false): boolean {
-      let busy = false;
-      rings = still ? [] : rings.filter((r) => now - r.at < RIPPLE);
-      if (rings.length) busy = true;
-      if (still) {
-        wave.fill(0);
-        before.fill(0);
-      } else {
-        for (let r = 1; r < ROWS - 1; r++) {
-          for (let i = r * COLS + 1; i < (r + 1) * COLS - 1; i++) {
-            const round =
-              (wave[i - 1] as number) +
-              (wave[i + 1] as number) +
-              (wave[i - COLS] as number) +
-              (wave[i + COLS] as number);
-            before[i] = (round / 2 - (before[i] as number)) * 0.94;
-          }
-        }
-        [wave, before] = [before, wave];
+      // From rest it's one step. After that, as many as the time since the last one holds, to the
+      // nearest, so a frame a little early or late is still one.
+      owed += seen === undefined ? STEP : now - seen;
+      seen = now;
+      let steps = Math.round(owed / STEP);
+      owed = steps > MOST ? 0 : owed - steps * STEP;
+      steps = Math.min(steps, MOST);
+      for (; steps > 0; steps--) {
+        if (tick(now, still)) continue;
+        seen = undefined;
+        owed = 0;
+        return false;
       }
-      for (let i = 0; i < heat.length; i++) {
-        const h = (heat[i] as number) * 0.93;
-        heat[i] = h < 0.1 ? 0 : h;
-        if (h >= 0.1) busy = true;
-      }
-      const at = held >= 0 ? held : pointer ? hexAt(...pointer) : -1;
-      for (let k = 0; k < 7; k++) {
-        const off = (k === at ? 1 : 0) - (hot[k] as number);
-        hot[k] = (hot[k] as number) + off * 0.16;
-        if (Math.abs(off) > 0.01) busy = true;
-      }
-      if (settle(now, still, 0.2) || busy) return true;
-      // Nothing to see moves any more, so what's left of it goes.
-      wave.fill(0);
-      before.fill(0);
-      for (let k = 0; k < 7; k++) hot[k] = k === at ? 1 : 0;
-      settle(now, still, 1);
-      return false;
+      return true;
     },
   };
 }
