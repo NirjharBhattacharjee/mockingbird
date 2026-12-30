@@ -87,17 +87,18 @@ full pass, which takes more. A segment that's full ends after its last clip that
 ending it at the last that fits, a clip taken out of 4K HDR footage drew 47 of 50 segments again,
 and now 3 of 54.
 
-**Heavy jobs take turns (#1360).** A render, a page drawn in Chrome and speech being heard each
-take a place (`src/turn.ts`), and every engine on the computer shares the places: one with 16 GB or
-less, two with 24, three with 32, four from 36. A job that finds none free waits, however long the
-others take. Its call's progress says so at once and every 30 seconds, and says when it starts. A
-place is a lock on a small file in `~/.mockingbird/turns/`, so the system frees it however its
-engine ends, and a cancelled job gives its up once its programs are gone. A question to the user is
-asked before a place is taken. Where the files can't be locked, jobs run at once, as they did.
-Stills, measuring, `color_grade` and `color_match` take no place. Where they read
-several files side by side, each is decoded with its share of the cores, four at most, not a thread
-for every core, as each holds frames of its own (`src/inspect/threads.ts`): on 8 cores three clips of
-4K HDR take 1.3 GB, where they took 2.2, and it's as fast (#1363).
+**Heavy jobs take turns (#1360).** A render, a page drawn in Chrome and speech being heard each take
+a place (`src/turn.ts`), and every engine on the computer shares the places: one with 16 GB or less,
+two with 24, three with 32, four from 36. A job that finds none free waits, however long the others
+take. Its call's progress says so at once and every 30 seconds, and says when it starts. In the
+workspace the player says so, with a button to stop waiting. A place is a lock on a small file in
+`~/.mockingbird/turns/`, so the system frees it however its engine ends, and a cancelled job gives
+its up once its programs are gone. A question to the user is asked before a place is taken. Where
+the files can't be locked, jobs run at once, as they did. Stills, measuring, `color_grade` and
+`color_match` take no place. Where they read several files side by side, each is decoded with its
+share of the cores, four at most, not a thread for every core, as each holds frames of its own
+(`src/inspect/threads.ts`): on 8 cores three clips of 4K HDR take 1.3 GB, where they took 2.2, and
+it's as fast (#1363).
 
 It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
 takes more is drawn in segments, as a project is, though only a project's are kept, and only

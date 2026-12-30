@@ -225,8 +225,22 @@ export function fakeVideo(o: {
     }
     const mine = ++ids;
     drafts.set(thread, mine);
-    v.rendering = { video, full };
-    o.emit({ type: "render", thread, video, full });
+    // As on the server, in place of one that waits its turn it waits too, until it says otherwise.
+    v.rendering = { video, full, waiting: v.rendering?.waiting };
+    o.emit({ type: "render", thread, ...v.rendering });
+    // A browser test sets window.busyFake: another video on the computer has its turn first (#1360).
+    // As an engine that has to start, it takes a moment to say so.
+    while ("busyFake" in globalThis) {
+      await o.pause();
+      if (drafts.get(thread) !== mine) return;
+      if (v.rendering.waiting) continue;
+      v.rendering.waiting = true;
+      o.emit({ type: "render", thread, ...v.rendering });
+    }
+    if (v.rendering.waiting) {
+      delete v.rendering.waiting;
+      o.emit({ type: "render", thread, ...v.rendering });
+    }
     for (const fraction of [0.2, 0.5, 0.8]) {
       await o.pause();
       if (drafts.get(thread) !== mine) return;
@@ -317,12 +331,16 @@ export function fakeVideo(o: {
       }
       draft(thread, video, full);
     },
-    /** Stops the one on its way with nothing made; a preview waiting for it starts. */
+    /** Stops the one on its way with nothing made; a preview waiting for it takes its place at once. */
     stop: (thread: string) => {
       const v = made(thread);
       drafts.delete(thread);
-      if (v.rendering) o.emit({ type: "render", thread, video: v.rendering.video, done: true });
-      delete v.rendering;
+      const video = queued.get(thread);
+      if (video) v.rendering = { video, waiting: v.rendering?.waiting };
+      else if (v.rendering) {
+        o.emit({ type: "render", thread, video: v.rendering.video, done: true });
+        delete v.rendering;
+      }
       next(thread);
     },
   };

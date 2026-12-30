@@ -1,7 +1,6 @@
 import type { Output, Rendering } from "@mockingbird/wire";
 import { Check, ChevronDown } from "lucide-react";
-import { type ReactNode, useCallback, useRef } from "react";
-import { useRefocus } from "@/lib/layout";
+import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { kindSaid, madeWhen } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -11,6 +10,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+
+/**
+ * What a button here does, once a press. The second press of a double click, or Enter held on, comes
+ * a moment later, and can land on what took the place of the button it was meant for: after Stop,
+ * the buttons that make a render, or the Stop of the video next in line. No other key held on
+ * presses a button again, and Tab has to go on.
+ */
+export const once = (act: () => void) => ({
+  onClick: (e: MouseEvent) => {
+    if (e.detail < 2) act();
+  },
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.repeat && e.key === "Enter") e.preventDefault();
+  },
+});
 
 /** A line of the row: as tall as its buttons, whatever is in it, short of three lines of words. */
 const LINE = "flex min-h-8 min-w-0 items-center max-lg:min-h-10 pointer-coarse:min-h-10";
@@ -29,16 +43,10 @@ export function RenderRow(props: {
   stop?: () => void;
   save?: ReactNode;
   buttons: ReactNode;
+  /** What holds the buttons, or what's being made in their place. */
+  right: RefObject<HTMLDivElement | null>;
 }) {
   const { outputs, shown, now, making } = props;
-  const right = useRef<HTMLDivElement>(null);
-  // The button pressed goes, and so does Stop: the keyboard goes to what took its place.
-  const find = useCallback(
-    () => right.current?.querySelector<HTMLElement>("[data-make]:not(:disabled)") ?? right.current,
-    [],
-  );
-  // Stopped with a change waiting, its preview is made at once: Stop goes, and the progress stays.
-  useRefocus(making && (props.stop ? "stoppable" : "making"), find);
   const name = (
     <span className="truncate" title={`${kindSaid(shown)}, ${madeWhen(shown, now)}`}>
       <span className="font-medium text-foreground">{kindSaid(shown)}</span>{" "}
@@ -77,7 +85,7 @@ export function RenderRow(props: {
         )}
       </div>
       <div
-        ref={right}
+        ref={props.right}
         tabIndex={-1}
         className={cn(
           LINE,
@@ -100,27 +108,36 @@ export function RenderRow(props: {
 
 /**
  * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
- * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
+ * server knows it. The bar stays empty while another video on the computer has its turn first
+ * (#1360). `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
  */
 export function Making({
   fraction,
   full,
   queued,
+  waiting,
   bar,
   stop,
 }: Rendering & { bar: string; stop?: () => void }) {
   const pct =
-    fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  const what = full ? "Making the full video" : "Making a preview";
+    waiting || fraction === undefined
+      ? undefined
+      : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+  const what = waiting
+    ? "Waiting for another video to finish"
+    : full
+      ? "Making the full video"
+      : "Making a preview";
   // With a change waiting there's more to say, in the same two lines.
   const words = !queued ? what : full ? "Full video" : "Preview";
   return (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        {/* The sentence about a waiting change is read whole, so it wraps: short enough for two lines
-            in a wide font too, as a third would push the timeline down. */}
-        <span className={queued ? "text-pretty leading-4" : "truncate"}>
+        {/* A sentence about waiting is read whole, so it wraps: short enough for two lines in a
+            wide font too, as a third would push the timeline down. */}
+        <span className={queued || waiting ? "text-pretty leading-4" : "truncate"}>
           {words}
+          {queued && waiting && ", waiting"}
           {pct !== undefined && `, ${pct}%`}
           {queued && ". Your change shows next."}
         </span>
@@ -129,8 +146,8 @@ export function Making({
             size="sm"
             variant="secondary"
             className="h-6 shrink-0 px-2 text-xs max-lg:h-10 pointer-coarse:h-10"
-            aria-label="Stop making the full video"
-            onClick={stop}
+            aria-label={full ? "Stop making the full video" : "Stop making the preview"}
+            {...once(stop)}
           >
             Stop
           </Button>
@@ -147,7 +164,7 @@ export function Making({
         <span
           className={cn(
             "block h-full rounded-full bg-primary transition-[width]",
-            pct === undefined && "w-1/4 animate-pulse",
+            waiting ? "w-0" : pct === undefined && "w-1/4 animate-pulse",
           )}
           style={pct === undefined ? undefined : { width: `${pct}%` }}
         />

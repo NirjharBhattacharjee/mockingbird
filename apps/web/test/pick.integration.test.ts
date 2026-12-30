@@ -204,6 +204,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("a change whose preview waits for another video leaves the marks to be picked", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const start = await loaded(page);
+    const title = mark("text", "x1");
+    await seek(page, 3);
+    await page.until(title);
+    const from = await placed(page, title);
+    const waits = `${PANEL}.innerText.includes("Waiting for another video to finish")`;
+    const at = (el: string) => page.eval<boolean>(`document.activeElement === ${el}`);
+    /** Drags the title, and waits for the change's preview to wait. */
+    const change = async (n: number) => {
+      await drag(page, title, 0, 20);
+      await page.until(`${versionsIn(PANEL)} === ${start + n} && ${waits} && !!${title}`);
+    };
+    await page.eval("window.busyFake = true");
+    await change(1);
+    // The wait can be as long as that video takes, so there's a second change before it ends (#1360).
+    // Nothing goes away for it, and the arrow keys still move the title.
+    await change(2);
+    const { h } = await rect(page, q("[data-picture]"));
+    expect((await placed(page, title)).y).toBeCloseTo(from.y + 40 / h, 2);
+    expect(await at(title)).toBe(true);
+
+    // Being made, it's there in moments, so the marks go until the picture shows them (#569). The
+    // keyboard was on one of them: it isn't put on what's being made.
+    await page.eval("window.holdFake = true; delete window.busyFake");
+    await page.until(`${PANEL}.innerText.includes("Making a preview") && !${title}`);
+    expect(await at("document.body")).toBe(true);
+    await page.eval("window.busyFake = true; delete window.holdFake");
+    await page.until(title);
+
+    // When its turn comes in the middle of a drag, the title stays in hand and the drag is saved.
+    await change(3);
+    const to = await drag(page, title, 0, 20, true);
+    await page.eval("window.holdFake = true; delete window.busyFake");
+    await page.until(`${PANEL}.innerText.includes("Making a preview")`);
+    expect(await at(title)).toBe(true);
+    await page.mouse("up", to.x, to.y);
+    await page.until(`${versionsIn(PANEL)} === ${start + 4}`);
+    await page.eval("delete window.holdFake");
+    await page.until(title);
+    expect((await placed(page, title)).y).toBeCloseTo(from.y + 80 / h, 2);
+  }, 60_000);
+
   test("an overlay: moved, resized by its corner, and one that follows isn't marked", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);
