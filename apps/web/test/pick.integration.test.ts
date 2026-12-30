@@ -204,6 +204,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("a change whose preview waits for another video leaves the marks to be picked", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const start = await loaded(page);
+    const title = mark("text", "x1");
+    await seek(page, 3);
+    await page.until(title);
+    const from = await placed(page, title);
+    const waits = `${PANEL}.innerText.includes("Waiting for another video to finish")`;
+    await page.eval("window.busyFake = true");
+    // The wait can be as long as that video takes, so there's a second change before it ends (#1360).
+    for (const n of [1, 2]) {
+      await drag(page, title, 0, 40);
+      await page.until(`${versionsIn(PANEL)} === ${start + n} && ${waits} && !!${title}`);
+    }
+    const { h } = await rect(page, q("[data-picture]"));
+    expect((await placed(page, title)).y).toBeCloseTo(from.y + 80 / h, 2);
+    // Being made, it's there in moments: the marks go until the picture shows them (#569).
+    await page.eval("window.holdFake = true; delete window.busyFake");
+    await page.until(`${PANEL}.innerText.includes("Making a preview") && !${title}`);
+    await page.eval("delete window.holdFake");
+    await page.until(title);
+  }, 60_000);
+
   test("an overlay: moved, resized by its corner, and one that follows isn't marked", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);

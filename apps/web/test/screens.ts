@@ -63,6 +63,15 @@ const file = async (page: Page) => {
   await page.eval(`document.querySelector("#review-panel [data-file]").click()`);
   await page.until(`document.querySelector('[aria-label="Picked file"] button')`);
 };
+/** A preview asked for while another video on the computer has its turn. */
+const waits = async (page: Page) => {
+  await side("Video", "[data-make]")(page);
+  await page.eval("window.busyFake = true");
+  await page.click("Render a preview", "#review-panel button");
+  await page.until(
+    `document.querySelector("[data-render-row]").innerText.includes("Waiting for another video")`,
+  );
+};
 const files = async (page: Page) => {
   await showOnly(page, "Podcast episode 12");
   await press("Files of Podcast episode 12")(page);
@@ -115,6 +124,7 @@ const DESK: Screen[] = [
   { name: "git missing", at: "&needs=none#t2" },
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
+  { name: "video waiting its turn", at: "#t2", go: waits },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
   { name: "hexagons", at: "#t2", go: dock("Hex", "[data-wheel]") },
   { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
@@ -189,6 +199,7 @@ const PHONE: Screen[] = [
   { name: "folders missing", at: "&missing#t2", go: press("Show projects") },
   { name: "remove a project", at: "&missing#t2", go: inList(removeProject) },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },
+  { name: "video waiting its turn", at: "#t2", go: waits },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
   { name: "history", at: "#t2", go: history },
   { name: "files", at: "#t2", go: side("Files", "img") },

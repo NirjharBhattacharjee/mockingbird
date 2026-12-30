@@ -227,6 +227,17 @@ export function fakeVideo(o: {
     drafts.set(thread, mine);
     v.rendering = { video, full };
     o.emit({ type: "render", thread, video, full });
+    // A browser test sets window.busyFake: another video on the computer has its turn first (#1360).
+    if ("busyFake" in globalThis) {
+      v.rendering.waiting = true;
+      o.emit({ type: "render", thread, ...v.rendering });
+      while ("busyFake" in globalThis) {
+        await o.pause();
+        if (drafts.get(thread) !== mine) return;
+      }
+      delete v.rendering.waiting;
+      o.emit({ type: "render", thread, ...v.rendering });
+    }
     for (const fraction of [0.2, 0.5, 0.8]) {
       await o.pause();
       if (drafts.get(thread) !== mine) return;

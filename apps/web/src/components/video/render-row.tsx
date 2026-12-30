@@ -1,7 +1,6 @@
 import type { Output, Rendering } from "@mockingbird/wire";
 import { Check, ChevronDown } from "lucide-react";
-import { type ReactNode, useCallback, useRef } from "react";
-import { useRefocus } from "@/lib/layout";
+import type { ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { kindSaid, madeWhen } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -29,16 +28,10 @@ export function RenderRow(props: {
   stop?: () => void;
   save?: ReactNode;
   buttons: ReactNode;
+  /** What holds the buttons, or what's being made in their place. */
+  right: RefObject<HTMLDivElement | null>;
 }) {
   const { outputs, shown, now, making } = props;
-  const right = useRef<HTMLDivElement>(null);
-  // The button pressed goes, and so does Stop: the keyboard goes to what took its place.
-  const find = useCallback(
-    () => right.current?.querySelector<HTMLElement>("[data-make]:not(:disabled)") ?? right.current,
-    [],
-  );
-  // Stopped with a change waiting, its preview is made at once: Stop goes, and the progress stays.
-  useRefocus(making && (props.stop ? "stoppable" : "making"), find);
   const name = (
     <span className="truncate" title={`${kindSaid(shown)}, ${madeWhen(shown, now)}`}>
       <span className="font-medium text-foreground">{kindSaid(shown)}</span>{" "}
@@ -77,7 +70,7 @@ export function RenderRow(props: {
         )}
       </div>
       <div
-        ref={right}
+        ref={props.right}
         tabIndex={-1}
         className={cn(
           LINE,
@@ -100,27 +93,36 @@ export function RenderRow(props: {
 
 /**
  * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
- * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
+ * server knows it. The bar stays empty while another video on the computer has its turn first
+ * (#1360). `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
  */
 export function Making({
   fraction,
   full,
   queued,
+  waiting,
   bar,
   stop,
 }: Rendering & { bar: string; stop?: () => void }) {
   const pct =
-    fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  const what = full ? "Making the full video" : "Making a preview";
+    waiting || fraction === undefined
+      ? undefined
+      : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+  const what = waiting
+    ? "Waiting for another video to finish"
+    : full
+      ? "Making the full video"
+      : "Making a preview";
   // With a change waiting there's more to say, in the same two lines.
   const words = !queued ? what : full ? "Full video" : "Preview";
   return (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        {/* The sentence about a waiting change is read whole, so it wraps: short enough for two lines
-            in a wide font too, as a third would push the timeline down. */}
-        <span className={queued ? "text-pretty leading-4" : "truncate"}>
+        {/* A sentence about waiting is read whole, so it wraps: short enough for two lines in a
+            wide font too, as a third would push the timeline down. */}
+        <span className={queued || waiting ? "text-pretty leading-4" : "truncate"}>
           {words}
+          {queued && waiting && ", waiting its turn"}
           {pct !== undefined && `, ${pct}%`}
           {queued && ". Your change shows next."}
         </span>
@@ -129,7 +131,7 @@ export function Making({
             size="sm"
             variant="secondary"
             className="h-6 shrink-0 px-2 text-xs max-lg:h-10 pointer-coarse:h-10"
-            aria-label="Stop making the full video"
+            aria-label={full ? "Stop making the full video" : "Stop making the preview"}
             onClick={stop}
           >
             Stop
@@ -147,7 +149,7 @@ export function Making({
         <span
           className={cn(
             "block h-full rounded-full bg-primary transition-[width]",
-            pct === undefined && "w-1/4 animate-pulse",
+            waiting ? "w-0" : pct === undefined && "w-1/4 animate-pulse",
           )}
           style={pct === undefined ? undefined : { width: `${pct}%` }}
         />

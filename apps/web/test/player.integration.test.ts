@@ -492,24 +492,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
       await page.click("Render the full video", "#review-panel button:not(:disabled)");
       await page.until(`${ROW}.innerText.includes("Making the full video, 80%")`);
       // A change made meanwhile has more to say, all of it in sight and clear of the bar.
+      const change = async (size: string) => {
+        const start = await versions(page);
+        await pick(page, "Text", "Episode 12");
+        await fill(page, "Size", size);
+        await saved(page, start);
+      };
+      /** The row once it says `words`, as tall as ever and with the words whole. */
+      const says = async (words: string, name: string) => {
+        const said = `[...${ROW}.querySelectorAll("span")].find((s) => s.textContent.endsWith("${words}") && !s.querySelector("span"))`;
+        await page.until(said);
+        expect(await look()).toEqual(idle);
+        expect(
+          await page.eval<boolean>(
+            `${said}.scrollHeight <= ${said}.clientHeight + 1 && ${said}.scrollWidth <= ${said}.clientWidth + 1`,
+          ),
+        ).toBe(true);
+        await shot(page, `row-${panel}-${font}-${name}`);
+      };
       await rows(page);
-      const start = await versions(page);
-      await pick(page, "Text", "Episode 12");
-      await fill(page, "Size", "2");
-      await saved(page, start);
-      const waits = `[...${ROW}.querySelectorAll("span")].find((s) => s.textContent.endsWith("Your change shows next.") && !s.querySelector("span"))`;
-      await page.until(waits);
-      expect(await look()).toEqual(idle);
-      expect(await page.eval<boolean>(`${waits}.scrollHeight <= ${waits}.clientHeight + 1`)).toBe(
-        true,
-      );
-      await shot(page, `row-${panel}-${font}-waiting`);
+      await change("2");
+      await says("Full video, 80%. Your change shows next.", "waiting");
       // Stopped, the change's preview starts at once, and the keyboard is still in the row.
       await page.eval(`${stop}.focus(); ${stop}.click()`);
       await page.until(`${ROW}.innerText.includes("Making a preview")`);
       expect(await page.eval<boolean>(`${ROW}.contains(document.activeElement)`)).toBe(true);
       await page.eval("delete window.holdFake");
       await page.until(`!${ROW}.querySelector('[role="progressbar"]')`);
+
+      // Nor does one that waits for another video on the computer, or a change after it (#1360):
+      // here beside the full video from before, which has a button of its own in the row.
+      await pickIn(page, '[data-render-row] [aria-haspopup="menu"]', "Final");
+      await page.until(`${ROW}.querySelector("a[download]")`);
+      await page.eval("window.busyFake = true");
+      await page.click("Render the full video", "#review-panel button:not(:disabled)");
+      await says("Waiting for another video to finish", "turn");
+      await change("1");
+      await says("Full video, waiting its turn. Your change shows next.", "turn-waiting");
     }, 30_000);
   }
 

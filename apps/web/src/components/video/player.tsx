@@ -1,7 +1,8 @@
 import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { CircleAlert, Film } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { useRefocus } from "@/lib/layout";
 import { useChange } from "@/lib/use-change";
 import { useViewer, viewer } from "@/lib/use-grade";
 import { useNow } from "@/lib/use-now";
@@ -64,9 +65,20 @@ export function Player(props: {
     state.rendering ??
     (asked.busy && render ? { video: render, ...(full && { full: true }) } : undefined);
   const failed = asked.error ?? state.failed;
-  // The full video can be stopped once the server has it (#567); a preview is over in moments.
+  // The full video can be stopped once the server has it (#567). A preview is over in moments, but
+  // for one that waits: another video on the computer has its turn first (#1360).
   const stop =
-    state.rendering?.full && (() => void w.t.stopRender(thread.id).catch(() => undefined));
+    (state.rendering?.full || state.rendering?.waiting) &&
+    (() => void w.t.stopRender(thread.id).catch(() => undefined));
+  /** What holds the buttons that make a render, or what's being made in their place. */
+  const make = useRef<HTMLDivElement>(null);
+  // The button pressed goes, and so does Stop: the keyboard goes to what took its place.
+  const find = useCallback(
+    () => make.current?.querySelector<HTMLElement>("[data-make]:not(:disabled)") ?? make.current,
+    [],
+  );
+  // Stopped with a change waiting, its preview is made at once: Stop goes, and the progress stays.
+  useRefocus(making && (stop ? "stoppable" : "making"), find);
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
   // Nor may its last frame's time be taken for the new one's.
@@ -131,7 +143,11 @@ export function Player(props: {
     // what the box said moves under it.
     const still = !none && !!graded.graded;
     const progress = making ? (
-      <span className="grid min-h-8 content-center gap-1.5 text-xs max-lg:min-h-10 pointer-coarse:min-h-10">
+      <span
+        ref={make}
+        tabIndex={-1}
+        className="grid min-h-8 content-center gap-1.5 text-xs outline-none max-lg:min-h-10 pointer-coarse:min-h-10"
+      >
         <Making
           {...making}
           stop={stop || undefined}
@@ -140,7 +156,10 @@ export function Player(props: {
       </span>
     ) : (
       render && (
-        <span className={cn("flex flex-wrap gap-2", still ? "justify-end" : "justify-center")}>
+        <span
+          ref={make}
+          className={cn("flex flex-wrap gap-2", still ? "justify-end" : "justify-center")}
+        >
           {buttons}
         </span>
       )
@@ -236,13 +255,13 @@ export function Player(props: {
             shape={ratio(shape)}
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show
-            (#569), so they wait for the draft on its way. With none coming, they show again.
-            One being dragged stays until it's let go: a save may land mid-drag (#1104). Nor are
-            there any behind the words that a file can't be played. */}
+            (#569), so they wait for the draft on its way. With none coming, or one that waits its
+            turn (#1360), they show again. One being dragged stays until it's let go: a save may
+            land mid-drag (#1104). Nor are there any behind the words that a file can't be played. */}
           {of &&
             !lost &&
             !graded.graded &&
-            (held || !(shown.stale && making?.video === of.name)) && (
+            (held || !(shown.stale && making?.video === of.name && !making.waiting)) && (
               <Picture
                 player={props.player}
                 render={key}
@@ -273,6 +292,7 @@ export function Player(props: {
         onPick={props.onPick}
         making={making}
         stop={stop || undefined}
+        right={make}
         save={
           shown.final &&
           dir && <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} tight />
