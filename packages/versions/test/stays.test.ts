@@ -1,5 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ import {
   keep,
   keeping,
   newThread,
+  others,
   removeThread,
   saveVersion,
   stays,
@@ -212,4 +214,63 @@ test("a hidden style a drawn page loads is named", () => {
   write(film(t, "title.html"), '<link href=".own/a.css">');
   add(t, "title-motion-1.mp4");
   expect(named(t, dir)).toEqual([[".own/a.css"], [".own/a.css"]]);
+});
+
+test("every other file that's only in the thread is found, whatever made it (#1362)", () => {
+  const { dir, start } = project((dir) => {
+    write(film(dir, "title.html"), '<img src="logo.png">');
+    write(film(dir, "logo.png"), "a logo");
+    write(join(dir, "terms.pdf"), "linked into every thread");
+  });
+  const t = start("one");
+  const only = [
+    ...["brief.txt", "footage/clip.mp4", "footage/notes.json", "videos/Film/bed.wav"],
+    ...["videos/Film/captions.srt", "videos/Film/notes/script.md", "videos/Film/thumb.png"],
+  ];
+  for (const name of only) write(join(t, name), "only here");
+  // Not these: hidden, a tool's, empty, a link, of the edit, or the same in the project.
+  write(film(t, ".stills", "frames-1", "a.png"), "a look at it");
+  write(film(t, "node_modules", "x", "readme.txt"), "a tool's");
+  write(film(t, "claimed.mp4"), "");
+  symlinkSync(temp(), film(t, "pics"), "junction");
+  write(film(t, "more.html"), "a page");
+  write(film(t, "kept.mp4"), "the same");
+  write(film(dir, "kept.mp4"), "the same");
+  let unread = 0;
+  const found = () => others(t, dir, () => unread++).map(({ name }) => name);
+  expect(found().sort()).toEqual(only.sort());
+  // Another file by that name in the project isn't this one.
+  write(film(dir, "kept.mp4"), "not same");
+  expect(found()).toContain("videos/Film/kept.mp4");
+  expect(unread).toBe(0);
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  chmodSync(film(t, "notes"), 0);
+  try {
+    expect(found()).not.toContain("videos/Film/notes/script.md");
+    expect(unread).toBe(1);
+  } finally {
+    chmodSync(film(t, "notes"), 0o755);
+  }
+});
+
+test("what a version holds and what the thread was given aren't only there", () => {
+  const { dir, start } = project((dir) => {
+    write(film(dir, "title.html"), '<script>load("scene.bin")</script>');
+    write(film(dir, "scene.bin"), "3D", BIG);
+    add(dir, "title.html");
+  });
+  const t = start("one");
+  const found = () => others(t, dir, () => {}).map(({ name }) => name);
+  expect(existsSync(film(t, "scene.bin"))).toBe(true);
+  // The project has a newer one since: the thread's is the one it was given.
+  write(film(dir, "scene.bin"), "newer", BIG + 1);
+  expect(found()).toEqual([]);
+  // An edit that was never kept is said apart, with the pictures its versions hold.
+  write(film(t, "title.html"), '<img src="new.png"><script>load("scene.bin")</script>');
+  write(film(t, "new.png"), "new");
+  expect(found()).toEqual(["videos/Film/new.png"]);
+  saveVersion(t);
+  expect(found()).toEqual([]);
+  write(film(t, "scene.bin"), "its own", BIG + 2);
+  expect(found()).toEqual(["videos/Film/scene.bin"]);
 });

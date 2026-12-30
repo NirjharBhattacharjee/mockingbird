@@ -149,7 +149,10 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     );
     const times = ["own.mp4", "file.mp4", "project.json"].map((f) => statSync(join(at, f)));
     expect(new Set(times.map((t) => t.mtimeMs)).size).toBe(1);
-    expect(new Set(times.map((t) => t.birthtimeMs)).size).toBe(1);
+    // A Mac moves a file's creation time back with it. Linux keeps when it was copied, which is the
+    // same moment for all of them and says nothing about a fault.
+    if (process.platform === "darwin")
+      expect(new Set(times.map((t) => t.birthtimeMs)).size).toBe(1);
 
     await Bun.write(join(at, ".engine", "home", "luts", "match-dim.cube"), DIM);
     await Bun.write(join(at, "dim.cube"), DIM);

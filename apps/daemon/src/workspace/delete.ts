@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { WorkspaceProject, WorkspaceThread } from "@mockingbird/store";
-import { removeThread, removeThreadFolder } from "@mockingbird/versions";
+import { NoGit, removeThread, removeThreadFolder } from "@mockingbird/versions";
 import type { Drafts } from "./draft.ts";
 import { threadsHome } from "./projects.ts";
 import { copiesDone } from "./renders.ts";
@@ -99,7 +99,8 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
       if (deleting.has(id)) throw new Refuse(409, "This thread is being deleted.");
     },
 
-    async remove(t: WorkspaceThread): Promise<void> {
+    /** `last` is asked once nothing else can change the thread, just before it goes: it refuses by throwing. */
+    async remove(t: WorkspaceThread, last?: () => void): Promise<void> {
       busy(t.id);
       deleting.add(t.id);
       try {
@@ -109,6 +110,7 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
         await copiesDone();
         // A hand edit that began before the delete may have started a draft meanwhile.
         await drafts.stop(t.id);
+        last?.();
         const project = ctx.ws.project(t.projectId);
         // Real paths: macOS's temp folder is /var to one and /private/var to another.
         const own = relative(real(threadsHome(ctx.home)), real(t.dir));
@@ -118,6 +120,7 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
           else if (own && !own.startsWith("..") && !isAbsolute(own))
             await removeThreadFolder(t.dir);
         } catch (error) {
+          if (error instanceof NoGit) throw error; // it says what to install (#1361)
           console.error(`mockingbird: deleting a thread: ${(error as Error).message}`);
           throw new Refuse(409, "The thread couldn't be fully deleted. Try again.");
         }

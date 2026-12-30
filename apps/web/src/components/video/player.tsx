@@ -1,23 +1,19 @@
 import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
-import { Check, ChevronDown, CircleAlert, Film } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { CircleAlert, Film } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
 import { useViewer, viewer } from "@/lib/use-grade";
 import { useNow } from "@/lib/use-now";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { emptied, kindSaid, madeWhen } from "@/lib/video";
+import { emptied, kindSaid } from "@/lib/video";
 import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { Controls, fullScreen, keptSpeed, playerKeys, playOrPause } from "./controls";
 import { Graded } from "./graded";
 import { type Hand, Picture } from "./picture";
+import { Making, RenderRow } from "./render-row";
 
 /** The player beside the conversation: the render shown, its progress, and the other renders to pick from. */
 export function Player(props: {
@@ -59,6 +55,10 @@ export function Player(props: {
   const [full, setFull] = useState(false);
   /** A mark in the picture is being dragged. */
   const [held, setHeld] = useState(false);
+  /** The picture and its controls, which go full screen together. */
+  const frame = useRef<HTMLDivElement>(null);
+  /** The render that couldn't be played. */
+  const [broken, setBroken] = useState<string>();
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
   const making: Rendering | undefined =
     state.rendering ??
@@ -69,9 +69,18 @@ export function Player(props: {
     state.rendering?.full && (() => void w.t.stopRender(thread.id).catch(() => undefined));
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
-  const playingKey = shown && shown.url + shown.name;
+  // Nor may its last frame's time be taken for the new one's.
+  const following = useRef(0);
+  const none = emptied(shown, props.tl);
+  const playingKey = shown && !none && shown.url + shown.name;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
-  useEffect(() => () => viewer.set({ playing: false, rate: 1 }), [playingKey]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(following.current);
+      viewer.set({ playing: false, rate: keptSpeed() });
+    },
+    [playingKey],
+  );
 
   const start = (whole: boolean) => {
     setFull(whole);
@@ -94,8 +103,9 @@ export function Player(props: {
     render && (
       <Button
         size="sm"
+        data-make
         variant={shown ? "outline" : "secondary"}
-        className="max-lg:h-10 pointer-coarse:h-10"
+        className="max-lg:h-10 pointer-coarse:h-10 @max-xl:px-2 @max-lg:px-1.5"
         disabled={working || !!making}
         title={working ? "Wait for the agent to finish." : undefined}
         onClick={() => start(whole)}
@@ -109,8 +119,6 @@ export function Player(props: {
       {button(true)}
     </>
   );
-  // The draft's progress takes the place of something already there, never a line of its
-  // own: a line that came and went would move the timeline under the pointer after each change.
   const alert = failed && !making && (
     <p role="alert" className="flex items-start gap-2 text-sm">
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
@@ -118,7 +126,6 @@ export function Player(props: {
     </p>
   );
 
-  const none = emptied(shown, props.tl);
   if (!shown || none) {
     // Before anything is rendered, the colour tab's still is the only picture there is, and
     // what the box said moves under it.
@@ -139,65 +146,70 @@ export function Player(props: {
       )
     );
     return (
-      <div className="grid gap-2">
-        <div className="relative flex aspect-video flex-col items-center justify-center gap-3 overflow-hidden rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
-          {still ? (
+      <>
+        {still ? (
+          <Stage ratio={16 / 9} least>
             <Graded {...graded} controls={false} />
-          ) : (
-            <>
-              <Film className="size-7 text-neutral-500" aria-hidden />
-              <p className="max-w-xs text-sm text-balance">
-                {none
-                  ? "This video has no clips yet, so there's nothing to preview."
-                  : "Your video will show here once the agent renders it."}
-              </p>
-              {progress}
-            </>
-          )}
-        </div>
+          </Stage>
+        ) : (
+          <div
+            className="flex min-h-fit flex-col items-center justify-center gap-3 rounded-lg bg-neutral-900 px-6 py-2 text-center text-neutral-300"
+            style={{ flexBasis: tall(16 / 9) }}
+          >
+            <Film className="size-7 text-neutral-500" aria-hidden />
+            <p className="max-w-xs text-sm text-balance">
+              {none
+                ? "This video has no clips yet, so there's nothing to preview."
+                : "Your video will show here once the agent renders it."}
+            </p>
+            {progress}
+          </div>
+        )}
         {still && progress}
         {alert}
-      </div>
+      </>
     );
   }
 
-  // Follows the playhead every frame while playing; timeupdate alone moves it in jumps.
+  // Follows the playhead every frame while playing; timeupdate alone moves it in jumps. Paused and
+  // played again within a frame, it's still followed once.
   const follow = (v: HTMLVideoElement) => {
+    cancelAnimationFrame(following.current);
     props.onTime(v.currentTime);
-    if (!v.paused) requestAnimationFrame(() => follow(v));
+    if (!v.paused) following.current = requestAnimationFrame(() => follow(v));
   };
 
-  const wide = ratio(shape) ?? 16 / 9;
+  const key = shown.url + shown.name;
+  const lost = broken === key || !shown.url;
   return (
-    <div className="grid gap-2">
-      {/* The video's own shape, as large as fits: a vertical one is a narrow box with the buttons
-          beside it, not a wide box with black sides. Where there's no room beside it they go under.
-          No taller than the tab (cqh), less its padding, so the short dock doesn't scroll. A vertical
-          one, or any beside the timeline as in the dock, leaves room for the buttons' column (--beside). */}
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the keys of the controls in it. */}
       <div
-        className={cn(
-          "flex flex-wrap items-end gap-x-4 gap-y-2",
-          wide < 1 ? "[--beside:11rem]" : "@4xl:[--beside:11rem]",
-        )}
+        ref={frame}
+        data-frame
+        className="flex min-h-40 flex-col bg-background [&:fullscreen]:gap-1 [&:fullscreen]:p-4"
+        onKeyDown={(e) => playerKeys(e, props.player.current, of?.fps)}
       >
-        <div
-          data-player
-          className="relative max-w-full shrink-0 overflow-hidden rounded-lg bg-neutral-950"
-          style={{
-            aspectRatio: shape,
-            width: `min(100% - var(--beside, 0rem), calc(min(50vh, 28rem, 100cqh - 2.5rem) * ${wide}))`,
-          }}
-        >
+        <Stage ratio={ratio(shape) ?? 16 / 9}>
           {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
           <video
-            key={shown.url + shown.name}
+            key={key}
             ref={props.player}
             src={shown.url || undefined}
-            controls
+            // A click puts the keyboard on it, for its keys; Tab goes to the controls.
+            tabIndex={-1}
             preload="metadata"
             aria-label={kindSaid(shown) === "Final" ? "Final video" : kindSaid(shown)}
-            className="block size-full object-contain"
+            className="block size-full object-contain outline-none"
+            onClick={(e) => !held && playOrPause(e.currentTarget)}
+            onDoubleClick={() => fullScreen(frame.current)}
+            onError={(e) => {
+              setBroken(key);
+              // One that breaks part way still counts as playing, until it's paused.
+              e.currentTarget.pause();
+            }}
             onLoadedMetadata={(e) => {
+              setBroken(undefined);
               const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
               if (vw && vh) setShape(`${vw} / ${vh}`);
               props.onLoaded(!!shown.video && shown.video === last.current);
@@ -217,7 +229,7 @@ export function Player(props: {
             as it is now: not an older one (`stale`), another video's or a look board. */}
           <Graded
             {...graded}
-            controls
+            controls={false}
             tl={of === props.tl && !shown.stale ? of : undefined}
             time={props.time}
             framed={shown.board ? undefined : props.tl}
@@ -225,64 +237,80 @@ export function Player(props: {
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show
             (#569), so they wait for the draft on its way. With none coming, they show again.
-            One being dragged stays until it's let go: a save may land mid-drag (#1104). */}
-          {of && !graded.graded && (held || !(shown.stale && making?.video === of.name)) && (
-            <Picture
-              player={props.player}
-              render={shown.url + shown.name}
-              tl={of}
-              time={props.time}
-              picked={hand.open && of === props.tl ? hand.picked : undefined}
-              disabled={hand.off}
-              onPick={(to) => hand.pick(of.name, to)}
-              onOps={(ops) => hand.edit(of.name, ops)}
-              onHold={setHeld}
-            />
-          )}
-        </div>
-        <div className="flex min-w-40 flex-1 flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
-          <div className="relative flex min-w-0 items-center gap-x-2 pb-1.5">
-            {making ? (
-              // The bar sits under what this row says, in the room kept for it.
-              <Making
-                {...making}
-                stop={stop || undefined}
-                bar="absolute inset-x-0 bottom-0 bg-muted"
+            One being dragged stays until it's let go: a save may land mid-drag (#1104). Nor are
+            there any behind the words that a file can't be played. */}
+          {of &&
+            !lost &&
+            !graded.graded &&
+            (held || !(shown.stale && making?.video === of.name)) && (
+              <Picture
+                player={props.player}
+                render={key}
+                tl={of}
+                time={props.time}
+                picked={hand.open && of === props.tl ? hand.picked : undefined}
+                disabled={hand.off}
+                onPick={(to) => hand.pick(of.name, to)}
+                onOps={(ops) => hand.edit(of.name, ops)}
+                onHold={setHeld}
               />
-            ) : (
-              <>
-                <span className="font-medium text-foreground">{kindSaid(shown)}</span>
-                <span aria-hidden>·</span>
-                <span className="truncate">{madeWhen(shown, now)}</span>
-              </>
             )}
-          </div>
-          <span className="flex flex-wrap items-center gap-1">
-            {outputs.length > 1 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="text-muted-foreground">
-                    Other renders <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {outputs.map((o) => (
-                    <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
-                      <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                      {kindSaid(o)}, {madeWhen(o, now)}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {shown.final && dir && (
-              <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} />
-            )}
-            {buttons}
-          </span>
-        </div>
+          {lost && (
+            <p
+              role="alert"
+              className="absolute inset-0 grid place-content-center bg-neutral-900 px-6 text-center text-sm text-balance text-neutral-300"
+            >
+              This video can't be played. Its file may have been moved or deleted.
+            </p>
+          )}
+        </Stage>
+        <Controls player={props.player} render={key} frame={frame} />
       </div>
+      <RenderRow
+        outputs={outputs}
+        shown={shown}
+        now={now}
+        onPick={props.onPick}
+        making={making}
+        stop={stop || undefined}
+        save={
+          shown.final &&
+          dir && <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} tight />
+        }
+        buttons={buttons}
+      />
       {alert}
+    </>
+  );
+}
+
+/** How tall a picture as wide as the panel is, less the panel's padding. */
+export const tall = (ratio: number) => `calc((100cqw - 2rem) / ${ratio})`;
+
+/**
+ * The picture's place: the picture's own shape, as wide as the panel, and smaller where the panel
+ * is too short for it with everything under it. Under 1024 px, where the timeline is under the
+ * player and the panel scrolls, it leaves the timeline in sight instead.
+ */
+function Stage(props: { ratio: number; least?: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "grid min-h-0 grow-0 place-items-center [container-type:size] max-lg:max-h-[min(50vh,28rem)] in-[:fullscreen]:max-h-none! in-[:fullscreen]:grow",
+        props.least && "min-h-24",
+      )}
+      style={{ flexBasis: tall(props.ratio) }}
+    >
+      <div
+        data-player
+        className="relative overflow-hidden rounded-lg bg-neutral-950 has-[video:focus-visible]:ring-2 has-[video:focus-visible]:ring-ring"
+        style={{
+          aspectRatio: props.ratio,
+          width: `min(100cqw, 100cqh * ${props.ratio})`,
+        }}
+      >
+        {props.children}
+      </div>
     </div>
   );
 }
@@ -292,58 +320,3 @@ const ratio = (shape: string) => {
   const [w, h] = shape.split("/").map(Number);
   return w && h ? w / h : undefined;
 };
-
-/**
- * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
- * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
- */
-function Making({
-  fraction,
-  full,
-  queued,
-  bar,
-  stop,
-}: Rendering & { bar: string; stop?: () => void }) {
-  const pct =
-    fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  const what = full ? "Making the full video" : "Making a preview";
-  return (
-    <>
-      <span className="flex min-w-0 items-center gap-2">
-        {/* The sentence about a waiting change is read whole, so it wraps. */}
-        <span className={queued ? "text-pretty" : "truncate"}>
-          {what}
-          {pct !== undefined && `, ${pct}%`}
-          {queued && ". Your change will show when the render finishes."}
-        </span>
-        {stop && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-6 shrink-0 px-2 text-xs max-lg:h-10 pointer-coarse:h-10"
-            aria-label="Stop making the full video"
-            onClick={stop}
-          >
-            Stop
-          </Button>
-        )}
-      </span>
-      <span
-        role="progressbar"
-        aria-label={what}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        className={cn("block h-1 overflow-hidden rounded-full", bar)}
-      >
-        <span
-          className={cn(
-            "block h-full rounded-full bg-primary transition-[width]",
-            pct === undefined && "w-1/4 animate-pulse",
-          )}
-          style={pct === undefined ? undefined : { width: `${pct}%` }}
-        />
-      </span>
-    </>
-  );
-}

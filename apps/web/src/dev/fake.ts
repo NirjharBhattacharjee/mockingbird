@@ -7,6 +7,8 @@ import { conversation, type Draft, looking } from "./fake-conversation";
 import { agentGrades } from "./fake-grade";
 import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
+import { NEEDS } from "./fake-needs";
+import * as room from "./fake-room";
 import { fakeVideo } from "./fake-video";
 
 /**
@@ -34,9 +36,9 @@ const AGENTS: AgentInfo[] = [
   },
 ];
 
-/** `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
+/** `needs` is a reason in `NEEDS`, for the bar that says what this computer is missing. `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
 export function fake(
-  o: { delay?: number; hold?: () => boolean; save?: () => number } = {},
+  o: { delay?: number; hold?: () => boolean; save?: () => number; needs?: string } = {},
 ): Transport {
   const delay = o.delay ?? 40;
   const now = Date.now();
@@ -77,6 +79,7 @@ export function fake(
         thread("t7", "p2", "Cold open, first try", 172_800_000, { archived: true }),
       ],
     },
+    ...room.missing(thread),
   ];
   let prefs: Record<string, unknown> = {};
   const items = new Map<string, Item[]>([
@@ -113,6 +116,7 @@ export function fake(
         threads: [...p.threads].sort((a, b) => b.updatedAt - a.updatedAt),
       })),
       agents: AGENTS,
+      ...(o.needs && { needs: NEEDS[o.needs] }),
     });
   const find = (id: string) => {
     for (const p of projects) for (const t of p.threads) if (t.id === id) return t;
@@ -166,6 +170,7 @@ export function fake(
 
   return {
     state: async () => snapshot(),
+    installTools: async () => {},
     newProject: async (p) => {
       // Not p1 or t1: the projects and threads above have those.
       // As the server does, a folder that's already open is gone to, and said so (#410).
@@ -237,8 +242,18 @@ export function fake(
       if (effort !== undefined) to.effort = effort ?? undefined;
       change(id, to);
     },
-    deleteThread: async (id) => {
+    size: async (id) => room.size(id),
+    removeProject: async (id) => {
+      const at = projects.findIndex((p) => p.id === id && p.removable);
+      if (at < 0) throw new Error("That project's folder is still there.");
+      projects.splice(at, 1);
+      emit({ type: "state", state: snapshot() });
+    },
+    deleteThread: async (id, safe) => {
       const t = find(id);
+      if (safe && !room.stays(id, "delete").safe) {
+        throw new Error("It may hold something that isn't in the project.");
+      }
       stopFirst(t, "deleting this thread");
       for (const p of projects) p.threads = p.threads.filter((t) => t.id !== id);
       items.delete(id);
@@ -290,7 +305,7 @@ export function fake(
     captions: (id, name) => captions.words(id, name),
     back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),
-    stays: async () => ({ files: [] }),
+    stays: async (id, what) => room.stays(id, what),
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));

@@ -340,7 +340,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     // Picking a render then shows that render's video on the timeline, not the one picked before.
     // The menu opens on a real press, not a scripted click.
     const at = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = [...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.startsWith("Other renders")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      `(() => { const r = [...${PANEL}.querySelectorAll("button")].find((b) => b.title === "Other renders").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
     await page.mouse("down", at.x, at.y);
     await page.mouse("up", at.x, at.y);

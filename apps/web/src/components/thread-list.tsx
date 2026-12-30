@@ -9,6 +9,7 @@ import {
   Images,
   Pencil,
   Plus,
+  Trash2,
   X,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
@@ -139,7 +140,7 @@ export function ThreadList({
         </div>
       </div>
       <nav aria-label="Threads" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <Missing projects={shown} hint={hint} onFind={onFolder} />
+        <Missing projects={shown} hint={hint} onFind={onFolder} onAsk={onAsk} />
         {waiting.length + chats.length > 0 && (
           <section aria-labelledby="needs-you" className="mb-2 border-b pb-2">
             <h2
@@ -361,10 +362,12 @@ function Missing({
   projects,
   hint,
   onFind,
+  onAsk,
 }: {
   projects: Project[];
   hint: Map<string, string>;
   onFind: (project: string) => void;
+  onAsk: (a: Ask) => void;
 }) {
   const w = useWorkspace();
   const missing = projects.filter((p) => p.missing);
@@ -375,8 +378,10 @@ function Missing({
         {missing.length === 1
           ? "This project's folder can't be found. If it was moved, point at where it went."
           : "These projects' folders can't be found. If they were moved, point at where they went."}
+        {missing.some((p) => !p.removable) &&
+          ` If ${missing.length === 1 ? "it's" : "one is"} on a drive, connect the drive.`}
       </p>
-      <ul className="grid max-h-40 gap-1 overflow-y-auto">
+      <ul className="grid max-h-40 gap-3 overflow-y-auto">
         {missing.map((p) => (
           <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 flex-1 font-medium">
@@ -392,6 +397,18 @@ function Missing({
             >
               <FolderOpen /> Find its folder
             </Button>
+            {p.removable && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto max-md:h-11 pointer-coarse:h-11"
+                aria-label={`Remove from the list: ${called(p, hint)}`}
+                disabled={w.link !== "up"}
+                onClick={() => onAsk({ kind: "removeProject", project: p })}
+              >
+                <Trash2 /> Remove from the list
+              </Button>
+            )}
           </li>
         ))}
       </ul>

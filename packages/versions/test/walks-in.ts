@@ -1,6 +1,6 @@
 import { spyOn } from "bun:test";
 import { cpSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { linkedFolders } from "../src/holds.ts";
 
 /**
@@ -13,7 +13,7 @@ export function walkedInto<T>(run: () => T): T {
   const { spawnSync } = Bun;
   const spy = spyOn(Bun, "spawnSync").mockImplementation(((cmd: string[], o: object) => {
     const at = cmd[cmd.indexOf("-C") + 1] ?? "";
-    const links = cmd[0] === "git" && cmd.includes("-C") ? linkedFolders(at) : [];
+    const links = basename(cmd[0] ?? "") === "git" && cmd.includes("-C") ? linkedFolders(at) : [];
     const paths = links.map((name) => join(at, name));
     const lead = paths.map((path) => readlinkSync(path));
     paths.forEach((path, i) => {

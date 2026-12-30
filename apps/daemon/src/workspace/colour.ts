@@ -14,10 +14,10 @@ import { listLuts, pendingLuts } from "../colour/library.ts";
 import { matchFiles, Unreadable } from "../colour/match.ts";
 import { userLuts } from "../guide.ts";
 import { gradeOf } from "./grade.ts";
-import { copyNew, library as footage, kindOf } from "./library.ts";
+import { copyNew, fileAt, library as footage, kindOf } from "./library.ts";
 import { FOLDER_GONE, noVideo, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs, sentence } from "./runs.ts";
-import { still } from "./stills.ts";
+import { still, stillFrom } from "./stills.ts";
 
 /**
  * The colour tab's routes (#566): what a match can be made against, a
@@ -56,8 +56,7 @@ function references(dir: string): Omit<ColourReference, "still">[] {
   const own = join(dir, FOLDER);
   if (existsSync(own)) {
     for (const name of readdirSync(own).sort()) {
-      const file = join(own, name);
-      if (name.startsWith(".") || !usable(name) || !statSync(file).isFile()) continue;
+      if (name.startsWith(".") || !usable(name) || !fileAt(join(own, name))) continue;
       out.push({ name, path: `${FOLDER}/${name}`, dropped: true });
     }
   }
@@ -136,9 +135,11 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
       }
       const w = Math.round(Number(url.searchParams.get("w") ?? 640));
       if (!(w >= 64 && w <= 1280)) throw new Refuse(400, "A still needs a width from 64 to 1280.");
-      const ref = find(t, file);
-      const at = kindOf(ref.name) === "pictures" ? 0 : AT;
-      const jpg = await still(ctx.home, join(folder(t), ref.path), at, w);
+      const at = kindOf(file) === "pictures" ? 0 : AT;
+      const jpg = await stillFrom(
+        () => join(folder(t), find(t, file).path),
+        (real) => still(ctx.home, real, at, w),
+      );
       if (!jpg) throw new Refuse(404, "There's no picture of that reference.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },

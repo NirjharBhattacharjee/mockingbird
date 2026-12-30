@@ -35,13 +35,19 @@ export const EXPIRED =
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
 export type Transport = {
   state(): Promise<State>;
+  /** Opens Apple's installer on this Mac, for what `State.needs` says is missing (#1361). */
+  installTools(): Promise<void>;
   /** `already` when the folder was open in the list before (#410). */
   newProject(p: NewProject): Promise<{ project: string; already?: true }>;
   changeProject(id: string, c: ProjectChange): Promise<void>;
   newThread(project: string, t: NewThread): Promise<{ thread: string }>;
   changeThread(id: string, c: ThreadChange): Promise<void>;
-  /** Deletes a thread with its folder and conversation. Refused while its agent works. */
-  deleteThread(id: string): Promise<void>;
+  /** Deletes a thread with its folder and conversation. Refused while its agent works, and with `safe` when it has something to lose or isn't settled. */
+  deleteThread(id: string, safe?: true): Promise<void>;
+  /** The most bytes deleting a settled thread would give back: another can share some of them (#1362). */
+  size(thread: string): Promise<number>;
+  /** Takes a `removable` project off the list, with its threads and their conversations (#1362). */
+  removeProject(id: string): Promise<void>;
   send(thread: string, s: Send): Promise<void>;
   stop(thread: string): Promise<void>;
   answer(thread: string, a: AnswerQuestion): Promise<void>;
@@ -203,11 +209,14 @@ export function http(): Transport {
         if (e.status === 0 && sent && socket?.readyState === WebSocket.OPEN) return sent;
         throw e;
       }),
+    installTools: async () => void (await post("/api/needs/install", {})),
     newProject: (p) => post("/api/projects", p),
     changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
     newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),
     changeThread: async (t, c) => void (await post(`/api/threads/${id(t)}`, c)),
-    deleteThread: async (t) => void (await post(`/api/threads/${id(t)}/delete`, {})),
+    deleteThread: async (t, safe) => void (await post(`/api/threads/${id(t)}/delete`, { safe })),
+    size: async (t) => (await call<{ bytes: number }>(`/api/threads/${id(t)}/size`)).bytes,
+    removeProject: async (p) => void (await call(`/api/projects/${id(p)}`, { method: "DELETE" })),
     send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),

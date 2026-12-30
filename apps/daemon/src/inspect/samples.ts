@@ -10,6 +10,7 @@ import { toSdrFor } from "./hdr.ts";
 import { is601, TO_709 } from "./matrix.ts";
 import { even, probe, SQUARE } from "./probe.ts";
 import { seekable } from "./stream.ts";
+import { fewThreads } from "./threads.ts";
 
 export type SampleOptions = {
   from?: number;
@@ -137,7 +138,8 @@ async function cutsBetween(
     const read = (hw: string[]) =>
       // A little past the end, since the cut may be the keyframe itself.
       ffmpeg([
-        ...[...hw, "-ss", String(a), "-t", String(b - a + END), "-i", file, "-an"],
+        ...[...hw, ...fewThreads(), "-ss", String(a), "-t", String(b - a + END)],
+        ...["-i", file, "-an"],
         ...["-vf", watched("time"), "-f", "null", "-"],
       ]);
     // The hardware reads a phone's 4K several times as fast, when it can.
@@ -192,6 +194,7 @@ export async function samples(
     .join(",");
   const log = watched(skip ? "mafd" : "time");
   const { bytes, why, code } = await ffmpeg([
+    ...fewThreads(),
     ...(skip ? ["-skip_frame", "nokey"] : []),
     ...(still ? [] : ["-ss", String(from), "-t", String(span)]),
     ...["-i", file, "-an"],

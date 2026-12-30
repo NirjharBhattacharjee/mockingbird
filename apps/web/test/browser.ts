@@ -80,7 +80,7 @@ export type Page = {
   /** Types into whatever has the keyboard's focus, without moving it. */
   text(text: string): Promise<void>;
   /** Presses and lets go of a key, wherever the keyboard's focus is. */
-  key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight"): Promise<void>;
+  key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight" | " "): Promise<void>;
   /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
   mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
   /** Files (by path) or text dragged in from outside the page, over a point, and let go there. */
@@ -346,13 +346,11 @@ export async function launch(): Promise<{
           Escape: 27,
           ArrowLeft: 37,
           ArrowRight: 39,
+          " ": 32,
         }[name];
+        const code = name === " " ? "Space" : name;
         for (const type of ["rawKeyDown", "keyUp"]) {
-          await send(
-            "Input.dispatchKeyEvent",
-            { type, key: name, code: name, windowsVirtualKeyCode },
-            s,
-          );
+          await send("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode }, s);
         }
       },
       mouse: async (kind, x, y) => {

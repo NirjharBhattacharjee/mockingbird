@@ -149,8 +149,22 @@ answering (#1077).
   files and says when they've changed.
 - No picture is shown when the captions on it could be wrong.
 - The server runs on one thread, so git work and large copies mustn't block it.
+- git is found by `packages/versions/src/program.ts` and nowhere else: the first
+  one on the PATH that runs and is 2.29 or later, never Apple's stand-in, which
+  opens an install window each time it's run. The server looks once before it
+  listens, then every five seconds while there's none, so installing it needs no
+  restart. One that goes meanwhile is looked for again at once, as another may be
+  there. With none, the page says what's missing, what needs versions is refused
+  in the same words, and a video in no project is edited as ever (#1361).
 - Full renders are the user's and are never removed. Only files `render`
   named as drafts are.
+- "Delete all" in the settled threads takes only those with nothing to lose. The
+  engine says which (`safe`, `apps/daemon/src/workspace/stays.ts`): no edit the
+  project hasn't got, no other file that's only there (a preview or a look board
+  can be made again), and all of it could be checked. It asks again just before
+  each goes (#1362).
+- A project is taken off the list, with its threads, only when its folder was
+  deleted or moved. A folder that may be on a drive that's out stays (#1362).
 - An upload can be the only copy of a video's footage, so the clean-up keeps
   one it can't check. It doesn't read a copy of a project, or a file outside
   every project and thread.

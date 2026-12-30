@@ -98,16 +98,17 @@ export function setCodex(toml: string, entry: Table): string | undefined {
     const next = toml.slice(from).search(/^[ \t]*\[/m);
     const to = next < 0 ? toml.length : from + next;
     let body = toml.slice(from, to);
+    const eol = toml.includes("\r\n") ? "\r\n" : "\n";
     for (const [key, value] of Object.entries(entry).reverse()) {
       if (Bun.deepEquals(old[key], value)) continue;
       const text = JSON.stringify(value);
       const line = new RegExp(`^([ \\t]*(["']?)${key}\\2[ \\t]*=[ \\t]*)${VALUE}`, "m");
       body = line.test(body)
         ? body.replace(line, (_, start) => start + text)
-        : `${key} = ${text}\n${body}`;
+        : `${key} = ${text}${eol}${body}`;
     }
     const top = toml.slice(0, from);
-    after = `${top}${top.endsWith("\n") ? "" : "\n"}${body}${toml.slice(to)}`;
+    after = `${top}${top.endsWith("\n") ? "" : eol}${body}${toml.slice(to)}`;
   }
   try {
     const want = Bun.TOML.parse(toml) as Table;

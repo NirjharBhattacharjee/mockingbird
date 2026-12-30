@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { heard, withGit } from "./program.ts";
 
 /**
  * git work written once and run two ways (#629). A chain of git runs is a generator that
@@ -30,8 +31,8 @@ export type Steps<T> = Generator<Cmd, T, Run>;
  * git never tidies by itself: after some thousand saves one of them set it off, 18 s and 755 MB of
  * memory for 500 MB of pictures, and it forgets a thread whose folder is away. `tidy` does that.
  */
-export const argv = ({ dir, args }: Pick<Cmd, "dir" | "args">) => [
-  "git",
+export const argv = (git: string, { dir, args }: Pick<Cmd, "dir" | "args">) => [
+  git,
   "-C",
   dir,
   "-c",
@@ -83,9 +84,6 @@ export function gitEnv(more: Record<string, string> = {}): Record<string, string
   });
   return { ...Object.fromEntries(theirs), ...ours };
 }
-
-/** Whether there's a git to run, on the PATH as it is now: Bun looks on the one it was started with. */
-export const hasGit = () => Bun.which("git", { PATH: process.env.PATH ?? "" }) !== null;
 
 /** What git says went wrong in `err`. Not a warning: it gives one on every run for a settings folder it can't read. */
 export const complaints = (err: string): string[] =>
@@ -163,11 +161,16 @@ function once(cmd: Cmd): Run {
     throw new TooSlow();
   };
   if (limit?.late) return late();
-  const r = Bun.spawnSync(argv(cmd), {
-    stdin,
-    // No lock is taken just to save git time later, so ending the run leaves none.
-    env: gitEnv(limit && { GIT_OPTIONAL_LOCKS: "0" }),
-    ...(limit && { timeout: limit.ms, killSignal: "SIGKILL" }),
+  const ms = limit?.ms;
+  let git = "";
+  const r = withGit((at) => {
+    git = at;
+    return Bun.spawnSync(argv(at, cmd), {
+      stdin,
+      // No lock is taken just to save git time later, so ending the run leaves none.
+      env: gitEnv(ms === undefined ? {} : { GIT_OPTIONAL_LOCKS: "0" }),
+      ...(ms !== undefined && { timeout: ms, killSignal: "SIGKILL" }),
+    });
   });
   const ended = !!limit && !!r.exitedDueToTimeout;
   const took = performance.now() - from;
@@ -175,7 +178,10 @@ function once(cmd: Cmd): Run {
     const how = ended ? "was given up on after" : "took";
     console.error(`mockingbird: git ${loggable(cmd.args)} ${how} ${(took / 1000).toFixed(1)} s`);
   }
-  return ended ? late() : result(r.exitCode, r.stdout, r.stderr.toString());
+  if (ended) return late();
+  const run = result(r.exitCode, r.stdout, r.stderr.toString());
+  if (!run.ok) heard(git, run.err);
+  return run;
 }
 
 /** What git has said of its own history since `askOnce` began: every run then is on one thread. */
@@ -256,13 +262,18 @@ function tried(cmd: Cmd): Run {
 async function execAsync(cmd: Cmd): Promise<Run> {
   for (let tries = 0; ; tries++) {
     const stdin = cmd.stdin === undefined ? "ignore" : new Blob([cmd.stdin]);
-    const p = Bun.spawn(argv(cmd), { env: gitEnv(), stdin, stdout: "pipe", stderr: "pipe" });
+    let git = "";
+    const p = withGit((at) => {
+      git = at;
+      return Bun.spawn(argv(at, cmd), { env: gitEnv(), stdin, stdout: "pipe", stderr: "pipe" });
+    });
     const [out, err, code] = await Promise.all([
       new Response(p.stdout).arrayBuffer(),
       new Response(p.stderr).text(),
       p.exited,
     ]);
     const run = result(code, Buffer.from(out), err);
+    if (!run.ok) heard(git, run.err);
     if (!retry(run, tries)) return run;
     await Bun.sleep(100);
   }

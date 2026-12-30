@@ -12,12 +12,15 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/state                     → State
  *   GET  /api/prefs                     → Prefs, {} until one is saved
  *   PATCH /api/prefs                    Prefs: names to set, null to take off; 16 KB → Prefs
+ *   POST /api/needs/install             {}              → {}, once Apple's installer is open
  *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
+ *   DELETE /api/projects/:id            takes a `removable` project off the list, with its threads → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
  *   POST /api/threads/:id               ThreadChange    → {}
  *   POST /api/threads/:id/send          Send            → {}
- *   POST /api/threads/:id/stop or /delete   {}          → {}
+ *   POST /api/threads/:id/stop          {}              → {}
+ *   POST /api/threads/:id/delete        DeleteThread    → {}
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
  *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo; /captions: captions.ts
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
@@ -29,6 +32,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          Keep            → {}
  *   GET  /api/threads/:id/stays?for=keep or delete   files the project wouldn't get → Stays
+ *   GET  /api/threads/:id/size          the most deleting it would give back → { bytes }
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}
  *   POST /api/threads/:id/stop-render   {}              → {}: stops the full video being made
@@ -95,11 +99,22 @@ export type Project = {
   archived: boolean;
   /** Its folder can't be found (#415): moved, renamed or deleted. Opening it where it is brings it back. */
   missing?: true;
+  /** Beside `missing`: its folder was deleted or moved, and isn't on a drive that's out, so it can be taken off the list (#1362). */
+  removable?: true;
   /** Newest first. */
   threads: Thread[];
 };
 
-export type State = { projects: Project[]; agents: AgentInfo[] };
+/** What projects and versions need that this computer hasn't got (#1361). Gone as soon as it has. */
+export type Needs = {
+  reason: "none" | "tools" | "licence" | "old" | "broken";
+  /** What to tell the user, a command in it in backticks. */
+  said: string;
+  /** The page is on the Mac that needs it, so it can open Apple's installer. */
+  install?: true;
+};
+
+export type State = { projects: Project[]; agents: AgentInfo[]; needs?: Needs };
 
 /** One thing in a thread's conversation. `id` is unique in the thread; `at` is ms since the epoch. */
 export type Item =
@@ -156,6 +171,8 @@ export type ThreadChange = {
   effort?: Effort | null;
   archived?: boolean;
 };
+/** `safe`: only if it's still settled and `Stays.safe` still holds, asked again just before it goes (#1362). */
+export type DeleteThread = { safe?: true };
 export type Send = { text: string; files?: string[] };
 export type AnswerQuestion = { question: string; answer: Answer };
 

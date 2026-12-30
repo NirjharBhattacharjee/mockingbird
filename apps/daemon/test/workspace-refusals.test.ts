@@ -304,10 +304,6 @@ test("only what was written for the user is said as it is, and the rest is logge
     expect(sentence(new Refuse(400, "git basics.mp4 is used."))).toBe("git basics.mp4 is used.");
     expect(logged).not.toHaveBeenCalled();
     expect(sentence(new Told("This edit couldn't be kept."))).toBe("This edit couldn't be kept.");
-    const git = Object.assign(new Error('Executable not found in $PATH: "git"'), {
-      code: "ENOENT",
-    });
-    expect(sentence(git)).toContain("mockingbird doctor");
     for (const error of [
       Object.assign(new Error("ENOSPC: no space left, write '/Users/me/a'"), { code: "ENOSPC" }),
       Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" }),

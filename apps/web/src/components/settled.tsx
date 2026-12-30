@@ -1,8 +1,13 @@
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
+import { size } from "@/lib/library";
 import { hints, settledOf } from "@/lib/threads";
+import { useSizes } from "@/lib/use-sizes";
 import { type Ask, ProjectName } from "./thread-row";
 import { Button } from "./ui/button";
+
+/** The button that opens and shuts them, for what's outside: it's there however many are left. */
+export const SETTLED = '#sidebar [aria-label^="Settled threads:"]';
 
 /**
  * Every project's settled threads, in one place at the list's foot (#537):
@@ -25,6 +30,8 @@ export function Settled({
   const settled = settledOf(w.state.projects);
   const hint = hints(w.state.projects);
   const count = settled.length;
+  const threads = settled.map((s) => s.thread);
+  const sizes = useSizes(open ? threads : []);
   const bringBack = async (thread: string, project: string) => {
     const back = await w.run(async () => {
       await w.t.changeThread(thread, { archived: false });
@@ -49,17 +56,35 @@ export function Settled({
         </span>
       </button>
       {open && (
-        <section
-          aria-label="Settled threads"
-          className="mt-1 max-h-[40vh] overflow-y-auto rounded-md bg-muted/50 py-1"
-        >
-          <ul className="grid">
+        <section aria-label="Settled threads" className="mt-1 grid rounded-md bg-muted/50 py-1">
+          {count > 1 && (
+            <div className="flex items-center gap-2 pr-1 pl-3 text-(length:--text-label) text-muted-foreground">
+              <span className="flex-1 tabular-nums">
+                {sizes.total > 0 && `Up to ${size(sizes.total)} in all`}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-md:h-11 pointer-coarse:h-11"
+                aria-label="Delete all settled threads"
+                disabled={w.link !== "up"}
+                onClick={() => onAsk({ kind: "deleteSettled", threads })}
+              >
+                Delete all
+              </Button>
+            </div>
+          )}
+          <ul className="grid max-h-[40vh] overflow-y-auto">
             {settled.map(({ thread: t, project }) => (
-              <li key={t.id} className="flex min-w-0 items-center gap-1 py-0.5 pl-3 text-sm">
+              <li key={t.id} className="flex min-w-0 items-center gap-1 py-1 pl-3 text-sm">
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate">{t.title || "New thread"}</span>{" "}
                   <span className="flex min-w-0 text-(length:--text-label) text-muted-foreground">
                     <ProjectName name={project.name} hint={hint.get(project.id)} />
+                  </span>{" "}
+                  {/* Its line is there before the size is, so nothing moves when it comes in. */}
+                  <span className="min-h-[1lh] text-(length:--text-label) text-muted-foreground tabular-nums">
+                    {sizes.of(t.id) > 0 && `up to ${size(sizes.of(t.id))}`}
                   </span>
                 </span>
                 <Button variant="ghost" size="sm" onClick={() => bringBack(t.id, project.id)}>

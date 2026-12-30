@@ -55,9 +55,6 @@ export function sentence(error: unknown): string {
   if (/inside another repository/.test(message)) {
     return "That folder is already kept by another versioning tool, so it can't be a project. Pick a folder outside it.";
   }
-  if (/^Executable not found.*"git"|^git isn't installed/.test(message)) {
-    return "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.";
-  }
   return "Something went wrong on this computer, so that wasn't done. Check that the disk isn't full and that mockingbird is allowed to write there, then try again.";
 }
 

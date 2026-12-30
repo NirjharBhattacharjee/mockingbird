@@ -70,9 +70,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
         const r = e.getBoundingClientRect();
         const inSight = r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
         const id = stops.get(e);
-        // Tab goes through a video's own controls, which Chrome draws and marks, with the video
-        // the active element all along. Focused again it would start from the first of them.
-        if (e.tagName === "VIDEO") return { id, name: "VIDEO", ok: inSight };
         const focused = drawn(e);
         e.blur();
         const marked = drawn(e) !== focused;
@@ -84,7 +81,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("accessibility", () => {
         };
       })()`);
       if (!stop) continue; // the page's own edge, before it goes round
-      if (stop.id === last) continue; // still in the video
+      if (stop.id === last) continue;
       last = stop.id;
       round = seen.size > 1 && stop.id === 0;
       if (round) break;

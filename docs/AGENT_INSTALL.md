@@ -218,21 +218,24 @@ It exits 0 when everything mockingbird needs is there. A line starting `✗`
 is something missing, with a `fix:` line under it. Run that, or run step 2
 again. A line starting `!` is optional but worth fixing: `chrome` means the
 installer couldn't download the Chrome that captions, motion and music draw
-in, `git` means the workspace can't make projects or keep versions (on a
-Mac its `fix:` opens Apple's install window, so tell the person first), and
+in, `git` means the workspace can't make projects or keep versions, for want
+of a git that runs and is 2.29 or later (on a Mac its `fix:` often opens Apple's install window, so tell the person first), and
 `old plugin` means Claude Code still has the out-of-date
 mockingbird-studio plugin. Run the `fix:` line, asking the person first for
 anything in Claude Code. On `Linux aarch64` there's no Chrome to download,
 so leave that `!` alone. The last lines list the coding agents on this
-computer and whether each has mockingbird. One whose entry runs a
-mockingbird that has moved or gone counts as not having it.
+computer, whether each has mockingbird, and whether it would stop a long
+video. One whose entry runs a mockingbird that has moved or gone counts as
+not having it.
 `--json` gives the same as JSON.
 
 ## 4. Connect it to yourself
 
 Run `doctor --json` as in step 3. If your own entry under `agents` says
 `"registered": false`, ask the person whether to add mockingbird to the
-agents it found, then:
+agents it found. If any entry says `"stopsLongCalls": true`, ask whether
+mockingbird may run for up to a day at a time in that agent, which changes
+its settings. Then:
 
 macOS and Linux:
 
@@ -250,7 +253,9 @@ It adds the MCP server to each agent's config (Claude Code with `claude mcp
 add`; Cursor, Gemini CLI, VS Code and Codex in their config files, which it
 edits rather than replaces). An entry whose program has gone is repaired
 where it is, and the rest of the file stays as it was. One with arguments of
-the person's own is left alone, and one reached by URL counts as working. If
+the person's own is left alone, and one reached by URL counts as working.
+Codex stops a tool within minutes, so its entry also gets
+`tool_timeout_sec`, a day, unless it has one of its own. If
 `setup` says it left a file alone, it names the file and what the entry
 should run: show that to the person. Entries from the Claude Code plugin are
 never changed. VS Code's settings are looked for in `~/Library/Application Support`,

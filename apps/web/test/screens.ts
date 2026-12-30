@@ -69,6 +69,37 @@ const files = async (page: Page) => {
   await page.until(`${DIALOG}?.innerText.includes("Footage")`);
 };
 
+const install = async (page: Page) => {
+  await page.click("Install them");
+  await page.until(
+    `document.querySelector("[data-needs]").innerText.startsWith("Apple's installer is open")`,
+  );
+};
+/** The settled threads, each with its size, and their total. */
+const settled = async (page: Page) => {
+  await press("Settled threads")(page);
+  await page.until(
+    `document.querySelector('section[aria-label="Settled threads"]')?.innerText.includes("in all")`,
+  );
+};
+/** A dialog, once it has checked what would be lost. */
+const checked = (page: Page) =>
+  page.until(`${DIALOG} && !${DIALOG}.innerText.includes("Checking what they hold")`);
+const deleteAll = async (page: Page) => {
+  await settled(page);
+  await press("Delete all settled threads")(page);
+  await checked(page);
+};
+const removeProject = async (page: Page) => {
+  await press("Remove from the list: Harbour walk")(page);
+  await checked(page);
+};
+/** On a phone the list is behind a button. */
+const inList = (go: (page: Page) => Promise<void>) => async (page: Page) => {
+  await press("Show projects")(page);
+  await go(page);
+};
+
 export type Screen = {
   name: string;
   /** What comes after `?fake` in its address. */
@@ -79,6 +110,9 @@ export type Screen = {
 };
 const DESK: Screen[] = [
   { name: "welcome", at: "" },
+  { name: "tools missing", at: "&needs=tools#t2" },
+  { name: "installer open", at: "&needs=tools#t2", go: install },
+  { name: "git missing", at: "&needs=none#t2" },
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
@@ -110,7 +144,10 @@ const DESK: Screen[] = [
       await pickIn(page, MENU, "Delete Ask me");
     }),
   },
-  { name: "settled", at: "#t2", go: press("Settled threads") },
+  { name: "settled", at: "#t2", go: settled },
+  { name: "delete all settled", at: "#t2", go: deleteAll },
+  { name: "folders missing", at: "&missing#t2" },
+  { name: "remove a project", at: "&missing#t2", go: removeProject },
   { name: "settings", at: "#t2", go: dialog(press("Settings")) },
   { name: "new project", at: "#t2", go: dialog((page) => page.click("New project")) },
   {
@@ -143,8 +180,14 @@ const DESK: Screen[] = [
 ];
 const PHONE: Screen[] = [
   { name: "welcome", at: "" },
+  { name: "tools missing", at: "&needs=tools#t2" },
+  { name: "git missing", at: "&needs=none#t2" },
   { name: "conversation", at: "#t1" },
   { name: "list", at: "#t2", go: press("Show projects") },
+  { name: "settled", at: "#t2", go: inList(settled) },
+  { name: "delete all settled", at: "#t2", go: inList(deleteAll) },
+  { name: "folders missing", at: "&missing#t2", go: press("Show projects") },
+  { name: "remove a project", at: "&missing#t2", go: inList(removeProject) },
   { name: "video", at: "#t2", go: side("Video", '[data-row="Clips"] button') },
   { name: "changes", at: "#t2", go: side("Changes", "li") },
   { name: "history", at: "#t2", go: history },

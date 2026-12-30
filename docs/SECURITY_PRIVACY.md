@@ -134,7 +134,8 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   fetches; just the fonts where there's no pinned Chrome), after showing
   their size and hosts, and `brew install` for a missing ffmpeg,
   whisper-cpp or tesseract after naming them; each only on a yes (or `--yes`). Homebrew
-  fetches and checks its own downloads. No update checks.
+  fetches and checks its own downloads. On a Mac without Apple's command line
+  tools it offers to open Apple's installer, never with `--yes`. No update checks.
 - **`mockingbird mcp` opens no port.** The agent starts it and talks over
   stdin and stdout.
 - **The workspace's server is the one long-running listener.** It binds `127.0.0.1`,
@@ -315,6 +316,11 @@ flowchart LR
   change never takes the look's approval. Asking for the full video is
   itself the user's yes to its titles and graphics (#964); a draft needs
   none. Both need the token and are refused while the agent is working.
+- **The page can open Apple's installer only in the desktop app's own window**
+  (`POST /api/needs/install`, #1361), when a Mac has no command line tools:
+  it runs `xcode-select --install`, and the user says yes in Apple's window.
+  A server started in a terminal refuses it, since its link can be opened
+  through a tunnel that looks like this computer.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
   the token, so anyone who has the link has the workspace, agents included.

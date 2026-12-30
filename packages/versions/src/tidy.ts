@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { aside } from "./copy.ts";
 import { projectOfSteps } from "./git.ts";
+import { missingGit } from "./program.ts";
 import { repoKey, runInRepo, type Steps } from "./steps.ts";
 
 /**
@@ -112,6 +113,7 @@ const ALIKE = ["* -delta", ...["json", "html", "css", "js"].map((x) => `*.${x} d
 export const tidy = (dir: string): Promise<void> => runInRepo(dir, tidySteps(dir));
 
 function* tidySteps(dir: string): Steps<void> {
+  if (missingGit()) return; // the page says so already, and a line in the log at each start wouldn't help (#1361)
   const top = yield* projectOfSteps(dir);
   if (!top || repoKey(top) !== repoKey(dir)) return;
   const objects = join(git(top), "objects");

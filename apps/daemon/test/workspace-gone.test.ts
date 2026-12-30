@@ -1,4 +1,5 @@
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   mkdirSync,
   readdirSync,
@@ -94,6 +95,59 @@ test("a clip's file that's gone is named on the timeline, in Render and by its s
   const damaged = await s.fails("ffprobe couldn't read /x/a.mp4: moov atom not found");
   expect(damaged.words).toStartWith("The preview couldn't be made. Ask the agent");
   expect(damaged.gone).toBeUndefined();
+});
+
+test("a still whose file goes while it's made is refused as one gone from the start (#1375)", async () => {
+  const s = await start([CLIP]);
+  const clip = join(s.footage, "a.mp4");
+  const mood = join(s.project, "references", "mood.jpg");
+  mkdirSync(dirname(mood));
+  writeFileSync(mood, "a picture");
+  const [project] = ((await (await s.get("/api/state")).json()) as State).projects;
+  const answer = async (path: string) => {
+    const res = await s.get(path);
+    return [res.status, await res.json()];
+  };
+  const { statSync } = fs;
+  const { which } = Bun;
+  const colour = `/api/threads/${s.thread}/colour?file=`;
+  // Where the engine is when it goes: the still's own look at it, or about to read it.
+  const still = ["place", "known"];
+  for (const [path, file, status, moments] of [
+    [(await s.video()).timelines[0]?.clips[0]?.still ?? "", clip, 410, still],
+    [`/api/projects/${project?.id}/library/thumb?path=footage%2Fa.mp4`, clip, 404, still],
+    [`${colour}references%2Fmood.jpg`, mood, 400, ["references", ...still]],
+    [`${colour}footage%2Fa.mp4`, clip, 400, ["library", ...still]],
+  ] as const) {
+    const away = `${file}.away`;
+    renameSync(file, away);
+    const gone = await answer(path);
+    expect(gone[0]).toBe(status);
+    for (const moment of moments) {
+      renameSync(away, file);
+      const go = () => {
+        const here = new Error().stack?.includes(`at ${moment} (`);
+        if (here && fs.existsSync(file)) renameSync(file, away);
+      };
+      const spies = [
+        spyOn(fs, "statSync").mockImplementation(((...given: [string]) => {
+          go();
+          return statSync(...given);
+        }) as never),
+        spyOn(Bun, "which").mockImplementation((...given) => {
+          go();
+          return which(...given);
+        }),
+      ];
+      try {
+        expect([path, moment, await answer(path)]).toEqual([path, moment, gone]);
+      } finally {
+        for (const spy of spies) spy.mockRestore();
+      }
+      expect(fs.existsSync(away)).toBe(true);
+    }
+    renameSync(away, file);
+  }
 });
 
 test("a picture and a sound that are gone are named too, and several files stay one short line", async () => {

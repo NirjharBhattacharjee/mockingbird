@@ -184,7 +184,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
         return !!r && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       })()`);
       const covered = async (role: string) => {
-        await page.until(`document.querySelector('main > [role="${role}"]')`);
+        await page.until(`document.querySelector('main > div > [role="${role}"]')`);
         const hidden: string[] = [];
         const check = async (...names: string[]) => {
           for (const name of names) if (!(await reachable(name))) hidden.push(name);

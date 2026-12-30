@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, type MatchResult } from "@mockingbird/grade";
 import type { ColourInfo } from "@mockingbird/wire";
@@ -112,6 +120,19 @@ test("a dropped picture or video lands in the project's references and is listed
     ["footage/a.mp4", false],
   ]);
   expect(listed.references[0]?.still).toContain(`/api/threads/${s.thread}/colour?file=`);
+});
+
+test("a link whose file is gone or can't be read is left out, and the rest is listed (#1375)", async () => {
+  const s = await setup({ first: FIRST });
+  expect((await put(s, "mood.jpg", "pixels")).status).toBe(200);
+  const footage = realpathSync.native(join(s.dir, "footage"));
+  for (const folder of [footage, join(dirname(footage), "references")]) {
+    symlinkSync(join(luts, "moved away.mp4"), join(folder, "gone.mp4"));
+    // To itself: there, and no program can read it.
+    symlinkSync(join(folder, "round.mp4"), join(folder, "round.mp4"));
+  }
+  const listed = (await info(s)).references.map((r) => r.path);
+  expect(listed).toEqual(["references/mood.jpg", "footage/a.mp4"]);
 });
 
 test("a file that isn't a picture or a video, or is empty, is refused and nothing is kept", async () => {

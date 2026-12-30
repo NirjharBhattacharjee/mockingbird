@@ -259,20 +259,23 @@ describe("nothing goes", () => {
     expect([GONE, STAGED, AWAY].map((t) => holds(dir, t))).toEqual([true, true, true]);
   });
 
-  test("when a power cut emptied a branch, garbled what's about to be saved, or lost a saved file", async () => {
-    const id = idOf(json({}));
-    const saved = `objects/${id.slice(0, 2)}/${id.slice(2)}`; // git itself would clear past this one
-    for (const file of ["refs/heads/one", "worktrees/one/index", "refs/heads/main", saved]) {
-      const { dir } = await made();
-      age(dir);
-      const path = join(dir, ".git", file);
-      if (file === saved) rmSync(path);
-      else writeFileSync(path, file.endsWith("index") ? "not an index at all" : "");
-      await tidy(dir);
-      expect([file, holds(dir, GONE), holds(dir, STAGED)]).toEqual([file, true, true]);
-      expect(log).toHaveBeenCalled();
-      expect(readFileSync(join(dir, ".git", "mockingbird-tidy"), "utf8")).not.toContain("Infinity");
-    }
+  const id = idOf(json({}));
+  test.each([
+    ["emptied a thread's branch", "refs/heads/one", ""],
+    ["emptied the project's own", "refs/heads/main", ""],
+    ["garbled what's about to be saved", "worktrees/one/index", "not an index at all"],
+    // git itself would clear past this one
+    ["lost a saved file", `objects/${id.slice(0, 2)}/${id.slice(2)}`, undefined],
+  ])("when a power cut %s", async (_, file, left) => {
+    const { dir } = await made();
+    age(dir);
+    const path = join(dir, ".git", file);
+    if (left === undefined) rmSync(path);
+    else writeFileSync(path, left);
+    await tidy(dir);
+    expect([GONE, STAGED].map((t) => holds(dir, t))).toEqual([true, true]);
+    expect(log).toHaveBeenCalled();
+    expect(readFileSync(join(dir, ".git", "mockingbird-tidy"), "utf8")).not.toContain("Infinity");
   });
 
   test("on a disk whose clock is hours behind, which makes what was saved just now look old", async () => {
