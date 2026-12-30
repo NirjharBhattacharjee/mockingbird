@@ -26,7 +26,9 @@ the colour of: if it looks right you're done, and if not, measure it (step 3).
 
 `color_read {project}` shows every shot in cut order on a strip, large
 stills, and a line of facts for each shot. If one reads as log with no
-`input`, do section 5 first and read again.
+`input`, do section 5 first and read again. A Rec.709 clip that's only too
+dark can read as log too: its "if it isn't log" stops are its exposure if the
+camera didn't shoot log.
 
 A place is one room, one light and one camera setting. Its clips share a
 grade whatever file they're from, so a cut inside it doesn't jump. A second

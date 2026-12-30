@@ -308,7 +308,8 @@ pictures, in a temporary folder or the thread's own.
 shot in the order of the cut, numbered, 24 to a sheet at most, and a still of
 each different picture, 1280 pixels on its long side with nothing drawn on it. A
 line for each shot has its grade now, the light as the engine reads it, how many
-stops darker or lighter than most clips it came
+stops darker or lighter than most clips it came (for one that reads as log with
+no `input`, marked "if it isn't log")
 ([COLOUR_FILM.md](./COLOUR_FILM.md#2-how-a-project-is-graded) has the clips), its tones,
 faces, how much is burnt out or black, and its first words if they've been
 transcribed. A line for each file has the camera and when it was filmed, if the

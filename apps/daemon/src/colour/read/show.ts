@@ -180,15 +180,16 @@ function cameraWords({ base }: Seen): string[] {
 }
 type Rest = { warm: number; green: number };
 
-/** The engine's reading of a shot's light, its colour and then how much of it, which log can't say until it's through its `input`. */
+/** The engine's reading of a shot's light, its colour and then how much of it, which log can't say for sure until it's through its `input`. */
 export function lightWords(shot: Seen): string {
   const light = lightOfCamera(shot);
   const colour =
     light.sure < 0.2
       ? "light: nothing bright and plain to read it off"
       : `light ${JSON.stringify(castOf(light))} sure ${near(light.sure)}`;
-  if (shot.kind.kind === "log" && unsaidLog(shot)) return colour;
-  return `${colour}, ${stopsWords(stopsOfCamera(shot))}`;
+  // A clip that's only too dark can read as log: its number is said, for Rec.709 alone.
+  const unsure = shot.kind.kind === "log" && unsaidLog(shot) ? "if it isn't log, " : "";
+  return `${colour}, ${unsure}${stopsWords(stopsOfCamera(shot))}`;
 }
 
 function cutWords({ cuts }: Seen): string | undefined {

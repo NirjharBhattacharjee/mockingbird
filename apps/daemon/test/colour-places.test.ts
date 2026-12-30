@@ -10,6 +10,7 @@ import type { V3 } from "@mockingbird/grade/inputs";
 import { random } from "@mockingbird/grade/stats";
 import { gradeAll, type Scene } from "../src/colour/grade.ts";
 import { orderOf, placesOf } from "../src/colour/places.ts";
+import { lightWords } from "../src/colour/read/show.ts";
 import { apartWords, sceneWords, skinWords } from "../src/colour/report.ts";
 import type { Seen } from "../src/colour/see.ts";
 import { colourTools } from "../src/colour/tools.ts";
@@ -198,14 +199,28 @@ test("a picture darker or lighter than most says by how much and what can be why
   expect(await doubtsOf(0)).toBe("");
 });
 
-test("a flat picture may only be dim, and log has no stops to read", async () => {
+test("a flat picture may only be dim, and one that reads as log has its stops said for Rec.709 (#1385)", async () => {
   const signs = ["highlights stop at 0.450", "range only 0.350"];
   const flat = await doubtsOf(-2, {}, { kind: { kind: "ambiguous", signs } });
   expect(flat).toContain("c1: flat and dull (highlights stop at 0.450, range only 0.350): haze");
   expect(flat).toContain("darker than most clips");
   const log = await doubtsOf(-2, {}, { kind: { kind: "log", confidence: 0.8, signs } });
   expect(log).toContain("c1: footage: log (confidence 80%");
-  expect(log).not.toContain("most clips");
+  expect(log).toMatch(/If c1 is Rec\.709 and not log: It came 2\.\d stops darker than most clips/);
+  const light = await doubtsOf(1.2, {}, { kind: { kind: "log", confidence: 0.8, signs } });
+  expect(light).not.toContain("most clips");
+  // Less far off than other footage has to be.
+  const near = await doubtsOf(-0.6, {}, { kind: { kind: "log", confidence: 0.8, signs } });
+  expect(near).toMatch(
+    /If c1 is Rec\.709 and not log: It came 0\.\d stops darker.*`exposure` 0\.\d/,
+  );
+  expect(await doubtsOf(-0.6)).not.toContain("darker than most");
+  // `color_read`'s line.
+  const dim = clip("c1", "a", { up: -2 });
+  const read = lightWords({ ...dim, kind: { kind: "log" } as Seen["kind"] });
+  expect(read).toMatch(/, if it isn't log, 2\.\d stops darker than most$/);
+  expect(lightWords(dim)).toMatch(/, 2\.\d stops darker than most$/);
+  expect(lightWords(dim)).not.toContain("isn't log");
 });
 
 test("each thing that can't be said is refused, and says why", async () => {
