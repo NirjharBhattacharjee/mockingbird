@@ -66,7 +66,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
 
   test("the button is there while grading, and nothing in the bar moves for it", async () => {
     const page = await open();
-    await page.until(`${VIDEO}.readyState >= 2`);
+    await page.until(`${VIDEO}.readyState >= 2 && ${BUTTON}`);
     const bar = `[...document.querySelectorAll("[data-controls] > div:last-child > *")].filter((e) => e.ariaLabel !== "Before and after").map((e) => Math.round(e.getBoundingClientRect().x))`;
     const grading = await page.eval<number[]>(bar);
     await dockShows(page, "Timeline");
@@ -99,7 +99,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     await shot(page, "player-wipe");
 
     await page.eval(
-      `window.played = 0; ${VIDEO}.addEventListener("play", () => window.played++); 0`,
+      `window.played = 0; ${VIDEO}.loop = true; ${VIDEO}.addEventListener("play", () => window.played++); 0`,
     );
     const y = all.y + all.h / 3;
     await page.mouse("move", all.x + all.w / 2, y);
@@ -108,6 +108,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     await page.mouse("move", all.x + all.w * 0.25, y);
     await page.mouse("up", all.x + all.w * 0.25, y);
     expect((await sides(page)).says).toBe("25% before");
+    // The drag selects no words on its way, and leaves the keyboard on the line.
+    expect(await page.eval<string>("getSelection().toString()")).toBe("");
+    expect(await page.eval<boolean>(`document.activeElement === ${LINE}`)).toBe(true);
     // Past the edge, it stops there.
     await page.mouse("move", all.x + all.w / 4, y);
     await page.mouse("down", all.x + all.w / 4, y);
@@ -173,17 +176,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     await page.until(LINE);
     expect(await sides(page)).toEqual(half(2));
 
-    // Space on it still plays the video, as everywhere on the player.
-    await key(page, LINE, " ");
-    await page.until(`!${VIDEO}.paused`);
+    // The line goes while it plays and while it's all as shot. The keyboard goes to the video, whose
+    // keys work on, and is back on the line when the line is.
+    const on = "document.activeElement";
+    await page.eval(`${VIDEO}.loop = true; ${VIDEO}.volume = 0.5; ${LINE}.focus()`);
+    await key(page, on, " ");
+    await page.until(`!${VIDEO}.paused && !${WIPE}`);
+    await key(page, on, "ArrowUp");
+    expect(await page.eval<number>(`${VIDEO}.volume`)).toBeCloseTo(0.55, 5);
+    await key(page, on, " ");
+    await page.until(`${VIDEO}.paused && ${LINE}`);
+    await key(page, on, "ArrowRight");
+    expect(await sides(page)).toEqual(half(4));
+    await hold("keydown");
+    await page.until(`!${WIPE}`);
+    await hold("keyup");
+    await page.until(LINE);
+    await key(page, on, "ArrowRight");
+    expect(await sides(page)).toEqual(half(6));
+    // Taken elsewhere meanwhile, it stays there.
+    await hold("keydown");
+    await page.until(`!${WIPE}`);
+    await page.eval(`${BUTTON}.focus()`);
+    await hold("keyup");
+    await page.until(LINE);
+    expect(await page.eval<boolean>(`${on} === ${BUTTON}`)).toBe(true);
     await page.close();
   }, 30_000);
 
-  test("both sides are of one moment while the next one loads", async () => {
+  test("a new grade puts both sides up together, once they have loaded", async () => {
     const page = await open();
     await click(page, BUTTON);
     await page.until(LINE);
-    // Each grade after this one puts up its still with the frame as shot, never one without the other.
     await page.eval(`(() => {
       window.halves = [];
       new MutationObserver(() => {
@@ -210,7 +234,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
       rect(page, BUTTON),
       rect(page, `document.querySelector("#review-panel [data-make]")`),
     ]);
-    expect(Math.abs(a.y + a.h / 2 - (b.y + b.h / 2))).toBeLessThan(3);
+    expect(Math.abs(a.y + a.h / 2 - (b.y + b.h / 2))).toBeLessThan(1);
+    // The time in the label goes by the picture's width, not the player's: an upright one is narrow in it.
+    const time = `getComputedStyle(${WIPE}.querySelector("[data-graded-at]")).display`;
+    expect(await page.eval<string>(time)).toBe("inline");
+    await page.eval(`${WIPE}.style.width = "142px"`);
+    expect(await page.eval<string>(time)).toBe("none");
     await page.close();
   }, 30_000);
 
@@ -243,14 +272,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     );
     await page.until(`${VIDEO}.readyState >= 2`);
     const bar = () =>
-      page.eval<{ out: string[]; panel: number; h: number }>(`(() => {
+      page.eval<{ out: string[]; seen: string[]; panel: number; h: number }>(`(() => {
         const r = document.querySelector("[data-controls]").getBoundingClientRect();
         const all = [...document.querySelectorAll("[data-controls] > div:last-child > *")].filter((e) => e.offsetParent);
         // The first and last buttons go past it so that their icons, not their edges, are in line with it.
         const out = all.filter((e) => { const b = e.getBoundingClientRect(); return b.left < r.left - 13 || b.right > r.right + 13; });
-        return { out: out.map((e) => e.ariaLabel ?? e.innerText), panel: Math.round(document.querySelector("#review-panel").getBoundingClientRect().width), h: Math.round(${BUTTON}.getBoundingClientRect().height) };
+        // What's seen of the time: the length wraps under the line, out of sight, with no room for it.
+        const time = document.querySelector("[data-controls] > div:last-child > span").getBoundingClientRect();
+        const seen = [...document.querySelectorAll("[data-controls] > div:last-child > span > span")].filter((e) => { const b = e.getBoundingClientRect(); return b.bottom <= time.bottom + 1 && b.right <= time.right + 1; }).map((e) => e.textContent);
+        return { out: out.map((e) => e.ariaLabel ?? e.innerText), seen, panel: Math.round(document.querySelector("#review-panel").getBoundingClientRect().width), h: Math.round(${BUTTON}.getBoundingClientRect().height) };
       })()`);
-    expect(await bar()).toEqual({ out: [], panel: 360, h: 28 });
+    const short = ["0:00.0", "/ 0:02.0"];
+    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 28 });
     await shot(page, "player-wipe-narrow");
     // What a touch screen gets: its rules for a finger, in place of a pointer Chrome can't pretend to be.
     await page.eval(`(() => {
@@ -262,8 +295,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
       };
       for (const s of document.styleSheets) on(s.cssRules);
     })()`);
-    expect(await bar()).toEqual({ out: [], panel: 360, h: 40 });
+    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 40 });
     await shot(page, "player-wipe-finger");
+    // An hour long, at its slowest speed to write: the time is there, and the length makes way.
+    await page.eval(`(() => {
+      const v = ${VIDEO};
+      Object.defineProperty(v, "duration", { value: 3725 });
+      Object.defineProperty(v, "currentTime", { value: 3725 });
+      v.playbackRate = 1.25;
+      v.dispatchEvent(new Event("durationchange"));
+    })()`);
+    await page.until(`document.querySelector('[data-controls] select').value === "1.25"`);
+    expect(await bar()).toEqual({ out: [], seen: ["1:02:05.0"], panel: 360, h: 40 });
+    await shot(page, "player-wipe-hour");
     await page.close();
   }, 30_000);
 });

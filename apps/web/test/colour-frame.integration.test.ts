@@ -159,6 +159,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         expect(compared("colour frame: before and after vs render", wiped, rendered)).toBeLessThan(
           20,
         );
+
+        // At a new moment the frame as shot comes with the graded one, never before it.
+        await page.eval(`(() => {
+          window.pairs = [];
+          const note = () => {
+            const b = document.querySelector('[data-wipe] img[data-graded="before"]');
+            if (b) window.pairs.push(new URL(b.src).searchParams.get("t") + document.querySelector("[data-graded-at]").textContent);
+          };
+          new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["src"] });
+          note();
+        })()`);
+        await stillOf(page, 2);
+        expect(await page.eval<string[]>("[...new Set(window.pairs)]")).toEqual([
+          "1 · 0:01.0",
+          "2 · 0:02.0",
+        ]);
       } finally {
         await chrome.close();
         await server.stop();

@@ -258,8 +258,12 @@ export const Controls = memo(function Controls(props: {
         >
           {paused ? <Play /> : <Pause />}
         </Button>
-        <span className="mr-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-          <span ref={now} className="text-foreground" /> / <span ref={total} />
+        {/* One line high: with no room for both, the length wraps out of sight and the time stays. */}
+        <span className="mr-auto h-4 overflow-hidden text-xs text-muted-foreground tabular-nums">
+          <span ref={now} className="whitespace-nowrap text-foreground" />{" "}
+          <span className="whitespace-nowrap">
+            / <span ref={total} />
+          </span>
         </span>
         {props.extra}
         <Button
@@ -287,7 +291,7 @@ export const Controls = memo(function Controls(props: {
           step={0.05}
           value={sound.muted ? 0 : sound.volume}
           aria-valuetext={`${Math.round((sound.muted ? 0 : sound.volume) * 100)}%`}
-          className="h-6 w-16 min-w-8 cursor-pointer rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 max-lg:@max-[440px]:hidden pointer-coarse:@max-[440px]:hidden"
+          className="h-6 w-8 max-w-16 min-w-8 grow cursor-pointer rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:h-10 pointer-coarse:h-10 max-lg:@max-[440px]:hidden pointer-coarse:@max-[440px]:hidden"
           onChange={(e) => {
             const v = player.current;
             if (!v) return;

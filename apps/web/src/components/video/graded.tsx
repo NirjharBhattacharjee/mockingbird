@@ -1,5 +1,12 @@
 import type { Area, Grade, Timeline } from "@mockingbird/wire";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { viewsOf, whole } from "@/lib/framing";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/video";
@@ -40,8 +47,11 @@ function useLoaded(want: Still | undefined) {
   useEffect(() => {
     if (!src) return setShown(undefined);
     let gone = false;
+    // One that's up already isn't asked for again: the frame as shot stays through every move of a grade.
+    const get = async (want: string) =>
+      (want === shown?.src && shown.image) || (want === shown?.before && shown.under) || load(want);
     // One that can't be read leaves the last good picture up.
-    Promise.all([load(src), before ? load(before).catch(() => undefined) : undefined]).then(
+    Promise.all([get(src), before ? get(before).catch(() => undefined) : undefined]).then(
       ([image, under]) => !gone && setShown({ src, at, compare, before, image, under }),
       () => {},
     );
@@ -122,6 +132,8 @@ export function Graded(props: {
   const views = all && !whole(all) ? all : undefined;
   // Kept while it plays or the tab is closed, so the line is where it was left.
   const [line, setLine] = useState(50);
+  /** The line had the keyboard when it went. */
+  const held = useRef(false);
   const wiped = props.wipe && still && !shot.compare && shot.before && shot.under;
   const img = (src: string | undefined, before: boolean, crop?: Area, key?: number) => (
     <img
@@ -168,7 +180,7 @@ export function Graded(props: {
       img(src, before)
     );
   const when = !moving && shot?.at !== undefined && (
-    <span data-graded-at className={wiped ? "@max-[16rem]:hidden" : undefined}>
+    <span data-graded-at className={wiped ? "@max-[20rem]:hidden" : undefined}>
       {" "}
       · {tenths(shot.at)}
     </span>
@@ -197,6 +209,7 @@ export function Graded(props: {
           ratio={views && r ? r : shot.image.naturalWidth / shot.image.naturalHeight}
           at={line}
           onAt={setLine}
+          held={held}
           before={
             <>
               {framedStill(shot.before, true)}
@@ -248,22 +261,47 @@ const Badge = (props: { className: string; title?: string; children: ReactNode }
   </span>
 );
 
-/** `before` left of a line `at` percent across, and `after` right of it. The line is dragged by its handle. */
+/**
+ * `before` left of a line `at` percent across, and `after` right of it. The line is dragged by its
+ * handle. When it goes, as the video plays or it's all held as shot, the keyboard goes from it to the
+ * video, whose keys work on, and comes back with it if it's still there (`held`).
+ */
 function Sides(props: {
   ratio: number;
   at: number;
   onAt: (at: number) => void;
+  held: RefObject<boolean>;
   before: ReactNode;
   after: ReactNode;
 }) {
-  const { at, onAt } = props;
+  const { at, onAt, held } = props;
   const box = useRef<HTMLDivElement>(null);
+  const handle = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const line = handle.current;
+    const video = () => line?.closest("[data-frame]")?.querySelector("video");
+    const on = document.activeElement;
+    if (held.current && (on === document.body || on === video()))
+      line?.focus({ preventScroll: true });
+    held.current = false;
+    return () => {
+      if (document.activeElement !== line) return;
+      held.current = true;
+      video()?.focus({ preventScroll: true });
+    };
+  }, [held]);
   const to = (x: number) => {
     const next = across(box.current, x);
     if (next !== undefined) onAt(next);
   };
   return (
-    <div ref={box} data-wipe className="absolute inset-0 m-auto" style={fit(props.ratio)}>
+    <div
+      ref={box}
+      data-wipe
+      className="absolute inset-0 m-auto"
+      // The names on it go by its own width, which may be a good deal less than the player's.
+      style={{ ...fit(props.ratio), containerType: "inline-size" }}
+    >
       <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}>
         {props.before}
       </div>
@@ -271,11 +309,15 @@ function Sides(props: {
         {props.after}
       </div>
       <Handle
+        ref={handle}
         at={at}
         onAt={onAt}
         className="pointer-events-auto cursor-ew-resize touch-none pointer-coarse:w-10"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
+          // Or the drag selects the page's words. The focus the press gives is lost with it.
+          e.preventDefault();
+          e.currentTarget.focus({ preventScroll: true });
           e.currentTarget.setPointerCapture(e.pointerId);
           to(e.clientX);
         }}

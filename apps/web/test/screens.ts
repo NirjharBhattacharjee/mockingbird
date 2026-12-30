@@ -75,7 +75,11 @@ const waits = async (page: Page) => {
 /** The graded picture and the frame as shot, either side of a line on the player. */
 const wiped = async (page: Page) => {
   await dock("Colour", "[aria-label=Clips]")(page);
+  const graded = `document.querySelector('#review-panel img[data-graded="after"]')`;
+  await page.until(graded);
+  await page.eval(`window.plain = ${graded}.src`);
   await page.click("Warm film", "#dock-panel button");
+  await page.until(`${graded}?.src !== window.plain`);
   await press("Before and after")(page);
   await page.until(
     `document.querySelector("#review-panel [data-wipe]")?.innerText.includes("Graded")`,

@@ -70,7 +70,9 @@ export function Player(props: {
   const [wipe, setWipe] = useState(false);
   // On a grading page alone. Kept, as the bar isn't drawn again for every frame that plays.
   const grading = !!graded.grade;
-  const wiping = wipe && !graded.playing;
+  const wiping = wipe && !!graded.graded && !graded.playing;
+  // Playing past a cut there's none till it's paused, and the button does that.
+  const nothing = !graded.graded && !graded.playing;
   const { player } = props;
   const wiper = useMemo(
     () =>
@@ -81,6 +83,7 @@ export function Player(props: {
           className={BUTTON}
           aria-label="Before and after"
           aria-pressed={wiping}
+          disabled={nothing}
           title="Before and after"
           onClick={() => {
             // It's a still that's wiped, so a video that's playing stops for it.
@@ -91,7 +94,7 @@ export function Player(props: {
           <Columns2 />
         </Button>
       ),
-    [grading, wiping, player],
+    [grading, nothing, wiping, player],
   );
   /** The render that couldn't be played. */
   const [broken, setBroken] = useState<string>();
