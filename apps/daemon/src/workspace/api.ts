@@ -4,6 +4,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
 import type {
   AnswerQuestion,
+  DeleteThread,
   Effort,
   NewProject,
   NewThread,
@@ -17,7 +18,7 @@ import { adoptProjectAsync } from "./adopt.ts";
 import { type AgentsView, describe } from "./agents.ts";
 import { choices } from "./choices.ts";
 import { frame } from "./composed.ts";
-import { deleter, stopFirst } from "./delete.ts";
+import { deleter, folderDeleted, stopFirst } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
@@ -28,7 +29,7 @@ import { prefs } from "./prefs.ts";
 import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { rooms } from "./room.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
-import { staying } from "./stays.ts";
+import { onlySafe, staying } from "./stays.ts";
 import { upload } from "./upload.ts";
 import { discardUpload } from "./uploads.ts";
 import { video } from "./video.ts";
@@ -96,7 +97,10 @@ export function api(
         dir: p.dir,
         videos: list,
         archived: p.archivedAt !== undefined,
-        ...(!existsSync(p.dir) && { missing: true as const }),
+        ...(!existsSync(p.dir) && {
+          missing: true as const,
+          ...(folderDeleted(p.dir) && { removable: true as const }),
+        }),
         threads: ws.threads(p.id).map(thread),
       };
     }),
@@ -227,7 +231,8 @@ export function api(
         return {};
       }
       if (m[2] === "delete") {
-        await gone.remove(t);
+        const { safe } = b as DeleteThread;
+        await gone.remove(t, safe ? () => onlySafe(ctx, t.id) : undefined);
         return {};
       }
       if (m[2] === "stop") {
@@ -294,7 +299,10 @@ export function api(
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
-          if (seen[2] === "stays") return Response.json(staying(ctx, t, url));
+          if (seen[2] === "stays") {
+            const what = url.searchParams.get("for") === "delete" ? "delete" : "keep";
+            return Response.json(staying(ctx, t, what));
+          }
           if (seen[2] === "size") return Response.json({ bytes: await room.size(t) });
           if (seen[2] === "frame")
             return await frame(ctx, t, ctx.servers.mockingbird, url, req.signal);

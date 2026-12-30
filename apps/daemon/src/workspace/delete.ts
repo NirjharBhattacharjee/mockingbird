@@ -99,7 +99,8 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
       if (deleting.has(id)) throw new Refuse(409, "This thread is being deleted.");
     },
 
-    async remove(t: WorkspaceThread): Promise<void> {
+    /** `last` is asked once nothing else can change the thread, just before it goes: it refuses by throwing. */
+    async remove(t: WorkspaceThread, last?: () => void): Promise<void> {
       busy(t.id);
       deleting.add(t.id);
       try {
@@ -109,6 +110,7 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
         await copiesDone();
         // A hand edit that began before the delete may have started a draft meanwhile.
         await drafts.stop(t.id);
+        last?.();
         const project = ctx.ws.project(t.projectId);
         // Real paths: macOS's temp folder is /var to one and /private/var to another.
         const own = relative(real(threadsHome(ctx.home)), real(t.dir));

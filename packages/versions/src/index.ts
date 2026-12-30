@@ -30,7 +30,7 @@ export { gitAny, lastMissing, look, type Missing, type Pace, watchGit } from "./
 export { readyToKeep } from "./ready.ts";
 export { removeAll, removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
-export { type Stay, stays } from "./stays.ts";
+export { others, type Stay, stays } from "./stays.ts";
 export {
   askAgain,
   askOnce,

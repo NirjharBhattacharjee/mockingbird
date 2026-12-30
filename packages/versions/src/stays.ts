@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { same } from "./bytes.ts";
 import { must, unsavedFiles } from "./git.ts";
 import { hadIn, isCopy, treeOf } from "./had.ts";
-import { hidden, isEdit, MOST, on, starts, tooBig, videoOf } from "./holds.ts";
+import { allIn, hidden, isEdit, MOST, on, starts, tooBig, videoOf } from "./holds.ts";
 import { leads, played } from "./made.ts";
 import { linkTo } from "./own.ts";
 import { nameIn, pictures, plays, slashed } from "./plays.ts";
@@ -28,15 +28,33 @@ export type Stay = { name: string; bytes: number; page?: string };
 export const stays = (dir: string, main: string, keeping: boolean): Stay[] =>
   askOnce(() => staying(dir, main, keeping));
 
+/**
+ * Every file of the thread at `dir` that would go with it (#1362), whatever made it: a music bed,
+ * captions, a picture no page shows. Not one the project at `main` has the same of, one it was
+ * given, or one a version holds: `keeping` says whether the project has the edit. `unread` hears
+ * of a folder that can't be read.
+ */
+export function others(dir: string, main: string, unread: () => void): Stay[] {
+  const had = hadIn(dir);
+  const there = existsSync(main);
+  const held = new Set(there ? must(dir, ["ls-files", "-z"]).split("\0") : []);
+  return allIn(dir, unread)
+    .filter((name) => !held.has(name) && !isCopy(dir, had, name) && !alike(dir, main, name))
+    .map((name) => ({ name, bytes: on(join(dir, name))?.size ?? 0 }));
+}
+
+/** Whether the thread at `dir` and the project at `main` have the same file at `inside`. */
+function alike(dir: string, main: string, inside: string): boolean {
+  try {
+    return same(join(dir, inside), join(main, inside));
+  } catch {
+    return false; // one can't be read, so nobody can say they're alike
+  }
+}
+
 function staying(dir: string, main: string, keeping: boolean): Stay[] {
   const had = hadIn(dir);
-  const inProject = (inside: string) => {
-    try {
-      return same(join(dir, inside), join(main, inside));
-    } catch {
-      return false; // one can't be read, so nobody can say they're alike
-    }
-  };
+  const inProject = (inside: string) => alike(dir, main, inside);
   const bytes = (inside: string) => on(join(dir, inside))?.size ?? 0;
   const found = new Map<string, Stay>();
   const there = existsSync(main);
