@@ -96,6 +96,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Side chat tab", () =>
     await page.until(`${CHAT} === "Over here"`);
   }, 60_000);
 
+  test("two windows, each on its own project, both keep the side chat they show", async () => {
+    const one = await open();
+    const two = await chrome.open("about:blank");
+    try {
+      await two.view({ width: 1440, height: 900 });
+      await two.goto(`http://127.0.0.1:${server.port}/?fake#t4`);
+      await two.until(`document.documentElement.dataset.ready === "true"`);
+      await sideShows(two, "Side chat");
+      // Both were open before either had a chat to keep.
+      await chat(one, "First");
+      await chat(two, "Over here");
+      await two.until(
+        `Object.keys(JSON.parse(localStorage.getItem("mockingbird:prefs"))["layout.chats"]).length === 2`,
+      );
+    } finally {
+      await two.close();
+    }
+  }, 60_000);
+
   test("the row at 360 px: a long name is cut and New chat isn't pushed off", async () => {
     const page = await open();
     await chat(page, "Ask me");

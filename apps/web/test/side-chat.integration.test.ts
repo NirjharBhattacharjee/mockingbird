@@ -428,6 +428,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await project("Second film");
       await page.until(marked);
       await shot(page, "project-needs-you");
+      // Every thread there is settled, so opening the chat starts one for it to be beside.
+      await page.click("First film", "#sidebar [data-side-chat] button");
+      await page.until(openIn("First film"));
+      await page.until(
+        `${CHAT} === "Ask me" && ${PANEL}.innerText.includes("Go ahead with Ask me?")`,
+      );
+      await page.until(`document.activeElement.id === "side-tab-chat"`);
+      await page.until(`!${marked}`);
+      await page.click("Second film", "#sidebar li button");
+      await page.until(openIn("Second film"));
+      await page.until(marked);
       // Answered, the mark goes; asked again, stopped and deleted, it goes too.
       const api = (path: string, body: object) =>
         page.eval(`fetch("/api/threads/" + window.asked + "/${path}", { method: "POST",
