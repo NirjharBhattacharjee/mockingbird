@@ -55,8 +55,12 @@ const alive = (pid: number) => {
 /** A program that answers as the engine's MCP server does, and starts a child as render starts ffmpeg. */
 const FAKE = `
 import { spawn } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
-const { FAKE_MODE: mode, FAKE_LOG: log } = process.env;
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+const { FAKE_MODE, FAKE_LOG: log } = process.env;
+// A slow one hangs, and takes a while to go. The one after it works.
+const mode = FAKE_MODE === "slow" && existsSync(log) ? "ok" : FAKE_MODE;
+if (mode === "slow") process.on("SIGTERM", () => setTimeout(() => process.exit(), 300));
+if (mode === "deaf") process.on("SIGTERM", () => {});
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
 let pending = "";
 let init;
@@ -73,8 +77,8 @@ for await (const chunk of Bun.stdin.stream()) {
     const full = !m.params.arguments.draft;
     const out = m.params.arguments.project.replace(/\\.json$/, full ? "-render-1.mp4" : "-draft-1.mp4");
     writeFileSync(out, "");
-    const { MOCKINGBIRD_HOME: home, TMPDIR: temp } = process.env;
-    const seen = { pid: process.pid, child: child.pid, init, call: m.params, home, temp };
+    const { MOCKINGBIRD_HOME: home, TMPDIR: temp, MOCKINGBIRD_TURN_SAY: say } = process.env;
+    const seen = { pid: process.pid, child: child.pid, init, call: m.params, home, temp, say };
     writeFileSync(log, JSON.stringify({ ...seen, cwd: process.cwd(), argv: process.argv.slice(2) }));
     const progressToken = m.params._meta.progressToken;
     for (const progress of [1, 2]) {
@@ -154,6 +158,8 @@ test.skipIf(process.platform === "win32")(
     // Without the capability the engine never asks this client to approve a look.
     expect(seen.init.capabilities).toEqual({});
     expect([seen.argv, seen.cwd, seen.home]).toEqual([["mcp"], dir, "/the/home"]);
+    // The page may say already that this one waits, so it's told when it never has to (#1360).
+    expect(seen.say).toBe("1");
     await gone();
     expect(left()).toEqual(["project-draft-1.mp4", "project-draft-6.mp4", "project.json"]);
     expect(making.rendering("t1")).toBeUndefined();
@@ -175,6 +181,31 @@ test.skipIf(process.platform === "win32")(
     const said = got.length;
     making.start("t1", dir, { name: "Film", file });
     expect([making.rendering("t1"), got.length]).toEqual([undefined, said]);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "closing takes down an engine that doesn't listen too",
+  async () => {
+    const { making, seen, left, gone } = await faked("deaf");
+    await until(() => making.rendering("t1")?.fraction === 0.5);
+    await making.close();
+    expect(alive(seen.pid)).toBe(false);
+    await gone();
+    expect(left()).toEqual(["project-draft-5.mp4", "project-draft-6.mp4", "project.json"]);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a draft asked for while a stopped one is still going keeps its own file",
+  async () => {
+    const { dir, file, got, making, left } = await faked("slow");
+    const stopped = making.stop("t1", true);
+    making.start("t1", dir, { name: "Film", file });
+    await until(() => got.filter((m) => m.done).length === 2);
+    await stopped;
+    expect(got.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film", done: true });
+    expect(left()).toContain("project-draft-1.mp4");
   },
 );
 

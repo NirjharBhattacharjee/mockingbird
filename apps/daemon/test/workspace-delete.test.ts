@@ -44,13 +44,18 @@ test("a message sent while its thread is being deleted is refused, and starts no
   expect(existsSync(dir)).toBe(false);
 });
 
-test("a message waiting on a draft to stop starts nothing once its thread is deleted (#443)", async () => {
+test("a message waiting on a draft to stop starts nothing once its thread is being deleted (#443)", async () => {
   const { call, thread, dir, engine, release } = await held();
-  const sending = call(`/api/threads/${thread}/send`, { text: "go" });
+  const ask = (what: string, body = {}) => call(`/api/threads/${thread}/${what}`, body);
+  const sending = ask("send", { text: "go" });
   await until(() => engine.asked[0]?.stopped === true);
-  expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(200);
+  const deleting = ask("delete");
+  await until(async () => (await ask("answer")).status === 409); // it has begun
+  // It waits for the draft too, whose engine is still in the folder it removes.
+  expect(existsSync(dir)).toBe(true);
   release();
-  expect((await sending).status).toBe(404);
+  expect(await sending).toEqual({ status: 409, json: { error: "This thread is being deleted." } });
+  expect((await deleting).status).toBe(200);
   expect(existsSync(dir)).toBe(false);
 });
 

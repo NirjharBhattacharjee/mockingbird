@@ -93,6 +93,8 @@ function checkLocks(dir: string) {
 async function take(): Promise<Database | undefined> {
   // Set by the workspace for its own short calls, whose page wouldn't wait.
   const limit = Number(process.env.MOCKINGBIRD_TURN_WAIT_MS || Number.POSITIVE_INFINITY);
+  // And for its drafts, whose page may say already that they wait: told so when they never have to.
+  const say = !!process.env.MOCKINGBIRD_TURN_SAY;
   const signal = callSignal();
   const began = performance.now();
   let said: number | undefined;
@@ -105,7 +107,7 @@ async function take(): Promise<Database | undefined> {
       for (let n = 0; n < places(); n++) {
         const got = free(join(dir, `turn-${n}.lock`));
         if (!got) continue;
-        if (said !== undefined) tell(STARTED, false);
+        if (say || said !== undefined) tell(STARTED, false);
         return got;
       }
       if (said === undefined) checkLocks(dir);

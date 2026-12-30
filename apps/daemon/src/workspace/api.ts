@@ -203,8 +203,10 @@ export function api(
         if (s.files !== undefined && !(Array.isArray(s.files) && s.files.every(str))) {
           throw new Refuse(400, "Those attached files couldn't be read. Attach them again.");
         }
-        // The agent renders in the same folder, so a draft made by hand goes first.
-        await drafts.stop(t.id);
+        // The agent renders in the same folder, so a draft made by hand goes first, and so does
+        // that of a change made meanwhile.
+        do await drafts.stop(t.id);
+        while (drafts.rendering(t.id));
         // A delete, a settle or a fixed word that started while the draft stopped wins: no agent
         // starts in a thread that has left the list (#913).
         gone.check(t.id);

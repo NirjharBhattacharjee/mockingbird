@@ -50,7 +50,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress, wai
     dir,
     name: "render",
     args: { project: file, ...(!full && { draft: true }) },
-    env: { TMPDIR: temp, TEMP: temp, TMP: temp },
+    env: { TMPDIR: temp, TEMP: temp, TMP: temp, MOCKINGBIRD_TURN_SAY: "1" },
     progress: { token: "draft", on: progress, waiting },
   });
 
@@ -59,6 +59,8 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress, wai
   const end = (finished: boolean) => {
     ended ??= (async () => {
       await call.stop();
+      // Windows holds on to what a killed program had open for a moment more (#1039).
+      if (!finished && process.platform === "win32") await Bun.sleep(100);
       rmSync(temp, { recursive: true, force: true });
       if (finished) return;
       // Only this draft can have made them: a thread's draft is ended before an agent's turn starts there.
@@ -149,6 +151,8 @@ export function drafts(
   const running = new Map<string, Running>();
   /** A thread's draft waiting for its full video to be made (#567): the newest change's. */
   const queued = new Map<string, { dir: string; video: { name: string; file: string } }>();
+  /** When each thread's last draft to be ended is gone, with what it left. */
+  const ending = new Map<string, Promise<void>>();
   let closing = false;
 
   /** Whether the folder of the thread's project is gone. */
@@ -166,11 +170,22 @@ export function drafts(
     ...(r.waiting && { waiting: true as const }),
   });
 
+  /** Ends the thread's draft, if it has one. Its engine can take seconds to go: `ending` says when. */
+  const end = (thread: string) => {
+    const r = running.get(thread);
+    if (!r) return;
+    running.delete(thread);
+    ending.set(
+      thread,
+      Promise.resolve(r.stop()).catch(() => {}),
+    );
+  };
+
   /** Starts the draft waiting in `thread`, if there is one. */
   const next = (thread: string) => {
     const q = queued.get(thread);
     queued.delete(thread);
-    if (q) start(thread, q.dir, q.video);
+    if (q) begin(thread, q.dir, q.video);
   };
 
   /**
@@ -193,6 +208,16 @@ export function drafts(
       ctx.publish(thread, { type: "render", thread, ...said(before) });
       return;
     }
+    begin(thread, dir, video, full);
+  }
+
+  /** As `start`, in place of any draft the thread has, the full video too. */
+  function begin(
+    thread: string,
+    dir: string,
+    video: { name: string; file: string },
+    full?: { project: string },
+  ): void {
     const whole = full && { full: true as const };
     const say = (m: { fraction?: number; done?: true; error?: string; gone?: true }) =>
       ctx.publish(thread, {
@@ -200,12 +225,17 @@ export function drafts(
         ...(mine.queued && !m.done && { queued: true }),
         ...m,
       });
+    const waited = running.get(thread)?.waiting;
+    end(thread);
     // The one before is gone, with what it left, before this one's engine starts.
-    const gone = Promise.resolve(running.get(thread)?.stop()).catch(() => {});
+    const gone = ending.get(thread) ?? Promise.resolve();
     const mine: Running = { video: video.name, ...whole, stop: () => gone };
+    // In place of one that waited its turn, it's taken to wait too until its engine says if it does.
+    // Else each change by hand says a preview is being made, and a second later that it waits (#1360).
+    if (waited) mine.waiting = true;
     const current = () => running.get(thread) === mine;
     running.set(thread, mine);
-    say({});
+    ctx.publish(thread, { type: "render", thread, ...said(mine) });
     let sent = 0;
     const progress = (f: number) => {
       const fraction = Math.min(1, Math.max(0, f));
@@ -287,26 +317,30 @@ export function drafts(
      * Ends the thread's draft and waits for what it left to be cleared, a
      * half-made video included. An agent's turn is about to start there, and
      * its renders are told from a killed draft's leftovers only by which came
-     * first. `then`: the user stopped it, and a draft waiting for it starts.
+     * first. `then`: the user stopped it, and a draft waiting for it takes its
+     * place at once, so the page never says between them that nothing is on its way.
      */
     async stop(thread: string, then = false): Promise<void> {
       if (!then) queued.delete(thread);
       const r = running.get(thread);
-      if (r) {
-        running.delete(thread);
+      if (queued.has(thread)) next(thread);
+      else if (r) {
+        end(thread);
         ctx.publish(thread, { type: "render", thread, video: r.video, done: true });
-        await Promise.resolve(r.stop()).catch(() => {});
       }
-      if (then) next(thread);
+      await ending.get(thread);
     },
 
-    /** Ends every draft, and waits for them to be gone, for at most `ms`. None starts after. */
-    async close(ms = 2000): Promise<void> {
+    /**
+     * Ends every draft, and waits for them to be gone, for at most `ms`: an engine that doesn't
+     * listen is killed after three seconds (`callTool`). None starts after.
+     */
+    async close(ms = 4000): Promise<void> {
       closing = true;
       queued.clear();
-      const all = [...running.values()];
-      running.clear();
-      await Promise.race([Promise.allSettled(all.map(async (r) => r.stop())), Bun.sleep(ms)]);
+      for (const thread of [...running.keys()]) end(thread);
+      // One stopped a moment ago is waited for too: only the server clears what it left.
+      await Promise.race([Promise.all(ending.values()), Bun.sleep(ms)]);
     },
   };
 }
