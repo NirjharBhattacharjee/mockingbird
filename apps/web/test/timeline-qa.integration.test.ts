@@ -4,6 +4,7 @@ import {
   BAR,
   bar,
   fill,
+  history,
   PANEL,
   panelText,
   pick,
@@ -162,13 +163,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
   test("taking out the last clip says once that there's nothing to preview", async () => {
     const page = await open("#t4");
     await rows(page);
+    const src = `${PANEL}.querySelector("video")?.src ?? ""`;
     for (const name of ["Cold open", "Intro"]) {
       const start = await versions(page);
+      const before = await page.eval<string>(src);
       await pick(page, "Clips", name);
       await press(page, "Delete");
       await saved(page, start);
       // The first takes out one clip of two, and its preview is made.
-      if (name === "Cold open") await page.until(`${PANEL}.querySelector("video") && !${BAR}`);
+      if (name === "Cold open") {
+        await page.until(`(${src}) && (${src}) !== ${JSON.stringify(before)} && !${BAR}`);
+        await page.until(`${PANEL}.querySelector("video").readyState >= 2`);
+        await page.eval(`${PANEL}.querySelector("video").setAttribute("loop", "")`);
+        // Chrome plays nothing with a sound before a real click.
+        const play = await box(page, `document.querySelector('button[aria-label="Play"]')`);
+        const [x, y] = [(play.left + play.right) / 2, (play.top + play.bottom) / 2];
+        await page.mouse("down", x, y);
+        await page.mouse("up", x, y);
+        await page.until(`document.querySelector('button[aria-label="Pause"]')`);
+      }
     }
     const said = "This video has no clips yet, so there's nothing to preview.";
     await page.until(`(${allText(PANEL)}).includes(${JSON.stringify(said)})`);
@@ -176,5 +189,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
     await Bun.sleep(1500);
     expect((await panelText(page)).split(said).length - 1).toBe(1);
     expect(await page.eval<number>(`${PANEL}.querySelectorAll('[role="alert"]').length`)).toBe(0);
+
+    // It was playing when its last clip went. With the clip back it's stopped, and counts as stopped.
+    const start = await versions(page);
+    await history(page);
+    // The two deletions are one row, which opens to the first of them.
+    const row = `document.querySelector('#review-panel [aria-label="History"] > li')`;
+    await page.until(row);
+    await page.eval(`${row}.querySelector("button").click()`);
+    await page.click("Go back to this", '#review-panel [aria-label="Earlier saves"] button');
+    await page.click("Go back", '[role="dialog"] button');
+    await saved(page, start);
+    await page.until(`${bar("Clips", "Intro")} && ${PANEL}.querySelector("video")?.paused`);
+    const play = `document.querySelector('[data-row="Clips"]').closest("[data-zoom]").querySelector("button[aria-label]")`;
+    expect(await page.eval<string>(`${play}.ariaLabel`)).toBe("Play");
   }, 30_000);
 });

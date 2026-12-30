@@ -27,15 +27,10 @@ export type Hand = {
   edit: (video: string, ops: HandOp[]) => void;
 };
 
-// ponytail: the browser's own player controls take about this much of the player's foot, and their
-// real height can't be read from the page. It goes once the player has controls of our own.
-const CONTROLS = 72;
-
 /**
  * What's in the picture where the player is (#387), each to select and to
  * drag. It lies over the player and takes no clicks itself: only the marks
- * do, so the player's own controls still work. A mark that isn't selected
- * stops where those controls begin.
+ * do, so a click on the rest of the picture still plays and pauses.
  */
 export function Picture(props: {
   player: RefObject<HTMLVideoElement | null>;
@@ -52,7 +47,7 @@ export function Picture(props: {
   onHold: (held: boolean) => void;
 }) {
   // Where the picture is inside the player, which shows it whole with bars beside or above it.
-  const [pic, setPic] = useState<Area & { foot: number }>();
+  const [pic, setPic] = useState<Area>();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new render is a new player in the same ref.
   useEffect(() => {
@@ -62,7 +57,7 @@ export function Picture(props: {
     const measure = () => {
       const el = { w: v.clientWidth, h: v.clientHeight };
       const at = fit(el, { w: v.videoWidth, h: v.videoHeight });
-      if (at) setPic({ ...at, foot: el.h - CONTROLS - at.y });
+      if (at) setPic(at);
     };
     const sized = new ResizeObserver(measure);
     sized.observe(v);

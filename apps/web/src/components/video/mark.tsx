@@ -1,5 +1,5 @@
 import type { Area, HandOp } from "@mockingbird/wire";
-import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { dragged, type Grip, inside, type Mark, place } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +41,8 @@ const hint = (m: Mark) =>
  */
 export function MarkButton(props: {
   mark: Mark;
-  /** The picture's size in pixels, and how far down it the player's own controls begin. */
-  pic: { w: number; h: number; foot: number };
+  /** The picture's size in pixels. */
+  pic: { w: number; h: number };
   selected: boolean;
   disabled: boolean;
   onPick: (to?: { kind: Mark["kind"]; id: string }) => void;
@@ -102,7 +102,6 @@ export function MarkButton(props: {
   const w = Math.max(a.w * pic.w, HIT);
   const h = Math.max(a.h * pic.h, HIT);
   const top = (a.y + a.h / 2) * pic.h - h / 2;
-  const cut = selected ? 0 : Math.max(0, Math.min(top + h - pic.foot, h));
 
   return (
     <button
@@ -115,23 +114,13 @@ export function MarkButton(props: {
       className={cn(
         "group pointer-events-auto absolute outline-none select-none",
         selected && "touch-none",
-        // Cut off where the player's controls begin, unless the keyboard is on it.
-        cut > 0 && "[clip-path:inset(-1rem_-1rem_var(--cut)_-1rem)] focus-visible:[clip-path:none]",
         props.disabled
           ? "cursor-not-allowed"
           : mark.kind === "captions"
             ? "cursor-ns-resize"
             : "cursor-move",
       )}
-      style={
-        {
-          left: (a.x + a.w / 2) * pic.w - w / 2,
-          top,
-          width: w,
-          height: h,
-          "--cut": `${cut}px`,
-        } as CSSProperties
-      }
+      style={{ left: (a.x + a.w / 2) * pic.w - w / 2, top, width: w, height: h }}
       onPointerDown={(e) => {
         spent.current = false;
         if (e.button !== 0 || (!selected && e.pointerType !== "mouse")) return;
