@@ -1,6 +1,6 @@
 import type { Output, Rendering } from "@mockingbird/wire";
 import { Check, ChevronDown } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { kindSaid, madeWhen } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -10,6 +10,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+
+/**
+ * What a button here does, once a press. The second press of a double click, or Enter held on, comes
+ * a moment later, and can land on what took the place of the button it was meant for: after Stop,
+ * the buttons that make a render, or the Stop of the video next in line. No other key held on
+ * presses a button again, and Tab has to go on.
+ */
+export const once = (act: () => void) => ({
+  onClick: (e: MouseEvent) => {
+    if (e.detail < 2) act();
+  },
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.repeat && e.key === "Enter") e.preventDefault();
+  },
+});
 
 /** A line of the row: as tall as its buttons, whatever is in it, short of three lines of words. */
 const LINE = "flex min-h-8 min-w-0 items-center max-lg:min-h-10 pointer-coarse:min-h-10";
@@ -122,7 +137,7 @@ export function Making({
             wide font too, as a third would push the timeline down. */}
         <span className={queued || waiting ? "text-pretty leading-4" : "truncate"}>
           {words}
-          {queued && waiting && ", waiting its turn"}
+          {queued && waiting && ", waiting"}
           {pct !== undefined && `, ${pct}%`}
           {queued && ". Your change shows next."}
         </span>
@@ -132,7 +147,7 @@ export function Making({
             variant="secondary"
             className="h-6 shrink-0 px-2 text-xs max-lg:h-10 pointer-coarse:h-10"
             aria-label={full ? "Stop making the full video" : "Stop making the preview"}
-            onClick={stop}
+            {...once(stop)}
           >
             Stop
           </Button>

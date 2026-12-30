@@ -443,6 +443,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     [360, 2, "own"],
     [484, 1, "own"],
     [360, 2, "wide"],
+    [444, 1, "wide"], // about the narrowest that's one line, with the least room for words
     [484, 1, "wide"],
   ] as const) {
     test(`at ${panel} px in ${font === "wide" ? "a wide" : "its own"} font the row is ${lines === 1 ? "one line" : "two lines"}, as tall through a render`, async () => {
@@ -528,7 +529,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
       await page.click("Render the full video", "#review-panel button:not(:disabled)");
       await says("Waiting for another video to finish", "turn");
       await change("1");
-      await says("Full video, waiting its turn. Your change shows next.", "turn-waiting");
+      await says("Full video, waiting. Your change shows next.", "turn-waiting");
     }, 30_000);
   }
 

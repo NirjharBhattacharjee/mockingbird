@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { allText, GIT_WORDS, type launch } from "./browser.ts";
+import { allText, GIT_WORDS, type launch, type Page } from "./browser.ts";
 import { BAR, fill, PANEL, panelText, pick, rows, saved, shot, versions } from "./hand-page.ts";
 import { servePage } from "./serve.ts";
 
@@ -11,6 +11,21 @@ import { servePage } from "./serve.ts";
  */
 const ROW = `document.querySelector("[data-render-row]")`;
 const stopping = (what: string) => `${PANEL}.querySelector('[aria-label="Stop making ${what}"]')`;
+/**
+ * The end of a press meant for what was there before `el`: the second click of a double one, and
+ * keys still down. Gives the keys that do to `el` what they'd do to any button, a moment later, so
+ * whatever it did shows.
+ */
+const pressOn = (page: Page, el: string) =>
+  page.eval<string[]>(`(async () => {
+    const [button, does] = [${el}, { bubbles: true, cancelable: true }];
+    button.dispatchEvent(new MouseEvent("click", { ...does, detail: 2 }));
+    const keys = ["Enter", "Tab"].filter((key) =>
+      button.dispatchEvent(new KeyboardEvent("keydown", { ...does, key, repeat: true })),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    return keys;
+  })()`);
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping a video on its way", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -82,6 +97,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping a video on its w
     await page.until(`!${BAR}`);
     expect(await newest()).toBe(before);
     expect(await page.eval<boolean>(`document.activeElement.matches("[data-make]")`)).toBe(true);
+    // The second press of a double click on Stop, or Enter held on, starts nothing in its place.
+    const make = `[...${ROW}.querySelectorAll("[data-make]")].at(-1)`;
+    expect(await pressOn(page, make)).toEqual(["Tab"]);
+    expect(await page.eval<boolean>(`!${BAR}`)).toBe(true);
 
     // Its turn comes with the keyboard on Stop, which goes: a preview is over in moments.
     await page.click("Render a preview", "#review-panel button");
@@ -104,13 +123,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping a video on its w
     await pick(page, "Text", "Episode 12");
     await fill(page, "Size", "2");
     await saved(page, start);
-    const both = "Full video, waiting its turn. Your change shows next.";
+    const both = "Full video, waiting. Your change shows next.";
     await page.until(`${allText(PANEL)}.includes(${JSON.stringify(both)})`);
 
-    // The change's preview takes the full video's place in the line.
+    // The change's preview takes the full video's place in the line, and says so from the start.
     await page.eval(`${stopping("the full video")}.click()`);
     await page.until(stopping("the preview"));
     expect(await panelText(page)).toContain("Waiting for another video to finish");
+    // The rest of a double click on the full video's Stop, or of Enter held on it, leaves this one be.
+    expect(await pressOn(page, stopping("the preview"))).toEqual(["Tab"]);
+    expect(await page.eval<boolean>(`!!${stopping("the preview")}`)).toBe(true);
     // Nothing is rendered yet, and the keyboard keeps its place there too.
     const makes = `document.activeElement.matches("[data-make]")`;
     await page.eval(`${stopping("the preview")}.focus(); ${stopping("the preview")}.click()`);
@@ -122,7 +144,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("stopping a video on its w
     await page.until(`${allText(PANEL)}.includes("Making a preview, 80%")`);
     expect(await page.eval<boolean>(`document.activeElement.contains(${BAR})`)).toBe(true);
     await page.eval("delete window.holdFake");
-    await page.until(`!${BAR} && ${makes}`);
+    // The first render takes the place of that box, with the same buttons under it.
+    await page.until(`!${BAR} && ${ROW}?.contains(document.activeElement) && ${makes}`);
     expect(await panelText(page)).not.toContain("Final");
   }, 30_000);
 });

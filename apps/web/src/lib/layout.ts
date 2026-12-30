@@ -182,13 +182,21 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
 /**
  * When `state` changes and the keyboard has been dropped on the page (the control that had it was
  * folded away with its panel), moves it to the control `find` gives, the one that undoes the change.
- * A change made while the keyboard is elsewhere, or nowhere, leaves it there.
+ * A change made while the keyboard is elsewhere, or nowhere, leaves it there. With `within`, elsewhere
+ * is anywhere outside that element: something else may go in the same change.
  */
-export function useRefocus(state: unknown, find: () => HTMLElement | null) {
+export function useRefocus(
+  state: unknown,
+  find: () => HTMLElement | null,
+  within?: RefObject<HTMLElement | null>,
+) {
   const was = useRef(state);
   // Read as the change is drawn, before what had the keyboard is taken off the page.
   const had = useRef(false);
-  if (was.current !== state) had.current = document.activeElement !== document.body;
+  if (was.current !== state) {
+    const at = document.activeElement;
+    had.current = within ? !!within.current?.contains(at) : at !== document.body;
+  }
   useLayoutEffect(() => {
     if (was.current === state) return;
     was.current = state;

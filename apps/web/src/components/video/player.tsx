@@ -14,7 +14,7 @@ import { Button } from "../ui/button";
 import { Controls, fullScreen, keptSpeed, playerKeys, playOrPause } from "./controls";
 import { Graded } from "./graded";
 import { type Hand, Picture } from "./picture";
-import { Making, RenderRow } from "./render-row";
+import { Making, once, RenderRow } from "./render-row";
 
 /** The player beside the conversation: the render shown, its progress, and the other renders to pick from. */
 export function Player(props: {
@@ -70,6 +70,14 @@ export function Player(props: {
   const stop =
     (state.rendering?.full || state.rendering?.waiting) &&
     (() => void w.t.stopRender(thread.id).catch(() => undefined));
+  const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
+  // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
+  // Nor may its last frame's time be taken for the new one's.
+  const following = useRef(0);
+  const none = emptied(shown, props.tl);
+  // Before anything is rendered, the colour tab's still is the only picture there is, and
+  // what the box said moves under it.
+  const still = !none && !!graded.graded;
   /** What holds the buttons that make a render, or what's being made in their place. */
   const make = useRef<HTMLDivElement>(null);
   // The button pressed goes, and so does Stop: the keyboard goes to what took its place.
@@ -77,13 +85,9 @@ export function Player(props: {
     () => make.current?.querySelector<HTMLElement>("[data-make]:not(:disabled)") ?? make.current,
     [],
   );
+  const place = shown && !none ? "row" : still ? "still" : "box";
   // Stopped with a change waiting, its preview is made at once: Stop goes, and the progress stays.
-  useRefocus(making && (stop ? "stoppable" : "making"), find);
-  const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
-  // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
-  // Nor may its last frame's time be taken for the new one's.
-  const following = useRef(0);
-  const none = emptied(shown, props.tl);
+  useRefocus(`${place} ${making ? (stop ? "stoppable" : "making") : ""}`, find, make);
   const playingKey = shown && !none && shown.url + shown.name;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
   useEffect(
@@ -120,7 +124,9 @@ export function Player(props: {
         className="max-lg:h-10 pointer-coarse:h-10 @max-xl:px-2 @max-lg:px-1.5"
         disabled={working || !!making}
         title={working ? "Wait for the agent to finish." : undefined}
-        onClick={() => start(whole)}
+        // Least of all may a press that was meant for Stop ask for the full video, which says yes
+        // to its titles (#964).
+        {...once(() => start(whole))}
       >
         {whole ? "Render the full video" : "Render a preview"}
       </Button>
@@ -139,30 +145,27 @@ export function Player(props: {
   );
 
   if (!shown || none) {
-    // Before anything is rendered, the colour tab's still is the only picture there is, and
-    // what the box said moves under it.
-    const still = !none && !!graded.graded;
-    const progress = making ? (
+    const progress = (making || render) && (
       <span
         ref={make}
         tabIndex={-1}
-        className="grid min-h-8 content-center gap-1.5 text-xs outline-none max-lg:min-h-10 pointer-coarse:min-h-10"
+        className={cn(
+          "outline-none",
+          making
+            ? "grid min-h-8 content-center gap-1.5 text-xs max-lg:min-h-10 pointer-coarse:min-h-10"
+            : cn("flex flex-wrap gap-2", still ? "justify-end" : "justify-center"),
+        )}
       >
-        <Making
-          {...making}
-          stop={stop || undefined}
-          bar={still ? "w-40 bg-muted" : "w-40 bg-neutral-700"}
-        />
+        {making ? (
+          <Making
+            {...making}
+            stop={stop || undefined}
+            bar={still ? "w-40 bg-muted" : "w-40 bg-neutral-700"}
+          />
+        ) : (
+          buttons
+        )}
       </span>
-    ) : (
-      render && (
-        <span
-          ref={make}
-          className={cn("flex flex-wrap gap-2", still ? "justify-end" : "justify-center")}
-        >
-          {buttons}
-        </span>
-      )
     );
     return (
       <>
