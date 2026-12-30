@@ -72,6 +72,15 @@ const waits = async (page: Page) => {
     `document.querySelector("[data-render-row]").innerText.includes("Waiting for another video")`,
   );
 };
+/** The graded picture and the frame as shot, either side of a line on the player. */
+const wiped = async (page: Page) => {
+  await dock("Colour", "[aria-label=Clips]")(page);
+  await page.click("Warm film", "#dock-panel button");
+  await press("Before and after")(page);
+  await page.until(
+    `document.querySelector("#review-panel [data-wipe]")?.innerText.includes("Graded")`,
+  );
+};
 const files = async (page: Page) => {
   await showOnly(page, "Podcast episode 12");
   await press("Files of Podcast episode 12")(page);
@@ -126,6 +135,7 @@ const DESK: Screen[] = [
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
   { name: "video waiting its turn", at: "#t2", go: waits },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
+  { name: "before and after", at: "#t2", go: wiped },
   { name: "hexagons", at: "#t2", go: dock("Hex", "[data-wheel]") },
   { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
   { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },

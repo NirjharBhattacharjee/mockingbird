@@ -1,9 +1,10 @@
 import type { Area, Grade, Timeline } from "@mockingbird/wire";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { viewsOf, whole } from "@/lib/framing";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/video";
 import { useLive } from "../colour/live";
+import { across, Handle } from "./compare";
 
 /** Timeline seconds to a tenth: 61.5 → "1:01.5". */
 export const tenths = (s: number) => {
@@ -11,33 +12,43 @@ export const tenths = (s: number) => {
   return `${clock(Math.floor(t / 10))}.${t % 10}`;
 };
 
-type Still = { src: string; at?: number; compare?: boolean };
+/** A still, and the frame as shot to wipe it with (`before`), when it's asked for. */
+type Still = { src: string; at?: number; compare?: boolean; before?: string };
+
+/** The picture at `src`, once it can be drawn. */
+const load = async (src: string) => {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+};
 
 /**
  * `want` once its picture has loaded, and the last one until then; nothing when nothing is wanted.
  * An `<img>` given a new address has no picture until it loads, and the still can't be framed
  * before its size is known: shown early it read black, or as the whole unframed source (#811).
  * The loaded image is kept with it, so the `<img>` finds it in memory and never waits.
- * A new moment of the picture already up needs no loading.
+ * A new moment of the picture already up needs no loading. A still to be wiped comes with its other
+ * side, so the two are always of one moment, or without it when that one can't be read.
  */
 function useLoaded(want: Still | undefined) {
-  const [shown, setShown] = useState<Still & { image: HTMLImageElement }>();
-  const { src, at, compare } = want ?? {};
+  const [shown, setShown] = useState<
+    Still & { image: HTMLImageElement; under?: HTMLImageElement }
+  >();
+  const { src, at, compare, before } = want ?? {};
   // biome-ignore lint/correctness/useExhaustiveDependencies: `at` alone loads nothing new.
   useEffect(() => {
     if (!src) return setShown(undefined);
     let gone = false;
-    const image = new Image();
-    image.src = src;
     // One that can't be read leaves the last good picture up.
-    image.decode().then(
-      () => !gone && setShown({ src, at, compare, image }),
+    Promise.all([load(src), before ? load(before).catch(() => undefined) : undefined]).then(
+      ([image, under]) => !gone && setShown({ src, at, compare, before, image, under }),
       () => {},
     );
     return () => {
       gone = true;
     };
-  }, [src, compare]);
+  }, [src, compare, before]);
   return shown && shown.src === src ? { ...shown, at } : shown;
 }
 
@@ -58,6 +69,8 @@ function useLoaded(want: Still | undefined) {
  * window fills it. A split's still is its two halves, each its area (#633).
  * The live view is drawn in the render's shape too, framed at each frame's moment.
  * A new still takes the last one's place, its framing and badge with it, once it has loaded.
+ * `wipe` is before and after in one picture, either side of a line that's dragged across: as shot on
+ * its left, graded on its right. Only the line takes the pointer, so a click on the picture still plays the video.
  */
 export function Graded(props: {
   graded?: string;
@@ -72,6 +85,7 @@ export function Graded(props: {
   time?: number;
   framed?: Timeline;
   shape?: number;
+  wipe?: boolean;
   controls: boolean;
 }) {
   const r = props.shape;
@@ -88,7 +102,16 @@ export function Graded(props: {
     props.rate,
   );
   const src = props.graded && (props.compare ? props.before : props.graded);
-  const shot = useLoaded(src ? { src, at: props.at, compare: props.compare } : undefined);
+  const shot = useLoaded(
+    src
+      ? {
+          src,
+          at: props.at,
+          compare: props.compare,
+          before: props.wipe && !props.compare ? props.before : undefined,
+        }
+      : undefined,
+  );
   const still = !props.playing && !!src && !!shot;
   const moving = !!props.playing && live.ready;
   const all =
@@ -97,12 +120,15 @@ export function Graded(props: {
       : undefined;
   // The whole frame, as most renders show it, stays on the video's own box.
   const views = all && !whole(all) ? all : undefined;
-  const img = (crop?: Area, key?: number) => (
+  // Kept while it plays or the tab is closed, so the line is where it was left.
+  const [line, setLine] = useState(50);
+  const wiped = props.wipe && still && !shot.compare && shot.before && shot.under;
+  const img = (src: string | undefined, before: boolean, crop?: Area, key?: number) => (
     <img
       key={key}
-      src={shot?.src}
-      alt={shot?.compare ? "The frame as shot" : "The frame with the grade"}
-      data-graded={shot?.compare ? "before" : "after"}
+      src={src}
+      alt={before ? "The frame as shot" : "The frame with the grade"}
+      data-graded={before ? "before" : "after"}
       className={crop ? "absolute max-w-none" : "relative size-full object-contain"}
       style={
         crop && {
@@ -114,6 +140,40 @@ export function Graded(props: {
       }
     />
   );
+  /** A still as the render frames it. */
+  const framedStill = (src: string | undefined, before: boolean) =>
+    views && r ? (
+      <div
+        data-graded-frame
+        className="absolute inset-0 m-auto"
+        style={{ ...fit(r), background: views[0]?.around }}
+      >
+        {views.map((v, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: a view's place is its index.
+            key={i}
+            className="absolute overflow-hidden"
+            style={{
+              left: `${v.box.x * 100}%`,
+              top: `${v.box.y * 100}%`,
+              width: `${v.box.w * 100}%`,
+              height: `${v.box.h * 100}%`,
+            }}
+          >
+            {img(src, before, v.crop)}
+          </div>
+        ))}
+      </div>
+    ) : (
+      img(src, before)
+    );
+  const when = !moving && shot?.at !== undefined && (
+    <span data-graded-at className={wiped ? "@max-[16rem]:hidden" : undefined}>
+      {" "}
+      · {tenths(shot.at)}
+    </span>
+  );
+  const name = props.plain ? "Ungraded" : "Graded";
   // The canvas stays while the tab is open, so its video and LUT are ready when play is pressed.
   if (!still && !live.on) return null;
   return (
@@ -131,49 +191,98 @@ export function Graded(props: {
         // Drawn in the render's shape, so it fits the same box as a framed still.
         <canvas ref={live.canvas} data-live className="absolute inset-0 size-full object-contain" />
       )}
-      {still &&
-        (views && r ? (
-          <div
-            data-graded-frame
-            className="absolute inset-0 m-auto"
-            style={{
-              width: `min(100cqw, ${r * 100}cqh)`,
-              height: `min(100cqh, ${100 / r}cqw)`,
-              background: views[0]?.around,
-            }}
+      {wiped ? (
+        <Sides
+          // The picture's own shape, so the line goes across the picture and not the bars beside it.
+          ratio={views && r ? r : shot.image.naturalWidth / shot.image.naturalHeight}
+          at={line}
+          onAt={setLine}
+          before={
+            <>
+              {framedStill(shot.before, true)}
+              <Badge className="left-2">As shot</Badge>
+            </>
+          }
+          after={
+            <>
+              {framedStill(shot.src, false)}
+              <Badge className="right-2">
+                {name}
+                {when}
+              </Badge>
+            </>
+          }
+        />
+      ) : (
+        <>
+          {still && framedStill(shot.src, !!shot.compare)}
+          <Badge
+            className="left-2"
+            title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
           >
-            {views.map((v, i) => (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: a view's place is its index.
-                key={i}
-                className="absolute overflow-hidden"
-                style={{
-                  left: `${v.box.x * 100}%`,
-                  top: `${v.box.y * 100}%`,
-                  width: `${v.box.w * 100}%`,
-                  height: `${v.box.h * 100}%`,
-                }}
-              >
-                {img(v.crop)}
-              </div>
-            ))}
-          </div>
-        ) : (
-          img()
-        ))}
-      <span
-        className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium text-foreground"
-        title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
-      >
-        {!moving && shot?.compare
-          ? "As shot"
-          : props.plain
-            ? "Ungraded"
-            : moving
-              ? "Live"
-              : "Graded"}
-        {!moving && shot?.at !== undefined && <span data-graded-at> · {tenths(shot.at)}</span>}
-      </span>
+            {!moving && shot?.compare ? "As shot" : moving && !props.plain ? "Live" : name}
+            {when}
+          </Badge>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** As large as fits in the player, `ratio` wide for its height. */
+const fit = (ratio: number) => ({
+  width: `min(100cqw, ${ratio * 100}cqh)`,
+  height: `min(100cqh, ${100 / ratio}cqw)`,
+});
+
+/** What the picture under it is, at its top. */
+const Badge = (props: { className: string; title?: string; children: ReactNode }) => (
+  <span
+    className={cn(
+      "absolute top-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium whitespace-nowrap text-foreground",
+      props.className,
+    )}
+    title={props.title}
+  >
+    {props.children}
+  </span>
+);
+
+/** `before` left of a line `at` percent across, and `after` right of it. The line is dragged by its handle. */
+function Sides(props: {
+  ratio: number;
+  at: number;
+  onAt: (at: number) => void;
+  before: ReactNode;
+  after: ReactNode;
+}) {
+  const { at, onAt } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const to = (x: number) => {
+    const next = across(box.current, x);
+    if (next !== undefined) onAt(next);
+  };
+  return (
+    <div ref={box} data-wipe className="absolute inset-0 m-auto" style={fit(props.ratio)}>
+      <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}>
+        {props.before}
+      </div>
+      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${at}%)` }}>
+        {props.after}
+      </div>
+      <Handle
+        at={at}
+        onAt={onAt}
+        className="pointer-events-auto cursor-ew-resize touch-none pointer-coarse:w-10"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          to(e.clientX);
+        }}
+        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && to(e.clientX)}
+        // The last move is drawn a frame late. The release is drawn at once, where the pointer let go (#930).
+        onPointerUp={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && to(e.clientX)}
+      />
     </div>
   );
 }

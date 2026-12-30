@@ -94,7 +94,7 @@ export function playerKeys(e: KeyboardEvent, v: HTMLVideoElement | null, fps?: n
   e.preventDefault();
 }
 
-const BUTTON = "text-muted-foreground max-lg:size-10 max-md:size-10 pointer-coarse:size-10";
+export const BUTTON = "text-muted-foreground max-lg:size-10 max-md:size-10 pointer-coarse:size-10";
 /** Half the track's knob, in px: it stops inside the track at both ends. */
 const KNOB = 6;
 const AT = `calc(${KNOB}px + (100% - ${2 * KNOB}px) * var(--at, 0))`;
@@ -110,7 +110,7 @@ export const Controls = memo(function Controls(props: {
   render: string;
   /** The picture and this bar, which fill the screen together. */
   frame: RefObject<HTMLElement | null>;
-  /** More controls, at the right of the bar before full screen. */
+  /** More controls, before the sound's: they come and go, and there they move nothing else. */
   extra?: ReactNode;
 }) {
   const { player, render, frame } = props;
@@ -261,6 +261,7 @@ export const Controls = memo(function Controls(props: {
         <span className="mr-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           <span ref={now} className="text-foreground" /> / <span ref={total} />
         </span>
+        {props.extra}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -316,7 +317,6 @@ export const Controls = memo(function Controls(props: {
             </option>
           ))}
         </select>
-        {props.extra}
         {document.fullscreenEnabled && (
           <Button
             variant="ghost"
