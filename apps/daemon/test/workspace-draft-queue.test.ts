@@ -19,19 +19,26 @@ async function until(check: () => boolean, ms = 2000) {
   }
 }
 
-/** Drafts on a stand-in engine: each start is listed, finished with `finish`, and says whether it was stopped. */
-function made() {
+/**
+ * Drafts on a stand-in engine: each start is listed, finished with `finish`, and says whether it was
+ * stopped. A `slow` one takes until `go` to be gone, as a real engine takes a moment.
+ */
+function made(slow = false) {
   type Started = Pick<Parameters<StartDraft>[0], "progress" | "waiting">;
-  const started: (Started & { full: boolean; finish(): void; stopped: boolean })[] = [];
+  const started: (Started & { full: boolean; finish(): void; stopped: boolean; go(): void })[] = [];
   const start: StartDraft = ({ full, progress, waiting }) => {
-    const one = { full: !!full, progress, waiting, finish: () => {}, stopped: false };
+    const one = { full: !!full, progress, waiting, finish: () => {}, stopped: false, go: () => {} };
     started.push(one);
+    const gone = new Promise<void>((r) => {
+      one.go = r;
+    });
     return {
       done: new Promise<void>((r) => {
         one.finish = r;
       }),
       stop() {
         one.stopped = true;
+        if (slow) return gone;
       },
     };
   };
@@ -71,16 +78,60 @@ test("a change made by hand doesn't stop the full video: its preview waits, and 
   expect(started).toHaveLength(2);
 });
 
-test("Stop ends the full video, and the preview waiting for it starts", async () => {
-  const { started, said, making } = made();
+test("Stop ends the full video, and the preview waiting for it takes its place at once", async () => {
+  const { started, said, making } = made(true);
   making.start("t1", "/nowhere", video, { project: "p1" });
   await until(() => started.length === 1);
   making.start("t1", "/nowhere", video);
-  await making.stop("t1", true);
+  const stopped = making.stop("t1", true);
   expect(started[0]?.stopped).toBe(true);
-  expect(said).toContainEqual({ type: "render", thread: "t1", video: "Film", done: true });
+  // At no moment between the two is nothing on its way: the page would offer to make a video.
+  expect(said.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film" });
+  expect(making.rendering("t1")).toEqual({ video: "Film" });
+  // Its engine starts once the other's is gone, with what it left.
+  await Bun.sleep(20);
+  expect(started).toHaveLength(1);
+  started[0]?.go();
+  await stopped;
   await until(() => started.length === 2);
   expect(started[1]?.full).toBe(false);
+  expect(said.filter((m) => m.done)).toEqual([]);
+});
+
+test("what comes after a stopped draft waits until it's gone, with what it left", async () => {
+  const { started, said, making } = made(true);
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 1);
+  const stopped = making.stop("t1", true);
+  expect(said.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film", done: true });
+  expect(making.rendering("t1")).toBeUndefined();
+  // Asked for again at once, and then an agent's turn starts there, which waits for both.
+  making.start("t1", "/nowhere", video);
+  let clear = false;
+  const turn = making.stop("t1").then(() => {
+    clear = true;
+  });
+  await Bun.sleep(20);
+  expect([started.length, clear]).toEqual([1, false]);
+  started[0]?.go();
+  await Promise.all([stopped, turn]);
+  await Bun.sleep(20);
+  expect(started).toHaveLength(1); // the second was over before its engine started
+});
+
+test("a server that closes waits for a draft stopped just before, which leaves nothing then", async () => {
+  const { started, making } = made(true);
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 1);
+  void making.stop("t1", true);
+  let closed = false;
+  const closing = making.close().then(() => {
+    closed = true;
+  });
+  await Bun.sleep(20);
+  expect(closed).toBe(false);
+  started[0]?.go();
+  await closing;
 });
 
 test("an agent's turn starting drops the waiting preview with the full video", async () => {
@@ -141,6 +192,38 @@ test("a draft waiting for another video says so until it's under way (#1360)", a
   expect(making.rendering("t1")).toEqual({ video: "Film", fraction: 0.1 });
   started[0]?.finish();
   await until(() => making.rendering("t1") === undefined);
+});
+
+test("what takes the place of a draft that waits its turn waits too, and doesn't say otherwise (#1360)", async () => {
+  const { started, said, making } = made();
+  const about = { type: "render", thread: "t1", video: "Film" } as const;
+  const waits = { ...about, waiting: true } as const;
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 1);
+  started[0]?.waiting?.(true);
+  // A change by hand, whose engine says it waits a second later.
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 2);
+  started[1]?.waiting?.(true);
+  expect(said).toEqual([about, waits, waits]);
+  // Or it had its turn at once, which its engine's first word says.
+  making.start("t1", "/nowhere", video);
+  await until(() => started.length === 3);
+  started[2]?.waiting?.(false);
+  expect(said.slice(3)).toEqual([waits, about]);
+  // One in place of a draft that's being made doesn't wait.
+  making.start("t1", "/nowhere", video);
+  expect(making.rendering("t1")).toEqual({ video: "Film" });
+  await making.stop("t1");
+
+  // A full video that waits, stopped with a change behind it: the change's preview is next in line.
+  making.start("t1", "/nowhere", video, { project: "p1" });
+  await until(() => started.at(-1)?.full === true);
+  started.at(-1)?.waiting?.(true);
+  making.start("t1", "/nowhere", video);
+  expect(said.at(-1)).toEqual({ ...waits, full: true, queued: true });
+  await making.stop("t1", true);
+  expect(said.at(-1)).toEqual(waits);
 });
 
 test("through the routes: a change during the full video waits, and stop-render ends it", async () => {
