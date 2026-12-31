@@ -25,7 +25,8 @@ import {
   WIDE,
   WIDTH,
 } from "@/lib/hive";
-import { type Palette, painter, paletteAt } from "@/lib/hive-paint";
+import { painter } from "@/lib/hive-paint";
+import { useDrawn, useFit } from "@/lib/use-drawn";
 import { cn } from "@/lib/utils";
 
 export const NAMES: Record<WheelName, string> = {
@@ -109,10 +110,8 @@ export function Honeycomb(props: {
   const comb = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hive] = useState(createHive);
-  const [fit, setFit] = useState({ cell: cellIn(FULL), ratio: devicePixelRatio });
-  const size = useRef(fit);
-  size.current = fit;
-  const wake = useRef(() => {});
+  const { width, ratio } = useFit(box);
+  const cell = cellIn(width || FULL);
   /**
    * The puck being dragged, and by which finger. `from` is where it was, and (x, y) where the
    * pointer was, when the drag or its fine part began; `most` is how far out it may go.
@@ -131,75 +130,21 @@ export function Honeycomb(props: {
   const before = useRef<{ k: number; at: number; g: Grade }>(undefined);
   /** Whether a key has moved one since it was last kept. */
   const keyed = useRef(false);
-  const scale = fit.cell / fit.ratio / CELL;
+  const scale = cell / ratio / CELL;
 
-  // Draws while something moves, sixty times a second whatever the screen does, and then stops.
-  useEffect(() => {
+  const paint = useRef<ReturnType<typeof painter>>(undefined);
+  const wake = useDrawn(canvas, (now, palette, still, themed) => {
     const cv = canvas.current;
-    if (!cv) return;
-    const paint = painter(cv);
-    const calm = matchMedia("(prefers-reduced-motion: reduce)");
-    const dark = matchMedia("(prefers-color-scheme: dark)");
-    let palette: Palette | undefined;
-    let asleep = true;
-    let frame = 0;
-    let last = 0;
-    const draw = (now: number) => {
-      if (now - last < 12) {
-        frame = requestAnimationFrame(draw);
-        return;
-      }
-      last = now;
-      if (!palette) {
-        palette = paletteAt(cv);
-        const [line, edge] = palette.light ? ["#0b0b10", "#fff"] : ["#fff", "#0b0b10"];
-        cv.parentElement?.style.setProperty("--cross", cursor(line, edge));
-      }
-      asleep = !hive.step(now, calm.matches);
-      paint(hive, palette, size.current.cell, size.current.ratio);
-      if (!asleep) frame = requestAnimationFrame(draw);
-    };
-    wake.current = () => {
-      if (!asleep) return;
-      asleep = false;
-      frame = requestAnimationFrame(draw);
-    };
-    const themed = () => {
-      palette = undefined;
-      wake.current();
-    };
-    // The second is the end of a theme's fade, when the ground behind it has its new colour.
-    const seen = new MutationObserver(themed);
-    seen.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "data-theming"],
-    });
-    dark.addEventListener("change", themed);
-    return () => {
-      cancelAnimationFrame(frame);
-      seen.disconnect();
-      dark.removeEventListener("change", themed);
-      wake.current = () => {};
-    };
-  }, [hive]);
-
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const [cell, ratio] = [cellIn(el.clientWidth), devicePixelRatio];
-      setFit((was) => (was.cell === cell && was.ratio === ratio ? was : { cell, ratio }));
-    };
-    const seen = new ResizeObserver(measure);
-    seen.observe(el);
-    // Another screen, or the page zoomed: as wide as before, with other pixels.
-    const pixels = matchMedia(`(resolution: ${fit.ratio}dppx)`);
-    pixels.addEventListener("change", measure);
-    return () => {
-      seen.disconnect();
-      pixels.removeEventListener("change", measure);
-    };
-  }, [fit.ratio]);
+    if (!cv) return false;
+    paint.current ??= painter(cv);
+    if (themed) {
+      const [line, edge] = palette.light ? ["#0b0b10", "#fff"] : ["#fff", "#0b0b10"];
+      cv.parentElement?.style.setProperty("--cross", cursor(line, edge));
+    }
+    const moving = hive.step(now, still);
+    paint.current(hive, palette, cell, ratio);
+    return moving;
+  });
 
   // Shut in the middle of a drag, it lets go of the puck there.
   useEffect(() => {
@@ -215,8 +160,8 @@ export function Honeycomb(props: {
     HEXAGONS.forEach((h, k) => {
       if (k !== hive.held()) hive.pucks[k] = shown(k, h.puck(g));
     });
-    wake.current();
-  }, [hive, g, fit, disabled]);
+    wake();
+  }, [hive, g, cell, ratio, disabled, wake]);
 
   const at = (e: { clientX: number; clientY: number }): Point => {
     const b = comb.current?.getBoundingClientRect();
@@ -244,12 +189,12 @@ export function Honeycomb(props: {
     d.puck = !d.fine && Math.hypot(...to) < 0.05 ? [0, 0] : asked(d.k, to, d.most);
     hive.pucks[d.k] = shown(d.k, d.puck);
     props.onLive(hexagon(d.k).at(...d.puck, before.current?.g ?? g));
-    wake.current();
+    wake();
   };
   const reset = (k: number, was: Grade) => {
     hive.burst(k, performance.now());
     props.onLive(hexagon(k).at(0, 0, was));
-    wake.current();
+    wake();
   };
   const key = (k: number, e: KeyboardEvent) => {
     // It can shut while it has the focus.
@@ -299,11 +244,11 @@ export function Honeycomb(props: {
         onPointerMove={(e) => {
           if (disabled) return;
           hive.over(...at(e));
-          wake.current();
+          wake();
         }}
         onPointerLeave={() => {
           hive.leave();
-          wake.current();
+          wake();
         }}
       >
         <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
@@ -349,7 +294,7 @@ export function Honeycomb(props: {
                   hive.grab(k, ...at(e));
                   start(k, e);
                   if (!e.shiftKey) follow(e);
-                  wake.current();
+                  wake();
                 }}
                 onPointerMove={(e) => {
                   const d = drag.current;
@@ -362,7 +307,7 @@ export function Honeycomb(props: {
                   if (drag.current?.id !== e.pointerId) return;
                   drag.current = null;
                   hive.drop(performance.now());
-                  wake.current();
+                  wake();
                   props.onCommit();
                 }}
                 onDoubleClick={() => {

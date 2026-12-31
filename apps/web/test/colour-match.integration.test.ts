@@ -319,14 +319,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await quiet(page);
     // A click on the curve adds a point to the flat one, and the ends of a hue curve move as one.
     await page.click("Sat/sat", "#dock-panel [aria-label='Secondary curve'] button");
-    const cv = await centre(page, 'canvas[aria-label^="Sat/sat curve"]');
+    const cv = await centre(page, '[role="application"][aria-label^="Sat/sat curve"]');
     await page.mouse("down", cv.x, cv.y - 30);
     await page.mouse("up", cv.x, cv.y - 30);
     const sat = await sent(6);
     expect(String(sat.satSat).split(" ").length).toBe(3);
     await quiet(page);
     await page.click("Hue/sat", "#dock-panel [aria-label='Secondary curve'] button");
-    await page.eval(`document.querySelector('canvas[aria-label^="Hue/sat curve"]').focus()`);
+    await page.eval(
+      `document.querySelector('[role="application"][aria-label^="Hue/sat curve"]').focus()`,
+    );
     for (const type of ["keydown", "keyup"]) {
       await page.eval(
         `document.activeElement.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, key: "ArrowUp" }))`,
