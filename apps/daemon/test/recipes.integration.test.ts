@@ -183,4 +183,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the motion playbook's rec
     },
     60_000,
   );
+
+  test("behind.html cuts each frame with its own matte, not the one before (#1388)", async () => {
+    const own = join(dir, "own-matte");
+    mkdirSync(own);
+    copyFileSync(join(RECIPES, "behind.html"), join(own, "behind.html"));
+    // White from the left, a twelfth wider each frame.
+    const edge = (n: number) => (W * (n + 1)) / 12;
+    const wider = `color=black:s=${W}x${H}:r=${FPS}:d=1,format=gray,geq=lum='if(lt(X,W*(N+1)/12),255,0)'`;
+    const tv = "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p";
+    ff(["-f", "lavfi", "-i", wider, "-vf", tv, "-g", "1", join(own, "talk-matte.mp4")]);
+    const motion = mcpTools(
+      async () => ({}),
+      () => {},
+    ).find((t) => t.name === "motion");
+    // A frame cut too early is one draw in twenty or so.
+    for (let go = 0; go < 5; go++) {
+      const out = join(own, `${go}.mp4`);
+      // Twice as long as the matte, so the last seeks are to the same place.
+      const options = { size: `${W}x${H}`, duration: 2, fps: FPS, out };
+      await motion?.run({ script: join(own, "behind.html"), ...options });
+      const stale = framesOf(out).flatMap((frame, n) => {
+        // Every fourth row and column, clear of the edge's own blur.
+        for (let y = 0; y < H; y += 4)
+          for (let x = 0; x < edge(Math.min(n, 9)) - 3; x += 4)
+            if (red(frame.at(x / W, y / H))) return [n];
+        return [];
+      });
+      expect(stale).toEqual([]);
+    }
+  }, 60_000);
 });
