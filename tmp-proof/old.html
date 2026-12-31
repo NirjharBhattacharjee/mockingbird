@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- A second video in the page, beside `path`'s: seeked to each frame, 60 to 170 ms a time. -->
+<html lang="en">
+  <body style="margin: 0; background: #ddd6c8">
+    <video src="./clip.mp4" muted preload="auto" style="position: absolute; left: 20%; top: 20%; width: 60%; border-radius: 2vmin; rotate: -3deg"></video>
+    <script>
+      const m = mockingbird;
+      const video = document.querySelector("video");
+      m.everyFrame = false; // one seek a frame, not one in every tab
+      const at = (t) =>
+        new Promise((done, failed) => {
+          video.onseeked = done;
+          video.onerror = () => failed(new Error(video.error.message));
+          // The middle of the frame, so a rounded time isn't the one before.
+          video.currentTime = Math.min(t + 0.5 / m.fps, video.duration - 0.001);
+        });
+      m.ready = (async () => {
+        if (video.readyState < 1) await new Promise((done) => (video.onloadedmetadata = done));
+        m.draw = at;
+      })();
+    </script>
+  </body>
+</html>

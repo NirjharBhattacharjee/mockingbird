@@ -1,0 +1,25 @@
+name: tmp-proof-1436
+on:
+  push:
+    branches: [agent/second-video-seek]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [tmp-proof/old.html, plugin/skills/motion-graphics/recipes/second-video.html]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: bun install --frozen-lockfile
+      - run: bun apps/daemon/src/cli.ts models pull chrome
+      - run: |
+          ffmpeg -v error -f lavfi -i testsrc2=s=160x90:r=10:d=1 -pix_fmt yuv420p ten.mp4
+          ffmpeg -v error -f lavfi -i testsrc2=s=160x90:r=30:d=1 -pix_fmt yuv420p thirty.mp4
+          bun tmp-proof/run.ts "$PWD" "${{ matrix.recipe }}" ten.mp4 "$RUNNER_TEMP/ten" 320x180 10 1 500
+          bun tmp-proof/run.ts "$PWD" "${{ matrix.recipe }}" thirty.mp4 "$RUNNER_TEMP/thirty" 320x180 30 1 200
