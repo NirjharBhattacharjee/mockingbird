@@ -162,7 +162,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's sliders 
 
     await view(page, "Curves");
     const curve = await cancel(
-      `document.querySelector('canvas[aria-label^="Luma curve"]')`,
+      `document.querySelector('[role="application"][aria-label^="Luma curve"]')`,
       `document.querySelector('[aria-label="Luma curve points"]').value`,
     );
     expect(curve.left).not.toBe("");

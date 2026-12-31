@@ -189,7 +189,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     expect(await focused()).toBe("Green");
     // It's one stop for Tab.
     await page.key("Tab");
-    expect(await page.eval<string>("document.activeElement.tagName")).toBe("CANVAS");
+    expect(await page.eval<string>(`document.activeElement.getAttribute("role")`)).toBe(
+      "application",
+    );
 
     // What isn't a curve says so, until Escape puts back what was there.
     const text = `input[aria-label="Red curve points"]`;

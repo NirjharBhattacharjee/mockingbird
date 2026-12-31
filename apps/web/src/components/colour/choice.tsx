@@ -23,8 +23,8 @@ export function Choices<T extends string>(props: {
     title?: string;
     /** Said after the name, never shown. */
     said?: string;
-    /** A dot before the name. */
-    dot?: string;
+    /** Marked under its name as changed. */
+    changed?: boolean;
   }[];
   value: T;
   onPick: (v: T) => void;
@@ -49,15 +49,19 @@ export function Choices<T extends string>(props: {
           onClick={() => props.onPick(o.value)}
           className={cn(
             // Taller than its line, to be easy to hit, without moving what's under it.
-            "-my-0.75 flex h-6 items-center gap-1.25 whitespace-nowrap rounded-sm text-(length:--text-label) font-medium outline-none transition-colors duration-(--dur-1) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-lg:my-0 max-lg:h-9 pointer-coarse:my-0 pointer-coarse:h-9",
+            "-my-0.75 flex h-6 items-center whitespace-nowrap rounded-sm text-(length:--text-label) font-medium outline-none transition-colors duration-(--dur-1) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-lg:my-0 max-lg:h-9 pointer-coarse:my-0 pointer-coarse:h-9",
             props.value === o.value ? SET : DIM,
           )}
         >
-          {o.dot && (
-            <span className="size-1.5 rounded-full" style={{ background: o.dot }} aria-hidden />
-          )}
-          <span>
+          <span className="relative">
             {o.name}
+            {o.changed && (
+              // Classic has no sky.
+              <span
+                className="absolute top-full left-[calc(50%-1.5px)] size-0.75 bg-[var(--ctp-sky,var(--chart-1))]"
+                aria-hidden
+              />
+            )}
             {o.said && <span className="sr-only">{o.said}</span>}
           </span>
         </button>

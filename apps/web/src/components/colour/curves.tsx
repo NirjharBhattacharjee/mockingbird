@@ -1,32 +1,37 @@
-import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingbird/wire";
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
+import { CURVE_POINTS, type Grade, type GradeCurve } from "@mockingbird/wire";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  colsIn,
+  createField,
+  HEIGHT,
+  movedTo,
+  offOf,
+  PAD,
+  placeOf,
+  pointAt,
+  readAt,
+  widthOf,
+} from "@/lib/curve-field";
+import { fieldPainter } from "@/lib/curve-paint";
+import { curveText, type Point, points } from "@/lib/grade";
+import { CELL } from "@/lib/pixels";
+import { useDrawn, useFit } from "@/lib/use-drawn";
 import { cn } from "@/lib/utils";
 import { Choices } from "./choice";
-import { DIM, SET } from "./number";
+import { CurveText } from "./curve-text";
 import { SECONDARY } from "./secondary";
 import { Section } from "./section";
 
-/** The curve's height, which leaves a 28 px line under it; it is as wide as its column. */
-const HEIGHT = 164;
 /**
- * One curve an editor edits. A `flat` curve is a line across the middle until it's moved (y 0.5
- * changes nothing), and a `wrap` one comes back to where it began, as hue does. `strip` is a
- * gradient to show what its x axis is.
+ * One curve an editor edits. A `flat` curve is saved as a line across the middle until it's moved
+ * (y 0.5 changes nothing), and a `wrap` one comes back to where it began, as hue does.
  */
-export type Channel = {
-  k: GradeCurve;
-  name: string;
-  colour: string;
-  flat?: boolean;
-  wrap?: boolean;
-  strip?: string;
-};
+export type Channel = { k: GradeCurve; name: string; flat?: boolean; wrap?: boolean };
 const CHANNELS: Channel[] = [
-  { k: "curve", name: "Luma", colour: "#e8e8ee" },
-  { k: "curveR", name: "Red", colour: "#ff6b6b" },
-  { k: "curveG", name: "Green", colour: "#5be37d" },
-  { k: "curveB", name: "Blue", colour: "#6aa2ff" },
+  { k: "curve", name: "Luma" },
+  { k: "curveR", name: "Red" },
+  { k: "curveG", name: "Green" },
+  { k: "curveB", name: "Blue" },
 ];
 /** What a hue curve is called on the page. Its own name is in its tooltip and said after. */
 const SHORT: Partial<Record<GradeCurve, string>> = {
@@ -34,9 +39,28 @@ const SHORT: Partial<Record<GradeCurve, string>> = {
   hueSat: "Saturation",
   hueLuma: "Brightness",
 };
-const HIT = 0.05;
-/** Where a point's 10 px dot goes along a side, 0 to 1. */
-const inside = (n: number) => `clamp(5px, ${n * 100}%, calc(100% - 5px))`;
+/** How near a point a press takes it, in the page's pixels at full size. */
+const HIT = 11;
+/** How far out of the field its focus ring is, clear of the pixels. */
+const OUT = 3;
+
+/** The focus ring of a field `w` wide: a long hexagon, its two tips on the middle line. */
+function ring(w: number): string {
+  const slope = Math.sqrt(3);
+  const h = HEIGHT / 2 + OUT;
+  const tip = (OUT * 2) / slope;
+  const top = h / slope - tip;
+  const mid = HEIGHT / 2;
+  const at: Point[] = [
+    [-tip, mid],
+    [top, mid - h],
+    [w - top, mid - h],
+    [w + tip, mid],
+    [w - top, mid + h],
+    [top, mid + h],
+  ];
+  return at.map((p) => p.map((n) => n.toFixed(2)).join(",")).join(" ");
+}
 
 /**
  * The Curves page: the four curves of the picture's light (luma and each colour) beside the
@@ -51,17 +75,17 @@ export function Curves(props: {
   return (
     <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-2">
       <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
-      <CurveEditor {...props} label="Secondary curve" heading="By hue" channels={SECONDARY} />
+      <CurveEditor {...props} label="Secondary curve" heading="Colour" channels={SECONDARY} />
     </div>
   );
 }
 
 /**
- * A set of curves, one edited at a time. Click to add a point, drag one to move it,
- * double-click one to take it off. The ends stay at the left and right edges. With the
- * curve focused, `[` and `]` pick a point, the arrows move it (Shift by ten
- * steps, Alt by a tenth) and Delete takes it off. Its points can be typed
- * too, as `x/y` pairs.
+ * A set of curves, one edited at a time, in a field of pixels (`lib/curve-field.ts`). It shows
+ * how far a curve is from no change: a line across the middle, pulled up or down. Click to add a
+ * point, drag one to move it, double-click one to take it off. The ends stay at the left and
+ * right tips. With the field focused, `[` and `]` pick a point, the arrows move it (Shift by ten
+ * steps, Alt by a tenth) and Delete takes it off. Its points can be typed too, as `x/y` pairs.
  */
 export function CurveEditor(props: {
   g: Grade;
@@ -72,122 +96,153 @@ export function CurveEditor(props: {
   onCommit: () => void;
   disabled?: boolean;
 }) {
-  const { channels } = props;
+  const { channels, disabled } = props;
   const [ch, setCh] = useState<GradeCurve>(channels[0]?.k ?? "curve");
-  const [sel, setSel] = useState(0);
+  /** The point picked, or -1 until one is touched or a key is pressed. */
+  const [sel, setSel] = useState(-1);
+  /** The curve it's picked on. Changed from elsewhere, by a reset or by typing, none is. */
+  const on = useRef("");
+  const box = useRef<HTMLDivElement>(null);
+  const control = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<number | null>(null);
+  /**
+   * The point being dragged, and by which finger. `ps` is the curve when it was pressed, `x` and
+   * `off` where the point was then and `by` where the pointer was. `now` is where it shows.
+   */
+  const drag = useRef<{
+    id: number;
+    i: number;
+    ps: Point[];
+    x: number;
+    off: number;
+    by: { x: number; off: number };
+    now: Point;
+  } | null>(null);
+  /** Whether a key has changed the curve since it was last kept. */
+  const keyed = useRef(false);
+  /**
+   * The height the left and right arrows keep. A light curve's point held at the top or the
+   * bottom on the way has another, which would be lost on the way back.
+   */
+  const level = useRef<{ i: number; text: string; off: number }>(undefined);
+
   const here = channels.find((c) => c.k === ch) ?? (channels[0] as Channel);
   const { flat = false, wrap = false } = here;
   const ps = points(props.g[ch], flat);
-  const colour = here.colour;
+  const picked = on.current === props.g[ch] && sel < ps.length ? sel : -1;
+
+  // Whole pixels of the screen, so each of the field's is as sharp and as big as the next. Never
+  // rounded up: its row has room for full size and no more.
+  const { width, ratio } = useFit(box);
+  const cell = Math.max(1, Math.floor(CELL * ratio + 0.01));
+  const scale = cell / ratio / CELL;
+  const cols = colsIn(width / scale);
+  const wide = widthOf(cols);
+  const field = useMemo(() => createField(cols), [cols]);
+
+  const paint = useRef<ReturnType<typeof fieldPainter>>(undefined);
+  const wake = useDrawn(canvas, (now, palette, still) => {
+    const cv = canvas.current;
+    // Nothing to draw before it has a width.
+    if (!cv || !width || !field.shown()) return false;
+    paint.current ??= fieldPainter(cv);
+    const moving = field.step(now, still);
+    const places = ps.map((p) => placeOf(cols, flat, p));
+    paint.current(field, palette, cell, ratio, places, picked);
+    return moving;
+  });
+
+  // What the grade says is what shows. The other curves that change something are in it too.
   const all = channels.map((c) => props.g[c.k]).join("|");
-  // Drawn again when its column's width changes.
-  const [width, setWidth] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: shown again whenever any curve, the point picked or the size changes.
   useEffect(() => {
-    const cv = canvas.current;
-    if (!cv) return;
-    const seen = new ResizeObserver(() => setWidth(cv.clientWidth));
-    seen.observe(cv);
-    return () => seen.disconnect();
-  }, []);
+    const shown = (c: Channel) => ({
+      k: c.k,
+      flat: !!c.flat,
+      wrap: !!c.wrap,
+      ps: points(props.g[c.k], c.flat),
+    });
+    const others = channels.filter((c) => c.k !== ch && props.g[c.k] !== "").map(shown);
+    field.show({ ...shown(here), others });
+    wake();
+  }, [field, wake, all, ch, picked, width, cell, ratio]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: redrawn whenever any curve changes.
-  useEffect(() => {
-    const cv = canvas.current;
-    const c = cv?.getContext("2d");
-    if (!cv || !c) return;
-    const W = width || cv.clientWidth;
-    const H = HEIGHT;
-    cv.width = W * devicePixelRatio;
-    cv.height = H * devicePixelRatio;
-    c.scale(devicePixelRatio, devicePixelRatio);
-    // The viewer's surround, dark in every theme, as a scope is.
-    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#0b0b10";
-    c.fillRect(0, 0, W, H);
-    c.strokeStyle = "rgba(255,255,255,0.08)";
-    c.lineWidth = 1;
-    for (let i = 1; i < 4; i++) {
-      const x = Math.round((i * W) / 4) + 0.5;
-      const y = Math.round((i * H) / 4) + 0.5;
-      c.beginPath();
-      c.moveTo(x, 0);
-      c.lineTo(x, H);
-      c.moveTo(0, y);
-      c.lineTo(W, y);
-      c.stroke();
-    }
-    c.setLineDash([3, 3]);
-    c.beginPath();
-    // No change: the diagonal, or for a flat curve the middle.
-    c.moveTo(0, flat ? H / 2 : H);
-    c.lineTo(W, flat ? H / 2 : 0);
-    c.stroke();
-    c.setLineDash([]);
-    // The other channels' curves, faint, so the whole grade is in view.
-    for (const o of channels) {
-      const mine = o.k === ch;
-      const these = points(props.g[o.k], o.flat);
-      if (!mine && props.g[o.k] === "") continue;
-      c.strokeStyle = o.colour;
-      c.globalAlpha = mine ? 1 : 0.3;
-      c.lineWidth = mine ? 2 : 1;
-      c.beginPath();
-      for (let x = 0; x <= W; x++) {
-        const y = H - curveAt(o.wrap ? wrapped(these) : these, x / W) * H;
-        if (x === 0) c.moveTo(x, y);
-        else c.lineTo(x, y);
-      }
-      c.stroke();
-    }
-    c.globalAlpha = 1;
-  }, [all, ch, width]);
-
-  const put = (next: Point[]) => props.onLive({ [ch]: curveText(next, flat) } as Partial<Grade>);
-  const where = (e: { clientX: number; clientY: number }): Point => {
-    const box = canvas.current?.getBoundingClientRect();
-    if (!box) return [0, 0];
-    const x = (e.clientX - box.left) / box.width;
-    const y = 1 - (e.clientY - box.top) / box.height;
-    return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+  /** Lets go of the point, if one is held, with a ripple from where it is. */
+  const letGo = () => {
+    const d = drag.current;
+    if (!d) return false;
+    drag.current = null;
+    keyed.current = false;
+    field.drop(...d.now, performance.now());
+    wake();
+    return true;
   };
-  const near = (p: Point) => ps.findIndex(([x, y]) => Math.hypot(x - p[0], y - p[1]) < HIT);
-  /** Moves point `i` to `p`, kept between its neighbours; the ends keep their x. */
-  const move = (i: number, p: Point) => {
-    const next = ps.map((q) => [...q] as Point);
-    const lo = i === 0 ? 0 : (ps[i - 1] as Point)[0] + 0.01;
-    const hi = i === ps.length - 1 ? 1 : (ps[i + 1] as Point)[0] - 0.01;
-    const x = i === 0 ? (ps[0]?.[0] ?? 0) : i === ps.length - 1 ? (ps[i]?.[0] ?? 1) : p[0];
-    const y = Math.min(1, Math.max(0, p[1]));
-    next[i] = [Math.min(hi, Math.max(lo, x)), y];
-    // The ends of a curve that wraps are one place, so they move together.
-    if (wrap && (i === 0 || i === ps.length - 1)) {
-      next[0] = [next[0]?.[0] ?? 0, y];
-      next[ps.length - 1] = [next[ps.length - 1]?.[0] ?? 1, y];
-    }
-    put(next);
+  // Shut in the middle of a drag, it lets go of the point there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when it shuts.
+  useEffect(() => {
+    if (!disabled) return;
+    letGo();
+    field.leave();
+    wake();
+  }, [field, wake, disabled]);
+
+  const put = (next: Point[]) => {
+    // Read back rounded, so a line dragged to where it began is no change at all.
+    const text = curveText(points(curveText(next, flat), flat), flat);
+    on.current = text;
+    props.onLive({ [ch]: text } as Partial<Grade>);
+  };
+  /** Where the pointer is on the canvas. */
+  const at = (e: { clientX: number; clientY: number }): Point => {
+    const b = control.current?.getBoundingClientRect();
+    return b ? [(e.clientX - b.left) / scale + PAD, (e.clientY - b.top) / scale + PAD] : [0, 0];
+  };
+  /** The point nearest to a place, or -1 when none is near enough to take. */
+  const near = ([x, y]: Point) => {
+    const far = ps.map((p) => {
+      const [a, b] = placeOf(cols, flat, p);
+      return Math.hypot(a - x, b - y);
+    });
+    const least = Math.min(...far);
+    return least <= HIT ? far.indexOf(least) : -1;
   };
   const remove = (i: number) => {
     if (i <= 0 || i >= ps.length - 1) return;
     put(ps.filter((_, n) => n !== i));
-    setSel(Math.max(0, i - 1));
+    setSel(i - 1);
   };
-  /** Whether a key has changed the curve since it was last kept. */
-  const keyed = useRef(false);
   const key = (e: KeyboardEvent) => {
-    // It can shut while it has the focus.
-    if (props.disabled) return;
-    const p = ps[sel] ?? ps[0] ?? [0, 0];
+    // It can shut while it has the focus, and a point being dragged is the pointer's.
+    if (disabled || drag.current) return;
+    const i = Math.max(0, picked);
+    const p = ps[i] as Point;
+    const pick = (n: number) => {
+      on.current = props.g[ch];
+      setSel(n);
+    };
     const by = 0.01 * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+    const moves: Record<string, Point> = {
+      ArrowRight: [by, 0],
+      ArrowLeft: [-by, 0],
+      ArrowUp: [0, by],
+      ArrowDown: [0, -by],
+    };
+    const m = moves[e.key];
     if (e.key === "[" || e.key === "]") {
-      setSel((s) => (s + (e.key === "]" ? 1 : -1) + ps.length) % ps.length);
-    } else if (e.key === "ArrowUp") move(sel, [p[0], p[1] + by]);
-    else if (e.key === "ArrowDown") move(sel, [p[0], p[1] - by]);
-    else if (e.key === "ArrowLeft") move(sel, [p[0] - by, p[1]]);
-    else if (e.key === "ArrowRight") move(sel, [p[0] + by, p[1]]);
-    else if (e.key === "Delete" || e.key === "Backspace") remove(sel);
-    else return;
-    keyed.current = true;
+      // With none picked, the first is the left end or the right one.
+      pick(e.key === "]" ? (picked + 1) % ps.length : (i - 1 + ps.length) % ps.length);
+    } else if (m) {
+      pick(i);
+      const was = level.current;
+      const kept = m[0] && was?.i === i && was.text === props.g[ch];
+      const off = kept ? was.off : offOf(flat, p) + m[1];
+      put(movedTo(ps, i, p[0] + m[0], off, { flat, wrap }));
+      level.current = m[0] ? { i, text: on.current, off } : undefined;
+      keyed.current = true;
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      remove(i);
+      keyed.current = true;
+    } else return;
     e.preventDefault();
   };
 
@@ -199,164 +254,147 @@ export function CurveEditor(props: {
           label={props.label}
           value={ch}
           onPick={(k) => {
+            if (k === ch) return;
+            // A finger can still be holding a point of the curve that was here.
+            if (letGo()) props.onCommit();
             setCh(k);
-            setSel(0);
+            setSel(-1);
+            field.ripple(PAD + wide / 2, PAD + HEIGHT / 2, performance.now());
+            wake();
           }}
           options={channels.map((c) => {
             const name = SHORT[c.k] ?? c.name;
-            const said = [name !== c.name && c.name, props.g[c.k] !== "" && "changed"];
+            const changed = props.g[c.k] !== "";
+            const said = [name !== c.name && c.name, changed && "changed"];
             return {
               value: c.k,
               name,
               title: `${c.name} curve`,
               said: said.flatMap((w) => (w ? `, ${w}` : [])).join(""),
-              // Luma's own near white is for the dark graph: here it's the theme's text colour.
-              dot: c.flat ? undefined : c.k === "curve" ? "var(--foreground)" : c.colour,
+              changed,
             };
           })}
         />
       }
     >
       <div
-        className={cn("relative w-full", props.disabled && "pointer-events-none opacity-50")}
-        style={{ height: HEIGHT }}
+        ref={box}
+        className={cn("relative w-full", disabled && "pointer-events-none opacity-50")}
+        style={{ height: HEIGHT * scale }}
       >
-        {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: the curve is drawn, so the canvas itself is the control and says how its keys work. */}
-        <canvas
-          ref={canvas}
-          tabIndex={props.disabled ? -1 : 0}
+        {/* The curve is drawn, so its box is the control and says how its keys work. */}
+        <div
+          ref={control}
+          tabIndex={disabled ? -1 : 0}
           role="application"
           aria-label={`${here.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
-          className="absolute inset-0 size-full cursor-crosshair touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-disabled={disabled}
+          className="group/field absolute top-0 h-full cursor-crosshair touch-none select-none outline-none"
+          // In the middle, on a whole pixel of the screen.
+          style={{
+            left: Math.round(((width - wide * scale) / 2) * ratio) / ratio,
+            width: wide * scale,
+          }}
           onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            const p = where(e);
-            let i = near(p);
+            // One point at a time: a second finger waits for the first.
+            if (e.button !== 0 || disabled || drag.current) return;
+            const to = at(e);
+            const by = readAt(cols, to);
+            let i = near(to);
+            let from = ps;
+            let { x, off } = by;
             if (i < 0) {
               if (ps.length >= CURVE_POINTS) return;
               // The engine refuses two points at one x: none closer than the gap a drag keeps.
-              if (ps.some(([x]) => Math.abs(x - p[0]) < 0.01)) return;
-              const next = [...ps, p].sort((a, b) => a[0] - b[0]);
-              i = next.indexOf(p);
-              put(next);
+              if (ps.some((p) => Math.abs(p[0] - x) < 0.01)) return;
+              const p = pointAt(flat, x, off);
+              from = [...ps, p].sort((a, b) => a[0] - b[0]);
+              i = from.indexOf(p);
+              put(from);
+            } else {
+              const p = ps[i] as Point;
+              on.current = props.g[ch];
+              x = p[0];
+              off = offOf(flat, p);
             }
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = i;
+            const now = placeOf(cols, flat, from[i] as Point);
+            drag.current = { id: e.pointerId, i, ps: from, x, off, by, now };
             setSel(i);
+            field.grab(...to);
+            wake();
           }}
           onPointerMove={(e) => {
-            if (drag.current !== null) move(drag.current, where(e));
+            if (disabled) return;
+            const d = drag.current;
+            if (d && d.id !== e.pointerId) return;
+            const to = at(e);
+            field.over(...to);
+            wake();
+            if (!d) return;
+            // By as far as the pointer has gone, so nothing jumps when it's pressed off its middle.
+            const { x, off } = readAt(cols, to);
+            const next = movedTo(d.ps, d.i, d.x + x - d.by.x, d.off + off - d.by.off, {
+              flat,
+              wrap,
+            });
+            d.now = placeOf(cols, flat, next[d.i] as Point);
+            put(next);
+          }}
+          onPointerLeave={() => {
+            field.leave();
+            wake();
           }}
           // Let go, or taken away: the system cancels a touch without a pointerup (#956).
-          onLostPointerCapture={() => {
-            if (drag.current === null) return;
-            drag.current = null;
-            props.onCommit();
+          onLostPointerCapture={(e) => {
+            if (drag.current?.id === e.pointerId && letGo()) props.onCommit();
           }}
           onDoubleClick={(e) => {
-            const i = near(where(e));
-            if (i > 0 && i < ps.length - 1) {
-              remove(i);
-              props.onCommit();
-            }
+            if (disabled) return;
+            const i = near(at(e));
+            if (i <= 0 || i >= ps.length - 1) return;
+            remove(i);
+            props.onCommit();
           }}
           onKeyDown={key}
           onKeyUp={(e) => {
             if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+            // A drag begun since keeps both when it's let go.
+            if (drag.current) return;
             keyed.current = false;
             props.onCommit();
           }}
-        />
-        {here.strip && (
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 rounded-b-md"
-            style={{ background: here.strip }}
+        >
+          <canvas
+            ref={canvas}
+            className="pointer-events-none absolute"
+            style={{
+              left: -PAD * scale,
+              top: -PAD * scale,
+              width: (wide + 2 * PAD) * scale,
+              height: (HEIGHT + 2 * PAD) * scale,
+            }}
             aria-hidden
           />
-        )}
-        {ps.map(([x, y], i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: points are their order.
-            key={i}
-            className={cn(
-              "pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2",
-              i === sel ? "bg-white" : "bg-(--viewer)",
-            )}
-            // Whole on the graph, also at its edges.
-            style={{ left: inside(x), top: inside(1 - y), borderColor: colour }}
+          <svg
+            viewBox={`0 0 ${wide} ${HEIGHT}`}
+            className="pointer-events-none absolute inset-0 size-full overflow-visible fill-none stroke-2 stroke-ring opacity-0 group-focus-visible/field:opacity-100"
             aria-hidden
-          />
-        ))}
+          >
+            <polygon points={ring(wide)} vectorEffect="non-scaling-stroke" />
+          </svg>
+        </div>
       </div>
       <CurveText
         key={ch}
         value={props.g[ch]}
         label={`${here.name} curve points`}
-        placeholder={flat ? "Flat" : "Straight"}
-        disabled={props.disabled}
+        disabled={disabled}
         onCommit={(v) => {
           props.onLive({ [ch]: v } as Partial<Grade>);
           props.onCommit();
         }}
       />
     </Section>
-  );
-}
-
-/** A curve's points to type, kept only when they make a curve. */
-function CurveText(props: {
-  value: string;
-  label: string;
-  placeholder: string;
-  disabled?: boolean;
-  onCommit: (v: string) => void;
-}) {
-  const { value } = props;
-  const [text, setText] = useState(value);
-  // The same, for the blur right after what changed it.
-  const latest = useRef(value);
-  const [why, setWhy] = useState<string>();
-  const type = useCallback((s: string) => {
-    latest.current = s;
-    setText(s);
-    setWhy(undefined);
-  }, []);
-  useEffect(() => type(value), [type, value]);
-  const keep = () => {
-    const to = latest.current.trim();
-    const err = curveError(to);
-    setWhy(err);
-    if (!err && to !== value) props.onCommit(to);
-  };
-  return (
-    <div className="relative">
-      <input
-        aria-label={props.label}
-        aria-invalid={!!why}
-        placeholder={props.placeholder}
-        title="The curve's points, to type: x/y pairs from 0 to 1"
-        disabled={props.disabled}
-        value={text}
-        onChange={(e) => type(e.target.value)}
-        onBlur={keep}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") type(value);
-          else if (e.key !== "Enter") return;
-          e.currentTarget.blur();
-        }}
-        className={cn(
-          "-mx-1.25 block h-7 w-[calc(100%+0.625rem)] rounded-sm bg-transparent px-1.25 ring-inset text-(length:--text-label) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) placeholder:text-current hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive",
-          text === "" ? DIM : SET,
-        )}
-      />
-      {why && (
-        <span
-          role="alert"
-          className="absolute bottom-full left-0 z-10 mb-1 w-max max-w-full rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
-        >
-          {why}
-        </span>
-      )}
-    </div>
   );
 }
