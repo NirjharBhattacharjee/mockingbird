@@ -36,6 +36,7 @@ const OURS = [
   "bin/chrome-headless-shell-1.2.3/chrome",
   "bin/bun-1.4.2/bun",
   "cache/segments/a.mp4",
+  "cache/waves/a.wave",
   "cache/words/a.json",
   "fonts/Anton-Regular.ttf",
   "fonts/licences/anton.txt",

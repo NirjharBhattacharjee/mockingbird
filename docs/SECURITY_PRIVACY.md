@@ -91,6 +91,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Files attached or added to the library from a browser | High | `~/.mockingbird/uploads/` | one a message or a project names stays until you delete it; one nothing names goes at a start once over a day old |
 | The workspace's stills (timeline, before and after) | High | `~/.mockingbird/cache/stills/` | yes, held to 100 MB, the oldest made going first |
 | The frames its graded stills are made from | High | `~/.mockingbird/cache/frames/` | yes, held to 40 MB, the oldest made going first |
+| The sound waves of a timeline's files: how loud each is, a hundred times a second, which can't be played back | Medium | `~/.mockingbird/cache/waves/` | yes, held to 50 MB, the oldest made going first |
 | Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
@@ -165,7 +166,8 @@ failing.
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
 - Stills go to `mkdtemp` folders under the system temp directory. The
   workspace's go in `~/.mockingbird/cache/stills/`, held to 100 MB, and `cache/frames/`,
-  to 40 MB, the oldest made going first.
+  to 40 MB, the oldest made going first. Its sound waves are in `cache/waves/`, held to 50 MB
+  the same way.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes the code, the command and what it can fetch or make
   again in `~/.mockingbird`, once the dictionary and colour notes are copied out. Conversations, threads,
