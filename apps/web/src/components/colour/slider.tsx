@@ -1,5 +1,5 @@
 import type { Range } from "@mockingbird/wire";
-import { type CSSProperties, type KeyboardEvent, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
 import { rounded } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 import { DIM, NumberField, SET } from "./number";
@@ -25,7 +25,10 @@ export function Slider(props: {
   /** What a screen reader calls it, when the label alone isn't enough. */
   name?: string;
 }) {
-  const { range, value, label } = props;
+  const { value, label } = props;
+  // A drag keeps the range it started on: one that follows the value would move under the pointer.
+  const [held, setHeld] = useState<Range>();
+  const range = held ?? props.range;
   const name = props.name ?? label;
   const { min, max } = range;
   const span = max - min;
@@ -109,6 +112,7 @@ export function Slider(props: {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = { x: e.clientX, v: value, fine: e.shiftKey };
+          setHeld(range);
           if (!e.shiftKey) live(at(e.clientX, false));
         }}
         onPointerMove={(e) => {
@@ -121,6 +125,7 @@ export function Slider(props: {
         onLostPointerCapture={() => {
           if (!drag.current) return;
           drag.current = null;
+          setHeld(undefined);
           props.onCommit(last.current);
         }}
         onDoubleClick={() => {

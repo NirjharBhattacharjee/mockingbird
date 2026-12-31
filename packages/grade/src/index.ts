@@ -155,8 +155,8 @@ export const FINISH_AMOUNTS = [
 /** The range and default of every numeric setting. Every default is the identity. */
 export const GRADE_RANGES: Record<GradeNumber, Range> = {
   exposure: r(-5, 5, 0),
-  temperature: r(-100, 100, 0),
-  tint: r(-100, 100, 0),
+  temperature: r(-300, 300, 0),
+  tint: r(-300, 300, 0),
   rolloff: r(0, 1, 0),
   ...each("cdlSlope", RGB, r(0, 4, 1)),
   ...each("cdlOffset", RGB, r(-1, 1, 0)),

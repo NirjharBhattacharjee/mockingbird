@@ -3461,8 +3461,8 @@ exports[`the tools that need no arguments 1`] = `
     look: a string, default ""
     fitted: a string, default ""
     exposure: -5 to 5, default 0 (stops in linear light; +1 doubles it)
-    temperature: -100 to 100, default 0 (warmer above 0, cooler below; luma kept)
-    tint: -100 to 100, default 0 (magenta above 0, green below; luma kept)
+    temperature: -300 to 300, default 0 (warmer above 0, cooler below; luma kept)
+    tint: -300 to 300, default 0 (magenta above 0, green below; luma kept)
     rolloff: 0 to 1, default 0 (how much exposure, temperature and tint fade toward white, as a camera's own curve does: 0 not at all, 1 as most cameras'. At 1, temperature and tint leave burnt white white; a lower exposure still greys it, by less. Not for a log input)
     cdlSlopeR: 0 to 4, default 1 (ASC CDL slope: out = in × slope, red)
     cdlSlopeG: 0 to 4, default 1 (ASC CDL slope: out = in × slope, green)

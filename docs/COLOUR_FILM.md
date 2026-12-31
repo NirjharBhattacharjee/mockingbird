@@ -62,19 +62,16 @@ Three kinds of evidence, each for what it can show:
    something else. A spot is kept as its colour.
 
    `cast` is what the camera put in, in stops: all of it goes, at any
-   `strength`, and nothing the engine reads is added to it. The first stop of
-   orange or blue, and half a stop of green or magenta, go in the clip's own
-   `temperature` and `tint`, which work in scene light. The rest, up to 3 and
-   1.5, goes in the fit's gains, and the mark keeps it as `cast:` with its
-   stops of warmth and of green. A later `light` of `auto` or `keep` leaves
-   it there. The film's own warmth still goes on top.
+   `strength`, and nothing the engine reads is added to it. It all goes in the clip's
+   own `temperature` and `tint`, which work in scene light, up to 3 stops of
+   orange or blue and 1.5 of green or magenta. A grade from before they reached
+   that far has the part past one stop (half a stop of green) in the fit's
+   gains, its stops in the mark as `cast:`, and a later `light` of `auto` or
+   `keep` leaves it there. The film's own warmth still goes on top.
 
    Both `cast` and `exposure` set the clip's `rolloff` to 1, unless it has one
    already, so what they take out fades toward white as the camera's own curve
    faded it ([below](#a-cameras-roll-off)).
-   The part of a big cast that's in the fit's gains doesn't fade, and what a
-   cast burnt out in one channel has no colour to bring back, so a white beach
-   2 stops too blue still comes out yellow.
 4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
    curve through many points runs on each channel and turned a red chair
    green. Blacks go down and never up. A dim picture's middle gets some

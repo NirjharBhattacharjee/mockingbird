@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { gradePixel } from "@mockingbird/grade/bake";
-import { pickFaces, pixels, readFilm, sameLight } from "@mockingbird/grade/film-read";
+import { lightOf, pickFaces, pixels, readFilm, sameLight } from "@mockingbird/grade/film-read";
 import type { V3 } from "@mockingbird/grade/inputs";
+import { rolloffOf } from "@mockingbird/grade/rolloff";
 import { random } from "@mockingbird/grade/stats";
 import { gradeAll, type Scene } from "../src/colour/grade.ts";
 import { orderOf, placesOf } from "../src/colour/places.ts";
+import { castOf } from "../src/colour/read/picture.ts";
 import { lightWords } from "../src/colour/read/show.ts";
 import { apartWords, sceneWords, skinWords } from "../src/colour/report.ts";
 import type { Seen } from "../src/colour/see.ts";
@@ -45,7 +47,7 @@ const left = (g: Grade, warm: number, v = 0.4) => {
   return 2.4 * Math.log2(r / b);
 };
 
-test("a cast is temperature and tint as far as they go, and the fit's for the rest", () => {
+test("a cast is all temperature and tint, however big", () => {
   const of = (cast: object) => {
     const { camera, light } = orderOf({ cast });
     return [camera?.temperature, camera?.tint, light];
@@ -55,7 +57,7 @@ test("a cast is temperature and tint as far as they go, and the fit's for the re
   expect(orderOf({ cast: { blue: 0.7 }, light: "keep" })).toEqual(orderOf({ cast: { blue: 0.7 } }));
   expect(of({ blue: 0.7 })).toEqual([70, 0, rest(0, 0)]);
   expect(of({ orange: 0.4, green: 0.2 })).toEqual([-40, 40, rest(0, 0)]);
-  expect(of({ orange: 2.5, magenta: 1.5 })).toEqual([-100, -100, rest(1.5, -1)]);
+  expect(of({ orange: 2.5, magenta: 1.5 })).toEqual([-250, -300, rest(0, 0)]);
   expect(of({})).toEqual([0, 0, rest(0, 0)]);
   // Absolute, and nothing of the clip's own is touched when nothing's said.
   expect(orderOf({ exposure: 0 }).camera).toEqual({ exposure: 0 });
@@ -72,6 +74,58 @@ test("the whole cast goes at half strength, and is a neutral grey again", async 
       const scenes = await place([clip("c1", "a", { warm })], { cast, strength, film: "off" });
       expect(Math.abs(left(gradeOf(scenes, "c1"), warm))).toBeLessThan(0.02);
     }
+});
+
+/** `c` as a camera `warm` and `green` stops off gives it: the cast goes into the light, under its roll-off. */
+function shot(c: V3, warm: number, green: number) {
+  const camera = rolloffOf(1) as NonNullable<ReturnType<typeof rolloffOf>>;
+  const k = [warm / 2 - green / 3, (2 * green) / 3, -warm / 2 - green / 3].map((v) => 2 ** v);
+  const luma = (v: number[]) => 0.2126 * (v[0] ?? 0) + 0.7152 * (v[1] ?? 0) + 0.0722 * (v[2] ?? 0);
+  const out = c.map((v, i) =>
+    camera.on(((camera.off(v) ** 2.4 * (k[i] ?? 1)) / luma(k)) ** (1 / 2.4)),
+  );
+  return out.map((v) => Math.min(1, v)) as V3;
+}
+/** What `color_read` says of a thing that shows as `c`, and the settings that reading gives as `cast`. */
+const readAs = (c: V3) =>
+  lightOf(c.map((v) => (rolloffOf(1) as { off(v: number): number }).off(v)));
+const given = (c: V3): Grade => {
+  const { camera } = orderOf({ cast: castOf(readAs(c)) });
+  return { ...GRADE_DEFAULTS, ...camera, rolloff: 1 };
+};
+
+test("a cast past a stop fades toward white, and leaves what's light neutral", () => {
+  for (const v of [0.8, 0.85])
+    for (const [warm, green] of [
+      [-2, 0],
+      [-1.5, 0],
+      [1.5, 0],
+      [2, 0],
+      [-2, 0.5],
+      [0, 1.5],
+      [0, -1.5],
+    ] as const) {
+      const thing = shot([v, v, v], warm, green);
+      const left = readAs(gradePixel(thing, given(thing)));
+      expect([Math.abs(left.warm) < 0.1, Math.abs(left.green) < 0.1]).toEqual([true, true]);
+    }
+});
+
+test("burnt white stays white with a cast of 2 stops taken out", () => {
+  for (const cast of [{ blue: 2 }, { orange: 2 }, { green: 1.5 }, { magenta: 1.5 }]) {
+    const g = { ...GRADE_DEFAULTS, ...orderOf({ cast }).camera, rolloff: 1 };
+    for (const v of gradePixel([1, 1, 1], g)) expect(v).toBeCloseTo(1, 3);
+  }
+});
+
+test("a grade with part of a cast in the fit keeps it there under `auto`", async () => {
+  const fitted = "off 1 - x cast:-0.5,0";
+  const base = { temperature: 100, rolloff: 1, fitted };
+  for (const light of ["auto", "keep"]) {
+    const scenes = await place([clip("c1", "a", { base })], { light, film: "off" });
+    expect(gradeOf(scenes, "c1")).toMatchObject({ temperature: 100 });
+    expect(gradeOf(scenes, "c1").gainB).toBeLessThan(1);
+  }
 });
 
 test("clips of one place share a curve and a balance from any file, however they read", async () => {
@@ -120,9 +174,7 @@ test("the light line says what was taken out as the camera's, and where", async 
   const seen = [clip("c1", "a", { warm: -1.5 })];
   const [scene] = await place(seen, { cast: { blue: 1.5 }, film: "crisp" });
   const { light } = sceneWords(scene as Scene, {});
-  expect(light).toContain(
-    "1.50 stops cool (temperature 100, tint 0, and 0.50 stops cool in the fit)",
-  );
+  expect(light).toContain("1.50 stops cool (temperature 150, tint 0)");
   expect(light).toContain("(`cast`)");
   const [right] = await place([clip("c1", "a")], { cast: {}, film: "crisp" });
   expect(sceneWords(right as Scene, {}).light).toBe(

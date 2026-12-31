@@ -20,7 +20,7 @@ export function Sliders(props: {
           key={k}
           label={label}
           about={GRADE_ABOUT[k]}
-          range={GRADE_RANGES[k]}
+          range={travel(k, props.g[k])}
           value={props.g[k]}
           track={track}
           disabled={props.disabled}
@@ -30,6 +30,13 @@ export function Sliders(props: {
       ))}
     </div>
   );
+}
+
+/** Temp's and Tint's sliders run to 100, and further only to show a value past it, as a big `cast` leaves. */
+function travel(k: GradeNumber, v: number) {
+  if (k !== "temperature" && k !== "tint") return GRADE_RANGES[k];
+  const most = Math.max(100, Math.ceil(Math.abs(v)));
+  return { min: -most, max: most, default: 0 };
 }
 
 /** The tone settings, in the order a picture is read: its brightest and darkest, then vibrance. */
