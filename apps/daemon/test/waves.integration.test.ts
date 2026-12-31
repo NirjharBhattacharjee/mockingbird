@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startsOf, tracksOf } from "../../../packages/audio/src/track.ts";
 import { waveFile } from "../src/workspace/waves.ts";
 import { BEEPS, FLASHES, ffmpeg, near, onsets, without, X264 } from "./beeps.ts";
 import { cleanup, setup } from "./workspace-setup.ts";
@@ -97,6 +98,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound waves (integration)
       expect([name, w.length]).toEqual([name, 100]);
       for (const v of w.slice(2, 98)) expect(Math.abs(v - 180)).toBeLessThanOrEqual(3);
     }
+  });
+
+  test("a sound in the back left of four corners is as loud as it is, alone or against the right", async () => {
+    const sine = "0.5*sin(2*PI*440*t)";
+    for (const [name, right] of [
+      ["corner", "0"],
+      ["corners", `-${sine}`],
+    ]) {
+      const four = `aevalsrc='0|0|${sine}|${right}':s=48000:d=1:c=quad`;
+      ffmpeg("-f", "lavfi", "-i", four, at(`${name}.wav`));
+      const w = (await wave(`${name}.wav`)) ?? [];
+      expect([name, w.length]).toEqual([name, 100]);
+      for (const v of w.slice(2, 98)) expect(Math.abs(v - 180)).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test("a file whose kind one reader leaves out is still read for the next", async () => {
+    ffmpeg("-i", at("whole.ts"), "-c", "copy", at("kinds.mp4"));
+    const wav = ["-format_whitelist", "wav"];
+    expect((await startsOf(at("kinds.mp4"), wav)).tracks ?? 0).toBe(0);
+    expect(await tracksOf(at("kinds.mp4"))).toBe(1);
+    expect((await startsOf(at("kinds.mp4"), wav)).tracks ?? 0).toBe(0);
   });
 
   test("silence is a wave of nothing, and no sound is no wave", async () => {

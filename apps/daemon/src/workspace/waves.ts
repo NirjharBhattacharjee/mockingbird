@@ -87,18 +87,26 @@ export function peaks(rate = RATE) {
 export const unstuck = <T>(proc: Pick<Bun.Subprocess, "exited">, read: Promise<T>): Promise<T> =>
   Promise.race([read, proc.exited.then(() => read)]);
 
-/** How many channels `file`'s sound has, 0 with none, or undefined when it can't be read. */
-async function channels(file: string): Promise<number | undefined> {
+/**
+ * How many channels `file`'s sound has, 0 with none, and where they are when it says. Undefined when
+ * it can't be read.
+ */
+async function channels(file: string): Promise<{ sides: number; layout?: string } | undefined> {
   const proc = spawn(
     [
       ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", TRACK],
-      ...["-show_entries", "stream=channels", "-of", "csv=p=0", file],
+      ...["-show_entries", "stream=channels,channel_layout", "-of", "csv=p=0", file],
     ],
     { stdin: "ignore", stderr: "ignore" },
   );
   const out = await unstuck(proc, new Response(proc.stdout).text());
   if ((await proc.exited) !== 0) return;
-  return out.trim() ? Math.min(Math.max(Number.parseInt(out, 10) || 1, 1), 8) : 0;
+  if (!out.trim()) return { sides: 0 };
+  const [count, layout = ""] = out.trim().split(",");
+  const sides = Math.min(Math.max(Number(count) || 1, 1), 8);
+  // "quad" or "5.1(side)", not "unknown" or one spelled out in words.
+  const named = sides === Number(count) && layout !== "unknown" && /^[\w.()]+$/.test(layout);
+  return named ? { sides, layout } : { sides };
 }
 
 /**
@@ -108,15 +116,18 @@ async function channels(file: string): Promise<number | undefined> {
 async function hear(home: string, real: string): Promise<Wave | undefined> {
   // A stream whose clock starts again is cut by its copy's times (#1170).
   const read = (await startsAgain(real)) ? await seekable(real, home).catch(() => "") : real;
-  const sides = read ? await channels(read) : undefined;
-  if (!sides) return sides === 0 ? new Uint8Array() : undefined;
+  const heard = read ? await channels(read) : undefined;
+  if (!heard?.sides) return heard && new Uint8Array();
+  const { sides, layout } = heard;
   const { input, cut, after } = await soundInput(read, { only: ONLY });
   const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error", ...ONLY, ...input, "-map", `0:${TRACK}`],
       "-af",
-      `${cut}aresample=${RATE},aformat=sample_fmts=s16,${onClock()}`,
-      ...["-t", String(LONGEST), "-f", "s16le", "-ac", String(sides), "-ar", String(RATE), "-"],
+      // Held to its own layout: by the count alone, four would be mixed into ffmpeg's usual four.
+      `${cut}aresample=${RATE},aformat=sample_fmts=s16${layout ? `:channel_layouts=${layout}` : ""},${onClock()}`,
+      ...["-t", String(LONGEST), "-f", "s16le", ...(layout ? [] : ["-ac", String(sides)])],
+      ...["-ar", String(RATE), "-"],
       ...after,
     ],
     // Its sound goes to a pipe only the engine reads, so without the engine it ends too.

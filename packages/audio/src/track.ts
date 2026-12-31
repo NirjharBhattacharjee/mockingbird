@@ -110,7 +110,8 @@ export const tracksOf = async (path: string): Promise<number> =>
 
 /** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
 export function startsOf(path: string, only: string[] = []): Promise<Starts> {
-  const key = keyOf(path);
+  // What's let in is part of it: a file refused for one reader is still read for the next.
+  const key = JSON.stringify([keyOf(path), only]);
   const found = known.get(key) ?? starts(path, only);
   known.set(key, found);
   // Asked again next time: the drive may answer by then.
