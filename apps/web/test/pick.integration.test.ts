@@ -314,6 +314,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("a video that loads as its tab is away for a moment still has its marks", async () => {
+    const page = await chrome.open("about:blank");
+    // Its picture's size isn't known until `known` is set, as before its file's start has loaded.
+    await page.first(`for (const side of ["videoWidth", "videoHeight"]) {
+      const { get } = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, side);
+      Object.defineProperty(HTMLVideoElement.prototype, side, { get() { return window.known ? get.call(this) : 0; } });
+    }`);
+    await page.view({ width: 1440, height: 900 });
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.until(`document.querySelector("video")?.readyState >= 1`);
+    await page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+    expect(await page.eval<boolean>(`!!${q("[data-picture]")}`)).toBe(false);
+    // Away and back before anything is drawn, so its box is never seen to change size.
+    await page.eval(`(() => {
+      const v = document.querySelector("video");
+      window.known = true;
+      v.style.display = "none";
+      v.dispatchEvent(new Event("loadedmetadata"));
+      v.style.display = "";
+    })()`);
+    await page.until(q("[data-picture]"), 3000);
+  }, 30_000);
+
   test("past the render's end, the marker stays until the player's own bar moves it", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await loaded(page);
