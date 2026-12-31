@@ -18,6 +18,7 @@ import {
   seams,
   settle,
   THEMES,
+  tracks,
   wear,
 } from "./dock-eyes.ts";
 import { DRAWN, OUTSIDE, PLACED, PLACES } from "./dock-outside.ts";
@@ -165,14 +166,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
     await each("an error");
     console.log(`${words} words and icons, ${knobs} handles`);
     // The walk has to have looked at something to say nothing's wrong.
-    expect(words).toBeGreaterThan(1500);
-    expect(knobs).toBeGreaterThan(200);
+    expect(words).toBeGreaterThan(3000);
+    expect(knobs).toBeGreaterThan(300);
     expect(found).toEqual({});
   }, 60_000);
 
   test("the tabs, the tools and the cuts are three grounds, 1 px apart, and the open tab joins its page", async () => {
     const page = await open({ width: 1440, height: 1000, dark: true });
     const found: Record<string, string[]> = {};
+    for (const [theme, id, dark] of THEMES) {
+      await page.view({ width: 1440, height: 1000, dark });
+      await wear(page, id);
+      await look(page);
+      const bad = await tracks(page);
+      if (bad.length) found[`Timeline, ${theme}`] = bad;
+    }
     for (const name of PAGES) {
       await show(page, name);
       for (const [theme, id, dark] of name === "Basic" ? THEMES : THEMES.slice(0, 1)) {
@@ -323,6 +331,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
         if (bad.length) found[`${name}, ${id}`] = bad;
       }
     };
+    // Off a cut, where Split can be pressed.
+    await page.eval(`(() => {
+      const r = document.querySelector("#dock [data-ruler]").getBoundingClientRect();
+      document.querySelector("#dock [data-ruler]").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * 0.25 }));
+    })()`);
+    await check("Timeline", [
+      { on: '#dock [data-hand="Split here"]:enabled' },
+      { on: on("Zoom") },
+      { on: '#dock [data-row="Captions"] [data-bar]' },
+      { on: '#dock [data-row="Clips"] [data-bar]' },
+    ]);
     await show(page, "Basic");
     await grade(page, { warp: WARP });
     await nudge(page, "Exposure");
@@ -364,6 +383,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
     await see(wide, OUTSIDE.wide);
     const page = await open({ width: 900, height: 900, dark: true });
     await page.click("Tabs", "fieldset button");
+    await sideShows(page, "Video");
+    await page.until(`document.querySelector('#review-panel [data-row="Clips"] [data-bar]')`);
+    await see(page, OUTSIDE.timeline);
     await sideShows(page, "Colour");
     const tab = (name: string) => page.click(name, "#review-panel [role=tab][data-view]");
     for (const name of PAGES) {

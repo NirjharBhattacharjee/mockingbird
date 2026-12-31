@@ -10,6 +10,11 @@ export const OUTSIDE = {
     "the side panel's open tab": '#side-tabs [aria-selected="true"]',
     "the side panel's other tabs": '#side-tabs [aria-selected="false"]',
   },
+  timeline: {
+    "a clip on the timeline": '#review-panel [data-row="Clips"] [data-bar]',
+    "a track there": '#review-panel [data-row="Clips"]',
+    "a track's name there": '#review-panel :has(> [data-row="Clips"]) > :first-child',
+  },
   Basic: {
     "its tabs": `${COLOUR} [role="tablist"]`,
     "a tool's name": `${COLOUR} section[aria-label="Light"] h4`,
@@ -54,6 +59,11 @@ export const PLACES: Record<string, Record<string, [box: string, inside: string]
  */
 export const DRAWN: Record<"latte" | "classic", Record<string, string>> = {
   latte: {
+    "a clip on the timeline":
+      "#4c4f69 400 | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat",
+    "a track there":
+      "#4c4f69 400 | #dce0e8, 6px, flat | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat | #c9d8f5, 3px, flat edge #6797f5 | clear picture, 0px, flat | #b9cdf5, 0px, flat",
+    "a track's name there": "#5c5f77 400 | #eff1f5, 0px, flat",
     "the open thread": "#4c4f69 400 | #dce0e8, 8px, flat",
     "New thread": "#eff1f5 500 in 8px 16px | #8839ef, 8px, #000000/0.05 0px 1px 2px 0px",
     "the message box":
@@ -88,6 +98,11 @@ export const DRAWN: Record<"latte" | "classic", Record<string, string>> = {
     "a number in a table": "#4c4f69/0.90 400 in 0px 5px",
   },
   classic: {
+    "a clip on the timeline":
+      "#edeef1 400 | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat",
+    "a track there":
+      "#edeef1 400 | #0a0b0e, 6px, flat | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat | #1f2b3a, 3px, flat edge #4d72a1 | clear picture, 0px, flat | #27374b, 0px, flat",
+    "a track's name there": "#9a9fa6 400 | #0e0f12, 0px, flat",
     "the open thread": "#edeef1 400 | #26292e, 8px, flat",
     "New thread": "#0d1014 500 in 8px 16px | #6fa7ee, 8px, #000000/0.05 0px 1px 2px 0px",
     "the message box":

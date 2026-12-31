@@ -373,6 +373,31 @@ export const grounds = (page: Page) =>
     return bad;
   })()`);
 
+/** The same on the timeline: its names and tools aren't raised, its lanes aren't cut in, or its zoom's handle is lost. */
+export const tracks = (page: Page) =>
+  page.eval<string[]>(`(() => {
+    const { apart, at, hex, light, ratio, token } = eyes;
+    const box = (css) => document.querySelector("#dock " + css).getBoundingClientRect();
+    const [raised, well] = ["--raised", "--well"].map(token);
+    const bad = [];
+    const on = (name, x, y, ground, near) => {
+      const got = at(x, y);
+      if (apart(got, ground) > near) bad.push(name + " is on " + hex(got) + ", not " + hex(ground));
+    };
+    const [tools, zoom, lane] = ["[data-tools]", ".zoom", '[data-row="Text"]'].map(box);
+    on("the tools bar", tools.left + 5, tools.top + tools.height / 2, raised, 14);
+    // The shadow of the cut, or of what's over it, is on these.
+    for (const row of document.querySelectorAll("#dock [data-row]")) {
+      const r = row.parentElement.getBoundingClientRect();
+      if (r.bottom < box("[data-line]").top) on("the name of " + row.dataset.row, r.left + 5, r.top + r.height / 2, raised, 6);
+    }
+    on("a track", lane.right - 30, lane.top + lane.height / 2, well, 14);
+    if (light(raised) - light(well) < 0.01) bad.push("a track is no lower than its name");
+    const handle = ratio(at(zoom.left + 5.5, zoom.top + zoom.height / 2 - 6), at(zoom.left + 40, zoom.top + zoom.height / 2 - 6));
+    if (handle < 3) bad.push("the zoom's handle is " + handle.toFixed(2) + ":1");
+    return bad;
+  })()`);
+
 /** With forced colours: a handle or a groove that's lost on its ground, and an open tab like the others. */
 export const forced = (page: Page) =>
   page.eval<string[]>(`(() => {

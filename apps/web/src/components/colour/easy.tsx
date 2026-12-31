@@ -146,7 +146,7 @@ export function Easy(props: {
                     "truncate text-(length:--text-label) [button:not(:nth-child(3n))>&]:-mr-1.5",
                     // In a dock too narrow for that, every name is centred under its picture, and a long
                     // one takes the gap on both sides.
-                    "@4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:-mx-2.5 @4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:text-center",
+                    "@4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:-mx-2.5 @4xl/colour:@max-[68rem]/colour:in-[.dock]:[button:not(:nth-child(3n))>&]:-mr-2.5 @4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:text-center",
                     on ? SET : DIM,
                   )}
                 >

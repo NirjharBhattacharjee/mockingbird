@@ -39,7 +39,7 @@ export function Tools(props: {
   return (
     <div
       data-tools
-      className="raised relative z-1 flex h-8 shrink-0 items-center gap-1 pr-3 pl-4 shadow-[var(--lit),var(--cast)] text-(length:--text-label) whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:h-11"
+      className="raised relative z-1 flex h-8 shrink-0 items-center gap-1 pr-3 pl-4 shadow-[var(--lit),var(--cast)] forced-colors:border-b text-(length:--text-label) whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:h-11"
     >
       <span data-timecode className="mr-2">
         <span className="text-(length:--text-secondary) font-semibold text-foreground">
