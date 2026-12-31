@@ -1,5 +1,14 @@
 import { playback } from "./acp-playback.ts";
-import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
+import {
+  agentEnv,
+  connect,
+  type Handlers,
+  type Obj,
+  obj,
+  type Peer,
+  RpcError,
+  str,
+} from "./jsonrpc.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -196,7 +205,7 @@ export function acp(o: {
 
       /** Starts the program and opens the conversation: the one to resume if it can, or a new one. */
       async function open(program: string): Promise<Peer> {
-        const p = connect([program, ...(o.args ?? [])], start.dir, on);
+        const p = connect([program, ...(o.args ?? [])], start.dir, on, agentEnv(start));
         peer = p;
         void p.exited.then(() => {
           if (peer === p) peer = undefined;

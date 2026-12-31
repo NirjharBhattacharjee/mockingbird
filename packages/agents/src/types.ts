@@ -94,6 +94,8 @@ export type StartOptions = {
   servers?: Record<string, ToolServer>;
   /** Added to the agent's own instructions: where it is and who it's talking to. */
   instructions?: string;
+  /** The PATH for the agent and what it runs, when not the engine's own. */
+  path?: string;
 };
 
 export type Agent = {

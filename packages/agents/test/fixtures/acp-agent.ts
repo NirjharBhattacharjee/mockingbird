@@ -87,7 +87,17 @@ async function prompt(id: number, params: Record<string, unknown>) {
   }
   if (/\becho\b/.test(text)) {
     if (flags.has("--late")) await Bun.sleep(300); // thinking, as a real one does
-    say(sessionId, JSON.stringify({ started, loaded, prompts, pid: process.pid, text }));
+    say(
+      sessionId,
+      JSON.stringify({
+        started,
+        loaded,
+        prompts,
+        pid: process.pid,
+        path: process.env.PATH,
+        text,
+      }),
+    );
     return end("end_turn");
   }
   if (/\bask\b/.test(text)) {

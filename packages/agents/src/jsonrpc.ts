@@ -4,6 +4,8 @@
  * isn't a message for us is dropped, so a bad line can't end a turn.
  */
 
+import type { StartOptions } from "./types.ts";
+
 export type Obj = Record<string, unknown>;
 /** `v` as an object, or an empty one when it isn't. */
 export const obj = (v: unknown): Obj =>
@@ -98,12 +100,24 @@ export function kill(proc: Pick<Bun.Subprocess, "pid" | "exitCode" | "kill">) {
   }
 }
 
+/** The environment an agent's program starts with, given each time or Bun keeps the one it began with. */
+export const agentEnv = ({ path }: StartOptions) => ({
+  ...process.env,
+  ...(path && { PATH: path }),
+});
+
 /** Starts `cmd` in `cwd` and talks to it. Throws if it can't be started. */
-export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
+export function connect(
+  cmd: string[],
+  cwd: string,
+  on: Handlers,
+  env: Record<string, string | undefined> = process.env,
+): Peer {
   // What the program logs goes nowhere: it isn't written for the user.
   // It gets a process group of its own, so what it starts can be ended with it and we can't.
   const proc = Bun.spawn(cmd, {
     cwd,
+    env,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "ignore",
