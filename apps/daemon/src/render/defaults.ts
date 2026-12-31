@@ -5,7 +5,7 @@ import { captionFontWarning } from "../captions/burn.ts";
 import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { inBatches } from "./batch.ts";
-import { STILL } from "./insert.ts";
+import { isStill } from "./insert.ts";
 import { LUFS } from "./loudness.ts";
 import type { Clip } from "./types.ts";
 
@@ -103,7 +103,7 @@ function captionsSaid({ captions, style, asked, trimmed, texts, fields }: Edit):
 /** What was cropped to its middle with no focus, and what was HDR. */
 async function picturesSaid({ size, clips, inserts }: Edit): Promise<string[]> {
   // render doesn't convert a still ffmpeg repeats as it is.
-  const laid = inserts.map((i) => i.path).filter((p) => !STILL.test(p));
+  const laid = inserts.map((i) => i.path).filter((p) => !isStill(p));
   const files = [...new Set([...clips.map((c) => c.path), ...laid])];
   const read = new Map<string, Awaited<ReturnType<typeof probe>>>();
   await inBatches(files, 8, async (f) => {
