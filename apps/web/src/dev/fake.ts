@@ -3,6 +3,7 @@ import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
 import { fakeAgents } from "./fake-agents";
 import { fakeCaptions } from "./fake-captions";
+import { fakeColourNotes } from "./fake-colour-notes";
 import { conversation, type Draft, looking } from "./fake-conversation";
 import { agentGrades } from "./fake-grade";
 import { fakeHistory } from "./fake-history";
@@ -335,6 +336,7 @@ export function fake(
       g.discarded = [...(g.discarded ?? []), path];
     },
     agents: async () => fakeAgents(AGENTS),
+    ...fakeColourNotes(now),
     // As the server does: the names set on what's saved, null taking one off, at most 16 KB.
     prefs: async () => structuredClone(prefs),
     mergePrefs: async (p) => {

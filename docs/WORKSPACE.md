@@ -39,6 +39,9 @@ comments beside its code.
   the Side chat tab, one at a time, picked from the menu its name opens.
 - **The grading pages.** The open clip's grade by hand, with a match to a
   reference ([COLOUR.md §11](./COLOUR.md#11-the-colour-tab)).
+- **Colour notes.** What's kept about colour from one video to the next
+  ([MCP.md](./MCP.md#colour-notes)), from the Colour tab: each with its date
+  and whose word it is, to say yes to or forget.
 
 ## 2. Rules the workspace is built inside
 

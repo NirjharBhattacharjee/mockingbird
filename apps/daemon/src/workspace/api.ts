@@ -17,6 +17,7 @@ import type {
 import { adoptProjectAsync } from "./adopt.ts";
 import { type AgentsView, describe } from "./agents.ts";
 import { choices } from "./choices.ts";
+import { colourNotes } from "./colour-notes.ts";
 import { frame } from "./composed.ts";
 import { deleter, folderDeleted, stopFirst } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
@@ -294,6 +295,8 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
+        const noted = url.pathname.match(/^\/api\/colour-notes(?:\/(yes|forget))?$/);
+        if (noted) return Response.json(await colourNotes(ctx.home, req, noted[1]));
         if (req.method === "GET" && url.pathname === "/api/lut") return await lutOf(url);
         const seen = url.pathname.match(
           /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame|stays|size)$/,

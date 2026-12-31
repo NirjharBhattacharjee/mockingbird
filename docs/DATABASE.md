@@ -1,7 +1,7 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-30 (`colour_note`)
+> **Last updated:** 2026-12-31 (`colour_note`)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
 (`packages/store`). It holds the user's dictionary, the choices they made
@@ -94,7 +94,9 @@ CREATE TABLE IF NOT EXISTS colour_note (
   vignette and every measured number are left out, since they're true of one
   picture.
 
-Written by `color_notes` and `mockingbird color-notes`. Read by those, and by
+Written by `color_notes`, `mockingbird color-notes` and the workspace's list of
+notes (from its Colour tab), where the user says yes to one or forgets it. Read
+by those, and by
 `color_read` and `color_grade` ([MCP.md](./MCP.md#colour-notes)), which make no
 `data.db` when there's none and write no row.
 

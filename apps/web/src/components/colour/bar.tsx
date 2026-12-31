@@ -8,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { ICON } from "./save";
@@ -145,6 +146,8 @@ export function More(props: {
   onAll?: () => void;
   /** Gives every clip this grade; missing with one clip. */
   onEvery?: () => void;
+  /** Opens the notes kept about colour, which aren't this grade's: always to be had. */
+  onNotes: () => void;
   disabled: boolean;
 }) {
   const items = [
@@ -165,6 +168,8 @@ export function More(props: {
             {name}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={props.onNotes}>Colour notes</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
