@@ -4,14 +4,11 @@
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { gradeProject } from "../../apps/daemon/src/colour/project.ts";
+import { join, resolve } from "node:path";
 import { toSdrFor } from "../../apps/daemon/src/inspect/hdr.ts";
 import { probe, SQUARE } from "../../apps/daemon/src/inspect/probe.ts";
 import { samples } from "../../apps/daemon/src/inspect/samples.ts";
-import { bakeInto, graded } from "../../packages/grade/src/bake.ts";
 import { FILM_MOODS, type Mood } from "../../packages/grade/src/film.ts";
-import { checkGrade } from "../../packages/grade/src/index.ts";
 
 export const [W, H] = [640, 360];
 /** RGB24, a picture for each clip; none for one it wouldn't grade. */
@@ -49,10 +46,20 @@ export async function still(clip: string, filter = ""): Promise<Uint8Array> {
   ]);
 }
 
-/** This checkout's `color_grade`, on a project of all the clips, as an agent would call it. */
+/** The `color_grade` of the checkout at `root`, on a project of all the clips, as an agent would call it. */
 const film =
-  (mood: Mood): Version =>
+  (mood: Mood, root = ROOT): Version =>
   async (clips, cache) => {
+    const from = (file: string) => import(join(root, file));
+    const [{ gradeProject }, { bakeInto, graded }, { checkGrade }] = (await Promise.all([
+      from("apps/daemon/src/colour/project.ts"),
+      from("packages/grade/src/bake.ts"),
+      from("packages/grade/src/index.ts"),
+    ])) as [
+      typeof import("../../apps/daemon/src/colour/project.ts"),
+      typeof import("../../packages/grade/src/bake.ts"),
+      typeof import("../../packages/grade/src/index.ts"),
+    ];
     bakeInto(join(cache, "luts"));
     const dir = mkdtempSync(join(tmpdir(), "mb-blind-"));
     try {
@@ -72,7 +79,7 @@ const film =
           if (!name) return;
           const g = checkGrade(raw);
           if (!g.ok) throw new Error(g.error);
-          return still(clip, graded(g.grade, join(ROOT, LOOKS), { width: W }));
+          return still(clip, graded(g.grade, join(root, LOOKS), { width: W }));
         }),
       );
     } finally {
@@ -134,9 +141,18 @@ const apple: Version = async (clips) => {
   }
 };
 
-/** `camera`, `apple`, one of the films, or a commit: `staging=2803cb20` calls it staging. */
+/**
+ * `camera`, `apple`, one of the films, a commit (`staging=2803cb20` calls it staging), or another
+ * checkout, by a path with a `/` in it: its whole `color_grade`, faces and all, where a commit is
+ * only its fit.
+ */
 export function version(text: string): [string, Version] {
   const [name = "", ref] = text.split("=");
+  if (ref?.includes("/")) {
+    const root = resolve(ref);
+    if (!existsSync(join(root, "node_modules"))) throw new Error(`${root}: run bun install in it.`);
+    return [name, film("natural", root)];
+  }
   if (ref) return [name, commit(ref)];
   if (name === "camera") return [name, (clips) => Promise.all(clips.map((c) => still(c)))];
   if (name === "apple") return [name, apple];

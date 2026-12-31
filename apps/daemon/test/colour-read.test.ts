@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
-import { pixels, readFilm, readLight } from "@mockingbird/grade/film-read";
+import { filmGrade } from "@mockingbird/grade/film";
+import { pickFaces, pixels, readFilm } from "@mockingbird/grade/film-read";
 import { unrolled } from "@mockingbird/grade/pixel";
 import type { Project } from "@mockingbird/timeline";
 import { keep } from "../src/colour/read/kept.ts";
@@ -129,7 +130,7 @@ describe("what a spot reads", () => {
   });
 });
 
-test("the engine's light isn't read off what's near white, unless that's all there is, and then behind its curve", () => {
+test("the light isn't read off what's near white, unless that's all there is, and then behind its curve", () => {
   // A banner a camera flattened, and a grey wall that still has all of its 0.8 stops of orange.
   const room = (banner: number, white = [0.975, 0.972, 0.965]) => {
     const rgb = Float32Array.from({ length: 100 * 40 * 3 }, (_, i) => {
@@ -137,16 +138,24 @@ test("the engine's light isn't read off what's near white, unless that's all the
       const at = x < banner ? white[k] : 0.55 * 2 ** (((1 - k) * 0.4) / 2.4);
       return (at as number) + noise(x, i, k, 3) / 255;
     });
-    return { px: pixels({ rgb, width: 100, height: 40, shots: [0] }), base: GRADE_DEFAULTS };
+    const px = pixels({ rgb, width: 100, height: 40, shots: [0] });
+    return { px, read: readFilm(px.rgb, px, pickFaces(px.rgb, px)), base: GRADE_DEFAULTS };
   };
   const half = room(60);
-  expect(readLight(half.px.rgb, half.px).warm).toBeLessThan(0.1);
   expect(lightOfCamera(half).warm).toBeWithin(0.7, 0.95);
-  // A white room shows under half of its cast, and it's all there once it's out of the curve.
-  const all = room(95, [0.95, 0.93, 0.905]);
-  const shown = readLight(all.px.rgb, all.px).warm;
+  // `color_grade` says the same number. Left to itself it goes by the white banner, and takes out next to nothing.
+  const auto = filmGrade(half.px, GRADE_DEFAULTS, "crisp");
+  expect(auto.before.light).toEqual(lightOfCamera(half));
+  expect(Math.abs(auto.took.warm)).toBeLessThan(0.05);
+  // Told the camera was off, it takes out what it read.
+  const { before, took } = filmGrade(half.px, GRADE_DEFAULTS, "crisp", 1, "white");
+  expect(before.light.warm).toBeWithin(0.7, 0.95);
+  expect(took.warm).toBeCloseTo(before.light.warm, 5);
+  // A white room shows under half of its cast, 0.17 stops, and it's all there once it's out of the curve.
+  const white = [0.95, 0.93, 0.905] as const;
+  const shown = 2.4 * Math.log2(white[0] / white[2]);
   expect(shown).toBeLessThan(0.2);
-  expect(lightOfCamera(all).warm).toBeWithin(1.8 * shown, 3 * shown);
+  expect(lightOfCamera(room(95, [...white])).warm).toBeWithin(1.8 * shown, 3 * shown);
   expect(lightOfCamera(room(100, [1, 1, 1])).sure).toBe(0);
   expect(lightOfCamera(room(95, [1, 1, 1])).sure).toBeLessThan(0.5);
 });

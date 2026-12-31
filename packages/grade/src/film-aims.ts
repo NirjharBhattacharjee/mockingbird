@@ -99,7 +99,9 @@ const SPOT = { warm: 3, green: 1.5 };
  * How much warmth and green to take out: the likeliest cast, given that most
  * cameras are nearly right, that most light is nearly neutral, and that a
  * face is a face's colour. The answer is their middle, each weighted by how
- * far off it usually is. `lean` is the warmth the mood leaves in.
+ * far off it usually is. `auto` goes by the light as it's shown, near white and
+ * all: blind judges like that better (docs/COLOUR_FILM.md). `lean` is the
+ * warmth the mood leaves in.
  */
 export function whiteBalance(
   r: FilmRead,
@@ -127,10 +129,10 @@ export function whiteBalance(
   };
   says(1, 0, 0, CAMERA.warm);
   // Little light is really green or magenta, so the further off it reads, the surer it's the camera.
-  says(0, 1, 0, CAMERA.green + 0.32 * Math.max(0, Math.abs(r.light.green) - 0.1));
-  if (r.light.sure) {
-    says(1, 0, r.light.warm - lean, LIGHT.warm / Math.sqrt(r.light.sure));
-    says(0, 1, r.light.green, LIGHT.green / Math.sqrt(r.light.sure));
+  says(0, 1, 0, CAMERA.green + 0.32 * Math.max(0, Math.abs(r.shown.green) - 0.1));
+  if (r.shown.sure) {
+    says(1, 0, r.shown.warm - lean, LIGHT.warm / Math.sqrt(r.shown.sure));
+    says(0, 1, r.shown.green, LIGHT.green / Math.sqrt(r.shown.sure));
   }
   const face = r.skin?.face ? r.skin : undefined;
   if (face) {

@@ -95,7 +95,8 @@ test("a clear sky isn't white in a blue light, and a white wall in one is no sky
   // Told that something in it is white, it finds what is, and not the sky, under a cast.
   const told = filmGrade(under(up, cast), undefined, "crisp", 1, "white").took.warm;
   expect(told).toBeCloseTo(2.4 * Math.log2(0.9 / 1.1), 0);
-  const wall = under(() => [0.75, 0.75, 0.75], cast);
+  // Dark enough that a camera's curve hides none of its colour.
+  const wall = under(() => [0.55, 0.55, 0.55], cast);
   expect(read(wall).light.warm).toBeCloseTo(2.4 * Math.log2(0.9 / 1.1), 1);
 });
 

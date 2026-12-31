@@ -7,18 +7,18 @@
 import { GRADE_DEFAULTS } from "@mockingbird/grade";
 import { luma } from "@mockingbird/grade/colour";
 import {
+  BURNT,
+  cameraLight,
   type Light,
   type Pixels,
   pickFaces,
   pickSkin,
   pixels,
-  readLight,
   readTones,
   stopsOff,
   type Tones,
 } from "@mockingbird/grade/film-read";
 import type { V3 } from "@mockingbird/grade/inputs";
-import { unrolled } from "@mockingbird/grade/pixel";
 import { gradeAll } from "@mockingbird/grade/solve";
 import { callSignal } from "@mockingbird/motion/children";
 import { ffmpeg } from "../../contact-sheet.ts";
@@ -35,14 +35,10 @@ import { still } from "../sheet.ts";
 export const SIDE = 1280;
 /** How long a clip's last frame may be on screen, in seconds: down to ten a second. */
 const LAST = 0.1;
-/** From here up a channel is burnt, and to here down luma is black. */
-export const [BURNT, BLACK] = [0.985, 0.02];
-/**
- * A camera's curve hides colour near white, and a reading is worked back out of that (`unrolled`).
- * From the first level up cameras differ enough for it to be a third off, and from the second a
- * white thing can show next to nothing of a cast (docs/COLOUR_FILM.md).
- */
-export const [NEAR_WHITE, NO_CAST] = [0.9, 0.95];
+/** To here down luma is black. */
+export const BLACK = 0.02;
+/** From here up a white thing can show next to nothing of a cast (docs/COLOUR_FILM.md). */
+export const NO_CAST = 0.95;
 
 export type Picture = { rgb: Uint8Array; w: number; h: number };
 /** A shot that's been read, and how the video frames it at a still's size: `whole` when it's all of it. */
@@ -136,32 +132,14 @@ function facesAt({ px, frames }: Seen) {
   return all.filter((f) => f.frame === best);
 }
 
-/** The light of each stretch read, by its pixels: 18 ms a clip is a second for sixty. */
+/** The light of each log stretch read, by its pixels: 18 ms a clip is a second for sixty. */
 const lights = new WeakMap<Pixels, Light>();
-/**
- * The light as the engine reads it, in the camera's picture: what the clip's own exposure,
- * temperature and tint do isn't in it. It's read behind the curve that hides colour near white, and
- * goes by what's bright, so what's near white is left out when a fifth of the picture isn't. Of six
- * casts planted in each of 43 clips, 36% then read within 0.35 stops of warmth and 0.13 of green,
- * against a quarter, and 64% of those it's sure of; of pictures nearly all near white 27%, against 12%.
- */
-export function lightOfCamera({ px, base }: Pick<Seen, "px" | "base">): Light {
+/** The light as `color_grade` reads it too, in the camera's picture: what the clip's own exposure, temperature and tint do isn't in it. */
+export function lightOfCamera({ px, read, base: { input } }: Pick<Seen, "px" | "read" | "base">) {
+  if (input === "rec709") return read.light;
   const had = lights.get(px);
   if (had) return had;
-  const rgb = gradeAll(px.rgb, { ...GRADE_DEFAULTS, input: base.input });
-  const at = (i: number) => rgb.subarray(i * 3, i * 3 + 3);
-  const under = (most: number) =>
-    Array.from({ length: px.n }, (_, i) => i).filter((i) => Math.max(...at(i)) < most);
-  const dim = under(NEAR_WHITE);
-  const some = dim.length < 0.2 * px.n ? under(BURNT) : dim;
-  const open = Float64Array.from(some, (i) => px.open[i] as number);
-  const light = { warm: 0, green: 0, sure: 0 };
-  if (some.length >= 0.02 * px.n) {
-    const back = some.flatMap((i) => [...at(i)].map(unrolled(base.input)));
-    Object.assign(light, readLight(back, { ...px, n: some.length, open }, false, Infinity));
-    // Of a picture that's nearly all burnt, what's left can't be as sure.
-    light.sure *= Math.min(1, some.length / (0.2 * px.n));
-  }
+  const light = cameraLight(gradeAll(px.rgb, { ...GRADE_DEFAULTS, input }), px, input);
   lights.set(px, light);
   return light;
 }
