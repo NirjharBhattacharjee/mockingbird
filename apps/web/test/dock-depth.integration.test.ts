@@ -98,6 +98,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
   };
   /** Moves a slider a step, as the keyboard does. */
   const nudge = async (page: Page, name: string) => {
+    // Shut while the agent's change is being saved.
+    await page.until(
+      `!document.querySelector('#dock [role="slider"][aria-label="${name}"]').closest('[aria-disabled="true"]') && !/Saving|agent is working/.test(document.querySelector("#dock-actions").textContent)`,
+    );
     await page.eval(
       `document.querySelector('#dock [role="slider"][aria-label="${name}"]').focus()`,
     );
@@ -202,51 +206,60 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
     expect(found).toEqual({});
   }, 60_000);
 
-  test("at the height it opens at every page fits, with nothing cut off or to scroll", async () => {
-    const page = await open({ width: 1280, height: 900, dark: true });
-    const found: Record<string, string[]> = {};
-    const check = async (at: string, down: boolean) => {
-      await settle(page);
-      const { bad, count } = await fits(page, down);
-      expect(count).toBeGreaterThan(8);
-      if (bad.length) found[at] = bad;
-      await shot(page, `fits-${at}`.toLowerCase().replaceAll(" ", "-"));
-    };
-    const every = async (at: string, down = true) => {
-      for (const name of PAGES) {
-        await show(page, name);
-        await check(`${at} ${name}`, down);
-        if (name !== "Hex") continue;
-        await press(page, "Show");
-        await check(`${at} numbers`, down);
-        await press(page, "Back to hexagons");
+  // Linux's own font is wider than a Mac's: Verdana stands in for it.
+  for (const font of ["its own font", "a wide font"])
+    test(`at the height it opens at every page fits in ${font}, with nothing cut off or to scroll`, async () => {
+      const page = await open({ width: 1280, height: 900, dark: true });
+      if (font === "a wide font")
+        await page.eval(
+          `document.documentElement.style.setProperty("--font-ui", 'Verdana, "DejaVu Sans", sans-serif')`,
+        );
+      const found: Record<string, string[]> = {};
+      const check = async (at: string, down: boolean) => {
+        await settle(page);
+        const { bad, count } = await fits(page, down);
+        expect(count).toBeGreaterThan(8);
+        if (bad.length) found[at] = bad;
+        await shot(
+          page,
+          `${font === "a wide font" ? "wide" : "fits"}-${at}`.toLowerCase().replaceAll(" ", "-"),
+        );
+      };
+      const every = async (at: string, down = true) => {
+        for (const name of PAGES) {
+          await show(page, name);
+          await check(`${at} ${name}`, down);
+          if (name !== "Hex") continue;
+          await press(page, "Show");
+          await check(`${at} numbers`, down);
+          await press(page, "Back to hexagons");
+        }
+      };
+      const list = async (is: "Fold" | "Unfold") => {
+        await page.click("", `button[aria-label="${is} the list"]`);
+        await page.until(`!document.querySelector('button[aria-label="${is} the list"]')`);
+      };
+      // The dock is 992 to 1680 px wide.
+      await every("1280 open");
+      await page.view({ width: 1728, height: 900, dark: true });
+      await every("1728 open");
+      await list("Fold");
+      await every("1728 folded");
+      await page.view({ width: 1280, height: 900, dark: true });
+      await every("1280 folded");
+      // In less room the parts are one over the other, and scroll. Nothing's cut off sideways.
+      await list("Unfold");
+      await page.view({ width: 1024, height: 900, dark: true });
+      await every("1024", false);
+      // And so may Basic with colours shifted, in any room.
+      await show(page, "Basic");
+      await grade(page, { warp: WARP });
+      for (const width of [1280, 1728]) {
+        await page.view({ width, height: 900, dark: true });
+        await check(`${width} shifted`, false);
       }
-    };
-    const list = async (is: "Fold" | "Unfold") => {
-      await page.click("", `button[aria-label="${is} the list"]`);
-      await page.until(`!document.querySelector('button[aria-label="${is} the list"]')`);
-    };
-    // The dock is 992 to 1680 px wide.
-    await every("1280 open");
-    await page.view({ width: 1728, height: 900, dark: true });
-    await every("1728 open");
-    await list("Fold");
-    await every("1728 folded");
-    await page.view({ width: 1280, height: 900, dark: true });
-    await every("1280 folded");
-    // In less room the parts are one over the other, and scroll. Nothing's cut off sideways.
-    await list("Unfold");
-    await page.view({ width: 1024, height: 900, dark: true });
-    await every("1024", false);
-    // And so may Basic with colours shifted, in any room.
-    await show(page, "Basic");
-    await grade(page, { warp: WARP });
-    for (const width of [1280, 1728]) {
-      await page.view({ width, height: 900, dark: true });
-      await check(`${width} shifted`, false);
-    }
-    expect(found).toEqual({});
-  }, 60_000);
+      expect(found).toEqual({});
+    }, 60_000);
 
   test("a slider's handle goes where it's dragged, stepped, typed and put back", async () => {
     const page = await open({ width: 1440, height: 900, dark: true });

@@ -73,7 +73,8 @@ export function Curves(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className="parts grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 in-[.dock]:gap-px @4xl/colour:grid-cols-2">
+    // The hue curves' five names need the more room, which a narrow dock with a wide font hasn't in halves.
+    <div className="parts grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 in-[.dock]:gap-px @4xl/colour:grid-cols-2 @4xl/colour:@max-[68rem]/colour:in-[.dock]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
       <CurveEditor {...props} label="Secondary curve" heading="Colour" channels={SECONDARY} />
     </div>

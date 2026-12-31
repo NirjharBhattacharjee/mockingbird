@@ -26,7 +26,7 @@ export function Section(props: {
         props.className,
       )}
     >
-      <div className="flex min-w-0 items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start justify-between gap-3 in-[.dock]:gap-2">
         <h4 className="truncate text-(length:--text-label) font-semibold">{props.name}</h4>
         {props.actions}
       </div>
