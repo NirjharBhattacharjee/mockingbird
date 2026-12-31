@@ -164,6 +164,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the motion playbook's rec
     ff(["-f", "lavfi", "-i", person, "-vf", tv, "-g", "1", join(dir, "talk-matte.mp4")]);
   });
 
+  test("second-video.html draws each frame of its video, not an earlier one (#1436)", async () => {
+    const own = join(dir, "own-clip");
+    mkdirSync(own);
+    copyFileSync(join(RECIPES, "second-video.html"), join(own, "second-video.html"));
+    // White from the left, a twelfth wider each frame.
+    const wider = `color=black:s=160x90:r=${FPS}:d=1,format=gray,geq=lum='if(lt(X,W*(N+1)/12),255,0)'`;
+    ff(["-f", "lavfi", "-i", wider, "-pix_fmt", "yuv420p", join(own, "clip.mp4")]);
+    const motion = mcpTools(
+      async () => ({}),
+      () => {},
+    ).find((t) => t.name === "motion");
+    // An old picture is one draw in ten or so.
+    for (let go = 0; go < 3; go++) {
+      const out = join(own, `${go}.mp4`);
+      // Twice as long as the video, so the last seeks are to the same place.
+      const options = { size: `${W}x${H}`, duration: 2, fps: FPS, out };
+      await motion?.run({ script: join(own, "second-video.html"), ...options });
+      // Across the middle row, how much is still black: less each frame, up to the video's last.
+      const dark = framesOf(out).map(
+        (f) => Array.from({ length: W }, (_, x) => f.at(x / W, 0.5)).filter(([r]) => r < 80).length,
+      );
+      const growing = dark.slice(0, 10);
+      expect(growing).toEqual([...new Set(growing)].sort((a, b) => b - a));
+      expect(new Set(dark.slice(9)).size).toBe(1);
+    }
+  }, 60_000);
+
   test.each(Object.keys(SHOWS))(
     "%s draws, and the same each time",
     async (name) => {
