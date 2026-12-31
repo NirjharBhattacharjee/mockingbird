@@ -443,7 +443,12 @@ describe("agents", () => {
     for (const [name, file, key, entry] of [
       ["Cursor", ".cursor/mcp.json", "mcpServers", { url: "http://box:1/mcp", headers }],
       ["VS Code", vscode, "servers", { type: "http", url: "http://box:1/mcp", headers }],
-      ["Gemini CLI", ".gemini/settings.json", "mcpServers", { httpUrl: "http://box:1/mcp" }],
+      [
+        "Gemini CLI",
+        ".gemini/settings.json",
+        "mcpServers",
+        { httpUrl: "http://box:1/mcp", timeout: 90 },
+      ],
     ] as const) {
       const text = JSON.stringify({ [key]: { mockingbird: entry } });
       writeFileSync(join(h, file), text);
@@ -554,7 +559,9 @@ describe("agents", () => {
       const entry = { command, args: ["mcp"] };
       const texts = {
         ".cursor/mcp.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
-        ".gemini/settings.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
+        ".gemini/settings.json": JSON.stringify({
+          mcpServers: { mockingbird: { ...entry, timeout: 90 } },
+        }),
         [vscode]: JSON.stringify({ servers: { mockingbird: entry } }),
         ".codex/config.toml": `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(command)}\nargs = ["mcp"]\ntool_timeout_sec = 90\n`,
       };

@@ -212,6 +212,9 @@ What the agents can't do, and what isn't known:
   signed in.
 - Gemini CLI and OpenCode can't be told to turn off a tool server the user
   set up, and their model and effort can't be chosen.
+- A Gemini thread stops a call to mockingbird after ten minutes, so a long
+  render or transcription is cut off: the Agent Client Protocol has no setting
+  for it.
 - The engine's own question about a look may not reach them. Nobody has
   checked.
 - The Codex driver is built but isn't in the picker, and no real Codex turn

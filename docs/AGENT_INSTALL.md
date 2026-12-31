@@ -254,8 +254,9 @@ add`; Cursor, Gemini CLI, VS Code and Codex in their config files, which it
 edits rather than replaces). An entry whose program has gone is repaired
 where it is, and the rest of the file stays as it was. One with arguments of
 the person's own is left alone, and one reached by URL counts as working.
-Codex stops a tool within minutes, so its entry also gets
-`tool_timeout_sec`, a day, unless it has one of its own. If
+Codex and Gemini CLI stop a tool within minutes, so their entries also get a
+day for each call (`tool_timeout_sec` in Codex, `timeout` in Gemini CLI),
+unless they have a limit of their own. If
 `setup` says it left a file alone, it names the file and what the entry
 should run: show that to the person. Entries from the Claude Code plugin are
 never changed. VS Code's settings are looked for in `~/Library/Application Support`,

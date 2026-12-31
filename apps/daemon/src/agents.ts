@@ -147,8 +147,24 @@ const readText = (file: string) =>
     ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(file))
     : "";
 
-/** A JSON config with servers under `key`: Cursor's and Gemini CLI's `mcpServers`, VS Code's `servers`. */
-function jsonConfig(name: string, file: string, key: string, entry: Table, which: Which): Agent {
+/**
+ * A day for each call, in milliseconds. Left alone, Gemini CLI stops one after ten minutes, too soon
+ * for a long video (#1407).
+ */
+const GEMINI_PATIENCE = { timeout: 86_400_000 };
+
+/**
+ * A JSON config with servers under `key`: Cursor's and Gemini CLI's `mcpServers`, VS Code's
+ * `servers`. `patience` is what lets a call run long, for an agent that has such a setting.
+ */
+function jsonConfig(
+  name: string,
+  file: string,
+  key: string,
+  entry: Table,
+  which: Which,
+  patience?: Table,
+): Agent {
   const read = (): { text: string; old: unknown } => {
     try {
       const text = readText(file);
@@ -159,33 +175,50 @@ function jsonConfig(name: string, file: string, key: string, entry: Table, which
       if (!isTable(servers)) throw new Error("not the shape it should be");
       return { text, old: servers.mockingbird };
     } catch {
-      const by = JSON.stringify({ [key]: { mockingbird: entry } });
+      const by = JSON.stringify({ [key]: { mockingbird: { ...entry, ...patience } } });
       throw new Error(
         `${file} ${unread(file, "isn't plain JSON")}, so it was left alone. Add this to it: ${by}`,
       );
     }
   };
+  // A limit of the user's own stays.
+  const limited = (old: unknown) =>
+    isTable(old) && Object.keys(patience ?? {}).every((k) => k in old);
   // An entry whose command has gone (moved, or uninstalled) doesn't count, so setup repairs it.
   let registered = false;
+  let stopsLongCalls = false;
   try {
-    registered = works(read().old, which);
+    const { old } = read();
+    registered = works(old, which);
+    stopsLongCalls = !!patience && registered && !limited(old);
   } catch {}
   return {
     name,
     where: file,
     registered,
+    stopsLongCalls,
     register: () => {
       const { text, old } = read();
-      if (works(old, which)) return;
-      checkArgs(old, entry, file);
+      const there = works(old, which);
+      if (there && (!patience || limited(old))) return;
+      if (!there) checkArgs(old, entry, file);
+      const added = { ...(!there && entry), ...(!limited(old) && patience) };
       // The user's own settings in the entry (env, say) stay.
       const after = isTable(old)
-        ? Object.entries(entry).reduce(
+        ? Object.entries(added).reduce(
             (t, [k, v]) => (Bun.deepEquals(old[k], v) ? t : setJson(t, [key, "mockingbird", k], v)),
             text,
           )
-        : setJson(text, [key, "mockingbird"], entry);
-      replace(file, after);
+        : setJson(text, [key, "mockingbird"], added);
+      try {
+        replace(file, after);
+      } catch (error) {
+        const why = error instanceof Error ? error.message : error;
+        const hand = there
+          ? `Add ${JSON.stringify(patience)} to its mockingbird entry.`
+          : `Add this to it: ${JSON.stringify({ [key]: { mockingbird: added } })}`;
+        throw new Error(`${file} can't be written, so it was left alone (${why}). ${hand}`);
+      }
     },
   };
 }
@@ -351,9 +384,8 @@ export function agents(command: string, deps: AgentDeps = {}): Agent[] {
     found.push(jsonConfig("Cursor", join(home, ".cursor", "mcp.json"), "mcpServers", stdio, which));
   }
   if (existsSync(join(home, ".gemini"))) {
-    found.push(
-      jsonConfig("Gemini CLI", join(home, ".gemini", "settings.json"), "mcpServers", stdio, which),
-    );
+    const file = join(home, ".gemini", "settings.json");
+    found.push(jsonConfig("Gemini CLI", file, "mcpServers", stdio, which, GEMINI_PATIENCE));
   }
   // Where VS Code keeps the user's settings on a Mac, Linux and Windows.
   const vscode = ["Library/Application Support", ".config", "AppData/Roaming"]
