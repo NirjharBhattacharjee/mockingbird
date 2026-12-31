@@ -141,6 +141,40 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const diff = compared("colour frame: page still vs render", shown, rendered);
         // Measured 2.68 locally; the whole 16:9 source squeezed in place of the render's frame reads 73.
         expect(diff).toBeLessThan(10);
+
+        // Before and after: the frame as shot is framed as the render is too, on the same spot.
+        await page.eval(`document.querySelector('[aria-label="Before and after"]').click()`);
+        await page.until(
+          `document.querySelectorAll("[data-wipe] [data-graded-frame] img").length === 2`,
+        );
+        const both = await page.eval<number[][]>(
+          `[...document.querySelectorAll("[data-wipe] img")].map((i) => { const b = i.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })`,
+        );
+        expect(both[0]).toEqual(both[1] as number[]);
+        // Nothing is graded, so with the line in the middle the picture is still the render's.
+        await page.shot(shot);
+        if (shots) await page.shot(join(shots, "colour-frame-wipe.png"));
+        const wiped = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`);
+        // The line and its handle are over the middle of it.
+        expect(compared("colour frame: before and after vs render", wiped, rendered)).toBeLessThan(
+          20,
+        );
+
+        // At a new moment the frame as shot comes with the graded one, never before it.
+        await page.eval(`(() => {
+          window.pairs = [];
+          const note = () => {
+            const b = document.querySelector('[data-wipe] img[data-graded="before"]');
+            if (b) window.pairs.push(new URL(b.src).searchParams.get("t") + document.querySelector("[data-graded-at]").textContent);
+          };
+          new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["src"] });
+          note();
+        })()`);
+        await stillOf(page, 2);
+        expect(await page.eval<string[]>("[...new Set(window.pairs)]")).toEqual([
+          "1 · 0:01.0",
+          "2 · 0:02.0",
+        ]);
       } finally {
         await chrome.close();
         await server.stop();

@@ -149,25 +149,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
         const s = getComputedStyle(${EXPOSURE});
         return { ring: /[1-9]\\d*px/.test(s.boxShadow), border: s.borderTopWidth, colour: s.color };
       })()`);
+    // The box fades in and out, and a busy computer draws the fade's frames late (#1414).
+    const ringed = (on: boolean) =>
+      page.until(`/[1-9]\\d*px/.test(getComputedStyle(${EXPOSURE}).boxShadow) === ${on}`);
     const rest = await look();
     expect(rest).toMatchObject({ ring: false, border: "0px" });
     const at = await page.eval<{ x: number; y: number }>(
       `(() => { const b = ${EXPOSURE}.getBoundingClientRect(); return { x: b.right - 12, y: b.top + 12 }; })()`,
     );
     await page.mouse("move", at.x, at.y);
-    await Bun.sleep(300);
     // A computer with no mouse, such as CI's Linux, has no hover styles.
     const mouse = await page.eval<boolean>(`matchMedia("(hover: hover)").matches`);
-    expect((await look()).ring).toBe(mouse);
+    // With no hover there's no change to wait for, so give a wrong one time to show.
+    if (!mouse) await Bun.sleep(300);
+    await ringed(mouse);
     await page.mouse("move", at.x, at.y - 300);
     await typeIn(page, "0.3");
-    await Bun.sleep(300);
-    expect((await look()).ring).toBe(true);
+    await ringed(true);
     await page.key("Enter");
-    await Bun.sleep(300);
     // Let go, the box goes, and the changed number is brighter than it was.
+    await ringed(false);
     const set = await look();
-    expect(set.ring).toBe(false);
     expect(set.colour).not.toBe(rest.colour);
     // The longest there are: a spread's five places, and the offset wheel's sign and four.
     for (const longest of ["0.00825", "-0.4995"]) {
