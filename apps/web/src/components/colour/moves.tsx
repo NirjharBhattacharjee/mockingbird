@@ -54,9 +54,12 @@ const SLIDERS: readonly {
   },
 ];
 
-/** A slider's range, further only to show a value past it. Neither of the others goes under -100. */
-function travel(k: keyof Amounts, to: number, v: number) {
-  const most = Math.max(to, Math.abs(v));
+/**
+ * A slider's range, further only to show a value past it, or to get back to the one it began at.
+ * Neither of the others goes under -100.
+ */
+function travel(k: keyof Amounts, to: number, v: number, first: number) {
+  const most = Math.max(to, Math.abs(v), Math.abs(first));
   return { min: k === "hue" ? -most : -Math.min(100, most), max: most, default: 0 };
 }
 
@@ -83,7 +86,8 @@ export function Moves(props: {
 
   // Read from the ref: a drag can move twice before it's drawn.
   const put = (next: (list: Listed["list"]) => Listed["list"]) => {
-    if (!held.current) return;
+    // A drag the agent's turn cuts short is let go of by the grade, so by this too.
+    if (props.disabled || !held.current) return;
     held.current = withList(held.current, next(held.current.list));
     props.onLive({ warp: held.current.text });
     // Taking away one with no change leaves the grade as it was, which alone draws nothing.
@@ -154,7 +158,7 @@ export function Moves(props: {
         className="grid min-w-0 grid-cols-1 gap-x-6 @4xl/colour:grid-cols-3"
       >
         {SLIDERS.map(({ k, label, name, about, to }) => {
-          const range = travel(k, to, move.got[k]);
+          const range = travel(k, to, move.got[k], move.first[k]);
           return (
             <Slider
               key={k}

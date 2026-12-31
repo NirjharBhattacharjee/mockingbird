@@ -49,6 +49,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shifted colours", () => {
       `(() => { const r = ${HUE}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`,
     );
   const said = (page: Page) => page.eval<string[]>(`${MOVES}.map((b) => b.ariaLabel)`);
+  /** The first move put back to no change, which keeps its chip. */
+  const nothing = async (page: Page) => {
+    for (const name of ["hue", "saturation", "brightness"])
+      await page.eval(
+        `${HUE.replace("hue", name)}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`,
+      );
+    await page.until(`${MOVES}[0].ariaLabel === "brown, not changed"`);
+  };
   const hue = (page: Page) => page.eval<number>(`Number(${HUE}.ariaValueNow)`);
 
   test("each move is listed in words, and one dragged is saved with the rest untouched", async () => {
@@ -86,6 +94,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shifted colours", () => {
     await page.until(SETTLED);
   }, 30_000);
 
+  test("a shift past the slider's own end can be left and come back to", async () => {
+    const page = await graded({ warp: "ff0000>00ffff" });
+    const from = await hue(page);
+    expect(Math.abs(from)).toBeGreaterThan(90);
+    await page.eval(`${HUE}.focus()`);
+    const [away, back] = from > 0 ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"];
+    for (let i = 0; i < 3; i++) await page.key(away);
+    await page.until(`Math.abs(Number(${HUE}.ariaValueNow)) < ${Math.abs(from)}`);
+    await page.until(`!(${SETTLED})`);
+    for (let i = 0; i < 3; i++) await page.key(back);
+    await page.until(`Number(${HUE}.ariaValueNow) === ${from}`);
+    await page.until(SETTLED);
+  }, 30_000);
+
+  test("the agent starting in the middle of a drag loses no chip", async () => {
+    const page = await graded({ warp: WARP });
+    await nothing(page);
+    await page.eval(`${MOVES}[1].click()`);
+    await page.until(`${MOVES}[1].ariaPressed === "true"`);
+    await page.type("#message", "Carry on");
+    const b = await box(page);
+    await page.mouse("move", b.x + b.w * 0.5, b.y);
+    await page.mouse("down", b.x + b.w * 0.5, b.y);
+    await page.mouse("move", b.x + b.w * 0.6, b.y);
+    await page.until(`!(${SETTLED})`);
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Send").click()`,
+    );
+    await page.until(`${HUE}.ariaDisabled === "true"`);
+    const kept = await said(page);
+    for (const part of [0.7, 0.8]) await page.mouse("move", b.x + b.w * part, b.y);
+    await page.mouse("up", b.x + b.w * 0.8, b.y);
+    await page.until(`${HUE}.ariaDisabled !== "true"`, 10_000);
+    expect(await said(page)).toEqual(kept);
+  }, 30_000);
+
   test("another move picked with one still held: the drag ends there", async () => {
     const page = await graded({ warp: WARP });
     const wall = (await said(page))[1];
@@ -104,11 +148,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shifted colours", () => {
 
   test("a move put back to nothing isn't saved but its chip stays, and one can be removed", async () => {
     const page = await graded({ warp: WARP, exposure: 0.5 });
-    for (const name of ["hue", "saturation", "brightness"])
-      await page.eval(
-        `${HUE.replace("hue", name)}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`,
-      );
-    await page.until(`${MOVES}[0].ariaLabel === "brown, not changed"`);
+    await nothing(page);
     expect((await said(page)).length).toBe(2);
     await saveGrade(page);
     await page.until(`window.fakeGradeOps.length === 1`);
@@ -127,15 +167,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shifted colours", () => {
     expect(await page.eval(SENT)).toEqual({ exposure: 0.5 });
   }, 30_000);
 
-  test("Basic's tab has a dot for them, and its reset clears them", async () => {
-    const page = await graded({ warp: WARP });
-    const dot = `document.querySelector('#dock [data-view="basic"] [data-dot]')`;
-    expect(await page.eval(`!!${dot}`)).toBe(true);
+  const resetPage = async (page: Page) => {
     await page.eval(
       `document.querySelector("#dock-actions [aria-label=More]").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }))`,
     );
     await page.click("Reset this page", '[role="menuitem"]');
+  };
+
+  test("Basic's tab has a dot for them, and its reset clears them", async () => {
+    const page = await graded({ warp: WARP });
+    const dot = `document.querySelector('#dock [data-view="basic"] [data-dot]')`;
+    expect(await page.eval(`!!${dot}`)).toBe(true);
+    await resetPage(page);
     await page.until(`!${SECTION} && !${dot}`);
+  }, 30_000);
+
+  test("the reset clears one already put back to no change", async () => {
+    const page = await graded({ warp: "c48a7e>c58f72" });
+    await nothing(page);
+    await resetPage(page);
+    await page.until(`!${SECTION}`);
   }, 30_000);
 
   test("in 360 px it fits, eight moves too", async () => {

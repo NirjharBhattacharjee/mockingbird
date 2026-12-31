@@ -22,8 +22,8 @@ test("a move is read as how far its colour goes", () => {
   expect(skin.hue).toBeGreaterThan(5);
   expect(skin.saturation).toBeGreaterThan(0);
   expect(Math.abs(skin.brightness)).toBeLessThan(5);
-  // The short way round, across red's 0.
-  expect(Math.abs(amountsOf("e0407a>e04060").hue)).toBeLessThan(40);
+  // The short way round, across the half turn where an angle goes from 180 to -180.
+  expect(amountsOf("00a070>00a090").hue).toBe(19);
   // The same colour whatever its case, with or without a #.
   expect(amountsOf("#C48A7E>#C58F72")).toEqual(skin);
 });

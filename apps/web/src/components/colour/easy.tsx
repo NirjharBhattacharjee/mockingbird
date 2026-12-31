@@ -62,6 +62,8 @@ export function Easy(props: {
   /** The names in the LUT library. */
   luts: string[];
   still?: string;
+  /** How many times the page was reset: a shift put back to no change goes with a reset too. */
+  resets: number;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
@@ -168,7 +170,7 @@ export function Easy(props: {
           disabled={props.disabled}
         />
       </Section>
-      <Moves {...rows} />
+      <Moves key={props.resets} {...rows} />
     </div>
   );
 }
