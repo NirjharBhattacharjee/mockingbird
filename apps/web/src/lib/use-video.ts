@@ -17,6 +17,8 @@ export type VideoState = {
    * at, and nothing on it can be changed until the fetch lands (#570). Its order may be old.
    */
   stale?: boolean;
+  /** When the fetch that brought `video` began, by `performance.now()`. */
+  asked?: number;
   /** Why the last draft failed, until another starts. */
   failed?: string;
   /**
@@ -89,6 +91,7 @@ export function useVideo(
       const mine = ++asked;
       const current = () => alive && mine === asked;
       const before = heard;
+      const began = performance.now();
       try {
         const video = await t.video(thread, shown.current || undefined);
         if (!current()) return;
@@ -97,6 +100,7 @@ export function useVideo(
         set((now) => ({
           thread,
           video,
+          asked: began,
           rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
           ...(now.thread === thread && stillFailed(now, video)),
         }));

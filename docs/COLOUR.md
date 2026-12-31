@@ -291,6 +291,9 @@ What an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
 The tab is `apps/web/src/components/dock/colour-tab.tsx`, and its controls are in
 `apps/web/src/components/colour/`.
+Clips the agent's last turn graded are marked with a plus, and once it's done a line
+over the controls goes from one to the next and, held, shows a clip as it was
+before the agent. A clip saved over by hand loses its mark.
 
 Paused, the tab shows the engine's still. While the video plays, the clip's own
 file plays, muted, through the grade's LUT in a WebGL2 shader over the player,

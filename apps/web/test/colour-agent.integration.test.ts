@@ -10,7 +10,7 @@ import { ffmpeg } from "./pixels.ts";
 /**
  * An agent grading on the real workspace server while the grading pages are open: each step it
  * finishes shows in the controls and the picture with its turn still going, the controls wait for
- * it, and once it's done a person carries on from its grade.
+ * it, what it changed can be held against what was there while it waits on an answer, and once it's done a person carries on from its grade.
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-colour-agent-"));
@@ -99,13 +99,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("an agent grading with Col
       await page.type("#message", "Grade it");
       await page.click("Send");
       const gain = `document.querySelector('[data-wheel="gain"]')`;
-      const from = performance.now();
       await page.until(`${gain}?.getAttribute("aria-valuetext").startsWith("R 1.2,")`, 10_000);
-      console.log(`gain in the hexagon ${Math.round(performance.now() - from)} ms after Send`);
       // The turn is still going: the picture has changed, and the hexagon can't be moved.
       expect(await page.eval<string>(STATUS)).toContain("The agent is working");
       await page.until(`${PICTURE} && ${PICTURE} !== ${JSON.stringify(plain)}`, 10_000);
       expect(await page.eval<string>(`${gain}.getAttribute("aria-disabled")`)).toBe("true");
+
+      // It has stopped to ask: a person can look at what it did, against what was there, first.
+      const button = `[...document.querySelectorAll("[data-agent-changes] button")].find((b) => b.innerText === "Before the agent")`;
+      await page.until(`${button} && !${button}.disabled`, 10_000);
+      const at = await page.eval<{ x: number; y: number }>(
+        `(() => { const b = ${button}.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`,
+      );
+      await page.mouse("move", at.x, at.y);
+      await page.mouse("down", at.x, at.y);
+      await page.until(`document.body.innerText.includes("Before the agent ·")`);
+      await page.mouse("up", at.x, at.y);
+      await page.until(`!document.body.innerText.includes("Before the agent ·")`);
 
       await page.click("Curves", '#dock-panel [role="tab"]');
       await page.click("Allow");

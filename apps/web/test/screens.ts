@@ -97,6 +97,14 @@ const moves = async (page: Page) => {
     `document.querySelector('[aria-label="Shifted colours"]').scrollIntoView({ block: "nearest" })`,
   );
 };
+/** Two clips the agent has graded, on the page the message was sent from. */
+const regraded = async (page: Page) => {
+  await page.eval("window.agentGrade = { c2: { exposure: 0.4 }, c5: { look: 'warm-film' } }");
+  await page.type("#message", "Warm the ending");
+  await page.click("Send");
+  await page.until("!window.agentGrade");
+};
+const LINE = "[data-agent-changes] button:not(:disabled)[aria-pressed]";
 const files = async (page: Page) => {
   await showOnly(page, "Podcast episode 12");
   await press("Files of Podcast episode 12")(page);
@@ -154,6 +162,15 @@ const DESK: Screen[] = [
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
   { name: "before and after", at: "#t2", go: wiped },
   { name: "shifted colours", at: "#t2", go: moves },
+  {
+    name: "the agent's grades",
+    at: "#t2",
+    go: async (page) => {
+      await dock("Colour", "[aria-label=Clips]")(page);
+      await regraded(page);
+      await page.until(`document.querySelector("#dock-panel ${LINE}")`);
+    },
+  },
   { name: "hexagons", at: "#t2", go: dock("Hex", "[data-wheel]") },
   { name: "curves", at: "#t2", go: dock("Curves", "[aria-label=Curves]") },
   { name: "finish", at: "#t2", go: dock("Finish", "[aria-label=Finish]") },
@@ -236,6 +253,19 @@ const PHONE: Screen[] = [
   { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
   { name: "side chat", at: "#t2", go: chat },
   { name: "colour", at: "#t2", go: side("Colour", '[aria-label="Clips"]') },
+  {
+    name: "the agent's grades",
+    at: "#t2",
+    go: async (page) => {
+      // What the grades were is known once the video is in.
+      await side("Colour", '[aria-label="Clips"]')(page);
+      await page.click("Conversation", "header button");
+      await regraded(page);
+      await side("Colour", "[data-agent-changes]")(page);
+      await press("Clip 2, ")(page);
+      await page.until(`document.querySelector("#review-panel ${LINE}")`);
+    },
+  },
   {
     name: "settings",
     at: "#t2",

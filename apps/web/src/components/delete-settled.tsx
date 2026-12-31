@@ -1,5 +1,6 @@
 import type { Thread } from "@mockingbird/wire";
 import { useEffect, useState } from "react";
+import { dropAgentGrades } from "@/lib/agent-grades";
 import { useWorkspace } from "@/lib/context";
 import { few } from "@/lib/few";
 import { dropGrades } from "@/lib/grade-draft";
@@ -87,6 +88,7 @@ export function DeleteSettled({ threads, onClose }: { threads?: Thread[]; onClos
       }
       done++;
       dropGrades(id);
+      dropAgentGrades(id);
       w.close(id);
     }
     if (done === safe.length) return;
