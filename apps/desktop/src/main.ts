@@ -13,6 +13,7 @@ import {
 } from "electron";
 import type { Desktop } from "../../../packages/wire/src/index.ts";
 import { type Engine, startEngine } from "./engine.ts";
+import { keepOutOfDumps } from "./nodump.ts";
 import { lockPermissions } from "./permissions.ts";
 import { standIns } from "./picks.ts";
 import { type Ask, backTo, reloadCrashed } from "./recover.ts";
@@ -166,6 +167,7 @@ function openWindow(at: () => string): BrowserWindow {
     own(e) && typeof dir === "string" ? showInFolder(at(), dir) : false,
   );
 
+  keepOutOfDumps(w.webContents);
   reloadCrashed(w.webContents, {
     url: at,
     running: () => !down && !quitting,

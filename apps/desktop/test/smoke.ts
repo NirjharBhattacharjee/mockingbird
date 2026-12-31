@@ -120,6 +120,7 @@ child.on("exit", (code) => {
       (!real || (out.includes("LIBRARY DROP") && out.includes("MESSAGE DROP"))) &&
       (!installed || out.includes("SANDBOX ON")) &&
       out.includes("PAGE CAME BACK") &&
+      (process.platform !== "linux" || out.includes("CRASHED PAGE CAME BACK")) &&
       out.includes("ENGINE STARTED AGAIN") &&
       out.includes("ENGINE GONE");
   console.log(ok ? "smoke: pass" : `smoke: FAIL (exit code ${code})`);

@@ -142,6 +142,9 @@ so the page only gets paths a person picked (`test/picks.test.ts` checks it).
   (the `Desktop` type in `packages/wire`). Only the window's own page may ask.
 - Full screen is allowed, for the player. Every other permission request
   (camera, microphone, location) is refused.
+- Loads the page again when its process ends. On Linux it also keeps that process out of
+  core dumps (with `prlimit`, from util-linux): with the sandbox on, the system's crash
+  reporter can otherwise hold a crashed page, and the window stays blank.
 - Quits when the window closes and stops the engine.
 - Keeps nothing of its own between runs: the page's storage is in memory.
 
