@@ -1,0 +1,109 @@
+/*
+ * The dock's surfaces: flat colours made from the theme's own, told apart by how high they sit.
+ * The tabs and the tools are raised, and the clips, the graphs and the scope are cut in, so the
+ * footage and its colours stand out. No gradients. They're set on .dock alone: the side panel's
+ * narrow Colour tab keeps the page's.
+ *
+ * COLOR-MIX is in capitals so Tailwind leaves it be: its fallback for older browsers keeps only the
+ * first mix of a rule, and the rest come out as one plain colour.
+ */
+.dock {
+  /* Its three texts: a name or a value that's set, a label, and a value at its default. Each is
+     over 4.5:1 on --raised and --well in every theme. */
+  --ink: light-dark(#3f4259, COLOR-MIX(in srgb, white 45%, var(--ctp-text)));
+  --label: var(--ctp-text);
+  --rest: var(--ctp-subtext1);
+  --bed-from: var(--ctp-base);
+  --well-from: var(--ctp-crust);
+  --error-from: var(--ctp-red);
+  --warning-from: var(--ctp-yellow);
+  --ring-from: var(--ctp-lavender);
+  --lift: 10%;
+
+  /* Under everything: the theme's ground with a little of its accent. */
+  --bed: light-dark(
+    COLOR-MIX(in srgb, var(--primary) 9%, var(--bed-from)),
+    COLOR-MIX(in srgb, var(--primary) 11%, var(--bed-from))
+  );
+  /* Raised: the tools, and the tab that's open. */
+  --raised: light-dark(
+    COLOR-MIX(in srgb, white 62%, var(--bed)),
+    COLOR-MIX(in srgb, white var(--lift), var(--bed))
+  );
+  /* Cut in: the clips, the graphs, the scope and a number's box. */
+  --well: light-dark(
+    COLOR-MIX(in srgb, var(--well-from) 50%, var(--bed)),
+    COLOR-MIX(in srgb, var(--well-from) 62%, var(--bed))
+  );
+  /* The line between two parts. */
+  --seam: light-dark(
+    COLOR-MIX(in srgb, var(--label) 9%, var(--bed)),
+    COLOR-MIX(in srgb, var(--well-from) 25%, var(--bed))
+  );
+  /* A picked row or a plain button on a raised part. Its words are --ink. */
+  --picked: light-dark(
+    COLOR-MIX(in srgb, var(--primary) 16%, var(--raised)),
+    COLOR-MIX(in srgb, white 12%, var(--raised))
+  );
+  /* A slider: its groove, and its handle moved and at rest. */
+  --groove: COLOR-MIX(in srgb, var(--ink) 9%, var(--well));
+  --knob: light-dark(var(--primary), COLOR-MIX(in srgb, white 88%, var(--raised)));
+  --knob-rest: light-dark(#6f7389, COLOR-MIX(in srgb, #ccd0dc 88%, var(--raised)));
+
+  /* The light on a raised part's top edge, the shadow it casts, and the one inside a cut. */
+  --lit: inset 0 1px light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.07));
+  --cast: 0 3px 14px light-dark(rgb(50 52 90 / 0.14), rgb(0 0 0 / 0.3));
+  --cut: inset 0 5px 16px -6px light-dark(rgb(50 52 90 / 0.26), rgb(0 0 0 / 0.55));
+  /* Along the bottom of what has more to scroll to. */
+  --under: inset 0 -10px 12px -8px light-dark(rgb(50 52 90 / 0.3), rgb(0 0 0 / 0.6));
+  --touch: 0 1px 5px light-dark(rgb(50 52 90 / 0.14), rgb(0 0 0 / 0.24));
+  /* The names every part of the page uses for them. */
+  --foreground: var(--ink);
+  --muted-foreground: var(--label);
+  --sidebar: var(--bed);
+  /* An error's icon and words, which on --raised need more light than on the page. */
+  --destructive: light-dark(var(--error-from), COLOR-MIX(in srgb, white 35%, var(--error-from)));
+  /* By day a warning's icon and the keyboard's ring need to be darker here: over 3:1. */
+  --warning: light-dark(
+    COLOR-MIX(in srgb, var(--warning-from) 70%, var(--ink)),
+    var(--warning-from)
+  );
+  --ring: light-dark(COLOR-MIX(in srgb, var(--ring-from) 70%, var(--ink)), var(--ring-from));
+
+  /* The corners of what's touched: clips, buttons, handles, pictures and boxes. */
+  --corner: 4px;
+}
+/* Its text is the palest of the four on its own ground, so its tools rise less. */
+[data-theme="frappe"] .dock {
+  --lift: 6%;
+}
+[data-theme="classic"] .dock {
+  --ink: light-dark(oklch(0.2 0.01 260), oklch(0.96 0.004 260));
+  --label: light-dark(oklch(0.38 0.015 260), oklch(0.84 0.01 260));
+  --rest: light-dark(oklch(0.45 0.015 260), oklch(0.77 0.012 260));
+  --bed-from: light-dark(oklch(0.975 0.004 255), oklch(0.17 0.006 260));
+  --well-from: light-dark(oklch(0.91 0.006 255), oklch(0.12 0.006 260));
+  --error-from: light-dark(oklch(0.53 0.2 27), oklch(0.68 0.17 25));
+  --warning-from: light-dark(oklch(0.7 0.15 70), oklch(0.8 0.14 75));
+  --ring-from: light-dark(oklch(0.55 0.13 255), oklch(0.65 0.12 255));
+}
+
+/* In a layer, so a utility on the element wins. Outside .dock none of these does anything. */
+@layer components {
+  .dock {
+    color: var(--ink);
+  }
+  .dock .raised {
+    background: var(--raised);
+    box-shadow: var(--lit);
+  }
+  .dock .well {
+    background: var(--well);
+    box-shadow: var(--cut);
+  }
+  /* Parts side by side or one over the other, with a seam between them. */
+  .dock .parts {
+    gap: 1px;
+    background: var(--seam);
+  }
+}

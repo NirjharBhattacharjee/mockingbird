@@ -5,18 +5,18 @@ import { cn } from "@/lib/utils";
 
 /**
  * A value still at its default, or a choice not picked: as dim as the theme can go and still be
- * read (4.5:1), which on Latte is much less than on a dark one.
+ * read (4.5:1), which on Latte is much less than on a dark one. The dock has a colour for it.
  */
 export const DIM =
-  "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_90%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))]";
+  "text-[color:light-dark(color-mix(in_oklab,var(--foreground)_90%,transparent),color-mix(in_oklab,var(--foreground)_70%,transparent))] in-[.dock]:text-(--rest)";
 
 /**
  * A changed value, or the choice picked. A light theme has too little between DIM and its text
  * colour to tell them apart at a glance, so there it's the theme's own colour, darkened
- * just enough to be read at this size (4.5:1).
+ * just enough to be read at this size (4.5:1). In the dock it's bold instead, in every theme.
  */
 export const SET =
-  "text-[color:light-dark(color-mix(in_oklab,var(--primary)_88%,var(--foreground)),var(--foreground))]";
+  "text-[color:light-dark(color-mix(in_oklab,var(--primary)_88%,var(--foreground)),var(--foreground))] in-[.dock]:font-semibold in-[.dock]:text-foreground";
 
 /**
  * A number to type. What's typed shows as it is until Enter or leaving the
@@ -95,7 +95,7 @@ export function NumberField(props: {
           }
         }}
         className={cn(
-          "-mr-1.25 h-7 min-w-13 rounded-sm [field-sizing:content] bg-transparent px-1.25 text-right ring-inset text-(length:--text-secondary) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive max-lg:h-8 pointer-coarse:h-8",
+          "-mr-1.25 h-7 min-w-13 rounded-sm [field-sizing:content] bg-transparent px-1.25 text-right ring-inset text-(length:--text-secondary) tabular-nums outline-none transition-[background-color,box-shadow] duration-(--dur-1) hover:ring-1 hover:ring-input focus:ring-1 focus:ring-ring focus:bg-background focus:text-foreground disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive in-[.dock]:rounded-(--corner) in-[.dock]:focus:bg-(--well) max-lg:h-8 pointer-coarse:h-8",
           props.className,
         )}
       />

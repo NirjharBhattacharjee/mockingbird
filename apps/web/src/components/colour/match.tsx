@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { useColour } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import { PLAIN } from "./choice";
 import { Section } from "./section";
 import { Slider } from "./slider";
 
@@ -27,7 +28,7 @@ export function said(m: Matched): string[] {
 /** A card in the row of pictures: `--across` of them fit, each wide enough to tell its picture. */
 const CARD =
   "grid w-[max(7.5rem,calc((100cqw-3rem)/var(--across)))] shrink-0 content-start gap-[5px]";
-const PICTURE = "grid h-23 overflow-hidden rounded-md";
+const PICTURE = "grid h-23 overflow-hidden rounded-md in-[.dock]:rounded-(--corner)";
 const NAME = "text-(length:--text-label) leading-4";
 
 /** What the match found, on one line: the short of it, then what it left out, opened to read in full. */
@@ -97,9 +98,12 @@ export function Match(props: {
     const show = () => {
       const on = el.querySelector('[aria-pressed="true"]');
       if (!on) return;
+      // Its ring's room, which is the row's padding.
+      const ring = Number.parseFloat(getComputedStyle(el).paddingLeft);
       const [box, at] = [el.getBoundingClientRect(), on.getBoundingClientRect()];
       // The row's own scroll: scrollIntoView would move the page under a narrow window too.
-      el.scrollLeft += Math.max(0, at.right - box.right + 2) + Math.min(0, at.left - box.left - 2);
+      el.scrollLeft +=
+        Math.max(0, at.right - box.right + ring) + Math.min(0, at.left - box.left - ring);
     };
     show();
     const seen = new ResizeObserver(show);
@@ -117,7 +121,7 @@ export function Match(props: {
             ? "Wait for the agent to finish before matching colour."
             : !c.picked && "Pick a reference first.";
   return (
-    <div className="min-w-0 flex-1">
+    <div className="parts min-w-0 flex-1 in-[.dock]:grid">
       <Section name="Make this clip look like">
         <div className="grid gap-3 @4xl/colour:grid-rows-[148px_44px] @4xl/colour:gap-0">
           <div className="@container min-w-0">
@@ -138,6 +142,7 @@ export function Match(props: {
                   className={cn(
                     PICTURE,
                     "place-items-center border border-dashed border-input transition-colors duration-(--dur-1) group-hover:border-ring group-focus-within:ring-2 group-focus-within:ring-ring",
+                    "in-[.dock]:border-0 in-[.dock]:bg-(--well) in-[.dock]:shadow-(--cut)",
                   )}
                 >
                   <ImagePlus className="size-5" aria-hidden />
@@ -158,7 +163,10 @@ export function Match(props: {
               </label>
               {c.references.length > 0 && (
                 // The Add card stays where it is; only the pictures scroll.
-                <div ref={row} className="-m-0.5 min-w-0 flex-1 overflow-x-auto p-0.5">
+                <div
+                  ref={row}
+                  className="-m-0.5 min-w-0 flex-1 overflow-x-auto p-0.5 in-[.dock]:-m-1 in-[.dock]:p-1"
+                >
                   <ul aria-label="References" className="flex w-max gap-3">
                     {c.references.map((r) => {
                       const on = c.picked === r.path;
@@ -177,7 +185,9 @@ export function Match(props: {
                               className={cn(
                                 PICTURE,
                                 "bg-(--viewer) ring-1 ring-border group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                                on ? "ring-2 ring-primary" : "group-hover:ring-ring/60",
+                                on
+                                  ? "ring-2 ring-primary in-[.dock]:ring-offset-2 in-[.dock]:ring-offset-(--raised)"
+                                  : "group-hover:ring-ring/60 in-[.dock]:ring-transparent",
                               )}
                             >
                               <img
@@ -237,7 +247,7 @@ export function Match(props: {
             <Button
               variant="secondary"
               size="sm"
-              className="h-8 justify-self-end px-4 pointer-coarse:h-11"
+              className={cn("h-8 justify-self-end px-4 pointer-coarse:h-11", PLAIN)}
               disabled={off || !c.picked}
               onClick={() => props.onMatch(strength)}
             >

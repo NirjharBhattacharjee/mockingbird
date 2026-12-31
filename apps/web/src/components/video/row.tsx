@@ -12,10 +12,10 @@ import { Face, fast, type Track } from "./face";
 export const ROW = "grid grid-cols-[var(--track-w)_minmax(0,1fr)] items-stretch";
 /** The name stays in sight when the rows are zoomed and scrolled along under it. */
 export const LABEL =
-  "sticky left-0 z-(--names) flex min-w-0 items-center bg-background text-(length:--text-secondary) text-muted-foreground in-[.dock]:bg-sidebar in-[.dock]:pl-4";
+  "sticky left-0 z-(--names) flex min-w-0 items-center bg-background text-(length:--text-secondary) text-muted-foreground in-[.dock]:bg-(--raised) in-[.dock]:pl-4 in-[.dock_.well]:bg-(--well)!";
 /** Where a track's bars go: edge to edge in the dock, a hairline under each, and rounded in the narrow window. */
 export const LANE =
-  "relative isolate cursor-pointer overflow-clip bg-dock box-content lg:border-b max-lg:rounded-sm";
+  "relative isolate cursor-pointer overflow-clip bg-dock box-content lg:border-b max-lg:rounded-sm in-[.dock]:border-(--seam)! in-[.dock]:bg-(--well)";
 /** How tall a track is. In the narrow window, or on a touch screen, tall enough for a finger. */
 const TALL: Record<Track, string> = {
   text: "h-6 max-lg:h-10 pointer-coarse:h-10",
@@ -31,7 +31,7 @@ const SLOP = 5;
 /** A track's name, and in the dock its badge before it. */
 export function Head(props: { badge?: string; children: string }) {
   return (
-    <span className={cn(LABEL, props.badge && "gap-2 border-r border-b")}>
+    <span className={cn(LABEL, props.badge && "gap-2 border-(--seam)! border-r border-b")}>
       {props.badge && (
         <span className="w-4.5 text-(length:--text-label) font-semibold text-foreground">
           {props.badge}
@@ -99,7 +99,12 @@ export function Row(props: {
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above. */}
       <div
         className={
-          kind ? cn(LANE, TALL[kind]) : "relative h-11 cursor-pointer overflow-hidden rounded-md"
+          kind
+            ? cn(LANE, TALL[kind])
+            : cn(
+                "relative h-11 cursor-pointer overflow-hidden rounded-md",
+                grading && "rounded-(--corner)",
+              )
         }
         {...(grading && { role: "group", "aria-label": "Clips" })}
         onClick={seekTo}
@@ -134,15 +139,19 @@ export function Row(props: {
                   "overflow-hidden border-r-2 border-transparent! focus-visible:z-10 bg-[length:auto_100%] bg-clip-padding bg-repeat-x focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 !kind && !bar.still && (bar.missing ? "bg-destructive/15" : "bg-primary/25"),
                 // A clip that comes in over a selected one stays over it: the two are seen where they cross.
-                on && !kind && "z-10 rounded-sm ring-2 ring-primary ring-inset",
+                on &&
+                  !kind &&
+                  "z-10 rounded-sm ring-2 ring-primary ring-inset forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid",
                 agent && "@container",
+                // The space after it is taken off its width, so its corners are all alike.
+                grading && "rounded-(--corner) border-r-0",
                 // Up and down still scroll the page on a touch screen; along the row is a drag.
                 onMove && "cursor-grab touch-pan-y",
                 drag?.id === bar.id && drag.time !== undefined && "cursor-grabbing opacity-50",
               )}
               style={{
                 left: `${left}%`,
-                width: `${width}%`,
+                width: grading ? `calc(${width}% - 2px)` : `${width}%`,
                 ...(bar.still && !kind ? { backgroundImage: `url("${bar.still}")` } : {}),
               }}
               onPointerDown={(e) => {

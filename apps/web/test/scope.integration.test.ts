@@ -121,6 +121,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
     await page.until(`${canvas}.toDataURL() === ${JSON.stringify(await picture(light))}`);
   }, 60_000);
 
+  // Classic is one theme by day and at night: only the computer says which.
+  test("in Classic, nightfall draws the scope as it is at night", async () => {
+    const classic = `localStorage.setItem("mockingbird:prefs", '{"theme":"classic"}')`;
+    const [night, page] = [await open(true, classic), await open(false, classic)];
+    const dark = await picture(night);
+    expect((await picture(page)) === dark).toBe(false);
+    await page.view({ width: 1440, height: 900, dark: true });
+    await page.until(`${canvas}.toDataURL() === ${JSON.stringify(dark)}`);
+  }, 60_000);
+
   test("it stays inside the dock's column at 1440 px", async () => {
     const page = await open();
     expect(await page.eval(FIT)).toEqual({ out: [0, 0], scrolls: [], wide: false });

@@ -39,17 +39,23 @@ async function pixels(src: string) {
   return c.getImageData(0, 0, w, h);
 }
 
-/** The page's theme, which changes while a picture is paused when System follows the computer. */
+/** The page's theme, and whether it's night, which Classic follows with no other theme set. */
 function useTheme() {
   const [theme, setTheme] = useState("");
   useEffect(() => {
     const html = document.documentElement;
+    const dark = matchMedia("(prefers-color-scheme: dark)");
     // Changes again at the end of a theme's fade, when the ground has its new colour.
-    const read = () => setTheme(`${html.dataset.theme} ${"theming" in html.dataset}`);
+    const read = () =>
+      setTheme(`${html.dataset.theme} ${"theming" in html.dataset} ${dark.matches}`);
     const seen = new MutationObserver(read);
     seen.observe(html, { attributes: true, attributeFilter: ["data-theme", "data-theming"] });
+    dark.addEventListener("change", read);
     read();
-    return () => seen.disconnect();
+    return () => {
+      seen.disconnect();
+      dark.removeEventListener("change", read);
+    };
   }, []);
   return theme;
 }
@@ -133,7 +139,9 @@ export function Scopes(props: { src?: string }) {
   return (
     <Section
       name="Scope"
-      className="@4xl/colour:w-[262px]"
+      well
+      // In the dock its column is 288 px, the scope's 262 and as much room either side.
+      className="@4xl/colour:w-[262px] @4xl/colour:in-[.dock]:w-auto @4xl/colour:in-[.dock]:px-3.25 @6xl/colour:in-[.dock]:px-3.25"
       actions={
         <Choices
           label="Which scope"

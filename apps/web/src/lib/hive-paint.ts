@@ -51,13 +51,15 @@ export function paletteAt(el: Element): Palette {
   }
   const g = rgb(ground);
   const light = g[0] + g[1] + g[2] > 384;
+  // Computed, not the token: a canvas can't read light-dark(), which the dock's is.
+  const ink = rgb(css.color);
   const [white, black] = [rgb(token("--on-viewer")), rgb(token("--viewer"))];
   return {
     ground: g,
     // Classic has no sky.
     trail: rgb(token("--ctp-sky") || token("--chart-1")),
-    bright: light ? rgb(token("--foreground")) : white,
-    dot: rgb(token("--foreground")),
+    bright: light ? ink : white,
+    dot: ink,
     line: light ? black : white,
     edge: light ? white : black,
     light,

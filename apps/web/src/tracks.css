@@ -26,10 +26,12 @@
 }
 
 .face {
+  /* What its colours are mixed into: the page, or in the dock what the tracks are cut into. */
+  --ground: var(--well, var(--background));
   position: absolute;
   /* A px between a bar and the next, so a cut shows. */
   inset: 2px 1px 2px 0;
-  border-radius: 3px;
+  border-radius: var(--corner, 3px);
 }
 .face-body {
   position: absolute;
@@ -38,12 +40,12 @@
   overflow: clip;
   border: 1px solid;
   border-radius: inherit;
-  background: color-mix(in srgb, var(--hue) 18%, var(--background));
+  background: color-mix(in srgb, var(--hue) 18%, var(--ground));
   color: var(--foreground);
 }
 /* Apart from the rule above: the build keeps only the first mix in a rule. */
 .face-body {
-  border-color: color-mix(in srgb, var(--hue) 65%, var(--background));
+  border-color: color-mix(in srgb, var(--hue) 65%, var(--ground));
 }
 /* The ring goes over the picture and the name, all the way round a clip that comes in on a slant too.
    The keyboard's is wider than a selected bar's. */
@@ -60,6 +62,13 @@
 :focus-visible > .face::after {
   box-shadow: inset 0 0 0 3px var(--ring);
 }
+/* In the dock it's a line of the words' colour with one of the ground's inside it: a clip's picture
+   can be any colour, and one of the two stands out on each. */
+.dock :focus-visible > .face::after {
+  box-shadow:
+    inset 0 0 0 2px var(--foreground),
+    inset 0 0 0 4px var(--ground);
+}
 
 /* A name's own strip, never the picture. */
 .face-name {
@@ -68,7 +77,7 @@
   display: flex;
   container-type: inline-size;
   height: 15px;
-  background: color-mix(in srgb, var(--hue) 26%, var(--background));
+  background: color-mix(in srgb, var(--hue) 26%, var(--ground));
   font-size: 11px;
   line-height: 15px;
 }
@@ -140,7 +149,7 @@
   width: 0;
 }
 
-/* The zoom, as quiet as a grading page's sliders: the page's own colours, not the browser's. */
+/* The zoom, as a grading page's sliders in the dock are: a groove, and an upright handle. */
 .zoom {
   appearance: none;
   background: none;
@@ -149,25 +158,43 @@
 .zoom::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--border);
+  background: var(--groove);
 }
 .zoom::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--border);
+  background: var(--groove);
 }
 .zoom::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
+  width: 11px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: var(--corner);
+  background: var(--knob-rest);
+  box-shadow: var(--touch);
 }
 .zoom::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 18px;
   border: 0;
-  border-radius: 50%;
-  background: var(--muted-foreground);
+  border-radius: var(--corner);
+  background: var(--knob-rest);
+  box-shadow: var(--touch);
+}
+/* A computer that sets its own few colours draws no shadows, which the ring is. */
+@media (forced-colors: active) {
+  .face[data-on]::after {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+  .zoom::-webkit-slider-runnable-track,
+  .zoom::-webkit-slider-thumb {
+    border: 1px solid;
+  }
+  /* A rule of its own: a browser drops one with a name it doesn't know in it. */
+  .zoom::-moz-range-track,
+  .zoom::-moz-range-thumb {
+    border: 1px solid;
+  }
 }

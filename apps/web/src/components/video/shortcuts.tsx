@@ -47,7 +47,7 @@ export function Shortcuts() {
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="text-muted-foreground in-[.dock]:size-7 in-[.dock]:pointer-coarse:size-9"
+        className="text-muted-foreground in-[.dock]:rounded-(--corner) in-[.dock]:size-7 in-[.dock]:pointer-coarse:size-9"
         aria-label="Keyboard shortcuts"
         aria-expanded={open}
         aria-controls={id}

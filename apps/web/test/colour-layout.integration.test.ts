@@ -175,18 +175,31 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     ).toBe(true);
   }, 60_000);
 
-  test("Numbers' CDL is cut off, and the way back over it, at no width from 360 to 1400 px", async () => {
-    const page = await open(1440, 900);
-    await dockShows(page, "Colour");
-    await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
-    await pick(page, "#dock-panel", "Hex");
-    await page.click("Show", "#dock-panel [role=tabpanel] button");
-    await Bun.sleep(300);
-    type Cut = { clipped: string[]; cols: number; scrolls: boolean; under: boolean };
-    const cut: Record<number, Cut> = {};
-    for (let w = 360; w <= 1400; w += 40) {
-      // The container's width alone changes: the dock's own box is set.
-      cut[w] = await page.eval(`(() => {
+  // Linux's own font is wider than a Mac's: Verdana stands in for it.
+  for (const font of ["", 'Verdana, "DejaVu Sans", sans-serif'])
+    test(`Numbers' CDL is cut off, and the way back over it, at no width from 360 to 1400 px${font && ", in a wide font"}`, async () => {
+      const page = await open(1440, 900);
+      if (font)
+        await page.eval(
+          `document.documentElement.style.setProperty("--font-ui", ${JSON.stringify(font)})`,
+        );
+      await dockShows(page, "Colour");
+      await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
+      await pick(page, "#dock-panel", "Hex");
+      await page.click("Show", "#dock-panel [role=tabpanel] button");
+      await Bun.sleep(300);
+      // How bold a number that's set is, which is wider.
+      const set = `document.querySelector('#dock-panel [aria-label="Offset red"]')`;
+      await page.eval(`${set}.focus()`);
+      await page.text("0.1");
+      await page.key("Enter");
+      await page.until(`getComputedStyle(${set}).fontWeight !== "400"`);
+      const bold = await page.eval<string>(`getComputedStyle(${set}).fontWeight`);
+      type Cut = { clipped: string[]; cols: number; scrolls: boolean; under: boolean };
+      const cut: Record<number, Cut> = {};
+      for (let w = 360; w <= 1400; w += 40) {
+        // The container's width alone changes: the dock's own box is set.
+        cut[w] = await page.eval(`(() => {
         const d = document.querySelector('#dock-panel [role="tabpanel"][aria-label="Hex"]').firstElementChild;
         const box = d.closest("[data-colour]");
         box.style.width = "${w}px";
@@ -202,7 +215,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
         const long = [...d.querySelectorAll("input")].filter((el) => {
           const was = el.value;
           el.value = "-0.4995";
+          el.style.fontWeight = "${bold}";
           const over = el.scrollWidth > el.clientWidth;
+          el.style.fontWeight = "";
           el.value = was;
           return over;
         }).map((el) => el.getAttribute("aria-label"));
@@ -214,26 +229,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
         const under = back.top >= last - 1 && back.bottom <= r.bottom + 1;
         return { under, clipped: [...out, ...long], cols, scrolls: grid.scrollWidth > grid.clientWidth + 6 || cdl.right > r.right + 1 };
       })()`);
-      if (w === 800 && shots) {
-        await page.eval(
-          `document.querySelector('#dock-panel [aria-label="Primaries"]').scrollIntoView({ block: "start" })`,
-        );
-        await Bun.sleep(200);
-        await page.shot(join(shots, "numbers-800.png"));
+        if (w === 800 && shots) {
+          await page.eval(
+            `document.querySelector('#dock-panel [aria-label="Primaries"]').scrollIntoView({ block: "start" })`,
+          );
+          await Bun.sleep(200);
+          await page.shot(join(shots, "numbers-800.png"));
+        }
       }
-    }
-    console.log(`numbers: ${JSON.stringify(cut)}`);
-    for (const [w, c] of Object.entries(cut)) {
-      expect({ w, clipped: c.clipped, scrolls: c.scrolls, under: c.under }).toEqual({
-        w,
-        clipped: [],
-        scrolls: false,
-        under: true,
-      });
-      // The sections sit side by side where they fit, so a page of one column isn't what passes.
-      expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
-    }
-  }, 60_000);
+      console.log(`numbers: ${JSON.stringify(cut)}`);
+      for (const [w, c] of Object.entries(cut)) {
+        expect({ w, clipped: c.clipped, scrolls: c.scrolls, under: c.under }).toEqual({
+          w,
+          clipped: [],
+          scrolls: false,
+          under: true,
+        });
+        // The sections sit side by side where they fit, so a page of one column isn't what passes.
+        expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
+      }
+    }, 60_000);
 
   test("Levels redraws in the new theme's colours with the picture paused", async () => {
     const page = await open(1440, 900, true);

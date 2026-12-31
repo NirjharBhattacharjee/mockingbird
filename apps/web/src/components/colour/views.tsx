@@ -81,7 +81,7 @@ export function ViewTabs<T extends Tab>(props: {
       className={
         dock
           ? // In a font too wide for the row the tabs scroll, and the buttons after them stay in sight.
-            "flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] @max-4xl/dock:gap-0"
+            "flex min-w-0 self-stretch overflow-x-auto rounded-tl-[inherit] [scrollbar-width:none]"
           : "flex flex-wrap rounded-md bg-muted p-0.5"
       }
     >
@@ -111,16 +111,16 @@ export function ViewTabs<T extends Tab>(props: {
           className={cn(
             "h-7 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
             dock
-              ? "relative shrink-0 rounded-md px-2.5 ring-inset hover:text-foreground pointer-coarse:h-9 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5 @max-[37rem]/dock:px-1"
+              ? "relative h-auto shrink-0 px-4 ring-inset hover:text-foreground @max-4xl/dock:px-2 @max-2xl/dock:px-1.5 @max-[37rem]/dock:px-1"
               : "rounded-sm px-2 max-lg:h-9 pointer-coarse:h-9",
             view === v &&
               (dock
-                ? // A light theme's muted is all but the pane's own colour.
-                  "bg-[color:light-dark(var(--border),var(--muted))] text-foreground"
+                ? // A border, so forced colours show it too.
+                  "bg-(--raised) text-foreground before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-2 before:border-primary"
                 : "bg-background text-foreground shadow-sm"),
-            // The line between the timeline and the grading pages, in the space this leaves for it.
+            // The line between the timeline and the grading pages.
             v === "timeline" &&
-              "mr-4 after:pointer-events-none after:absolute after:inset-y-1.5 after:-right-2.25 after:w-px after:bg-border @max-2xl/dock:mr-2 @max-2xl/dock:after:-right-1",
+              "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-(--seam)",
           )}
         >
           {v === "timeline" ? "Timeline" : VIEW_NAMES[v as View]}
@@ -131,7 +131,7 @@ export function ViewTabs<T extends Tab>(props: {
                 className={cn(
                   "rounded-full bg-primary",
                   dock
-                    ? "absolute top-1 right-1 size-1.25 @max-4xl/dock:top-0.5 @max-4xl/dock:right-0.5"
+                    ? "absolute top-2.25 right-2 size-1.25 @max-4xl/dock:top-1.75 @max-4xl/dock:right-0.5"
                     : "ml-1 inline-block size-1.5 align-middle",
                 )}
                 aria-hidden

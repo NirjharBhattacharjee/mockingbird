@@ -6,8 +6,6 @@ import { storedView, storeView } from "@/lib/colour-view";
 import { type Editor, useEditor } from "@/lib/editor";
 import { same, sourceAt, stillAt } from "@/lib/grade";
 import { useGrading } from "@/lib/grade-draft";
-import { spanOf } from "@/lib/hand";
-import { useTimelineKeys } from "@/lib/keys";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
 import { useColour, usePlaying, usePreview, useReplaced, viewer } from "@/lib/use-grade";
@@ -27,8 +25,7 @@ import { Wipe } from "../colour/wipe";
 import { WheelsPage } from "../colour/zones";
 import { Button } from "../ui/button";
 import { EditorTrouble } from "../video/panel";
-import { Row } from "../video/row";
-import { Strip } from "../video/strip";
+import { GradingStrip } from "./grading-strip";
 
 function Empty(props: { children: string }) {
   return (
@@ -74,7 +71,7 @@ export function GradingPages(props: {
       id={props.dock && "dock-page"}
       role="tabpanel"
       aria-label={VIEW_NAMES[props.view]}
-      className={cn("min-h-0 flex-1", props.dock && "overflow-y-auto")}
+      className={cn("min-h-0 flex-1", props.dock && "raised overflow-y-auto")}
     >
       {what}
     </div>
@@ -195,7 +192,7 @@ function Grading(props: {
         dock?.onClip();
         e.seek(onBar(c, c.start));
       }}
-      className={dock && "mx-4 mt-1.5"}
+      className={dock && "raised px-3 @6xl/colour:px-4"}
     />
   );
 
@@ -231,6 +228,7 @@ function Grading(props: {
     </div>
   );
 
+  const wrong = hand.error || preview.error || !clip.still;
   const said = (
     <>
       {clip.masked && (
@@ -242,7 +240,7 @@ function Grading(props: {
             : "The preview shows it on all of it."}
         </p>
       )}
-      {(hand.error || preview.error || !clip.still) && (
+      {wrong && (
         <p
           role="alert"
           className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
@@ -267,7 +265,11 @@ function Grading(props: {
       id={dock && "dock-page"}
       role="tabpanel"
       aria-label={VIEW_NAMES[view]}
-      className="@container flex min-w-0"
+      // In the dock it's raised over the scope beside it.
+      className={cn(
+        "@container flex min-w-0",
+        dock && "relative z-10 bg-(--raised) shadow-(--cast)",
+      )}
       // New for each clip too, and each video, whose first clips share an id: a number half typed
       // for one clip is never saved to the next.
       key={`${view}|${tl.name}|${clip.id}`}
@@ -296,9 +298,13 @@ function Grading(props: {
     <div
       data-colour
       className={cn(
-        "@container/colour rounded-md",
-        dock ? "flex min-h-0 flex-1 flex-col" : "min-h-full",
-        over && "outline-2 outline-primary outline-dashed",
+        "@container/colour",
+        dock ? "parts flex min-h-0 flex-1 flex-col" : "min-h-full rounded-md",
+        over &&
+          (dock
+            ? // Over its parts, which would hide an outline of its own.
+              "relative after:pointer-events-none after:absolute after:inset-0 after:z-50 after:border-2 after:border-primary after:border-dashed"
+            : "outline-2 outline-primary outline-dashed"),
       )}
       onDragOver={(ev) => {
         if (!files(ev)) return;
@@ -323,10 +329,12 @@ function Grading(props: {
         <>
           <GradingStrip e={e} s={s} tl={tl} clip={clip} dock={dock} agent={review.ids} />
           {agentLine}
-          <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4 pt-3.5 pb-4">
-            {said}
-            {/* The page on the left and the scope on the right, or one under the other in less room. */}
-            <div className="flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[minmax(0,1fr)_16.375rem] @4xl/colour:items-start @4xl/colour:gap-6">
+          <div className="parts flex min-h-0 flex-1 flex-col overflow-y-auto">
+            {(clip.masked || wrong) && (
+              <div className="raised grid gap-2 px-3 py-2 @6xl/colour:px-4">{said}</div>
+            )}
+            {/* The page, and the scope right of it or under it. They fill the height that's left. */}
+            <div className="parts grid flex-1 grid-cols-1 @4xl/colour:grid-cols-[minmax(0,1fr)_18rem]">
               {page}
               <Scopes src={showing} />
             </div>
@@ -430,67 +438,6 @@ function Grading(props: {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-const NOTHING = () => {};
-
-/**
- * The timeline's clips over a grading page, in the place they have there:
- * the one being graded outlined, a full dot on each graded one, a hollow
- * one on each with a grade not saved yet and a plus on each the agent changed. They can't be moved or cut here.
- */
-function GradingStrip(props: {
-  e: Editor;
-  s: ReturnType<typeof useGrading>;
-  tl: Timeline;
-  clip: Bar;
-  dock: InDock;
-  agent: Set<string>;
-}) {
-  const { e, s, clip, dock } = props;
-  const tl = { ...props.tl, length: spanOf(props.tl) };
-  const root = useRef<HTMLDivElement>(null);
-  useTimelineKeys(
-    {
-      tl,
-      time: e.time,
-      player: e.player,
-      onPlay: dock.onPlay ?? NOTHING,
-      onSeek: e.seek,
-      working: false,
-      saving: false,
-      say: NOTHING,
-      root,
-    },
-    "",
-  );
-  return (
-    <div ref={root} className="pt-2">
-      <Strip
-        key={tl.name}
-        thread={e.thread.id}
-        tl={tl}
-        time={e.time}
-        player={e.player}
-        onSeek={e.seek}
-        onPlay={dock.onPlay}
-        dock
-      >
-        <Row
-          name="Clips"
-          tl={tl}
-          bars={tl.clips}
-          onSeek={e.seek}
-          onPick={dock.onClip}
-          grading={{
-            clip: clip.id,
-            mark: (c) => (s.unsavedIds.has(c.id) ? "unsaved" : c.grade ? "saved" : undefined),
-            agent: props.agent,
-          }}
-        />
-      </Strip>
     </div>
   );
 }

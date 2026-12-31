@@ -213,16 +213,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shifted colours", () => {
       const page = await open(1600, 1000, dark);
       await SIZES[0]?.screens.find((s) => s.name === "shifted colours")?.go?.(page);
       await shot(page, `shifted-colours-${dark ? "dark" : "light"}`);
-      // A band under the three columns, its sliders side by side in line with them.
-      const at = await page.eval<{ rows: number[]; columns: number[] }>(`(() => {
-        const lefts = (all) => [...all].map((e) => Math.round(e.getBoundingClientRect().left));
+      // A band under the three columns, as wide as them, with its sliders on one line after Remove.
+      const at = await page.eval<{
+        under: boolean;
+        wide: boolean;
+        tops: number;
+        order: boolean;
+      }>(`(() => {
+        const box = (e) => e.getBoundingClientRect();
         const band = ${SECTION};
+        const columns = [...band.parentElement.children].slice(0, 3).map(box);
+        const remove = [...band.querySelectorAll("button")].find((b) => b.innerText.trim() === "Remove");
+        const line = [remove, ...[...band.querySelectorAll("[role=slider]")].map((e) => e.parentElement)].map(box);
         return {
-          rows: lefts([...band.querySelectorAll("[role=slider]")].map((e) => e.parentElement)),
-          columns: lefts([...band.parentElement.children].slice(0, 3)),
+          under: columns.every((c) => c.bottom <= box(band).top),
+          wide: Math.abs(box(band).left - columns[0].left) < 1 && Math.abs(box(band).right - columns[2].right) < 1,
+          tops: new Set(line.map((r) => Math.round(r.top + r.height / 2))).size,
+          order: line.length === 4 && line.every((r, i) => !i || r.left >= line[i - 1].right),
         };
       })()`);
-      expect(at.rows).toEqual(at.columns);
-      expect(at.rows.length).toBe(3);
+      expect(at).toEqual({ under: true, wide: true, tops: 1, order: true });
     }, 30_000);
 });

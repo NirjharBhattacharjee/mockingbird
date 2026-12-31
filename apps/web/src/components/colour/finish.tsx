@@ -91,7 +91,7 @@ export function Finish(props: {
   );
   return (
     // The numbers are wider here, a spread having five places as 0.00825, in both columns alike.
-    <div className="grid min-w-0 flex-1 content-start gap-x-6 gap-y-3 [&_input]:w-17 @4xl/colour:grid-cols-2">
+    <div className="parts grid min-w-0 flex-1 content-start gap-x-6 gap-y-3 in-[.dock]:content-stretch in-[.dock]:gap-px [&_input]:w-17 @4xl/colour:grid-cols-2">
       <Section name="Effects">
         {EFFECTS.map(({ name, rows: [amount] }) => (
           // Pressing anywhere on the row picks its effect, and so does moving its slider. Tabbing
@@ -99,11 +99,12 @@ export function Finish(props: {
           <div
             key={name}
             className={cn(
-              "relative -mx-2 rounded-md px-2",
+              "relative -mx-2 rounded-md px-2 in-[.dock]:rounded-(--corner)",
               // The bar every picked row has; the slider's track is a step brighter to show on it.
+              // The dock's own colours show without either.
               picked === name
-                ? "bg-muted before:absolute before:inset-y-1.5 before:left-0 before:w-0.75 before:rounded-full before:bg-primary [&_[role=slider]>span:first-child]:bg-input [&>div>span:first-child]:text-foreground [&_input]:text-foreground"
-                : "hover:bg-muted/50",
+                ? "in-[.dock]:bg-(--picked) in-[.dock]:before:hidden in-[.dock]:[&_[role=slider]>span:first-child]:bg-(--groove) bg-muted before:absolute before:inset-y-1.5 before:left-0 before:w-0.75 before:rounded-full before:bg-primary [&_[role=slider]>span:first-child]:bg-input [&>div>span:first-child]:text-foreground [&_input]:text-foreground"
+                : "hover:bg-muted/50 in-[.dock]:hover:bg-(--picked)/50",
             )}
             onPointerDown={() => pick(name)}
           >
@@ -113,7 +114,7 @@ export function Finish(props: {
               aria-label={`${name} settings`}
               aria-pressed={picked === name}
               onClick={() => pick(name)}
-              className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="absolute inset-0 cursor-pointer rounded-md in-[.dock]:rounded-(--corner) outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             />
             {slider(name, amount, name)}
           </div>

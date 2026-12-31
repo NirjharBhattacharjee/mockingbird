@@ -87,8 +87,8 @@ export type Page = {
   drag(x: number, y: number, data: { files?: string[]; text?: string }): Promise<void>;
   /** The mouse wheel turned at a point: up is negative. */
   wheel(x: number, y: number, by: number): Promise<void>;
-  /** Width, height and whether the system is dark, as the page sees it. */
-  view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
+  /** Width, height, and whether the system is dark or has forced colours, as the page sees it. */
+  view(o: { width: number; height: number; dark?: boolean; forcedColors?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
   /** Fails the next request whose address has `part` in it, as a machine off the network does. Not a socket's. */
   cut(part: string): Promise<void>;
@@ -101,8 +101,8 @@ export type Page = {
   /** Closes the page, so nothing it has pending runs after the next test starts. */
   close(): Promise<void>;
   shot(path: string): Promise<void>;
-  /** The page as it is now, as a PNG. */
-  png(): Promise<Buffer>;
+  /** The page as it is now, as a PNG; or a part of it, made for speed and not for size. */
+  png(part?: { x: number; y: number; width: number; height: number }): Promise<Buffer>;
 };
 
 type Event = {
@@ -253,13 +253,14 @@ export async function launch(): Promise<{
     });
     // Motion on, whatever the machine says: GitHub's macOS image turns on Reduce motion, which
     // makes every transition 0 ms, so a test of one would pass on Linux and fail there.
-    const media = (dark: boolean) =>
+    const media = (dark: boolean, forced = false) =>
       send(
         "Emulation.setEmulatedMedia",
         {
           features: [
             { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
             { name: "prefers-reduced-motion", value: "no-preference" },
+            { name: "forced-colors", value: forced ? "active" : "none" },
           ],
         },
         s,
@@ -369,13 +370,13 @@ export async function launch(): Promise<{
         const turn = { type: "mouseWheel", x, y, deltaX: 0, deltaY: by };
         await send("Input.dispatchMouseEvent", turn, s);
       },
-      view: async ({ width, height, dark = false }) => {
+      view: async ({ width, height, dark = false, forcedColors }) => {
         await send(
           "Emulation.setDeviceMetricsOverride",
           { width, height, deviceScaleFactor: 2, mobile: width < 600 },
           s,
         );
-        await media(dark);
+        await media(dark, forcedColors);
       },
       goto: async (to) => {
         for (let tries = 1; ; tries++) {
@@ -414,8 +415,9 @@ export async function launch(): Promise<{
         await Bun.sleep(150); // let a transition finish
         writeFileSync(path, await page.png());
       },
-      png: async () => {
-        const { data } = await send<{ data: string }>("Page.captureScreenshot", {}, s);
+      png: async (part) => {
+        const how = part ? { clip: { ...part, scale: 1 }, optimizeForSpeed: true } : {};
+        const { data } = await send<{ data: string }>("Page.captureScreenshot", how, s);
         return Buffer.from(data, "base64");
       },
     };

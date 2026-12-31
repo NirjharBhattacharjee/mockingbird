@@ -64,7 +64,7 @@ export function WhichVideo(props: {
         className={cn(
           "max-w-40",
           props.dock &&
-            "h-7 pointer-coarse:h-9 @max-2xl/dock:px-1.5 @max-2xl/dock:[&>svg:last-child]:hidden",
+            "h-7 rounded-(--corner) hover:bg-foreground/8 hover:text-foreground pointer-coarse:h-9 @max-2xl/dock:px-1.5 @max-2xl/dock:[&>svg:last-child]:hidden",
         )}
       >
         {props.dock && (
@@ -412,7 +412,7 @@ export function TimelineView(props: {
             className={cn(
               "flex max-h-3/5 shrink-0 flex-col justify-center",
               (notice || hand.error || working || bar || (picked?.kind === CAPTIONS && captions)) &&
-                "min-h-13 border-t px-4 py-2",
+                "min-h-13 border-(--seam)! border-t px-4 py-2",
             )}
           >
             <div className="grid min-h-0 gap-1.5 overflow-y-auto">

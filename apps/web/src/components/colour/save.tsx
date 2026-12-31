@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { ago } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Ask } from "../video/versions";
+import { PLAIN } from "./choice";
 
 /** "clip 5", "clips 1 and 5", "clips 1, 2 and 5". */
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -16,9 +17,13 @@ const clips = (ns: number[]) =>
   `clip${ns.length > 1 ? "s" : ""} ${ns.length > 1 ? `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}` : ns[0]}`;
 
 /** An icon in the dock's row, no taller than the row where a finger is what presses it. */
-export const ICON = "size-7 text-muted-foreground pointer-coarse:size-9";
-/** A button with words there. */
-const SMALL = "h-7 px-2.5 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5";
+export const ICON =
+  "size-7 rounded-(--corner) text-muted-foreground aria-pressed:bg-(--picked) aria-pressed:text-foreground pointer-coarse:size-9";
+/** A button with words in its row. */
+const SMALL = "h-7 rounded-(--corner) px-2.5 @max-4xl/dock:px-2 @max-2xl/dock:px-1.5";
+
+/** The one that saves, or keeps what would be. */
+const MAIN = "shadow-(--touch) disabled:bg-foreground/8";
 
 /** What the dock's row gives Save grade. */
 export type InRow = {
@@ -104,10 +109,15 @@ export function SaveGrade(props: {
     <>
       {note}
       <span className={cn("flex gap-1", dock && "ml-auto")}>
-        <Button size="sm" className={small} onClick={() => s.resolve(true)}>
+        <Button size="sm" className={cn(small, dock && MAIN)} onClick={() => s.resolve(true)}>
           Keep mine
         </Button>
-        <Button variant="outline" size="sm" className={small} onClick={() => s.resolve(false)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(small, PLAIN)}
+          onClick={() => s.resolve(false)}
+        >
           Use the agent's
         </Button>
       </span>
@@ -125,7 +135,7 @@ export function SaveGrade(props: {
         createPortal(
           <div
             data-asks
-            className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5"
+            className="raised flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 @6xl/dock:px-4"
           >
             <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
             {question}
@@ -137,7 +147,7 @@ export function SaveGrade(props: {
         <Button
           variant="outline"
           size="sm"
-          className={small}
+          className={cn(small, PLAIN)}
           disabled={thread.running || hand.busy}
           onClick={() => setKeeping(true)}
         >
@@ -163,7 +173,7 @@ export function SaveGrade(props: {
         <Button
           size="sm"
           // Shut with nothing to save, it gives its room to Keep, and while it's saving to the note.
-          className={cn(small, (keeps || hand.busy) && shut)}
+          className={cn(small, dock && MAIN, (keeps || hand.busy) && shut)}
           disabled={!s.canSave}
           title="Save grade (⌘S or Ctrl+S)"
           onClick={s.save}

@@ -76,7 +76,7 @@ export function Easy(props: {
   };
   const rows = { g, onLive: props.onLive, onCommit: props.onCommit, disabled: props.disabled };
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-3">
+    <div className="parts grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 in-[.dock]:gap-px @4xl/colour:grid-cols-3 @4xl/colour:in-[.dock]:grid-rows-[1fr]">
       <Section name="Light">
         <Sliders {...rows} rows={LIGHT} />
       </Section>
@@ -129,9 +129,10 @@ export function Easy(props: {
               >
                 <span
                   className={cn(
-                    "grid aspect-video place-items-center overflow-hidden rounded-[5px] group-hover:ring-1 group-hover:ring-input group-focus-visible:ring-2 group-focus-visible:ring-ring @4xl/colour:aspect-auto @4xl/colour:h-10",
-                    l === "" ? "bg-muted" : "bg-(--viewer)",
-                    on && "ring-2 ring-primary group-hover:ring-2 group-hover:ring-primary",
+                    "grid aspect-video place-items-center overflow-hidden rounded-[5px] group-hover:ring-1 group-hover:ring-input group-focus-visible:ring-2 group-focus-visible:ring-ring in-[.dock]:rounded-(--corner) @4xl/colour:aspect-auto @4xl/colour:h-10",
+                    l === "" ? "bg-muted in-[.dock]:bg-(--well)" : "bg-(--viewer)",
+                    on &&
+                      "ring-2 ring-primary group-hover:ring-2 group-hover:ring-primary in-[.dock]:ring-offset-2 in-[.dock]:ring-offset-(--raised) in-[.dock]:forced-colors:outline-2 in-[.dock]:forced-colors:outline-solid",
                   )}
                 >
                   {l === "" && <Ban className="size-4 text-muted-foreground" aria-hidden />}
@@ -143,6 +144,9 @@ export function Easy(props: {
                   className={cn(
                     // Into the gap beside it, which a long name takes in a wide font.
                     "truncate text-(length:--text-label) [button:not(:nth-child(3n))>&]:-mr-1.5",
+                    // In a dock too narrow for that, every name is centred under its picture, and a long
+                    // one takes the gap on both sides.
+                    "@4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:-mx-2.5 @4xl/colour:@max-[68rem]/colour:in-[.dock]:[button:not(:nth-child(3n))>&]:-mr-2.5 @4xl/colour:@max-[68rem]/colour:in-[.dock]:[button>&]:text-center",
                     on ? SET : DIM,
                   )}
                 >
