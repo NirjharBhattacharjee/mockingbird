@@ -100,6 +100,12 @@ share of the cores, four at most, not a thread for every core, as each holds fra
 (`src/inspect/threads.ts`): on 8 cores three clips of 4K HDR take 1.3 GB, where they took 2.2, and
 it's as fast (#1363).
 
+**A program that hangs is ended (#1393).** An `ffmpeg` or `ffprobe` that does nothing for five minutes
+is killed, its job fails saying so, and the job's place is free. There's no limit on how long one runs:
+doing nothing means its processor time (with that of what it started) and the size of what it writes
+stand still, as do the frames drawn or matted for one waiting on a pipe. Where processor time can't be
+read, as in a sandbox that blocks `ps`, it's left alone.
+
 It opens at most 100 clips (`CLIPS_PER_PASS`) however small, and one at least. An edit that
 takes more is drawn in segments, as a project is, though only a project's are kept, and only
 cuts from a source that can be copied still are. Where segments can't be used, and in an edit

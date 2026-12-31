@@ -9,7 +9,7 @@ import {
   parseSrt,
   toSrt,
 } from "@mockingbird/captions";
-import { callSignal } from "@mockingbird/motion/children";
+import { callSignal, Stalled } from "@mockingbird/motion/children";
 import { noNetwork } from "@mockingbird/motion/sandbox";
 import { lengthOf } from "@mockingbird/timeline";
 import { captionFonts, unloaded } from "../captions/burn.ts";
@@ -212,7 +212,7 @@ export async function onePass(
         gain,
         fits,
       }).catch((error) => {
-        if (ranOut(error) || callSignal()?.aborted) throw error;
+        if (ranOut(error) || error instanceof Stalled || callSignal()?.aborted) throw error;
         return false;
       }));
     if (!copied && onlyCopied) return undefined;

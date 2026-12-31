@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { Stalled, watched } from "./children.ts";
 
 /**
  * Which of a file's sound tracks every tool reads and `render` plays, as an
@@ -112,6 +113,8 @@ export function startsOf(path: string): Promise<Starts> {
   const key = keyOf(path);
   const found = known.get(key) ?? starts(path);
   known.set(key, found);
+  // Asked again next time: the drive may answer by then.
+  found.catch(() => known.delete(key));
   return found;
 }
 
@@ -125,7 +128,10 @@ async function starts(path: string): Promise<Starts> {
       ],
       { stdin: "ignore", stderr: "ignore" },
     );
-    const { format, streams = [] } = (await new Response(proc.stdout).json()) as Probed;
+    watched(proc, ["ffprobe"]);
+    const text = await new Response(proc.stdout).text();
+    await proc.exited;
+    const { format, streams = [] } = JSON.parse(text) as Probed;
     const zero = Number(format?.start_time) || 0;
     const first = (type: string) =>
       streams.find((s) => s.codec_type === type && !s.disposition?.attached_pic);
@@ -147,7 +153,8 @@ async function starts(path: string): Promise<Starts> {
       length,
       tracks: streams.filter((s) => s.codec_type === "audio").length,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof Stalled) throw error;
     // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.
     return { picture: 0, sound: 0, lost: false };
   }
@@ -164,6 +171,7 @@ export function holed(path: string): Promise<boolean> {
   const key = keyOf(path);
   const found = looked.get(key) ?? readHoles(path);
   looked.set(key, found);
+  found.catch(() => looked.delete(key));
   return found;
 }
 
@@ -176,7 +184,10 @@ async function readHoles(path: string): Promise<boolean> {
     ],
     { stdin: "ignore", stderr: "ignore" },
   );
-  const packets = (await new Response(proc.stdout).text())
+  watched(proc, ["ffprobe"]);
+  const text = await new Response(proc.stdout).text();
+  await proc.exited;
+  const packets = text
     .split("\n")
     .map((line) => line.split(",").map(Number.parseFloat))
     .filter(([at, long]) => Number.isFinite(at) && Number.isFinite(long)) as [number, number][];

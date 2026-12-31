@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
-import { removeFile, spawn } from "@mockingbird/motion/children";
+import { alsoMoving, removeFile, spawn } from "@mockingbird/motion/children";
 import { hit, isCached } from "../install/cache.ts";
 import { MODNET_FILE } from "../install/download.ts";
 import type { Effect } from "./catalog.ts";
@@ -115,6 +115,8 @@ export async function subjectMask(
   let filled = 0;
   let frames = 0;
   const expected = framesOf(job);
+  // Both wait on the matte through their pipes, so the frames matted count too.
+  for (const proc of [decode, encode]) alsoMoving(proc, () => frames);
   try {
     for await (const chunk of decode.stdout) {
       let at = 0;
@@ -147,9 +149,10 @@ export async function subjectMask(
     decode.kill("SIGKILL");
     encode.kill("SIGKILL");
     // Windows won't remove a file a program still has open (#1093).
-    await Promise.all([decode.exited, encode.exited]);
+    const ends = await Promise.allSettled([decode.exited, encode.exited]);
     await removeFile(part);
-    throw error;
+    // Why it hung, over the broken pipe that came of ending it.
+    throw ends.find((end) => end.status === "rejected")?.reason ?? error;
   }
   const s = (performance.now() - started) / 1000;
   log(`subject mask: ${frames} frames of ${job.path} at ${width}x${height} in ${s.toFixed(1)} s`);

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { killOnAbort, ownGroup } from "@mockingbird/audio/children";
+import { killOnAbort, ownGroup, watched } from "@mockingbird/audio/children";
 
-export { killTree } from "@mockingbird/audio/children";
+export { alsoMoving, killTree, Stalled } from "@mockingbird/audio/children";
 export { removeFile } from "./remove.ts";
 
 /**
@@ -9,7 +9,7 @@ export { removeFile } from "./remove.ts";
  * The MCP server runs each tool call inside `cancellable`; a render's ffmpeg
  * and a motion page's sandboxed runner start through `spawn`, so cancelling
  * kills them, Chrome included, and the call fails and cleans up as it would
- * on any error. Outside a call, `spawn` is `Bun.spawn`.
+ * on any error.
  */
 const calls = new AsyncLocalStorage<AbortSignal>();
 
@@ -20,15 +20,21 @@ export const callSignal = (): AbortSignal | undefined => calls.getStore();
 export const cancellable = <T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> =>
   calls.run(signal, run);
 
+/** Every ffmpeg and ffprobe is ended if it hangs (#1393). */
+const unhung = <P extends Bun.Subprocess>(proc: P, cmd: string[], options?: object): P =>
+  /(^|[\\/])ff(mpeg|probe)(\.exe)?$/i.test(cmd[0] ?? "")
+    ? watched(proc, cmd, (options as { cwd?: string } | undefined)?.cwd)
+    : proc;
+
 /**
- * `Bun.spawn`, but inside a cancelled call it refuses to start, and inside a
+ * `Bun.spawn`, but an ffmpeg or ffprobe that hangs is ended, inside a cancelled call it refuses to start, and inside a
  * call it starts a process group of its own (on POSIX) that is killed whole
  * when the call is cancelled. Only inside a call: a group of its own doesn't
  * get the terminal's Ctrl-C, which `mockingbird render` relies on.
  */
 export const spawn = ((cmd: string[], options?: object) => {
   const signal = calls.getStore();
-  if (!signal) return Bun.spawn(cmd, options);
+  if (!signal) return unhung(Bun.spawn(cmd, options), cmd, options);
   signal.throwIfAborted();
   const proc = Bun.spawn(cmd, { ...options, detached: ownGroup(signal) });
   const forget = killOnAbort(proc, signal);
@@ -40,8 +46,8 @@ export const spawn = ((cmd: string[], options?: object) => {
     if (signal.aborted && process.platform === "win32") await Bun.sleep(100);
     return code;
   });
-  Object.defineProperty(proc, "exited", { value: exited });
-  return proc;
+  Object.defineProperty(proc, "exited", { value: exited, configurable: true });
+  return unhung(proc, cmd, options);
 }) as typeof Bun.spawn;
 
 /**

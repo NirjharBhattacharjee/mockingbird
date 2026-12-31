@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 
+export { alsoMoving, Stalled, watched } from "./stall.ts";
+
 /**
  * Killing a program with everything it started. Here because `video` and
  * `motion` need it as well as `audio`, and `audio` is the package both may
