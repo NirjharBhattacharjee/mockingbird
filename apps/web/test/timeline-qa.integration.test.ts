@@ -201,7 +201,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
     await page.click("Go back", '[role="dialog"] button');
     await saved(page, start);
     await page.until(`${bar("Clips", "Intro")} && ${PANEL}.querySelector("video")?.paused`);
-    const play = `document.querySelector('[data-row="Clips"]').closest("[data-zoom]").querySelector("button[aria-label]")`;
+    const play = `document.querySelector('#dock button[aria-label="Play"], #dock button[aria-label="Pause"]')`;
     expect(await page.eval<string>(`${play}.ariaLabel`)).toBe("Play");
   }, 30_000);
 });

@@ -165,7 +165,7 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
           {e ? (
             <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout)} />
           ) : (
-            <div aria-hidden className="skeleton mx-4 mt-9 ml-22 h-11 rounded-md" />
+            <div aria-hidden className="skeleton mt-14 ml-(--track-w) h-13" />
           )}
         </div>
       )}

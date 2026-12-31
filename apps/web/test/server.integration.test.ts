@@ -144,7 +144,7 @@ async function byHand(page: Page) {
   const at = { x: row.x + row.w / 6, y: row.y + row.h / 2 };
   await page.mouse("down", at.x, at.y);
   await page.mouse("up", at.x, at.y);
-  await page.click("Split here", '[aria-label="Video"] button:not(:disabled)');
+  await page.click("Split", '[aria-label="Video"] button:not(:disabled)');
   await made();
   expect((await labels()).map((l) => l.split(", ")[1])).toEqual([
     "0:00 to 0:01",

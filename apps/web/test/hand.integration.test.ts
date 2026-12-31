@@ -61,7 +61,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
   test("a clip: trimmed by its fields and by dragging, split, moved and deleted", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);
-    expect(await panelText(page)).toContain("Select something on the timeline to change it.");
+    // With nothing selected there's no line under the tracks.
+    expect(await page.eval<number>(`${q("[data-line]")}.offsetHeight`)).toBe(0);
     const start = await versions(page);
 
     await pick(page, "Clips", "Why Lisbon");
@@ -69,7 +70,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await page.eval<number>(`${PANEL}.querySelectorAll("[data-handle]").length`)).toBe(2);
     // Selected from the keyboard, the player is at the clip's start, where there's nothing to split.
     expect(await page.eval<boolean>(`${hand("Split here")}.disabled`)).toBe(true);
-    expect(await panelText(page)).toContain("move the player to a moment inside it");
+    expect(await panelText(page)).toContain("Move the player inside a clip");
     await page.until(
       `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
     );
@@ -444,7 +445,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
     expect(await panelText(page)).toContain("The agent is working on the video.");
     const controls = `[...${q('section[aria-label^="Clip:"]')}.querySelectorAll("button, input")]`;
-    expect(await page.eval<number>(`${controls}.length`)).toBe(6);
+    expect(await page.eval<number>(`${controls}.length`)).toBe(5);
+    expect(await page.eval<boolean>(`${hand("Split here")}.disabled`)).toBe(true);
     expect(await page.eval<boolean>(`${controls}.every((c) => c.disabled)`)).toBe(true);
     expect(
       await page.eval<boolean>(
@@ -520,8 +522,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await clips(page)).toEqual(["tram on the hill.mp4"]);
     expect(await versions(page)).toBe(1);
 
-    // The dock has every row, filled or not, and a click shows the clip's controls under them.
-    expect(await page.eval<boolean>(`!!${q('[data-row="Sound"]')}`)).toBe(true);
+    // The dock has the clip's voice under it and no empty tracks, and a click shows its controls.
+    expect(await page.eval<boolean>(`!!${q('[data-row="Voice"]')}`)).toBe(true);
+    expect(await page.eval<boolean>(`!!${q('[data-row="Sound"]')}`)).toBe(false);
     await pick(page, "Clips", "tram on the hill.mp4");
     await page.until(q('section[aria-label="Clip: tram on the hill.mp4"]'));
     await shot(page, "add-picked");

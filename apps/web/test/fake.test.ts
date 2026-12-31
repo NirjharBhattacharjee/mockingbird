@@ -150,3 +150,18 @@ test("a thread the agent works in isn't settled, nor its project archived, as on
   const p = (await t.state()).projects.find((x) => x.id === "p1");
   expect([p?.archived, p?.threads.find((x) => x.id === "t1")?.archived]).toEqual([true, true]);
 });
+
+test("a clip heard before it's seen stays so when the clip before it is trimmed, and not once it's first", async () => {
+  const t = fake({ delay: 1 });
+  const heard = async () => {
+    const clips = (await t.video("t2")).timelines[0]?.clips ?? [];
+    return clips.flatMap((c) => (c.heard ? [[c.id, c.heard]] : []));
+  };
+  await t.edit("t2", { video: "Interview", ops: [{ op: "trim", id: "c2", to: 51 }] });
+  expect(await heard()).toEqual([
+    ["c2", { start: 12, length: 19.5, from: 30 }],
+    ["c3", { start: 31.5, length: 9.5, from: 78.5 }],
+  ]);
+  await t.edit("t2", { video: "Interview", ops: [{ op: "move", id: "c3", index: 0 }] });
+  expect(await heard()).toEqual([]);
+});

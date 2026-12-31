@@ -27,6 +27,13 @@
   --input: oklch(0.88 0.008 255);
   --ring: oklch(0.55 0.13 255);
   --chart-1: oklch(0.45 0.12 255);
+  --track-main: oklch(0.55 0.14 255);
+  --track-voice: oklch(0.58 0.1 195);
+  --track-title: oklch(0.53 0.17 300);
+  --track-overlay: oklch(0.68 0.14 70);
+  --track-sound: oklch(0.58 0.14 145);
+  --track-captions: oklch(0.6 0.015 260);
+  --track-on: var(--foreground);
   --sidebar: oklch(0.975 0.004 255);
   --dock: var(--sidebar);
   color-scheme: light;
@@ -57,6 +64,12 @@
     --input: oklch(0.34 0.01 260);
     --ring: oklch(0.65 0.12 255);
     --chart-1: oklch(0.68 0.12 255);
+    --track-main: oklch(0.72 0.12 255);
+    --track-voice: oklch(0.78 0.1 195);
+    --track-title: oklch(0.74 0.12 300);
+    --track-overlay: oklch(0.8 0.13 75);
+    --track-sound: oklch(0.76 0.14 145);
+    --track-captions: oklch(0.6 0.012 260);
     --sidebar: oklch(0.15 0.006 260);
     --dock: var(--sidebar);
     --in-light: none;

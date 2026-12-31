@@ -1,6 +1,7 @@
 import type { Bar, HandEdit, HandOp, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { SIZE } from "@/lib/hand";
 import { gradeClip } from "./fake-grade";
+import { waveOf } from "./fake-wave";
 
 /** How long the fake takes every source file to be, so an end past it can be refused. */
 const SOURCE = 600;
@@ -31,6 +32,8 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
     const clip = b.origin === undefined ? undefined : tl.clips.find((c) => c.start === b.origin);
     if (clip) tied.set(b, clip);
   }
+  /** How long before it's seen each clip is heard. */
+  const leads = new Map(tl.clips.map((c) => [c, c.heard ? c.start - c.heard.start : 0]));
   const drop = (b: Bar) => {
     for (const row of [tl.texts, tl.inserts, tl.sound]) {
       if (row.includes(b)) row.splice(row.indexOf(b), 1);
@@ -46,7 +49,8 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       let n = tl.clips.length + 1;
       while (tl.clips.some((c) => c.id === `c${n}`)) n++;
       // ponytail: every clip added here is ten seconds long, whatever the library says.
-      tl.clips.push({ id: `c${n}`, start: 0, length: 0, label: op.name, from: 0, to: 10 });
+      const wave = waveOf(op.name);
+      tl.clips.push({ id: `c${n}`, start: 0, length: 0, label: op.name, from: 0, to: 10, wave });
       return `Added “${op.name}”.`;
     }
     if (op.op === "fix_word") {
@@ -133,6 +137,15 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
     c.start = end;
     c.length = ((c.to ?? 0) - (c.from ?? 0)) / (c.speed ?? 1);
     end += c.length;
+  }
+  // The first can't be heard early. A clip is heard until the next one is.
+  const lead = (i: number) => (i && leads.get(tl.clips[i] as Bar)) || 0;
+  for (const [i, c] of tl.clips.entries()) {
+    delete c.heard;
+    const [mine, next] = [lead(i), lead(i + 1)];
+    if (!mine && !next) continue;
+    const from = (c.from ?? 0) - mine * (c.speed ?? 1);
+    c.heard = { start: c.start - mine, length: c.length + mine - next, from };
   }
   tl.length = end;
   for (const b of laid()) {

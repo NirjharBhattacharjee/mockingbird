@@ -309,13 +309,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     expect(await page.eval<boolean>(`document.activeElement === ${play}`)).toBe(true);
   }, 30_000);
 
-  test("the ruler is dragged along, says how long the video is, and has room for an hour's clock", async () => {
+  test("the ruler is dragged along, and on a grading page says how long the video is, with room for an hour's clock", async () => {
     const page = await open();
     const ruler = `document.querySelector("#dock [data-ruler]")`;
     await page.until(ruler);
-    expect(await page.eval<string>(`${ruler}.querySelector("[data-end]").textContent`)).toBe(
-      "1:36",
-    );
     const box = await page.eval<{ x: number; y: number; w: number }>(
       `(() => { const r = ${ruler}.getBoundingClientRect(); return { x: r.left, y: r.top + 5, w: r.width }; })()`,
     );
@@ -334,6 +331,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
     const over = `(() => { const s = document.querySelector("#dock [data-zoom]"); return s.scrollWidth - s.clientWidth; })()`;
     expect(await page.eval<number>(over)).toBe(0);
     expect(await page.eval<string>("getSelection().toString()")).toBe("");
+    // A grading page has no bar over its clips, so its ruler has the time and the length.
+    await dockShows(page, "Colour");
+    await page.until(`${ruler}.querySelector("[data-end]")?.textContent === "1:36"`);
     // Its clock, at the longest it gets, to the pixel.
     expect(
       await page.eval<number>(`(() => {

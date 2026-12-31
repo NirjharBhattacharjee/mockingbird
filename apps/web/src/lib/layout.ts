@@ -14,8 +14,8 @@ import { chatsOver, KINDS, type Kind, type Surfaces, surfacesOf, toggleDock } fr
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
 export const REVIEW = { initial: 0.42, min: 360, max: 0.7 };
-/** `initial` holds the header, the clips and a grading page's six rows, with nothing to scroll. */
-export const DOCK = { initial: 372, min: 180, max: 0.7 };
+/** `initial` holds every track with one row of sounds and the line under them, or a grading page, with nothing to scroll. */
+export const DOCK = { initial: 388, min: 180, max: 0.7 };
 /**
  * The least the conversation keeps beside the video panel and above the dock (#570): the
  * edges' limits are set together, so neither can squeeze it, or its message box, to nothing.

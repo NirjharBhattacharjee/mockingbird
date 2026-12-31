@@ -455,7 +455,7 @@ function GradingStrip(props: {
     "",
   );
   return (
-    <div ref={root} className="px-4 pt-2">
+    <div ref={root} className="pt-2">
       <Strip
         key={tl.name}
         thread={e.thread.id}
@@ -470,7 +470,6 @@ function GradingStrip(props: {
           name="Clips"
           tl={tl}
           bars={tl.clips}
-          tall
           onSeek={e.seek}
           onPick={dock.onClip}
           grading={{

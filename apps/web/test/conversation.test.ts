@@ -69,12 +69,21 @@ test("a look's approval or a tool's permission that Stop ended reads Not answere
   expect(no).toContain("|No|");
 });
 
-test("the ruler's times are whole seconds a step apart, with none cut off at the end (#951)", () => {
+test("the ruler's times are a step apart, down to a tenth of a second, with none cut off at the end (#951)", () => {
   expect(ticks(7, 4)).toEqual([0, 2, 4]);
   expect(ticks(96, 8)).toEqual([0, 12, 24, 36, 48, 60, 72, 84]);
   // The last step is the end's, which says how long it all is.
   expect(ticks(96, 7)).toEqual([0, 15, 30, 45, 60, 75]);
-  expect(ticks(0.8, 8)).toEqual([0]);
+  // Zoomed in far enough, or a very short video. Three tenths are 0.3, not a little more.
+  expect(ticks(0.8, 8)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]);
+  expect(ticks(96, 224).slice(0, 4)).toEqual([0, 0.5, 1, 1.5]);
   // Longer than the longest step has room for.
   expect(ticks(36_000, 4)).toEqual([0, 9000, 18_000, 27_000]);
+  // Only those in a part of it, at the same times as in the whole.
+  expect(ticks(3600, 720, 0.5, 0.503)).toEqual([1800, 1805, 1810]);
+  expect(ticks(96, 7, -0.2, 0.3)).toEqual([0, 15]);
+  expect(ticks(96, 7, 0.9, 1.4)).toEqual([75]);
+  // With no time at the end, up to it, but for one too near it to be read.
+  expect(ticks(96, 7, 0, 1, false)).toEqual([0, 15, 30, 45, 60, 75, 90]);
+  expect(ticks(93, 7, 0, 1, false)).toEqual([0, 15, 30, 45, 60, 75]);
 });

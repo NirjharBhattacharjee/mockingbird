@@ -13,6 +13,8 @@ import { applyOps, videoFor } from "./fake-hand";
 import { record, still } from "./fake-picture";
 import { against, fifty } from "./fake-review";
 import { FONTS, texts, title } from "./fake-text";
+import { withTracks } from "./fake-tracks";
+import { waveOf } from "./fake-wave";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for
@@ -32,6 +34,10 @@ const bar = (
   return { id, start, length, label, ...rest, ...(s ? { still: s } : {}) };
 };
 
+/** The sound of the recording each video's clips are cut from. */
+const interview = waveOf("interview.mov");
+const podcast = waveOf("episode 12.mov");
+
 function timeline(): Timeline {
   return {
     name: "Interview",
@@ -40,12 +46,23 @@ function timeline(): Timeline {
     fps: 60,
     clips: [
       bar("c1", 0, 12, "Opening line", { hue: 200, from: 4, to: 16 }),
-      bar("c2", 12, 31, "Why Lisbon", { hue: 170, from: 30, to: 61 }),
-      bar("c3", 43, 8, "The laugh", { hue: 30, from: 80, to: 88 }),
+      // The laugh is heard before it's seen, over the end of this one.
+      bar("c2", 12, 31, "Why Lisbon", {
+        hue: 170,
+        from: 30,
+        to: 61,
+        heard: { start: 12, length: 29.5, from: 30 },
+      }),
+      bar("c3", 43, 8, "The laugh", {
+        hue: 30,
+        from: 80,
+        to: 88,
+        heard: { start: 41.5, length: 9.5, from: 78.5 },
+      }),
       bar("c4", 51, 27, "Moving here", { hue: 260, from: 100, to: 127 }),
       // Played at double speed, so 36 s of footage fill 18 s.
       bar("c5", 78, 18, "Last word", { hue: 320, from: 140, to: 176, speed: 2 }),
-    ],
+    ].map((c) => ({ ...c, wave: interview })),
     texts: texts(),
     inserts: [
       bar("i1", 20, 9, "Tram on the hill", {
@@ -65,7 +82,16 @@ function timeline(): Timeline {
       // No part of the picture of its own: it fills it.
       bar("i2", 60, 7, "Map of the city", { from: 60, to: 67 }),
     ],
-    sound: [bar("s1", 0, 96, "Soft piano", { from: 0 })],
+    // 64 seconds long, so it starts over.
+    sound: [
+      bar("s1", 0, 96, "Soft piano", {
+        from: 0,
+        wave: waveOf("Soft piano", true),
+        skip: 4,
+        volume: 0.3,
+        loop: true,
+      }),
+    ],
     captions: true,
     captionsY: 0.87,
   };
@@ -79,7 +105,7 @@ function rough(): Timeline {
     clips: [
       bar("c1", 0, 25, "Cold open", { hue: 140, from: 0, to: 25 }),
       bar("c2", 25, 15, "Intro", { hue: 290, from: 60, to: 75 }),
-    ],
+    ].map((c) => ({ ...c, wave: podcast })),
     texts: [],
     inserts: [],
     sound: [],
@@ -203,7 +229,7 @@ export function fakeVideo(o: {
     ].map((o) => ({ ...o, video: "Interview", ...(!o.draft && { final: true as const }) })),
     versions: versions(at),
     timelines: [
-      timeline(),
+      withTracks(timeline()),
       { name: "Short", length: 30, clips: [], texts: [], inserts: [], sound: [], captions: false },
     ],
     fonts: FONTS,

@@ -19,6 +19,7 @@ import {
   refreshes,
   shapeOf,
   shownOf,
+  timecode,
   timelineOf,
   unfolds,
   wait,
@@ -43,6 +44,22 @@ test("clock writes seconds as minutes and seconds", () => {
   expect(clock(7)).toBe("0:07");
   expect(clock(96)).toBe("1:36");
   expect(clock(3725)).toBe("1:02:05");
+});
+
+test("a timecode is the time in whole frames, as many a second as the rate is nearest to", () => {
+  expect(timecode(0, 60)).toBe("00:00:00:00");
+  expect(timecode(6.4, 30)).toBe("00:00:06:12");
+  expect(timecode(3725.5, 25)).toBe("01:02:05:12");
+  // Not known, or not a rate: 30 a second.
+  for (const none of [undefined, 0, Number.NaN]) expect(timecode(1.5, none)).toBe("00:00:01:15");
+  // 29.97 counts 30 to a second, and a minute is a minute.
+  expect(timecode(60, 30_000 / 1001)).toBe("00:01:00:00");
+  expect(timecode(5 / 23.976, 23.976)).toBe("00:00:00:05");
+  // A frame's own time read back a microsecond early is still that frame, and half way to the next too.
+  for (let n = 0; n < 120; n++) {
+    const said = `00:00:0${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+    for (const at of [n / 60 - 1e-6, (n + 0.5) / 60]) expect(timecode(at, 60)).toBe(said);
+  }
 });
 
 test("blocks place bars as shares of the video's length", () => {

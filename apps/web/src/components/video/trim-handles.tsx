@@ -61,7 +61,8 @@ export function TrimHandles(props: {
         data-handle={edge}
         className={cn(
           "group/handle absolute inset-y-0 z-30 flex touch-none [--grab:1.5rem] max-lg:[--grab:2.5rem] pointer-coarse:[--grab:2.5rem]",
-          edge === "start" ? "justify-start" : "justify-end",
+          // In from the end by the px between a bar and the next.
+          edge === "start" ? "justify-start" : "justify-end pr-px",
           props.disabled ? "cursor-not-allowed" : "cursor-ew-resize",
         )}
         style={
@@ -98,7 +99,7 @@ export function TrimHandles(props: {
       >
         <span
           className={cn(
-            "my-1 w-1.5 rounded-full bg-primary shadow-sm ring-1 ring-background group-hover/handle:w-2",
+            "my-1 w-1.5 rounded-full bg-(--track-on) shadow-sm ring-1 ring-background group-hover/handle:w-2",
             props.disabled && "opacity-50",
           )}
         />

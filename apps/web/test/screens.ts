@@ -158,6 +158,11 @@ const DESK: Screen[] = [
   { name: "new thread", at: "#t4" },
   { name: "conversation", at: "#t1" },
   { name: "video", at: "#t2", go: dock("Timeline", '[data-row="Clips"] button') },
+  {
+    name: "video with every track",
+    at: "&tracks=full#t2",
+    go: dock("Timeline", '[data-row="Sound 3"] button'),
+  },
   { name: "video waiting its turn", at: "#t2", go: waits },
   { name: "colour", at: "#t2", go: dock("Colour", "[aria-label=Clips]") },
   { name: "before and after", at: "#t2", go: wiped },

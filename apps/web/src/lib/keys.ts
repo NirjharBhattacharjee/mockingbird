@@ -17,8 +17,8 @@ export const overlayOpen = () =>
 
 /** What already answers Space or the arrows when it has focus, so the page's keys leave it alone. */
 const OWN = 'button, a[href], summary, video, [role="slider"], [role="separator"], [role="tab"]';
-/** The timeline's own bars and rows button, which a click leaves focused. */
-const TIMELINE = "[data-bar], [data-rows]";
+/** The timeline's own bars and buttons, which a click leaves focused. */
+const TIMELINE = "[data-bar], [data-rows], [data-tools] button";
 /** Where S still splits: a click on the picture, to pause at the cut, leaves the keyboard there too. */
 const SPLITS = `${TIMELINE}, [data-player] video`;
 
@@ -30,6 +30,14 @@ const SPLITS = `${TIMELINE}, [data-player] video`;
 export function frameOn(time: number, fps: number | undefined, by: 1 | -1): number {
   const rate = fps && fps > 0 ? fps : 30;
   return (Math.round(time * rate) + by) / rate;
+}
+
+/** Why there's nothing to split where the player is. */
+export const NO_SPLIT = "Move the player inside a clip, a little way from its ends, to split it.";
+/** The clip playing at `time` cut in two there: nothing where it can't be. */
+export function splitAt(tl: Timeline, time: number): HandOp[] {
+  const clip = clipAt(tl.clips, time);
+  return clip ? split(clip, time) : [];
 }
 
 export type TimelineKeys = {
@@ -59,8 +67,8 @@ export type TimelineKeys = {
  * (#559). They stay off while the person is typing, while a
  * dialog or a menu is open, with a modifier held, and on a control (a
  * button, a slider, a link) that has focus. S still works on the player's
- * picture, and on the timeline's own bars and rows button, which a click
- * leaves focused. On those bars and that button so do Space and the arrows,
+ * picture, and on the timeline's own bars and buttons, which a click
+ * leaves focused. On those so do Space and the arrows,
  * until Tab is pressed (#559): the person clicked a clip, and isn't driving
  * that button from the keyboard. Once Tab has moved the
  * focus, Space presses the button it's on, until the pointer is used again.
@@ -92,10 +100,9 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
       } else if (onOps && e.key.toLowerCase() === "s" && (!own || own.closest(SPLITS))) {
         if (working) say(busy);
         else if (!saving) {
-          const clip = clipAt(tl.clips, time);
-          const ops = clip ? split(clip, time) : [];
+          const ops = splitAt(tl, time);
           if (ops.length) onOps(ops);
-          else say("Move the player inside a clip, a little way from its ends, to split it.");
+          else say(NO_SPLIT);
         }
       } else return;
       e.preventDefault();

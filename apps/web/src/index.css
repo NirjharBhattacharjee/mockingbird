@@ -2,6 +2,7 @@
 @import "./themes/catppuccin.css";
 @import "./themes/classic.css";
 @import "./states.css";
+@import "./tracks.css";
 
 /* Narrow is the exact opposite of lib/layout.ts WIDE, so at 1024 px the page is one or the other. */
 @custom-variant max-lg (@media not (min-width: 64rem));
@@ -42,6 +43,15 @@
   --input: var(--ctp-surface1);
   --ring: var(--ctp-lavender);
   --chart-1: var(--ctp-blue);
+  /* A colour for each kind of thing on the timeline, which its bars are made from (tracks.css), and
+     the ring round the one selected. */
+  --track-main: var(--ctp-blue);
+  --track-voice: var(--ctp-teal);
+  --track-title: var(--ctp-mauve);
+  --track-overlay: var(--ctp-peach);
+  --track-sound: var(--ctp-green);
+  --track-captions: var(--ctp-overlay1);
+  --track-on: var(--ctp-text);
   --sidebar: var(--ctp-mantle);
   --dock: var(--ctp-crust);
   /* Which of a picture's two versions shows (.in-light, .in-dark in states.css). */
@@ -96,6 +106,8 @@
 
   /* Sizes, on a 4 px grid. */
   --pad: 16px;
+  /* The timeline's names, before its bars. Every tab of the dock has it, so a clip starts at the same place on each. */
+  --track-w: 72px;
 
   /* Type: fixed sizes. Labels are in sentence case, like the rest. */
   --text-label: 12px;
@@ -220,6 +232,7 @@ body {
   }
 
   .dock {
+    --track-w: 104px;
     height: 0;
     overflow: hidden;
   }

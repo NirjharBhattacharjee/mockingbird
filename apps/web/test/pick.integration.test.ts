@@ -191,7 +191,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     // A click that goes nowhere changes nothing, and lets go of the selection.
     await click(page, title);
     await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
-    expect(await panelText(page)).toContain("Select something on the timeline to change it.");
+    expect(await page.eval<number>(`${q("[data-line]")}.offsetHeight`)).toBe(0);
     expect(await versions(page)).toBe(start + 1);
 
     // Selected on the timeline, it's selected in the picture, and Escape lets go of it there.
