@@ -5,6 +5,8 @@ import { checkFiles, checkFrame } from "./files.ts";
 import type { Picks } from "./picks.ts";
 
 const WAIT_MS = 60_000;
+/** How soon a page that crashed by itself is to be back (#1368): without the fix, over a minute. */
+const CRASH_MS = 15_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether the process still exists. Signal 0 only checks. */
@@ -33,12 +35,12 @@ async function checkRecovery(win: BrowserWindow, engine: () => Engine) {
     heard = reason;
   });
   /** Does `end` to the page there now, and waits for the next one to be ready. */
-  const another = async (what: string, end: () => void) => {
+  const another = async (what: string, end: () => void, within = WAIT_MS) => {
     await web.executeJavaScript("window.__before = true");
     // Asked of a page that has gone, a script may never answer: wait for the next page first.
     const loaded = new Promise((r) => web.once("did-finish-load", () => r(true)));
     end();
-    if (!(await Promise.race([loaded, sleep(WAIT_MS)]))) {
+    if (!(await Promise.race([loaded, sleep(within)]))) {
       const state = `heard ${heard}, crashed ${web.isCrashed()}, loading ${web.isLoading()}`;
       throw new Error(`no page after ${what} (${state})`);
     }
@@ -48,8 +50,16 @@ async function checkRecovery(win: BrowserWindow, engine: () => Engine) {
       await sleep(100);
     }
   };
-  // Killed, as the system does when memory runs out. One that crashes itself can be held by the
-  // system's crash reporter, and Electron isn't told: over a minute on Ubuntu, sandbox on.
+  // Crashed by itself, as a fault in Chromium would (#1368). Only Linux's crash reporter held one.
+  if (process.platform === "linux") {
+    web.debugger.attach();
+    const start = Date.now();
+    const crash = () => void web.debugger.sendCommand("Page.crash").catch(() => {});
+    await another("it crashed by itself", crash, CRASH_MS);
+    web.debugger.detach();
+    console.log(`CRASHED PAGE CAME BACK ${Date.now() - start}ms`);
+  }
+  // Killed, as the system does when memory runs out.
   await another("its process ended", () => process.kill(web.getOSProcessId(), "SIGKILL"));
   console.log("PAGE CAME BACK");
   const { pid } = engine();
