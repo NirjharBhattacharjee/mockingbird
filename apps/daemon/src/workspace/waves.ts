@@ -102,10 +102,11 @@ async function channels(file: string): Promise<{ sides: number; layout?: string 
   const out = await unstuck(proc, new Response(proc.stdout).text());
   if ((await proc.exited) !== 0) return;
   if (!out.trim()) return { sides: 0 };
-  const [count, layout = ""] = out.trim().split(",");
+  // An MPEG-TS says it twice: in its program, and by itself.
+  const [count, layout = ""] = (out.trim().split(/\r?\n/, 1)[0] ?? "").split(",");
   const sides = Math.min(Math.max(Number(count) || 1, 1), 8);
-  // "quad" or "5.1(side)", not "unknown" or one spelled out in words.
-  const named = sides === Number(count) && layout !== "unknown" && /^[\w.()]+$/.test(layout);
+  // "quad" or "7.1(wide-side)", not "unknown" or one spelled out in words.
+  const named = sides === Number(count) && layout !== "unknown" && /^[\w.()-]+$/.test(layout);
   return named ? { sides, layout } : { sides };
 }
 

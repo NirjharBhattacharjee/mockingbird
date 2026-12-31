@@ -100,17 +100,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound waves (integration)
     }
   });
 
-  test("a sound in the back left of four corners is as loud as it is, alone or against the right", async () => {
+  test("a sound in a back or a side corner is as loud as it is, alone or against the other", async () => {
     const sine = "0.5*sin(2*PI*440*t)";
-    for (const [name, right] of [
-      ["corner", "0"],
-      ["corners", `-${sine}`],
-    ]) {
-      const four = `aevalsrc='0|0|${sine}|${right}':s=48000:d=1:c=quad`;
-      ffmpeg("-f", "lavfi", "-i", four, at(`${name}.wav`));
-      const w = (await wave(`${name}.wav`)) ?? [];
-      expect([name, w.length]).toEqual([name, 100]);
-      for (const v of w.slice(2, 98)) expect(Math.abs(v - 180)).toBeLessThanOrEqual(3);
+    for (const [name, right, layout] of [
+      ["corner.wav", "0", "quad"],
+      ["corners.wav", `-${sine}`, "quad"],
+      ["corners.ts", `-${sine}`, "quad"],
+      ["wide.wav", `-${sine}`, "7.1(wide-side)"],
+    ] as const) {
+      const [before, after] = layout === "quad" ? ["0|0|", ""] : ["0|0|0|0|", "|0|0"];
+      const sound = `aevalsrc='${before}${sine}|${right}${after}':s=48000:d=1:c=${layout}`;
+      ffmpeg("-f", "lavfi", "-i", sound, ...(name.endsWith("ts") ? ["-c:a", "ac3"] : []), at(name));
+      const w = (await wave(name)) ?? [];
+      expect([name, Math.abs(w.length - 100) <= 5]).toEqual([name, true]);
+      for (const v of w.slice(10, 90)) expect(Math.abs(v - 180)).toBeLessThanOrEqual(3);
     }
   });
 
