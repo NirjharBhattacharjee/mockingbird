@@ -251,7 +251,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const chrome = await launch();
         try {
           const page = await chrome.open(server.url);
-          page.allowError(/^404 from .*\/still\?/); // the footage isn't really a video
+          page.allowError(/^404 from .*\/(still|wave)\?/); // the footage isn't really a video
           page.expectError(/^400 from .*\/api\/projects$/); // the folder that isn't there
           const log = () => page.eval<string>(`document.querySelector('[role="log"]').innerText`);
           await page.until(`document.documentElement.dataset.ready === "true"`);
