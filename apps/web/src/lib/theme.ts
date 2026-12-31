@@ -78,6 +78,17 @@ export function stackOf(look: Look, has = installed): string {
 const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 let easing: ReturnType<typeof setTimeout> | undefined;
 
+/**
+ * The fade's time is up. The timer keeps to the clock and the fade to the frames drawn, so on a
+ * busy computer some of it is still to run: it's finished first, since whoever draws in the theme's
+ * colours reads them once more when `data-theming` goes (the scope, the honeycomb), and would keep
+ * the colours from partway.
+ */
+function eased(html: HTMLElement): void {
+  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  delete html.dataset.theming;
+}
+
 /** Puts a look on the page now. `ease` fades the colours over --dur-3, which is 0 under reduced motion. */
 export function applyLook(look: Look, ease = false): void {
   const html = document.documentElement;
@@ -85,7 +96,7 @@ export function applyLook(look: Look, ease = false): void {
   if (ease && ms > 0) {
     html.dataset.theming = "";
     clearTimeout(easing);
-    easing = setTimeout(() => delete html.dataset.theming, ms + 40);
+    easing = setTimeout(eased, ms + 40, html);
   }
   html.dataset.theme = flavour(look.theme, dark());
   html.style.setProperty("--font-ui", stackOf(look));
