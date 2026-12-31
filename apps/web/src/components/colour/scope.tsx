@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { drawScope, type Scope as Kind, RGB, SCOPES, targets } from "@/lib/scopes";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { paletteAt } from "@/lib/hive-paint";
+import { paintScope } from "@/lib/scope-paint";
+import { H, type Scope as Kind, PAD, SCOPES, TALL, W } from "@/lib/scopes";
 import { Choices } from "./choice";
 import { Section } from "./section";
 
@@ -16,16 +18,16 @@ const LONG: Record<Kind, string> = {
   vectorscope: "Vectorscope",
   levels: "Levels",
 };
-const W = 262;
-const H = 192;
+/** How wide a picture is read at most, in px: plenty for a scope, and quick. */
+const READ = 512;
 
-/** The pixels of the picture at `src`, read at 256 px across: plenty for a scope, and quick. */
+/** The pixels of the picture at `src`, no wider than `READ` and never blown up. */
 async function pixels(src: string) {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const w = 256;
-  const h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+  const w = Math.max(1, Math.min(READ, img.naturalWidth));
+  const h = Math.max(1, Math.round((w * img.naturalHeight) / (img.naturalWidth || w)));
   const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext(
     "2d",
     { willReadFrequently: true },
@@ -35,121 +37,84 @@ async function pixels(src: string) {
   return c.getImageData(0, 0, w, h);
 }
 
-/** The theme's red, green and blue, for the levels' shading; a theme without them gets pure ones. */
-function shades(el: Element) {
-  const css = getComputedStyle(el);
-  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext(
-    "2d",
-    { willReadFrequently: true },
-  );
-  return RGB.map((pure, i) => {
-    const colour = css.getPropertyValue(["--ctp-red", "--ctp-green", "--ctp-blue"][i] ?? "").trim();
-    if (!c || !colour) return pure;
-    c.fillStyle = colour;
-    c.fillRect(0, 0, 1, 1);
-    const [r = 0, g = 0, b = 0] = c.getImageData(0, 0, 1, 1).data;
-    return [r, g, b] as typeof pure;
-  });
-}
-
-/** The lines a scope is read against: levels in tenths, or the vectorscope's targets and skin line. */
-function graticule(c: CanvasRenderingContext2D, kind: Kind) {
-  c.strokeStyle = "rgba(255,255,255,0.14)";
-  c.fillStyle = "rgba(255,255,255,0.4)";
-  c.font = "9px ui-monospace, monospace";
-  c.lineWidth = 1;
-  if (kind === "vectorscope") {
-    const t = targets(W, H);
-    c.beginPath();
-    c.arc(W / 2, H / 2, t.r0, 0, Math.PI * 2);
-    c.moveTo(W / 2 - t.r0, H / 2);
-    c.lineTo(W / 2 + t.r0, H / 2);
-    c.moveTo(W / 2, H / 2 - t.r0);
-    c.lineTo(W / 2, H / 2 + t.r0);
-    c.stroke();
-    for (const a of t.at) {
-      c.strokeRect(a.x - 4, a.y - 4, 8, 8);
-      c.fillText(a.name, a.x + 6, a.y + 3);
-    }
-    c.strokeStyle = "rgba(255,190,140,0.55)";
-    c.beginPath();
-    c.moveTo(W / 2, H / 2);
-    c.lineTo(t.skin.x, t.skin.y);
-    c.stroke();
-    return;
-  }
-  if (kind === "levels") return;
-  for (const v of [0, 25, 50, 75, 100]) {
-    const y = Math.round((1 - v / 100) * (H - 1)) + 0.5;
-    c.beginPath();
-    c.moveTo(0, y);
-    c.lineTo(W, y);
-    c.stroke();
-    c.fillText(String(v), 2, Math.min(H - 2, Math.max(9, y - 2)));
-  }
-  if (kind === "parade") {
-    for (const x of [W / 3, (2 * W) / 3]) {
-      c.beginPath();
-      c.moveTo(Math.round(x) + 0.5, 0);
-      c.lineTo(Math.round(x) + 0.5, H);
-      c.stroke();
-    }
-  }
-}
-
 /** The page's theme, which changes while a picture is paused when System follows the computer. */
 function useTheme() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme);
+  const [theme, setTheme] = useState("");
   useEffect(() => {
     const html = document.documentElement;
-    const seen = new MutationObserver(() => setTheme(html.dataset.theme));
-    seen.observe(html, { attributes: true, attributeFilter: ["data-theme"] });
-    setTheme(html.dataset.theme);
+    // The second goes at the end of a theme's fade, when the ground has its new colour.
+    const read = () => setTheme(`${html.dataset.theme} ${html.dataset.theming ?? ""}`);
+    const seen = new MutationObserver(read);
+    seen.observe(html, { attributes: true, attributeFilter: ["data-theme", "data-theming"] });
+    read();
     return () => seen.disconnect();
   }, []);
   return theme;
 }
 
+/** How many of the screen's pixels one of the scope's takes in `box`, from 1 to 4; 0 until it's measured. */
+function useScale(box: RefObject<HTMLDivElement | null>) {
+  const [fit, setFit] = useState({ width: 0, ratio: devicePixelRatio });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const [width, ratio] = [el.clientWidth, devicePixelRatio];
+      // Hidden, it has no width: what's drawn stays.
+      if (!width) return;
+      setFit((was) => (was.width === width && was.ratio === ratio ? was : { width, ratio }));
+    };
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    // Another screen, or the page zoomed: as wide as before, with other pixels.
+    const pixels = matchMedia(`(resolution: ${fit.ratio}dppx)`);
+    pixels.addEventListener("change", measure);
+    return () => {
+      seen.disconnect();
+      pixels.removeEventListener("change", measure);
+    };
+  }, [box, fit.ratio]);
+  // The box is as wide as the field's canvas, all `W` of it.
+  return fit.width && Math.min(4, Math.max(1, (fit.width * fit.ratio) / W));
+}
+
 /**
  * A scope, drawn from the picture the player shows (`src`), with a picker for which. Wide, it's
- * as tall as the page beside it.
+ * beside the page.
  */
 export function Scopes(props: { src?: string }) {
   const { src } = props;
   const [kind, setKind] = useState<Kind>("waveform");
+  const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new shades to draw with.
+  const z = useScale(box);
+  /** The picture last read, kept for another scope, size or theme. */
+  const read = useRef<{ src: string; px: ReturnType<typeof pixels> }>(undefined);
+  /** The scope on the canvas. */
+  const drawn = useRef<Kind>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new colours to draw with.
   useEffect(() => {
     let gone = false;
     const cv = canvas.current;
-    const c = cv?.getContext("2d");
-    if (!cv || !c) return;
-    // Two to one, for sharp lines and figures.
-    cv.width = W * 2;
-    cv.height = H * 2;
-    c.scale(2, 2);
-    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
-    c.fillRect(0, 0, W, H);
-    if (!src) return graticule(c, kind);
-    void pixels(src)
-      .then((px) => {
-        if (gone || !px) return;
-        const out = c.createImageData(W, H);
-        drawScope(kind, px, out, shades(cv));
-        const trace = Object.assign(document.createElement("canvas"), { width: W, height: H });
-        trace.getContext("2d")?.putImageData(out, 0, 0);
-        // Its black is the viewer's, as the curves' is.
-        c.globalCompositeOperation = "lighten";
-        c.drawImage(trace, 0, 0, W, H);
-        c.globalCompositeOperation = "source-over";
-        graticule(c, kind);
-      })
-      .catch(() => !gone && graticule(c, kind));
+    if (!cv || !z) return;
+    const draw = (px?: ImageData) => {
+      if (gone) return;
+      paintScope(cv, kind, px, paletteAt(cv), z);
+      // Another scope fades in. A new picture doesn't, or a drag would flicker.
+      const other = drawn.current && drawn.current !== kind;
+      drawn.current = kind;
+      if (other && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        cv.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    };
+    if (!src) return draw();
+    if (read.current?.src !== src) read.current = { src, px: pixels(src) };
+    // A picture that won't load leaves the resting field.
+    void read.current.px.then(draw, () => draw());
     return () => {
       gone = true;
     };
-  }, [src, kind, theme]);
+  }, [src, kind, theme, z]);
   return (
     <Section
       name="Scope"
@@ -163,13 +128,21 @@ export function Scopes(props: { src?: string }) {
         />
       }
     >
-      <canvas
-        ref={canvas}
-        role="img"
-        aria-label={`${LONG[kind]} of the picture in the player`}
-        data-scope={kind}
-        className="block aspect-[262/192] w-full rounded-md bg-(--viewer)"
-      />
+      <div
+        ref={box}
+        className="relative mx-auto w-full max-w-[400px]"
+        style={{ aspectRatio: `${W} / ${TALL}` }}
+      >
+        {/* Its margin above and below the field hangs out of the box, for the light there. */}
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={`${LONG[kind]} of the picture in the player`}
+          data-scope={kind}
+          className="pointer-events-none absolute left-0 block w-full"
+          style={{ top: `${(-PAD / TALL) * 100}%`, height: `${(H / TALL) * 100}%` }}
+        />
+      </div>
     </Section>
   );
 }

@@ -1,15 +1,29 @@
 /**
  * The colour tab's scopes, worked out from a picture's own pixels: a
  * waveform, an RGB parade, a vectorscope with the skin line, and levels
- * (a line per channel over soft shading, #665). Each draws into an `ImageData` of the scope's size as light on
- * black, so it reads like the instruments it's named after. Pure maths, so
- * a unit test can check where a pixel lands.
+ * (#665). Here is where the light falls; `scope-paint.ts` draws it. Pure
+ * maths, so a unit test can check where a pixel lands.
  */
 
 export const SCOPES = ["waveform", "parade", "vectorscope", "levels"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-type Px = { data: Uint8ClampedArray; width: number; height: number };
+/** The canvas, and the field in it, in the page's px at full size. */
+export const W = 262;
+export const H = 192;
+export const PAD = 14;
+export const LEFT = 17;
+export const FIELD = 228;
+export const TALL = 164;
+export const BAND = 68;
+/** Left edges of the parade's three fields, from LEFT: */
+export const BANDS = [0, 80, 160] as const;
+/** The vectorscope's px per unit of Cb or Cr. */
+export const SPREAD = 160;
+/** A trace is worked out two to one. */
+export const LAYER = 2;
+
+export type Px = { data: Uint8ClampedArray; width: number; height: number };
 
 /** Rec.709 luma of 8-bit R, G, B, from 0 to 1. */
 export const luma = (r: number, g: number, b: number) =>
@@ -21,84 +35,244 @@ export function chroma(r: number, g: number, b: number): [number, number] {
   return [(b / 255 - y) / 1.8556, (r / 255 - y) / 1.5748];
 }
 
-/** Light on black: each channel's count in `acc`, scaled so a busy spot is bright and a lone pixel still shows. */
-function paint(out: Px, acc: Float32Array[], tint: [number, number, number][], gain: number) {
-  const n = out.width * out.height;
-  for (let i = 0; i < n; i++) {
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    for (let c = 0; c < acc.length; c++) {
-      const v = (acc[c] as Float32Array)[i] as number;
-      if (!v) continue;
-      const k = Math.min(1, Math.sqrt(v * gain));
-      const t = tint[c] as [number, number, number];
-      r += t[0] * k;
-      g += t[1] * k;
-      b += t[2] * k;
-    }
-    out.data[i * 4] = r;
-    out.data[i * 4 + 1] = g;
-    out.data[i * 4 + 2] = b;
-    out.data[i * 4 + 3] = 255;
-  }
+/** Where a level of 0..1 is, down the canvas: 100 at PAD + 2, 0 at PAD + TALL - 2. */
+export function levelAt(v: number): number {
+  return PAD + 2 + (1 - v) * (TALL - 4);
 }
 
-const bump = (a: Float32Array | undefined, i: number, by: number) => {
-  if (a) a[i] = (a[i] ?? 0) + by;
-};
+/** Where chroma is on the canvas; the middle is (LEFT + FIELD / 2, PAD + TALL / 2). */
+export function chromaAt(cb: number, cr: number): [number, number] {
+  return [LEFT + FIELD / 2 + cb * SPREAD, PAD + TALL / 2 - cr * SPREAD];
+}
 
-/** Pure red, green and blue: the parade, and the levels' lines. */
-export const RGB: [number, number, number][] = [
-  [255, 70, 70],
-  [70, 255, 110],
-  [80, 140, 255],
-];
+const BARS = [
+  ["R", 191, 0, 0],
+  ["Yl", 191, 191, 0],
+  ["G", 0, 191, 0],
+  ["Cy", 0, 191, 191],
+  ["B", 0, 0, 191],
+  ["Mg", 191, 0, 191],
+] as const;
 
-type Rgb = [number, number, number];
+/** The six targets at 75%, and the skin line's end (76 px out at 123 degrees from the Cb axis). */
+export function targets() {
+  const at = BARS.map(([name, r, g, b]) => {
+    const [cb, cr] = chroma(r, g, b);
+    const [x, y] = chromaAt(cb, cr);
+    return { name, cb, cr, x, y };
+  });
+  const a = (123 * Math.PI) / 180;
+  const [x, y] = chromaAt(0, 0);
+  return { at, skin: { x: x + Math.cos(a) * 76, y: y - Math.sin(a) * 76 } };
+}
 
-/** Draws `scope` of `src` into `out`; `shades` tint the levels' shading, from the theme. */
-export function drawScope(scope: Scope, src: Px, out: Px, shades: Rgb[] = RGB) {
-  const { width: W, height: H } = out;
-  const gain = 600 / (src.width * src.height);
-  if (scope === "waveform" || scope === "parade") {
-    const parade = scope === "parade";
-    const acc = parade ? [0, 1, 2].map(() => new Float32Array(W * H)) : [new Float32Array(W * H)];
-    const band = parade ? W / 3 : W;
-    for (let y = 0; y < src.height; y++) {
-      for (let x = 0; x < src.width; x++) {
-        const i = (y * src.width + x) * 4;
-        const [r, g, b] = [src.data[i] ?? 0, src.data[i + 1] ?? 0, src.data[i + 2] ?? 0];
-        const col = Math.floor((x / src.width) * band);
-        if (parade) {
-          for (let c = 0; c < 3; c++) {
-            const v = [r, g, b][c] as number;
-            const row = Math.round((1 - v / 255) * (H - 1));
-            bump(acc[c], row * W + Math.floor(c * band) + col, W / band);
-          }
-        } else {
-          const row = Math.round((1 - luma(r, g, b)) * (H - 1));
-          bump(acc[0], row * W + col, 1);
+/**
+ * How much light falls on each pixel of a layer W * LAYER by H * LAYER, smoothed. `light` is one
+ * array, or three for the parade; `colour` is the waveform's only: the mean R, G, B (0..255)
+ * there, 3 per pixel, meaningful only where light is above 0.
+ */
+export type Trace = { light: Float32Array[]; colour?: Float32Array };
+
+const WIDE = W * LAYER;
+const HIGH = H * LAYER;
+
+/** A plane of the layer being splatted on, and the box its light is in. */
+type Plane = { a: Float32Array; n: number; x0: number; x1: number; y0: number; y1: number };
+
+/** `n` numbers to a pixel: the first is the count, any others are summed beside it. */
+const plane = (n: number): Plane => ({
+  a: new Float32Array(WIDE * HIGH * n),
+  n,
+  x0: WIDE,
+  x1: 0,
+  y0: HIGH,
+  y1: 0,
+});
+
+/** Shares one pixel between the four round (x, y), in layer pixels. */
+function splat(p: Plane, x: number, y: number, r: number, g: number, b: number) {
+  const fx = x - 0.5;
+  const fy = y - 0.5;
+  const i = fx | 0;
+  const j = fy | 0;
+  const u = fx - i;
+  const t = fy - j;
+  if (i < p.x0) p.x0 = i;
+  if (i + 1 > p.x1) p.x1 = i + 1;
+  if (j < p.y0) p.y0 = j;
+  if (j + 1 > p.y1) p.y1 = j + 1;
+  const { a, n } = p;
+  const o = (j * WIDE + i) * n;
+  const down = o + WIDE * n;
+  const nw = (1 - u) * (1 - t);
+  const ne = u * (1 - t);
+  const sw = (1 - u) * t;
+  const se = u * t;
+  a[o] = (a[o] as number) + nw;
+  a[o + n] = (a[o + n] as number) + ne;
+  a[down] = (a[down] as number) + sw;
+  a[down + n] = (a[down + n] as number) + se;
+  if (n === 1) return;
+  a[o + 1] = (a[o + 1] as number) + r * nw;
+  a[o + 2] = (a[o + 2] as number) + g * nw;
+  a[o + 3] = (a[o + 3] as number) + b * nw;
+  a[o + 5] = (a[o + 5] as number) + r * ne;
+  a[o + 6] = (a[o + 6] as number) + g * ne;
+  a[o + 7] = (a[o + 7] as number) + b * ne;
+  a[down + 1] = (a[down + 1] as number) + r * sw;
+  a[down + 2] = (a[down + 2] as number) + g * sw;
+  a[down + 3] = (a[down + 3] as number) + b * sw;
+  a[down + 5] = (a[down + 5] as number) + r * se;
+  a[down + 6] = (a[down + 6] as number) + g * se;
+  a[down + 7] = (a[down + 7] as number) + b * se;
+}
+
+/** A gaussian of spread `s`, reaching 2.6 of them each way, adding up to 1. */
+function gaussian(s: number): Float32Array {
+  const reach = Math.ceil(s * 2.6);
+  const k = Float32Array.from({ length: reach * 2 + 1 }, (_, i) =>
+    Math.exp(-((i - reach) ** 2) / (2 * s * s)),
+  );
+  const sum = k.reduce((a, b) => a + b);
+  return k.map((v) => v / sum);
+}
+
+/** Blurs a plane across, then down, going only where there's light and skipping empty pixels. */
+function blur(p: Plane, s: number): Float32Array {
+  const { a, n } = p;
+  const out = new Float32Array(a.length);
+  if (p.x1 < p.x0) return out;
+  const k = gaussian(s);
+  const reach = (k.length - 1) / 2;
+  const x0 = Math.max(0, p.x0 - reach);
+  const x1 = Math.min(WIDE - 1, p.x1 + reach);
+  const y0 = Math.max(0, p.y0 - reach);
+  const y1 = Math.min(HIGH - 1, p.y1 + reach);
+  const across = new Float32Array(a.length);
+  spread(a, across, n, k, p.x0, p.x1, p.y0, p.y1, 1, x0, x1);
+  spread(across, out, n, k, x0, x1, p.y0, p.y1, WIDE, y0, y1);
+  return out;
+}
+
+/**
+ * One pass: each lit pixel of the box adds itself to those `step` apart, staying between `lo`
+ * and `hi` (columns when step is 1, rows when it's WIDE).
+ */
+function spread(
+  from: Float32Array,
+  to: Float32Array,
+  n: number,
+  k: Float32Array,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  step: number,
+  lo: number,
+  hi: number,
+) {
+  const reach = (k.length - 1) / 2;
+  const by = step * n;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const i = (y * WIDE + x) * n;
+      const v = from[i] as number;
+      if (v === 0) continue;
+      const at = step === 1 ? x : y;
+      const first = Math.max(-reach, lo - at);
+      const last = Math.min(reach, hi - at);
+      let q = i + first * by;
+      if (n === 1) {
+        for (let d = first; d <= last; d++, q += by) {
+          to[q] = (to[q] as number) + v * (k[d + reach] as number);
         }
+        continue;
+      }
+      const r = from[i + 1] as number;
+      const g = from[i + 2] as number;
+      const b = from[i + 3] as number;
+      for (let d = first; d <= last; d++, q += by) {
+        const w = k[d + reach] as number;
+        to[q] = (to[q] as number) + v * w;
+        to[q + 1] = (to[q + 1] as number) + r * w;
+        to[q + 2] = (to[q + 2] as number) + g * w;
+        to[q + 3] = (to[q + 3] as number) + b * w;
       }
     }
-    paint(out, acc, parade ? RGB : [[150, 255, 170]], (gain * H) / 4);
-  } else if (scope === "vectorscope") {
-    const acc = [new Float32Array(W * H)];
-    const r0 = Math.min(W, H) / 2 - 2;
-    for (let i = 0; i < src.data.length; i += 4) {
-      const [cb, cr] = chroma(src.data[i] ?? 0, src.data[i + 1] ?? 0, src.data[i + 2] ?? 0);
-      const x = Math.round(W / 2 + cb * 2 * r0);
-      const y = Math.round(H / 2 - cr * 2 * r0);
-      if (x >= 0 && x < W && y >= 0 && y < H) bump(acc[0], y * W + x, 1);
-    }
-    paint(out, acc, [[200, 255, 210]], gain * 40);
-  } else {
-    drawLevels(src, out, shades);
   }
 }
 
-/** The spread of the gaussian a level is smoothed by, in columns, and how far it reaches. */
+/** A blurred plane as light: each pixel's count over `unit`, so a picture's size doesn't matter. */
+function lit(p: Plane, s: number, unit: number): Float32Array {
+  const soft = blur(p, s);
+  for (let i = 0; i < soft.length; i++) soft[i] = (soft[i] as number) / unit;
+  return soft;
+}
+
+/** The light across a picture: its luma, keeping the mean colour of what lands at each place. */
+function waveTrace(src: Px): Trace {
+  const { data, width, height } = src;
+  const p = plane(4);
+  const unit = (width * height) / (FIELD * LAYER) / 52;
+  for (let x = 0; x < width; x++) {
+    const across = (LEFT + ((x + 0.5) / width) * FIELD) * LAYER;
+    for (let i = x * 4; i < data.length; i += width * 4) {
+      const r = data[i] as number;
+      const g = data[i + 1] as number;
+      const b = data[i + 2] as number;
+      splat(p, across, levelAt(luma(r, g, b)) * LAYER, r, g, b);
+    }
+  }
+  const soft = blur(p, 2.1);
+  const light = new Float32Array(WIDE * HIGH);
+  const colour = new Float32Array(WIDE * HIGH * 3);
+  for (let i = 0; i < light.length; i++) {
+    const n = soft[i * 4] as number;
+    if (n === 0) continue;
+    light[i] = n / unit;
+    colour[i * 3] = (soft[i * 4 + 1] as number) / n;
+    colour[i * 3 + 1] = (soft[i * 4 + 2] as number) / n;
+    colour[i * 3 + 2] = (soft[i * 4 + 3] as number) / n;
+  }
+  return { light: [light], colour };
+}
+
+/** Red, green and blue levels across the picture, each in its own band. */
+function paradeTrace(src: Px): Trace {
+  const { data, width, height } = src;
+  const unit = (width * height) / (BAND * LAYER) / 52;
+  const down = Float32Array.from({ length: 256 }, (_, v) => levelAt(v / 255) * LAYER);
+  const light = BANDS.map((left, c) => {
+    const p = plane(1);
+    for (let x = 0; x < width; x++) {
+      const across = (LEFT + left + ((x + 0.5) / width) * BAND) * LAYER;
+      for (let i = x * 4 + c; i < data.length; i += width * 4) {
+        splat(p, across, down[data[i] as number] as number, 0, 0, 0);
+      }
+    }
+    return lit(p, 2.1, unit);
+  });
+  return { light };
+}
+
+/** Each pixel where its chroma is. */
+function vectorTrace(src: Px): Trace {
+  const { data, width, height } = src;
+  const p = plane(1);
+  for (let i = 0; i < data.length; i += 4) {
+    const [cb, cr] = chroma(data[i] as number, data[i + 1] as number, data[i + 2] as number);
+    const [x, y] = chromaAt(cb, cr);
+    splat(p, x * LAYER, y * LAYER, 0, 0, 0);
+  }
+  return { light: [lit(p, 2.6, (width * height) / 2600)] };
+}
+
+export function traceOf(scope: "waveform" | "parade" | "vectorscope", src: Px): Trace {
+  if (scope === "waveform") return waveTrace(src);
+  return scope === "parade" ? paradeTrace(src) : vectorTrace(src);
+}
+
+/** The spread of the gaussian a level is smoothed by, in brightnesses, and how far it reaches. */
 const SIGMA = 4;
 const REACH = SIGMA * 3;
 const KERNEL = Array.from({ length: REACH * 2 + 1 }, (_, i) =>
@@ -106,72 +280,37 @@ const KERNEL = Array.from({ length: REACH * 2 + 1 }, (_, i) =>
 );
 
 /**
- * Levels: how many pixels each channel has at each brightness, dark on the left, as a line per
- * channel in pure red, green and blue over a shade in `shades` (the theme's own red, green and
- * blue) that fades towards the bottom. Where the shades cross they add up.
+ * Levels: how full each of 256 brightnesses is for red, green and blue, smoothed, 1 at the
+ * fullest of all.
  */
-export function drawLevels(src: Px, out: Px, shades: Rgb[] = RGB) {
-  const { width: W, height: H } = out;
-  const bins = [0, 1, 2].map(() => new Float32Array(W));
-  for (let i = 0; i < src.data.length; i += 4) {
-    for (let c = 0; c < 3; c++) {
-      const v = src.data[i + c] ?? 0;
-      bump(bins[c], Math.min(W - 1, Math.floor((v / 256) * W)), 1);
-    }
+export function levelsOf(src: Px): [Float32Array, Float32Array, Float32Array] {
+  const bins = [new Float32Array(256), new Float32Array(256), new Float32Array(256)] as const;
+  const [red, green, blue] = bins;
+  const { data } = src;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] as number;
+    const g = data[i + 1] as number;
+    const b = data[i + 2] as number;
+    red[r] = (red[r] as number) + 1;
+    green[g] = (green[g] as number) + 1;
+    blue[b] = (blue[b] as number) + 1;
   }
-  const tops = bins.map((b) =>
-    Array.from({ length: W }, (_, x) => {
+  let most = 0;
+  const soft = bins.map((bin) =>
+    Float32Array.from({ length: 256 }, (_, x) => {
       let sum = 0;
       let n = 0;
       for (let d = -REACH; d <= REACH; d++) {
-        const v = b[x + d];
+        const v = bin[x + d];
         if (v === undefined) continue;
         const k = KERNEL[d + REACH] as number;
         sum += v * k;
         n += k;
       }
+      most = Math.max(most, sum / n);
       return sum / n;
     }),
   );
-  const most = Math.max(...tops.flat()) || 1;
-  const rows = tops.map((t) => t.map((v) => Math.round((1 - v / most) * (H - 2)) + 1));
-  out.data.fill(0);
-  for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
-  const add = (x: number, y: number, t: Rgb, k: number) => {
-    const i = (y * W + x) * 4;
-    for (let n = 0; n < 3; n++) out.data[i + n] = (out.data[i + n] ?? 0) + (t[n] ?? 0) * k;
-  };
-  for (let c = 0; c < 3; c++) {
-    const line = RGB[c] as Rgb;
-    const shade = (shades[c] ?? line) as Rgb;
-    const row = rows[c] as number[];
-    for (let x = 0; x < W; x++) {
-      const top = row[x] as number;
-      // The shade, strongest under the line, then the line, joined to the column before so a
-      // steep rise stays unbroken.
-      for (let y = top; y < H; y++) add(x, y, shade, 0.55 - (0.4 * (y - top)) / (H - top));
-      const prev = row[x - 1] ?? top;
-      for (let y = Math.min(prev, top); y <= Math.max(prev, top); y++) add(x, y, line, 0.85);
-    }
-  }
-}
-
-/** Where the vectorscope's targets sit for 75% red, yellow, green, cyan, blue and magenta, and the skin line's angle. */
-export function targets(W: number, H: number) {
-  const r0 = Math.min(W, H) / 2 - 2;
-  const bars: [string, number, number, number][] = [
-    ["R", 191, 0, 0],
-    ["Yl", 191, 191, 0],
-    ["G", 0, 191, 0],
-    ["Cy", 0, 191, 191],
-    ["B", 0, 0, 191],
-    ["Mg", 191, 0, 191],
-  ];
-  const at = bars.map(([name, r, g, b]) => {
-    const [cb, cr] = chroma(r, g, b);
-    return { name, x: W / 2 + cb * 2 * r0, y: H / 2 - cr * 2 * r0 };
-  });
-  // Skin tones fall along a line about 123° from the Cb axis, between red and yellow.
-  const skin = (123 * Math.PI) / 180;
-  return { at, r0, skin: { x: W / 2 + Math.cos(skin) * r0, y: H / 2 - Math.sin(skin) * r0 } };
+  for (const s of soft) for (let x = 0; x < 256; x++) s[x] = (s[x] as number) / (most || 1);
+  return soft as [Float32Array, Float32Array, Float32Array];
 }
