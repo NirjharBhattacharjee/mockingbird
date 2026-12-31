@@ -102,7 +102,7 @@ export function Finish(props: {
               "relative -mx-2 rounded-md px-2 in-[.dock]:rounded-(--corner)",
               // The bar every picked row has; the slider's track is a step brighter to show on it.
               picked === name
-                ? "in-[.dock]:bg-(--picked) in-[.dock]:[&_[role=slider]>span:first-child]:bg-(--groove) bg-muted before:absolute before:inset-y-1.5 before:left-0 before:w-0.75 before:rounded-full before:bg-primary [&_[role=slider]>span:first-child]:bg-input [&>div>span:first-child]:text-foreground [&_input]:text-foreground"
+                ? "in-[.dock]:bg-(--picked) bg-muted before:absolute before:inset-y-1.5 before:left-0 before:w-0.75 before:rounded-full before:bg-primary [&_[role=slider]>span:first-child]:bg-input [&>div>span:first-child]:text-foreground [&_input]:text-foreground"
                 : "hover:bg-muted/50 in-[.dock]:hover:bg-(--picked)/50",
             )}
             onPointerDown={() => pick(name)}

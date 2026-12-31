@@ -217,7 +217,7 @@ export function Strip(props: {
                   title={`${playing ? "Pause" : "Play"} (Space)`}
                   disabled={!props.onPlay}
                   onClick={props.onPlay}
-                  className="absolute inset-0 rounded-sm outline-none enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="absolute inset-0 rounded-sm outline-none enabled:hover:bg-accent in-[.dock]:enabled:hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 />
                 {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
                 <span className="tracking-tight">{tenths(time)}</span>

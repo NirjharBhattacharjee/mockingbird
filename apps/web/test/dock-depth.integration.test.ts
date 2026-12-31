@@ -264,6 +264,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
       );
     });
     const found: string[] = [];
+    // The lines and the sliders' grooves are thin, so it's the colours the dock and the page have for them.
+    await each(async (theme) => {
+      found.push(
+        ...(
+          await page.eval<string[]>(`(() => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          const of = (name) => {
+            probe.style.color = "var(" + name + ")";
+            return eyes.hex(eyes.rgb(getComputedStyle(probe).color));
+          };
+          const night = getComputedStyle(document.documentElement).colorScheme === "dark";
+          const all = { "--seam": of("--border"), "--groove": of(night ? "--input" : "--border") };
+          probe.remove();
+          return Object.entries(all).flatMap(([name, page]) => {
+            const got = eyes.hex(eyes.token(name));
+            return got === page ? [] : [name + " is " + got + ", the page's " + page];
+          });
+        })()`)
+        ).map((s) => `${theme}: ${s}`),
+      );
+    });
     for (const [theme] of THEMES) {
       // Classic's cards are over its page, and by day both are all but white.
       const [tools, tabs, cuts] =
