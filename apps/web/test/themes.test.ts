@@ -109,6 +109,9 @@ const PAIRS: [string, string[]][] = [
   ],
   // On accent too: a hovered or picked row, and the focused item's hint in a select (#554).
   ["muted-foreground", ["background", "card", "popover", "sidebar", "dock", "muted", "accent"]],
+  // The threads that aren't open. In use, one is back to the text above.
+  ["dim", ["sidebar"]],
+  ["dim-muted", ["sidebar"]],
   ["accent-foreground", ["accent"]],
   ["primary-foreground", ["primary"]],
 ];
