@@ -13,6 +13,7 @@ import { useLookThumbs } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { along, Dropdown } from "./choice";
 import { Lut } from "./lut";
+import { Moves } from "./moves";
 import { DIM, SET } from "./number";
 import { Section } from "./section";
 import { Slider } from "./slider";
@@ -52,7 +53,8 @@ const COLOUR: readonly Row[] = [
 /**
  * The Basic page: light, colour and what the footage was shot in, and a
  * look with how much of it and a LUT. Picking the input and a look is enough
- * for a good picture from a log clip.
+ * for a good picture from a log clip. The colours the grade shifts are in a
+ * band under them, when it shifts any.
  */
 export function Easy(props: {
   g: Grade;
@@ -60,6 +62,8 @@ export function Easy(props: {
   /** The names in the LUT library. */
   luts: string[];
   still?: string;
+  /** How many times the page was reset: a shift put back to no change goes with a reset too. */
+  resets: number;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
@@ -166,6 +170,7 @@ export function Easy(props: {
           disabled={props.disabled}
         />
       </Section>
+      <Moves key={props.resets} {...rows} />
     </div>
   );
 }

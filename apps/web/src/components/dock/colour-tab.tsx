@@ -125,8 +125,13 @@ function Grading(props: {
   const col = useColour(thread, tl.name, clip.id);
   // A move is saved by Save grade, not when it's let go.
   const commit = () => {};
+  const [resets, setResets] = useState(0);
+  const back = (to: Partial<Grade>) => {
+    live(to);
+    setResets((n) => n + 1);
+  };
   const reset = (keys: (keyof Grade)[]) =>
-    live(Object.fromEntries(keys.map((k) => [k, GRADE_DEFAULTS[k]])) as Partial<Grade>);
+    back(Object.fromEntries(keys.map((k) => [k, GRADE_DEFAULTS[k]])) as Partial<Grade>);
   const match = async (strength: number) => {
     const m = await col.run(strength);
     if (!m) return;
@@ -249,6 +254,7 @@ function Grading(props: {
           looks={looks}
           luts={col.luts}
           still={clip.id === pausedOn.current ? clip.still : undefined}
+          resets={resets}
           onLive={live}
           onCommit={commit}
           disabled={off}
@@ -305,7 +311,7 @@ function Grading(props: {
                 <Compare on={compare} set={setCompare} disabled={!preview.src} dock />
                 <More
                   onPage={view === "match" ? undefined : () => reset(GROUPS[view])}
-                  onAll={graded ? () => live(GRADE_DEFAULTS) : undefined}
+                  onAll={graded ? () => back(GRADE_DEFAULTS) : undefined}
                   onEvery={tl.clips.length > 1 ? s.everyClip : undefined}
                   disabled={off}
                 />
@@ -364,7 +370,7 @@ function Grading(props: {
                   size="sm"
                   className="text-muted-foreground"
                   disabled={off || !graded}
-                  onClick={() => live(GRADE_DEFAULTS)}
+                  onClick={() => back(GRADE_DEFAULTS)}
                 >
                   Reset all
                 </Button>
