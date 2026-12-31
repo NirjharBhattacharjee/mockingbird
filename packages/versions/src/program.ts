@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { NoGit } from "./told.ts";
 
 /**
@@ -192,6 +192,29 @@ function isApples(at: string, apples = "/usr/bin/git"): boolean {
   } catch {
     return at === apples;
   }
+}
+
+/**
+ * The PATH for an agent, or undefined to leave it as it is. Where the first git on it is Apple's
+ * stand-in without their tools, an agent's own `git` would open the install window (#1399), so the
+ * folder of the git mockingbird runs goes first. It goes nowhere else: the order also says which
+ * `python3` and `node` an agent finds.
+ */
+export function agentPath(
+  git = current().git,
+  o: LookOptions & { run?: (argv: string[], ms: number) => Ran } = {},
+): string | undefined {
+  const platform = o.platform ?? process.platform;
+  if (platform !== "darwin" || !git) return;
+  const [first] = o.gits ?? gitsHere(platform);
+  if (!first || !isApples(first, o.apples)) return;
+  const asked = behind(first, platform, o.tools);
+  let s = asked.next();
+  while (!s.done) s = asked.next((o.run ?? runHere)(s.value, ANSWER_MS));
+  if (s.value === first) return;
+  const dir = dirname(git);
+  const rest = pathNow().split(delimiter);
+  return [dir, ...rest.filter((d) => d !== dir)].join(delimiter);
 }
 
 /** Looks with each program run by `run`. */

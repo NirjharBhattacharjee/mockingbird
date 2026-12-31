@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
+  agentPath,
   gitAny,
   gitPath,
   gitsHere,
@@ -242,6 +243,45 @@ test("on Windows, the folders Git for Windows is put in are looked in after the 
   expect(gitsHere("win32", { ...env, PATH: "" })).toEqual(gits.slice(1));
   expect(gitsHere("win32", { PATH: "" })).toEqual([]);
   expect(gitsHere("linux", { ...env, PATH: "" })).toEqual([]);
+});
+
+// Made-up gits are shell scripts.
+describe.skipIf(process.platform === "win32")("the PATH an agent gets", () => {
+  /** A Mac whose `xcode-select -p` answers `tools`, with Apple's git first and another after it. */
+  const mac = (tools: Ran, git: "other" | "apples" | "none" = "other", platform = "darwin") => {
+    const [apples, other] = [says("2.39.0"), says("2.44.0")];
+    const before = temp();
+    const rest = [before, join(apples, ".."), join(other, "..")];
+    process.env.PATH = rest.join(delimiter);
+    const chosen = { apples, other, none: "" }[git];
+    const o = { platform, apples, tools: temp(), run: () => tools };
+    return { got: agentPath(chosen, o), rest, other: join(other, "..") };
+  };
+  const none = { code: 2, out: "xcode-select: error: unable to get active developer directory" };
+
+  test("has the working git's folder first where Apple's git is only their stand-in (#1399)", () => {
+    const { got, rest, other } = mac(none);
+    expect(got?.split(delimiter)).toEqual([other, ...rest.filter((d) => d !== other)]);
+  });
+
+  test("is left as it is everywhere else", () => {
+    // The tools are there, so Apple's git is a git.
+    const tools = temp();
+    mkdirSync(join(tools, "usr/bin"), { recursive: true });
+    writeFileSync(join(tools, "usr/bin/git"), "");
+    expect(mac({ code: 0, out: tools }, "apples").got).toBeUndefined();
+    expect(mac({ code: 0, out: tools }).got).toBeUndefined();
+    // No git works at all: there's no folder to put first.
+    expect(mac(none, "none").got).toBeUndefined();
+    expect(mac(none, "other", "linux").got).toBeUndefined();
+    // Another git is first, so Apple's is never reached and isn't asked about.
+    const [first, apples] = [says("2.44.0"), says("2.39.0")];
+    const run = () => {
+      throw new Error("asked about Apple's tools");
+    };
+    const o = { platform: "darwin", apples, gits: [first, apples], run };
+    expect(agentPath(first, o)).toBeUndefined();
+  });
 });
 
 // Made-up gits are shell scripts.

@@ -26,7 +26,15 @@ export { type Keeping, type Known, keep, keeping, leftOut, type Takable } from "
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { namedIn, plays } from "./plays.ts";
-export { gitAny, lastMissing, look, type Missing, type Pace, watchGit } from "./program.ts";
+export {
+  agentPath,
+  gitAny,
+  lastMissing,
+  look,
+  type Missing,
+  type Pace,
+  watchGit,
+} from "./program.ts";
 export { readyToKeep } from "./ready.ts";
 export { removeAll, removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";

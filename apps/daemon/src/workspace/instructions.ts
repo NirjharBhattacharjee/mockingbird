@@ -1,6 +1,7 @@
 import { relative, sep } from "node:path";
 import type { Effort, StartOptions, ToolServer } from "@mockingbird/agents";
 import type { WorkspaceThread } from "@mockingbird/store";
+import { agentPath } from "@mockingbird/versions";
 import { readProject, videos } from "./projects.ts";
 
 /**
@@ -44,6 +45,7 @@ export const startOptions = (
   resume: row.session,
   model: row.model,
   effort: row.effort as Effort | undefined,
+  path: agentPath(),
   servers: inThread(servers, row.dir),
   instructions: `${INSTRUCTIONS}\n${already(row.dir, others)}${row.side ? `\n${SIDE}` : ""}`,
 });

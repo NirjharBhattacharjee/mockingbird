@@ -1,6 +1,15 @@
 import { ASKS } from "./codex-asks.ts";
 import { codexTool } from "./codex-items.ts";
-import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
+import {
+  agentEnv,
+  connect,
+  type Handlers,
+  type Obj,
+  obj,
+  type Peer,
+  RpcError,
+  str,
+} from "./jsonrpc.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -143,7 +152,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
 
       /** Starts the program and opens the thread: the one to resume if Codex still has it, or a new one. */
       async function open(program: string): Promise<Peer> {
-        const p = connect([program, ...args], start.dir, on);
+        const p = connect([program, ...args], start.dir, on, agentEnv(start));
         peer = p;
         void p.exited.then(() => {
           if (peer === p) peer = undefined;

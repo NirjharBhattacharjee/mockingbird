@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { acp } from "../src/acp.ts";
 import type { AgentEvent } from "../src/index.ts";
 
@@ -129,3 +129,10 @@ for (const how of ["quits", "is killed"]) {
     expect(await until(() => !alive(pid), 8000)).toBe(true);
   }, 25_000);
 }
+
+test("the agent's program starts with the PATH it's given (#1399)", async () => {
+  const path = `${dir}${delimiter}${process.env.PATH}`;
+  const agent = acp({ id: "fake", name: "Fake", command: process.execPath, args: [FAKE] });
+  const events = await all(agent.start({ dir: import.meta.dir, path }).send({ text: "echo" }));
+  expect(JSON.parse(said(events)).path).toBe(path);
+});

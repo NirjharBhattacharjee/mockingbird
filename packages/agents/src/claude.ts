@@ -7,6 +7,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { NOTE, orAgain } from "./claude-lost.ts";
 import { claudeProcess, type Running } from "./claude-process.ts";
+import { agentEnv } from "./jsonrpc.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -260,6 +261,7 @@ export function claude(
 
           const options: Options = {
             cwd: start.dir,
+            env: agentEnv(start),
             resume: session,
             model: start.model,
             effort: start.effort,
