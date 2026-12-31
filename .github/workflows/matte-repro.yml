@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         recipe: [behind]
-        variant: [fixed]
+        variant: [original, fixed]
         fps: [10, 30]
     runs-on: ubuntu-latest
     timeout-minutes: 30

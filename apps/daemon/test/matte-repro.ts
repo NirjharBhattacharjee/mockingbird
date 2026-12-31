@@ -22,7 +22,11 @@ const RECIPE = process.env.RECIPE ?? "behind";
 const PAGE_FPS = Number(process.env.PAGE_FPS ?? FPS);
 const html =
   process.env.VARIANT === "original"
-    ? Bun.spawnSync(["git", "show", `origin/staging:plugin/skills/motion-graphics/recipes/${RECIPE}.html`]).stdout
+    ? Bun.spawnSync([
+        "git",
+        "show",
+        `origin/staging:plugin/skills/motion-graphics/recipes/${RECIPE}.html`,
+      ]).stdout
     : readFileSync(join(PLUGIN, "skills", "motion-graphics", "recipes", `${RECIPE}.html`));
 writeFileSync(join(dir, "page.html"), html);
 // White from the left, wider by a twelfth each frame: no two frames are alike.
@@ -43,7 +47,11 @@ const counts = (raw: Uint8Array) =>
     let middle = 0;
     for (let i = 0; i < W * H; i++) {
       const o = (n * W * H + i) * 3;
-      if ((raw[o] as number) > 200 && (raw[o + 1] as number) < 130 && (raw[o + 2] as number) < 100) {
+      if (
+        (raw[o] as number) > 200 &&
+        (raw[o + 1] as number) < 130 &&
+        (raw[o + 2] as number) < 100
+      ) {
         all++;
         const x = (i % W) / W;
         if (x > 0.36 && x < 0.64) middle++;
@@ -70,7 +78,11 @@ const worker = async () => {
     const key = frames.join();
     let one = seen.get(key);
     if (!one) {
-      one = { runs: [], frames, counts: counts(ff(["-i", out, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])) };
+      one = {
+        runs: [],
+        frames,
+        counts: counts(ff(["-i", out, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])),
+      };
       seen.set(key, one);
       copyFileSync(out, join(kept, `video-${seen.size}-run-${go}.mp4`));
     }

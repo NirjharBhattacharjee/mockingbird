@@ -13,13 +13,18 @@
       [c.width, c.height] = [m.width, m.height];
       const ctx = c.getContext("2d");
       m.everyFrame = false; // one seek a frame, not one in every tab
+      let sought;
       const seek = (t) =>
         new Promise((done, failed) => {
+          // The middle of the frame, so a rounded time isn't the one before.
+          const to = Math.min(t + 0.5 / m.fps, video.duration - 0.001);
+          // Past the matte's end it's there already, and Chrome would never call back.
+          if (to === sought) return done();
+          sought = to;
           video.onerror = () => failed(new Error(video.error.message));
           // Not `onseeked`: that can come before the new picture is there to draw.
           video.requestVideoFrameCallback(() => done());
-          // The middle of the frame, so a rounded time isn't the one before.
-          video.currentTime = Math.min(t + 0.5 / m.fps, video.duration - 0.001);
+          video.currentTime = to;
         });
       m.ready = (async () => {
         await document.fonts.load('700 10px "Space Grotesk"');
