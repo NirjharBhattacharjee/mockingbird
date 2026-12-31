@@ -101,7 +101,8 @@ function Table(
                     "w-[calc(100%+5px)] min-w-0 text-(length:--text-label)",
                     // In the dock each has a box of its own, as wide as its column.
                     "in-[.dock]:mr-0 in-[.dock]:w-full in-[.dock]:rounded-(--corner) in-[.dock]:bg-(--well) in-[.dock]:pr-0.75 in-[.dock]:pl-px in-[.dock]:focus:bg-(--well) @min-[800px]:in-[.dock]:pr-2",
-                    props.g[k] === r.default ? DIM : SET,
+                    // One that's set is lighter than elsewhere: bold in a wide font, -0.4995 lost its minus.
+                    props.g[k] === r.default ? DIM : [SET, "in-[.dock]:font-medium"],
                   )}
                   onCommit={(v) => {
                     props.onLive({ [k]: v });
@@ -125,7 +126,7 @@ export function NumberTables(props: Props) {
   return (
     // Side by side once the longest number, such as -0.4995, shows whole in every column: cut
     // short, it would lose its minus. In the dock that takes more: each table has its own padding,
-    // and a set number is bold.
+    // and a set number is a little bolder.
     <div
       className={cn(
         "parts grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-4 @min-[460px]:grid-cols-2 @min-[660px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)] @min-[800px]:gap-x-10",
