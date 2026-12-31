@@ -1,0 +1,35 @@
+name: tmp-crash
+on:
+  push:
+    branches: [agent/linux-crash]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libfuse2t64
+      - run: bun install --frozen-lockfile
+      - name: Both, with and without the fix
+        working-directory: apps/desktop
+        run: |
+          cat /proc/sys/kernel/core_pattern
+          bun install --frozen-lockfile
+          bun run fetch-electron
+          sed -n '/^sudo apt-get install -y libfuse2t64$/,/^```$/p' README.md | sed '$d' > /tmp/steps.sh
+          run() {
+            rm -rf out; bun run dist >/dev/null
+            (cd out && bash /tmp/steps.sh >/dev/null)
+            xvfb-run -a bun test/smoke.ts --app "$(realpath -e out/mockingbird-*.AppImage)" || true
+          }
+          echo "=== WITH FIX"; run
+          echo "=== WITHOUT FIX"
+          sed -i '/  keepOutOfDumps(w.webContents);/d;/from ".\/nodump.ts"/d' src/main.ts
+          sed -i 's/const CRASH_MS = 15_000/const CRASH_MS = 75_000/' src/smoke.ts
+          run
+          coredumpctl list --no-pager || true
