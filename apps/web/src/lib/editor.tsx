@@ -5,7 +5,6 @@ import {
   type RefObject,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -147,8 +146,7 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     if (!state.stale) for (const t of video.timelines) follow(thread.id, t.name, t.clips);
   }, [video, state.stale, thread.id]);
   // So do the agent's changes to them.
-  const threads = useMemo(() => w.state.projects.flatMap((p) => p.threads), [w.state]);
-  useAgentTurns(thread, state, change.busy, threads);
+  useAgentTurns(thread, state, change.busy);
   // A no said while the rows are shut, such as one left from before the person moved away, opens them.
   useEffect(() => {
     if (change.error) setOpen(true);

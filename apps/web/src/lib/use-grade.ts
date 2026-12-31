@@ -51,6 +51,10 @@ export const viewer = {
 /** The player's side of the colour tab. */
 export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get, viewer.get);
 
+/** Whether the video plays: only that, so a grade being moved draws nothing that asks for it. */
+export const usePlaying = () =>
+  useSyncExternalStore(viewer.subscribe, () => !!viewer.get().playing);
+
 /** How long a grade holds still before it's taken as settled, in ms: longer than a held arrow key's repeat. */
 const SETTLE = 250;
 

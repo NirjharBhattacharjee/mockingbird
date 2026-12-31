@@ -10,7 +10,7 @@ import { spanOf } from "@/lib/hand";
 import { useTimelineKeys } from "@/lib/keys";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
-import { useColour, usePreview, useReplaced, useViewer, viewer } from "@/lib/use-grade";
+import { useColour, usePlaying, usePreview, useReplaced, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { AWAY } from "@/lib/video";
 import { AgentChanges, useAgentReview, useHeld } from "../colour/agent-changes";
@@ -144,7 +144,7 @@ function Grading(props: {
   };
 
   // The frame under the playhead while paused; while it plays, the moment it was paused at.
-  const { playing } = useViewer();
+  const playing = usePlaying();
   const held = useRef(e.time);
   if (!playing) held.current = e.time;
   // The looks' pictures are of the clip it was paused on: one crossed since has names alone (#956).

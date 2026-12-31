@@ -223,8 +223,11 @@ test("the next turn starts over, also before the last one's fetch is in", () => 
   p.now({ working: false });
   p.now({ working: true });
   expect(p.marks()).toEqual([]);
+  // The last one's own last save, which came in only now, isn't this one's.
   p.now({ video: graded(darker) });
-  expect(p.marks()).toEqual([[2, dark]]);
+  expect(p.marks()).toEqual([]);
+  p.now({ video: graded(warm) });
+  expect(p.marks()).toEqual([[2, darker]]);
   // Its end is asked about as the first one's was.
   p.now({ working: false });
   expect(p.reloads.times).toBe(2);

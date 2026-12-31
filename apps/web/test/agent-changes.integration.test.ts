@@ -138,6 +138,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agent's changes to th
       await press("keyup", key);
       await back();
     }
+    // The release never comes: the keyboard moves on with the key down, or a touch is taken away.
+    await page.eval(`${HOLD}.focus()`);
+    await press("keydown", " ");
+    await page.until(`${SHOWN} === "agent: Before the agent"`);
+    await page.key("Tab");
+    await back();
+    const pointer = (type: string, button: number) =>
+      page.eval(
+        `${HOLD}.dispatchEvent(new PointerEvent("${type}", { bubbles: true, button: ${button} }))`,
+      );
+    await pointer("pointerdown", 0);
+    await page.until(`${SHOWN} === "agent: Before the agent"`);
+    await pointer("pointercancel", 0);
+    await back();
+    await pointer("pointerdown", 2);
+    expect(await page.eval<string>(`${HOLD}.getAttribute("aria-pressed")`)).toBe("false");
     // Compare is still the frame as shot.
     await press("keydown", "\\", "document.body");
     await page.until(`${SHOWN} === "before: As shot"`);

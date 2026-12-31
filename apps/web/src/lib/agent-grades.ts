@@ -2,6 +2,7 @@ import {
   type Bar,
   GRADE_DEFAULTS,
   type Grade,
+  type State,
   type Thread,
   type Timeline,
 } from "@mockingbird/wire";
@@ -9,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import type { Editor } from "./editor";
 import { changed, same } from "./grade";
 import { clipKey, full, session } from "./grade-draft";
-import type { VideoState } from "./use-video";
+import { fetches, type VideoState } from "./use-video";
 
 /**
  * Which clips' grades the agent's last turn changed, and what they were before it. Kept per
@@ -129,10 +130,12 @@ export function finish(thread: string, cuts: Cut[], store: Store | undefined = s
 export type Watch = {
   /** It was working while the thread was open here. */
   working?: true;
-  /** When the page heard it end, until it's settled. */
+  /** How many fetches had begun when the page heard it end, until it's settled. */
   at?: number;
   /** The video has been asked for again since. */
   asked?: true;
+  /** The next turn started before that: the last one's saves are only in a fetch after this many. */
+  after?: number;
 };
 
 /**
@@ -147,27 +150,30 @@ export function see(
   now: { working: boolean; busy: boolean; state: VideoState },
   watch: Watch,
   store: Store | undefined = session(),
-  clock = performance.now(),
+  begun = fetches(),
 ) {
   const { video, stale, error, asked = 0, reload } = now.state;
   // One from the last visit, or from before a fetch that failed, may not be what's saved.
   const fresh = !stale && !error ? video : undefined;
+  const was = notesOf(thread, store).turn;
   const at = turn(thread, now.working, store);
   if (at === "running") {
+    if (was === "ended") watch.after = watch.at ?? begun;
+    if (watch.after !== undefined && asked > watch.after) watch.after = undefined;
     watch.working = true;
     watch.at = watch.asked = undefined;
-    // A change by hand that isn't in the video yet would pass for the agent's.
-    if (fresh && !now.busy) fetched(thread, fresh.timelines, store);
+    // A change by hand, or the last turn's, that isn't in the video yet would pass for this one's.
+    if (fresh && !now.busy && watch.after === undefined) fetched(thread, fresh.timelines, store);
     return;
   }
   if (at === "settled") {
     if (fresh) fetched(thread, fresh.timelines, store);
     return;
   }
-  watch.at ??= clock;
+  watch.at ??= begun;
   // Not here yet, or not since a failed fetch: one is on its way, or comes with the next change.
   if (!fresh) return;
-  const last = asked >= watch.at;
+  const last = asked > watch.at;
   if (last || now.busy) {
     finish(thread, fresh.timelines, store);
     if (last && watch.working) {
@@ -226,15 +232,21 @@ export function dropAgentGrades(thread: string, store: Store | undefined = sessi
   setNotes(thread, NONE, store);
 }
 
+/**
+ * Hears a turn that starts or ends in a thread that isn't `open`, with none open too, so it's not
+ * taken for the one noted when that thread was last open.
+ */
+export function useOtherTurns(projects: State["projects"], open: string | undefined) {
+  useEffect(() => {
+    for (const p of projects)
+      for (const t of p.threads) if (t.id !== open) turn(t.id, t.running || t.waiting);
+  }, [projects, open]);
+}
+
 /** Follows the agent's turns in `thread`, the open one, with Colour shut too. */
-export function useAgentTurns(thread: Thread, state: VideoState, busy: boolean, all: Thread[]) {
+export function useAgentTurns(thread: Thread, state: VideoState, busy: boolean) {
   const watch = useRef<Watch>({});
   const working = thread.running || thread.waiting;
-  // A turn that starts or ends in a thread that isn't open is heard too, so it's not taken for
-  // the one noted when that thread was last open.
-  useEffect(() => {
-    for (const t of all) if (t.id !== thread.id) turn(t.id, t.running || t.waiting);
-  }, [all, thread.id]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the rest of `state` (a draft's progress) says nothing about grades.
   useEffect(() => {
     see(thread.id, { working, busy, state }, watch.current);

@@ -1,12 +1,12 @@
 import { type Bar, GRADE_DEFAULTS, type Timeline } from "@mockingbird/wire";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AgentChange, useAgentChanges } from "@/lib/agent-grades";
 import type { Editor } from "@/lib/editor";
-import { same } from "@/lib/grade";
+import { changed, same } from "@/lib/grade";
 import type { useGrading } from "@/lib/grade-draft";
 import { onBar } from "@/lib/on-bar";
-import { type Held, usePreview, useViewer } from "@/lib/use-grade";
+import { type Held, usePlaying, usePreview } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { AgentMark } from "./agent-mark";
@@ -31,7 +31,7 @@ export function useAgentReview(
   at: number,
 ) {
   const { changes, dismiss, ended } = useAgentChanges(e);
-  const { playing } = useViewer();
+  const playing = usePlaying();
   const { running, waiting } = e.thread;
   const working = running || waiting;
   // Also while it waits on an answer, which a look at what it did may decide. The question about
@@ -40,13 +40,14 @@ export function useAgentReview(
   const here = changes.find((c) => c.clip.id === clip.id);
   const before = (shows && here?.before) || undefined;
   const ungraded = !!before && same(before, GRADE_DEFAULTS);
+  const key = useMemo(() => before && JSON.stringify(changed(before)), [before]);
   const made = usePreview(
     // Before it had a grade it was as shot, and that picture is there already.
     before && !ungraded && !playing ? still : undefined,
     at,
     before ?? GRADE_DEFAULTS,
     // A new turn's is another picture: the last one's is never shown for it.
-    `${tl.name}|${clip.id}|${JSON.stringify(before)}`,
+    `${tl.name}|${clip.id}|${key}`,
     e.video,
   );
   const src = ungraded ? still : before && made.src;
@@ -118,6 +119,9 @@ export function AgentChanges(props: {
   useEffect(() => {
     if (off) hold(false);
   }, [off, hold]);
+  // What's held is one clip's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it lets go when the clip changes.
+  useEffect(() => () => hold(false), [clip.id, hold]);
   useEffect(() => {
     const away = () => hold(false);
     addEventListener("blur", away);
@@ -169,7 +173,7 @@ export function AgentChanges(props: {
         </span>
         <span className="ml-1 flex shrink-0 items-center">
           {arrow("Previous", ChevronLeft, back)}
-          <span aria-live="polite" className="min-w-9 text-center tabular-nums">
+          <span aria-live="polite" aria-atomic className="min-w-9 text-center tabular-nums">
             {here ? changes.indexOf(here) + 1 : "–"} of {changes.length}
           </span>
           {arrow("Next", ChevronRight, next)}

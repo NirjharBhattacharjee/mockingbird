@@ -93,9 +93,14 @@ export function Clips(props: {
 export const holds = (set: (on: boolean) => void) => {
   const presses = (e: React.KeyboardEvent) => e.key === " " || e.key === "Enter";
   return {
-    onPointerDown: () => set(true),
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button === 0) set(true);
+    },
     onPointerUp: () => set(false),
     onPointerLeave: () => set(false),
+    // A touch the system takes away, and a key let go of on the next button: no release comes here.
+    onPointerCancel: () => set(false),
+    onBlur: () => set(false),
     onKeyDown: (e: React.KeyboardEvent) => {
       if (!presses(e)) return;
       e.preventDefault();
