@@ -352,20 +352,25 @@ export async function focused(page: Page, controls: Control[]) {
 /**
  * What's wrong with the three heights: the tools are lighter than the row of tabs and the cuts
  * darker, by enough to be told apart, and the open tab is the tools' ground, down to the page.
+ *
+ * Told apart is 9 or more in `apart`, about 3 steps of 255 on each channel: the nearest two of the
+ * page's own grounds, Classic's at night, are 12, and one colour twice is 0. The scope is in shadow
+ * all over, which would part it from a ground of the same colour, so it's its own colour there.
  */
 export const grounds = (page: Page) =>
   page.eval<string[]>(`(() => {
-    const { apart, at, hex, light } = eyes;
+    const { apart, at, hex, light, rgb } = eyes;
     const box = (css) => document.querySelector("#dock-panel " + css).getBoundingClientRect();
     const corner = (r) => at(r.right - 3, r.bottom - 3);
     const tabs = [...document.querySelectorAll('#dock [role="tab"]')];
     const open = tabs.find((t) => t.ariaSelected === "true").getBoundingClientRect();
     const bed = at(tabs.at(-1).getBoundingClientRect().right + 12, open.top + open.height / 2);
     const [raised, well] = [corner(box("section[aria-label]:not([aria-label=Scope])")), corner(box("section[aria-label=Scope]"))];
-    const said = "tabs " + hex(bed) + ", tools " + hex(raised) + ", cuts " + hex(well);
+    const own = rgb(getComputedStyle(document.querySelector("#dock-panel section[aria-label=Scope]")).backgroundColor);
+    const said = "tabs " + hex(bed) + ", tools " + hex(raised) + ", cuts " + hex(own) + " painted " + hex(well);
     const bad = [];
-    if (light(raised) <= light(bed) || light(bed) <= light(well)) bad.push("the heights are out of order: " + said);
-    if (apart(raised, bed) < 18 || apart(bed, well) < 18) bad.push("the heights look alike: " + said);
+    if (light(raised) <= light(bed) || light(bed) <= Math.max(light(own), light(well))) bad.push("the heights are out of order: " + said);
+    if (apart(raised, bed) < 9 || apart(bed, own) < 9) bad.push("the heights look alike: " + said);
     const row = document.querySelector("#dock-panel > header").getBoundingClientRect();
     const tab = at(open.left + 4, open.bottom - 3);
     if (apart(tab, raised) > 6) bad.push("the open tab is " + hex(tab) + " and its page " + hex(raised));
@@ -392,11 +397,29 @@ export const tracks = (page: Page) =>
       if (r.bottom < box("[data-line]").top) on("the name of " + row.dataset.row, r.left + 5, r.top + r.height / 2, raised, 6);
     }
     on("a track", lane.right - 30, lane.top + lane.height / 2, well, 14);
-    if (light(raised) - light(well) < 0.01) bad.push("a track is no lower than its name");
+    // A contrast ratio, as near black a step in linear light is a few thousandths: the nearest, Classic's
+    // at night, are 1.11:1.
+    if (light(raised) <= light(well) || ratio(raised, well) < 1.05) bad.push("a track is no lower than its name");
     const handle = ratio(at(zoom.left + 5.5, zoom.top + zoom.height / 2 - 6), at(zoom.left + 40, zoom.top + zoom.height / 2 - 6));
     if (handle < 3) bad.push("the zoom's handle is " + handle.toFixed(2) + ":1");
     return bad;
   })()`);
+
+/** The colour painted 4 px in from the left of the first `css`, halfway down, or along its bottom. */
+export const painted = (page: Page, css: string, bottom = false) =>
+  page.eval<string>(`(() => {
+    const r = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect();
+    const [x, y] = ${bottom} ? [r.right - 30, r.bottom - 2] : [r.left + 4, r.top + r.height / 2];
+    // Past the window's edge the picture has nothing, and \`at\` would read its last row.
+    return y < innerHeight ? eyes.hex(eyes.at(x, y)) : "out of sight";
+  })()`);
+
+/** The ground each of these has of its own, or the nearest round it has, as the page computes it. */
+export const coloured = (page: Page, all: Record<string, string>) =>
+  page.eval<
+    Record<string, string>
+  >(`Object.fromEntries(Object.entries(${JSON.stringify(all)}).map(([name, css]) =>
+    [name, eyes.hex(eyes.rgb(getComputedStyle(eyes.painted(document.querySelector(css))).backgroundColor))]))`);
 
 /** With forced colours: a handle or a groove that's lost on its ground, and an open tab like the others. */
 export const forced = (page: Page) =>
