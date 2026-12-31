@@ -65,11 +65,15 @@ describe.skipIf(!posix)("a watched program", () => {
     expect(await proc.exited).toBe(0);
   }, 20_000);
 
-  test("fails a hung ffprobe rather than read it as an empty file, and asks again", async () => {
-    const fifo = join(dir, "never.mp4");
-    expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
-    process.env.MOCKINGBIRD_STALL_MS = "1500";
-    await expect(startsOf(fifo)).rejects.toThrow("ffprobe made no progress");
-    await expect(startsOf(fifo)).rejects.toThrow("ffprobe made no progress");
-  }, 30_000);
+  test.skipIf(!Bun.which("ffprobe"))(
+    "fails a hung ffprobe, not reads it as empty",
+    async () => {
+      const fifo = join(dir, "never.mp4");
+      expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+      process.env.MOCKINGBIRD_STALL_MS = "1500";
+      await expect(startsOf(fifo)).rejects.toThrow("ffprobe made no progress");
+      await expect(startsOf(fifo)).rejects.toThrow("ffprobe made no progress");
+    },
+    30_000,
+  );
 });
