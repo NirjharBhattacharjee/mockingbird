@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { dockShows, type launch, type Page } from "./browser.ts";
+import { lightOn } from "./scope-light.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -20,16 +21,9 @@ const centre = (page: Page, selector: string) =>
     const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
     return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   })()`);
-/** Waits for over `n` of a scope's pixels to be painted: its canvas has no ground of its own. */
-const lit = (page: Page, kind: string, n: number) =>
-  page.until(`(() => {
-    const c = document.querySelector('canvas[data-scope="${kind}"]');
-    if (!c) return false;
-    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-    let lit = 0;
-    for (let i = 3; i < d.length; i += 4) if (d[i] > 60) lit++;
-    return lit > ${n};
-  })()`);
+/** Waits for the picture's light on a scope. */
+const lit = (page: Page, kind: string) =>
+  page.until(`${lightOn(`document.querySelector('canvas[data-scope="${kind}"]')`)} > 50`);
 /** Presses Save grade, when there is one: the base before #661 saved on each release. */
 const save = (page: Page) =>
   page.eval(
@@ -76,11 +70,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     const page = await open("t2");
     // The player shows the engine's still, and the scopes are drawn from it.
     await page.until(`document.querySelector('img[data-graded="after"]')`);
-    await lit(page, "waveform", 100);
+    await lit(page, "waveform");
     const scope = (name: string) =>
       page.click(name, "#dock-panel [role=toolbar][aria-label*=scope] button");
     await scope("Vector");
-    await lit(page, "vectorscope", 10);
+    await lit(page, "vectorscope");
     await scope("Wave");
 
     // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.

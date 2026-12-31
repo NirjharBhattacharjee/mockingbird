@@ -185,10 +185,10 @@ function lines(c: CanvasRenderingContext2D, x0: number, x1: number, colour: Rgb)
   }
 }
 
-/** The vectorscope's tint, a square as tall as the field: each place its hue, stronger further out. */
-const tints = new WeakMap<Palette, HTMLCanvasElement>();
-function tint(p: Palette, corners: Rgb[]) {
-  let made = tints.get(p);
+/** The vectorscope's tint, a square as tall as the field: each place its hue, stronger further out. Kept for a dark ground and a light one. */
+const tints = new Map<boolean, HTMLCanvasElement>();
+function tint(light: boolean, corners: Rgb[]) {
+  let made = tints.get(light);
   if (made) return made;
   made = make(TALL, TALL);
   const c = made.getContext("2d");
@@ -207,7 +207,7 @@ function tint(p: Palette, corners: Rgb[]) {
     }
   }
   c.putImageData(out, 0, 0);
-  tints.set(p, made);
+  tints.set(light, made);
   return made;
 }
 
@@ -219,7 +219,7 @@ function field(c: CanvasRenderingContext2D, scope: Scope, p: Palette, corners: R
     const wide = (TALL / 2) * Math.sqrt(3);
     rounded(c, tall(W / 2 - wide / 2, wide), 7);
     c.clip();
-    c.drawImage(tint(p, corners), W / 2 - TALL / 2, PAD, TALL, TALL);
+    c.drawImage(tint(p.light, corners), W / 2 - TALL / 2, PAD, TALL, TALL);
     c.fillStyle = css(p.dot, 0.1);
     c.fillRect(W / 2 - 0.5, PAD, 1, TALL);
     c.fillRect(0, H / 2 - 0.5, W, 1);

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { dockShows, type launch, type Page, sideShows } from "./browser.ts";
+import { lightOn } from "./scope-light.ts";
 import { servePage, shot } from "./serve.ts";
 
 /**
@@ -17,14 +18,7 @@ const NAMES = [
 ] as const;
 
 const canvas = `document.querySelector('canvas[data-scope]')`;
-/** How many of the scope's pixels are strongly lit: more than its resting lines and figures are. */
-const LIGHT = `(() => {
-  const c = ${canvas};
-  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-  let n = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] > 170) n++;
-  return n;
-})()`;
+const LIGHT = lightOn(canvas);
 const CORNERS = `(() => {
   const c = ${canvas};
   const at = (x, y) => c.getContext("2d").getImageData(x, y, 1, 1).data[3];
@@ -113,6 +107,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
       }
     }, 60_000);
   }
+
+  test("a new theme's fade ends with the scope as that theme draws it", async () => {
+    const [light, page] = [await open(false), await open(true)];
+    for (const [name, kind] of NAMES) {
+      await pick(light, name, kind);
+      await light.until(`${LIGHT} > 50 && !("theming" in document.documentElement.dataset)`);
+    }
+    await pick(page, "Levels", "levels");
+    await page.until(`${LIGHT} > 50`);
+    await page.view({ width: 1440, height: 900, dark: false });
+    await page.until(`document.documentElement.dataset.theme === "latte"`);
+    await page.until(`${canvas}.toDataURL() === ${JSON.stringify(await picture(light))}`);
+  }, 60_000);
 
   test("it stays inside the dock's column at 1440 px", async () => {
     const page = await open();

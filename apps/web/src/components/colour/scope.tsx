@@ -18,16 +18,18 @@ const LONG: Record<Kind, string> = {
   vectorscope: "Vectorscope",
   levels: "Levels",
 };
-/** How wide a picture is read at most, in px: plenty for a scope, and quick. */
+/** How long a picture's longer side is read at most, in px: plenty for a scope, and quick. */
 const READ = 512;
 
-/** The pixels of the picture at `src`, no wider than `READ` and never blown up. */
+/** The pixels of the picture at `src`, neither side over `READ` and never blown up. */
 async function pixels(src: string) {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const w = Math.max(1, Math.min(READ, img.naturalWidth));
-  const h = Math.max(1, Math.round((w * img.naturalHeight) / (img.naturalWidth || w)));
+  const { naturalWidth, naturalHeight } = img;
+  const by = Math.min(1, READ / Math.max(1, naturalWidth, naturalHeight));
+  const w = Math.max(1, Math.round(naturalWidth * by));
+  const h = Math.max(1, Math.round(naturalHeight * by));
   const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext(
     "2d",
     { willReadFrequently: true },
@@ -42,8 +44,8 @@ function useTheme() {
   const [theme, setTheme] = useState("");
   useEffect(() => {
     const html = document.documentElement;
-    // The second goes at the end of a theme's fade, when the ground has its new colour.
-    const read = () => setTheme(`${html.dataset.theme} ${html.dataset.theming ?? ""}`);
+    // Changes again at the end of a theme's fade, when the ground has its new colour.
+    const read = () => setTheme(`${html.dataset.theme} ${"theming" in html.dataset}`);
     const seen = new MutationObserver(read);
     seen.observe(html, { attributes: true, attributeFilter: ["data-theme", "data-theming"] });
     read();
@@ -96,10 +98,10 @@ export function Scopes(props: { src?: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new colours to draw with.
   useEffect(() => {
     let gone = false;
+    let frame = 0;
     const cv = canvas.current;
     if (!cv || !z) return;
-    const draw = (px?: ImageData) => {
-      if (gone) return;
+    const paint = (px?: ImageData) => {
       paintScope(cv, kind, px, paletteAt(cv), z);
       // Another scope fades in. A new picture doesn't, or a drag would flicker.
       const other = drawn.current && drawn.current !== kind;
@@ -107,13 +109,26 @@ export function Scopes(props: { src?: string }) {
       if (other && !matchMedia("(prefers-reduced-motion: reduce)").matches)
         cv.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
     };
-    if (!src) return draw();
-    if (read.current?.src !== src) read.current = { src, px: pixels(src) };
-    // A picture that won't load leaves the resting field.
-    void read.current.px.then(draw, () => draw());
-    return () => {
-      gone = true;
+    // On the next frame, when a new theme's ground is there to be read.
+    const draw = (px?: ImageData) => {
+      if (!gone) frame = requestAnimationFrame(() => paint(px));
     };
+    const stop = () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
+    if (!src) {
+      draw();
+      return stop;
+    }
+    if (read.current?.src !== src) read.current = { src, px: pixels(src) };
+    const one = read.current;
+    // A picture that won't load leaves the resting field, and is asked for again next time.
+    void one.px.then(draw, () => {
+      if (read.current === one) read.current = undefined;
+      draw();
+    });
+    return stop;
   }, [src, kind, theme, z]);
   return (
     <Section
