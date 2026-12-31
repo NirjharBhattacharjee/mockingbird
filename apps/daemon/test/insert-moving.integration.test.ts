@@ -18,13 +18,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a moving picture laid ove
     if (p.exitCode !== 0) throw new Error(p.stderr.toString());
     return p.stdout;
   };
-  // An ffmpeg before 9 reads no animated WebP.
-  const readsWebp = Bun.spawnSync(["ffmpeg", "-hide_banner", "-demuxers"])
-    .stdout.toString()
-    .includes("webp_anim");
+  let readsWebp = false;
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "mb-insert-moving-"));
+    // An ffmpeg before 9 reads no animated WebP.
+    readsWebp = run("-hide_banner", "-demuxers").toString().includes("webp_anim");
     const color = (c: string) => ["-f", "lavfi", "-i", `color=${c}:s=64x48:r=10:d=0.5`];
     const redThenBlue = [...color("red"), ...color("blue"), "-filter_complex", "concat=n=2"];
     run(
