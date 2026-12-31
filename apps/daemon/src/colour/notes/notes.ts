@@ -136,6 +136,17 @@ export function removeNote(value: unknown, home = mockingbirdHome()): string {
   return `Forgotten: ${noteLine(gone)}`;
 }
 
+/** A note as the workspace's list showed it, which the user's yes or no is to. */
+export type Seen = Pick<ColourNote, "id" | "said" | "liked">;
+
+/** Whether a note still says what the list showed. */
+export const asSeen = (note: ColourNote, seen: Seen) =>
+  note.said === seen.said && note.liked?.grade === seen.liked?.grade;
+
+/** The user's yes to a note an agent wrote down. */
+export const yesTo = (note: ColourNote, home = mockingbirdHome()) =>
+  save(home, { said: note.said, liked: note.liked, confirmed: true });
+
 /** Keeps a fact the user typed in a terminal: their own word. */
 export const addNote = (value: string, home = mockingbirdHome()) =>
   `Kept, for every video: ${noteLine(save(home, { said: wordsOf(value), confirmed: true }))}`;

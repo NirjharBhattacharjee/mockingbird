@@ -44,6 +44,8 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/projects/:id/library/video?name=   a finished video, with Range
  *   GET  /api/projects/:id/library/thumb?path= or ?video=   its picture → image/jpeg
  *   GET  /api/agents                    → AgentsReport
+ *   GET  /api/colour-notes              → ColourNotes
+ *   POST /api/colour-notes/yes or /forget   ColourNote → ColourNotes: the note as the page showed it
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
  *   POST /api/uploads/discard      { path } → { removed }: an attachment taken off a message
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
@@ -53,6 +55,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
 export * from "@mockingbird/grade";
 export type * from "./agents.ts";
 export type * from "./captions.ts";
+export type * from "./colour-notes.ts";
 export type * from "./library.ts";
 export { kindOf } from "./library.ts";
 export { folderName, goneSaid, lutsGoneSaid, unmadeSaid } from "./names.ts";

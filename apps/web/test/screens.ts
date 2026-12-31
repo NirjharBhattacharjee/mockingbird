@@ -85,6 +85,22 @@ const wiped = async (page: Page) => {
     `document.querySelector("#review-panel [data-wipe]")?.innerText.includes("Graded")`,
   );
 };
+/** The notes kept about colour, from the dock's More menu. */
+const notes = async (page: Page) => {
+  await dock("Colour", "[aria-label=Clips]")(page);
+  await menu("#dock-actions [aria-label=More]")(page);
+  await page.click("Colour notes", '[role="menuitem"]');
+};
+/** On a phone, from the Colour tab's own button. */
+const phoneNotes = async (page: Page) => {
+  await side("Colour", '[aria-label="Clips"]')(page);
+  await page.click("Colour notes", "#review-panel button");
+};
+/** Once the list is in. */
+const listed = (go: (page: Page) => Promise<void>) => async (page: Page) => {
+  await go(page);
+  await page.until(`${DIALOG}?.querySelector("li")`);
+};
 /** A grade the agent wrote that shifts two colours, a face's and a wall's. */
 const moves = async (page: Page) => {
   await dock("Colour", "[aria-label=Clips]")(page);
@@ -237,6 +253,7 @@ const DESK: Screen[] = [
     },
     within: '[role="menu"]',
   },
+  { name: "colour notes", at: "#t2", go: listed(notes) },
 ];
 const PHONE: Screen[] = [
   { name: "welcome", at: "" },
@@ -258,6 +275,7 @@ const PHONE: Screen[] = [
   { name: "side chat with none", at: "#t2", go: side("Side chat", "h2") },
   { name: "side chat", at: "#t2", go: chat },
   { name: "colour", at: "#t2", go: side("Colour", '[aria-label="Clips"]') },
+  { name: "colour notes", at: "#t2", go: listed(phoneNotes) },
   {
     name: "the agent's grades",
     at: "#t2",

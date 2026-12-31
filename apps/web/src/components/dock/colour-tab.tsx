@@ -19,6 +19,7 @@ import { Curves } from "../colour/curves";
 import { Easy } from "../colour/easy";
 import { Finish } from "../colour/finish";
 import { Match } from "../colour/match";
+import { ColourNotesDialog } from "../colour/notes";
 import { SaveGrade } from "../colour/save";
 import { Scopes } from "../colour/scope";
 import { GROUPS, pageOf, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
@@ -166,6 +167,7 @@ function Grading(props: {
   const review = useAgentReview(e, s, tl, clip, still, held.current);
   const { held: compare, holdShot, holdAgent } = useHeld();
   const [wiping, setWiping] = useState(false);
+  const [notes, setNotes] = useState(false);
   const [against, setAgainst] = useState<"shot" | "reference">("shot");
   const reference = col.references.find((r) => r.path === col.picked);
   const graded = !same(g, GRADE_DEFAULTS);
@@ -316,6 +318,7 @@ function Grading(props: {
       }}
     >
       <h3 className="sr-only">Colour of {clip.label}</h3>
+      {notes && <ColourNotesDialog onClose={() => setNotes(false)} />}
       {dock ? (
         <>
           <GradingStrip e={e} s={s} tl={tl} clip={clip} dock={dock} agent={review.ids} />
@@ -336,6 +339,7 @@ function Grading(props: {
                   onPage={view === "match" ? undefined : () => reset(GROUPS[view])}
                   onAll={graded ? () => back(GRADE_DEFAULTS) : undefined}
                   onEvery={tl.clips.length > 1 ? s.everyClip : undefined}
+                  onNotes={() => setNotes(true)}
                   disabled={off}
                 />
               </SaveGrade>,
@@ -396,6 +400,14 @@ function Grading(props: {
                   onClick={() => back(GRADE_DEFAULTS)}
                 >
                   Reset all
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  onClick={() => setNotes(true)}
+                >
+                  Colour notes
                 </Button>
               </span>
             </div>

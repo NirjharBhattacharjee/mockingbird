@@ -3,6 +3,8 @@ import type {
   AnswerQuestion,
   CaptionWords,
   ClientMessage,
+  ColourNote,
+  ColourNotes,
   GoBack,
   HandEdit,
   Imported,
@@ -84,6 +86,10 @@ export type Transport = {
   discard(path: string): Promise<void>;
   /** The user's agents and what they used. */
   agents(): Promise<AgentsReport>;
+  /** What's kept about colour from one video to the next. */
+  colourNotes(): Promise<ColourNotes>;
+  /** The user's yes to a note, or `forget`, of the note as the page showed it; answers the notes left. */
+  changeColourNote(what: "yes" | "forget", note: ColourNote): Promise<ColourNotes>;
   /** The page's saved settings, `{}` before any. */
   prefs(): Promise<Record<string, unknown>>;
   /** Sets the names in `p` on the saved settings (null takes one off), at most 16 KB; answers them all. */
@@ -276,6 +282,8 @@ export function http(): Transport {
     upload,
     discard: async (path) => void (await post("/api/uploads/discard", { path })),
     agents: () => call<AgentsReport>("/api/agents"),
+    colourNotes: () => call<ColourNotes>("/api/colour-notes"),
+    changeColourNote: (what, note) => post(`/api/colour-notes/${what}`, note),
     prefs: () => call<Record<string, unknown>>("/api/prefs"),
     mergePrefs: (p) =>
       call<Record<string, unknown>>("/api/prefs", {

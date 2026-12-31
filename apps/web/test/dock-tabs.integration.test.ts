@@ -365,6 +365,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's tabs", () => {
       ["Reset this page", true],
       ["Reset the whole grade", true],
       ["Apply to every clip", true],
+      ["Colour notes", true],
     ]);
     // Save's keys are the menu's while it's open.
     await keydown(page, "document.activeElement", `{ key: "s", metaKey: true }`);
