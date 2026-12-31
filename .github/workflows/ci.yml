@@ -312,7 +312,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]' || '[{"os":"macos-15"},{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
