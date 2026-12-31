@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
+import { spawn } from "@mockingbird/motion/children";
 import { compile, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
@@ -237,7 +238,7 @@ async function render(
     // The frame on screen at the moment (#1183): the last one that has come by then, each
     // written over the one before. What's more than a second ahead of it is skipped.
     const skipped = Math.max(0, whole.shows - 1);
-    const out = Bun.spawn(
+    const out = spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-copyts"],
         ...["-ss", `${skipped}`, "-i", join(temp, video), "-fps_mode", "passthrough"],

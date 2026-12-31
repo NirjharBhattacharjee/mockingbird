@@ -31,7 +31,7 @@ test.skipIf(!Bun.which("ffmpeg"))(
         ended++;
         return code;
       });
-      Object.defineProperty(proc, "exited", { value: exited });
+      Object.defineProperty(proc, "exited", { value: exited, configurable: true });
       if (proc.stdin && typeof proc.stdin === "object") {
         const write = () => {
           throw new Error("write EPIPE");
