@@ -89,8 +89,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the player's controls", (
     expect(off).toBeLessThan(0.06);
     await press(page, control("Pause the video"));
     await page.until(`${VIDEO}.paused && ${control("Play the video")}`);
-    expect(await page.eval<string>(`${BAR}.innerText`)).toMatch(/0:0\d\.\d \/ 0:02\.\d/);
-    expect(await page.eval<string>(`${TRACK}.ariaValueText`)).toMatch(/^0:0\d\.\d of 0:02\.\d$/);
+    // The length the fake's clip was recorded with: under its 2 s on a busy computer (#1419).
+    const length = await page.eval<number>(`${VIDEO}.duration`);
+    expect(length).toBeGreaterThan(1);
+    expect(length).toBeLessThan(3);
+    const of = `0:0${(Math.round(length * 10) / 10).toFixed(1)}`.replace(".", "\\.");
+    expect(await page.eval<string>(`${BAR}.innerText`)).toMatch(new RegExp(`0:0\\d\\.\\d / ${of}`));
+    expect(await page.eval<string>(`${TRACK}.ariaValueText`)).toMatch(
+      new RegExp(`^0:0\\d\\.\\d of ${of}$`),
+    );
     // At both ends the knob is inside the track, in line with the picture, and the time isn't past the length.
     for (const [k, at] of [
       ["Home", 0],
