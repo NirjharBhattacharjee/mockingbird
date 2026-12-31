@@ -64,7 +64,7 @@ export function WhichVideo(props: {
         className={cn(
           "max-w-40",
           props.dock &&
-            "h-7 pointer-coarse:h-9 @max-2xl/dock:px-1.5 @max-2xl/dock:[&>svg:last-child]:hidden",
+            "h-7 rounded-(--corner) hover:bg-foreground/8 hover:text-foreground pointer-coarse:h-9 @max-2xl/dock:px-1.5 @max-2xl/dock:[&>svg:last-child]:hidden",
         )}
       >
         {props.dock && (

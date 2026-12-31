@@ -14,7 +14,8 @@ import {
 import { showVideo, toggleDock, videoShows } from "@/lib/surfaces";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { SaveGrade } from "../colour/save";
+import { PLAIN } from "../colour/choice";
+import { ICON, SaveGrade } from "../colour/save";
 import { pageOf, type Tab, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
 import { Splitter } from "../shell/splitter";
 import { Button } from "../ui/button";
@@ -55,7 +56,10 @@ export function Dock(props: {
       inert={!open}
       data-open={open}
       style={{ "--dock-h": `${layout.dockHeight ?? DOCK.initial}px` } as CSSProperties}
-      className={cn("dock relative flex min-h-0 flex-col bg-sidebar", props.className)}
+      className={cn(
+        "dock relative flex min-h-0 flex-col rounded-t-[10px] border-(--seam)! bg-sidebar",
+        props.className,
+      )}
     >
       {open && (
         <>
@@ -104,8 +108,12 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
     });
 
   return (
-    <div id="dock-panel" className="@container/dock flex min-h-0 flex-1 flex-col">
-      <header className="relative z-40 flex min-h-11 shrink-0 items-center gap-1 border-b pr-3 pl-4 @max-2xl/dock:gap-0.5 @max-2xl/dock:px-2">
+    <div
+      id="dock-panel"
+      className="parts @container/dock flex min-h-0 flex-1 flex-col rounded-t-[inherit]"
+    >
+      {/* Its shadow falls on what's under it alone, not on the page over the dock. */}
+      <header className="relative z-40 flex min-h-9.5 shrink-0 items-center gap-1 rounded-t-[inherit] bg-sidebar pr-3 shadow-(--lit) after:pointer-events-none after:absolute after:inset-0 after:-z-10 after:shadow-(--cast) after:[clip-path:inset(0_0_-2rem)] pointer-coarse:min-h-11 @max-2xl/dock:gap-0.5 @max-2xl/dock:pr-2">
         <ViewTabs view={view} set={pick} g={s.g} dock />
         <span className="flex-1" />
         {view === "timeline" ? (
@@ -122,7 +130,7 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
         <Button
           variant="ghost"
           size="icon-sm"
-          className="size-7 text-muted-foreground pointer-coarse:size-9"
+          className={ICON}
           aria-label="Close the dock"
           title="Close the dock (⌘J or Ctrl+J)"
           onClick={() => {
@@ -140,10 +148,10 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
           id="dock-page"
           role="tabpanel"
           aria-label={view === "timeline" ? "Timeline" : VIEW_NAMES[view]}
-          className="flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground"
+          className="raised flex min-h-0 flex-1 items-center justify-center gap-3 p-4 text-(length:--text-panel) text-muted-foreground"
         >
           <p>The video couldn't be loaded.</p>
-          <Button variant="outline" size="sm" onClick={props.state.reload}>
+          <Button variant="outline" size="sm" className={PLAIN} onClick={props.state.reload}>
             <RotateCw /> Try again
           </Button>
         </div>
@@ -160,7 +168,7 @@ function Panel(props: { layout: Layout; set: SetLayout; state: VideoState }) {
           id="dock-page"
           role="tabpanel"
           aria-label="Timeline"
-          className="isolate flex min-h-0 flex-1 flex-col"
+          className="raised isolate flex min-h-0 flex-1 flex-col"
         >
           {e ? (
             <EditorTimeline dock onPlay={onPlay} trouble={!videoShows(layout)} />

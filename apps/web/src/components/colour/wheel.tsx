@@ -1,5 +1,12 @@
 import type { Grade } from "@mockingbird/wire";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type Point,
   puckOf,
@@ -234,121 +241,138 @@ export function Honeycomb(props: {
       aria-label="Colour"
       // The dimmed names are shut with their hexagons.
       aria-disabled={disabled}
-      className="relative min-w-0"
-      style={{ height: Math.round(end) + 14 }}
+      // In the dock it's `--down` lower, so the canvas, glow and all, starts where the well does,
+      // and there's a little of the well under the bottom row's names.
+      className="relative h-(--tall) min-w-0 [--down:0px] in-[.dock]:h-[calc(var(--tall)+var(--down)+8px)] in-[.dock]:[--down:var(--glow)]"
+      style={
+        { "--tall": `${Math.round(end) + 14}px`, "--glow": `${LINE - top}px` } as CSSProperties
+      }
     >
+      {/* What it's cut into: under the top row's names, which stay on the panel. */}
       <div
-        ref={comb}
-        className={cn("absolute left-1/2 -translate-x-1/2", disabled && "opacity-50")}
-        style={{ top, width: WIDTH * scale, height: HEIGHT * scale }}
-        onPointerMove={(e) => {
-          if (disabled) return;
-          hive.over(...at(e));
-          wake();
-        }}
-        onPointerLeave={() => {
-          hive.leave();
-          wake();
-        }}
+        className="well absolute inset-x-0 bottom-0 in-[.dock]:rounded-(--corner)"
+        style={{ top: LINE }}
       >
-        <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
-        {HEXAGONS.map((h, k) => {
-          const [cx, cy] = CENTRES[k] as Point;
-          const [x, y] = h.puck(g);
-          const set = x !== 0 || y !== 0;
-          const far = set ? Math.min(100, Math.max(1, Math.round(Math.hypot(x, y) * 100))) : 0;
-          return (
-            <div key={h.id} className="contents">
-              <div
-                role="slider"
-                tabIndex={disabled ? -1 : 0}
-                aria-label={`${h.name} colour`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={far}
-                aria-valuetext={h.said(g)}
-                aria-description="The arrows move it, up towards red. Shift for more, Alt for less, Delete to centre it."
-                aria-disabled={disabled}
-                title={`${h.name} colour: drag towards a colour, Shift for fine, double-click to centre`}
-                data-wheel={h.id}
-                className={cn(
-                  // The puck's own cross shows where it is while it's held.
-                  "peer absolute -translate-1/2 cursor-(--cross) touch-none outline-none active:cursor-none",
-                  disabled && "pointer-events-none",
-                )}
-                style={{
-                  left: cx * scale,
-                  top: cy * scale,
-                  width: WIDE * scale,
-                  height: 2 * SIDE * scale,
-                  clipPath: PRESSED,
-                }}
-                onPointerDown={(e) => {
-                  // One puck at a time: a second finger waits for the first.
-                  if (e.button !== 0 || disabled || drag.current) return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  const was = before.current;
-                  // The second press of a double-click keeps what was there before the first.
-                  if (was?.k !== k || e.timeStamp - was.at > 500)
-                    before.current = { k, at: e.timeStamp, g };
-                  hive.grab(k, ...at(e));
-                  start(k, e);
-                  if (!e.shiftKey) follow(e);
-                  wake();
-                }}
-                onPointerMove={(e) => {
-                  const d = drag.current;
-                  if (d?.id !== e.pointerId || disabled) return;
-                  if (e.shiftKey !== d.fine) start(k, e);
-                  else follow(e);
-                }}
-                // Let go, or taken away: the system cancels a touch without a pointerup (#956).
-                onLostPointerCapture={(e) => {
-                  if (drag.current?.id !== e.pointerId) return;
-                  drag.current = null;
-                  hive.drop(performance.now());
-                  wake();
-                  props.onCommit();
-                }}
-                onDoubleClick={() => {
-                  if (disabled) return;
-                  reset(k, before.current?.g ?? g);
-                  props.onCommit();
-                }}
-                onKeyDown={(e) => key(k, e)}
-                onKeyUp={(e) => {
-                  if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
-                  keyed.current = false;
-                  props.onCommit();
-                }}
-              />
-              <svg
-                viewBox={`${-WIDE / 2} ${-SIDE} ${WIDE} ${2 * SIDE}`}
-                className="pointer-events-none absolute -translate-1/2 overflow-visible fill-none stroke-2 stroke-ring opacity-0 peer-focus-visible:opacity-100"
-                style={{
-                  left: cx * scale,
-                  top: cy * scale,
-                  width: WIDE * scale,
-                  height: 2 * SIDE * scale,
-                }}
-                aria-hidden
-              >
-                <polygon points={RING} vectorEffect="non-scaling-stroke" />
-              </svg>
-              <span
-                className={cn(
-                  "pointer-events-none absolute -translate-x-1/2 font-medium text-(length:--text-label) transition-colors duration-(--dur-1) peer-focus:text-foreground",
-                  set ? "text-foreground" : "text-muted-foreground",
-                  k > 3 && "leading-none",
-                )}
-                style={{ left: cx * scale, top: (k > 3 ? end + 2 : 0) - top }}
-                aria-hidden
-              >
-                {h.name}
-              </span>
-            </div>
-          );
-        })}
+        <div
+          ref={comb}
+          className={cn("absolute left-1/2 -translate-x-1/2", disabled && "opacity-50")}
+          style={{
+            top: `calc(${top - LINE}px + var(--down))`,
+            width: WIDTH * scale,
+            height: HEIGHT * scale,
+          }}
+          onPointerMove={(e) => {
+            if (disabled) return;
+            hive.over(...at(e));
+            wake();
+          }}
+          onPointerLeave={() => {
+            hive.leave();
+            wake();
+          }}
+        >
+          <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
+          {HEXAGONS.map((h, k) => {
+            const [cx, cy] = CENTRES[k] as Point;
+            const [x, y] = h.puck(g);
+            const set = x !== 0 || y !== 0;
+            const far = set ? Math.min(100, Math.max(1, Math.round(Math.hypot(x, y) * 100))) : 0;
+            return (
+              <div key={h.id} className="contents">
+                <div
+                  role="slider"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-label={`${h.name} colour`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={far}
+                  aria-valuetext={h.said(g)}
+                  aria-description="The arrows move it, up towards red. Shift for more, Alt for less, Delete to centre it."
+                  aria-disabled={disabled}
+                  title={`${h.name} colour: drag towards a colour, Shift for fine, double-click to centre`}
+                  data-wheel={h.id}
+                  className={cn(
+                    // The puck's own cross shows where it is while it's held.
+                    "peer absolute -translate-1/2 cursor-(--cross) touch-none outline-none active:cursor-none",
+                    disabled && "pointer-events-none",
+                  )}
+                  style={{
+                    left: cx * scale,
+                    top: cy * scale,
+                    width: WIDE * scale,
+                    height: 2 * SIDE * scale,
+                    clipPath: PRESSED,
+                  }}
+                  onPointerDown={(e) => {
+                    // One puck at a time: a second finger waits for the first.
+                    if (e.button !== 0 || disabled || drag.current) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    const was = before.current;
+                    // The second press of a double-click keeps what was there before the first.
+                    if (was?.k !== k || e.timeStamp - was.at > 500)
+                      before.current = { k, at: e.timeStamp, g };
+                    hive.grab(k, ...at(e));
+                    start(k, e);
+                    if (!e.shiftKey) follow(e);
+                    wake();
+                  }}
+                  onPointerMove={(e) => {
+                    const d = drag.current;
+                    if (d?.id !== e.pointerId || disabled) return;
+                    if (e.shiftKey !== d.fine) start(k, e);
+                    else follow(e);
+                  }}
+                  // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+                  onLostPointerCapture={(e) => {
+                    if (drag.current?.id !== e.pointerId) return;
+                    drag.current = null;
+                    hive.drop(performance.now());
+                    wake();
+                    props.onCommit();
+                  }}
+                  onDoubleClick={() => {
+                    if (disabled) return;
+                    reset(k, before.current?.g ?? g);
+                    props.onCommit();
+                  }}
+                  onKeyDown={(e) => key(k, e)}
+                  onKeyUp={(e) => {
+                    if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+                    keyed.current = false;
+                    props.onCommit();
+                  }}
+                />
+                <svg
+                  viewBox={`${-WIDE / 2} ${-SIDE} ${WIDE} ${2 * SIDE}`}
+                  className="pointer-events-none absolute -translate-1/2 overflow-visible fill-none stroke-2 stroke-ring opacity-0 peer-focus-visible:opacity-100"
+                  style={{
+                    left: cx * scale,
+                    top: cy * scale,
+                    width: WIDE * scale,
+                    height: 2 * SIDE * scale,
+                  }}
+                  aria-hidden
+                >
+                  <polygon points={RING} vectorEffect="non-scaling-stroke" />
+                </svg>
+                <span
+                  className={cn(
+                    "pointer-events-none absolute -translate-x-1/2 font-medium text-(length:--text-label) transition-colors duration-(--dur-1) peer-focus:text-foreground",
+                    set ? "text-foreground" : "text-muted-foreground",
+                    k > 3 && "leading-none",
+                  )}
+                  style={{
+                    left: cx * scale,
+                    top: k > 3 ? end + 2 - top : `calc(${-top}px - var(--down))`,
+                  }}
+                  aria-hidden
+                >
+                  {h.name}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

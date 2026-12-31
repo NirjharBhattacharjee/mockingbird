@@ -3,6 +3,10 @@ import type { KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { DIM, SET } from "./number";
 
+/** A plain button in the dock: in its row, or on one of its raised parts. Outside the dock it does nothing. */
+export const PLAIN =
+  "in-[.dock]:rounded-(--corner) in-[.dock]:border-0 in-[.dock]:bg-(--picked) in-[.dock]:font-semibold in-[.dock]:text-foreground in-[.dock]:shadow-(--touch) in-[.dock]:ring-offset-(--raised) in-[.dock]:hover:bg-(--picked)/75";
+
 /** The arrows go along a row of buttons, which is one stop for Tab: the picked one, by its tabIndex. */
 export function along(e: KeyboardEvent<HTMLElement>) {
   const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

@@ -202,7 +202,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
         const long = [...d.querySelectorAll("input")].filter((el) => {
           const was = el.value;
           el.value = "-0.4995";
+          el.style.fontWeight = "600"; // as one that's set is
           const over = el.scrollWidth > el.clientWidth;
+          el.style.fontWeight = "";
           el.value = was;
           return over;
         }).map((el) => el.getAttribute("aria-label"));

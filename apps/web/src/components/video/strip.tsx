@@ -207,7 +207,7 @@ export function Strip(props: {
               // The button is under its icon and the time, so its name isn't a new one each tenth.
               <span
                 className={cn(
-                  "relative -ml-1 flex h-6 items-center gap-0.5 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
+                  "relative -ml-1 in-[.dock]:ml-0 flex h-6 items-center gap-0.5 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
                   props.onPlay ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -267,11 +267,11 @@ export function Strip(props: {
           <div className="relative h-full">
             <span
               data-playhead
-              className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-destructive"
+              className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-destructive in-[.dock]:bg-(--error-from)"
               style={{ left: `${Math.min(100, Math.max(0, (time / tl.length) * 100))}%` }}
             >
               {/* Its head stays on the ruler. */}
-              <span className="sticky top-0 -ml-1 block h-2 w-2.5 rounded-t-xs rounded-b-full bg-destructive" />
+              <span className="sticky top-0 -ml-1 block h-2 w-2.5 rounded-t-xs rounded-b-full bg-destructive in-[.dock]:bg-(--error-from)" />
             </span>
           </div>
         </div>

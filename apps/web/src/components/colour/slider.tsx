@@ -8,7 +8,7 @@ import { DIM, NumberField, SET } from "./number";
  * A grading slider. It follows the pointer 1:1 and snaps to its default
  * near it (Shift drags finely, without the snap), a double click resets it,
  * the arrows nudge it (Shift by ten steps, Alt by a tenth), and its number
- * can be typed. Its dot and number are dim until it's changed. `onLive` is
+ * can be typed. Its handle and number are dim until it's changed. `onLive` is
  * every move, `onCommit` the settled value.
  */
 export function Slider(props: {
@@ -86,6 +86,7 @@ export function Slider(props: {
       <span
         className={cn(
           "truncate text-(length:--text-secondary) text-muted-foreground",
+          set && "in-[.dock]:text-foreground",
           props.disabled && "opacity-50",
         )}
       >
@@ -140,22 +141,27 @@ export function Slider(props: {
         }}
       >
         <span
-          className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border"
+          className={cn(
+            "absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border in-[.dock]:bg-(--groove) in-[.dock]:forced-colors:border",
+            // An end as light as the panel it's on still shows.
+            props.track && "in-[.dock]:ring-1 in-[.dock]:ring-foreground/15 in-[.dock]:ring-inset",
+          )}
           style={props.track ? { background: props.track } : undefined}
         />
         {!props.track && (
-          <span className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary left-(--from) right-[calc(100%-var(--to))]" />
+          <span className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary left-(--from) right-[calc(100%-var(--to))] in-[.dock]:forced-colors:bg-[Highlight]" />
         )}
-        {/* The dot, with a gap round it in the pane's own colour. */}
+        {/* A dot with a gap round it in the pane's own colour, and in the dock an upright handle. */}
         <span
           className={cn(
-            "absolute top-1/2 size-4 -translate-1/2 rounded-full bg-background p-0.5 transition-transform duration-(--dur-1) group-active:scale-110 in-[#dock]:bg-sidebar",
-            set ? SET : DIM,
+            "absolute top-1/2 size-4 -translate-1/2 rounded-full bg-background p-0.5 transition-transform duration-(--dur-1) group-active:scale-110",
+            "in-[.dock]:h-5 in-[.dock]:w-2.75 in-[.dock]:rounded-(--corner) in-[.dock]:shadow-(--touch) in-[.dock]:forced-colors:border",
+            set ? [SET, "in-[.dock]:bg-(--knob)"] : [DIM, "in-[.dock]:bg-(--knob-rest)"],
           )}
           style={{ left: `${to}%` }}
           aria-hidden
         >
-          <span className="block size-full rounded-full bg-current" />
+          <span className="block size-full rounded-full bg-current in-[.dock]:hidden" />
         </span>
       </div>
       <NumberField

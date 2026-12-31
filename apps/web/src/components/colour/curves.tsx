@@ -73,7 +73,7 @@ export function Curves(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 @4xl/colour:grid-cols-2">
+    <div className="parts grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-4 in-[.dock]:gap-px @4xl/colour:grid-cols-2">
       <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
       <CurveEditor {...props} label="Secondary curve" heading="Colour" channels={SECONDARY} />
     </div>
@@ -249,6 +249,8 @@ export function CurveEditor(props: {
   return (
     <Section
       name={props.heading}
+      // The well is taller than six rows.
+      className="@4xl/colour:in-[.dock]:grid-rows-[26px_auto]"
       actions={
         <Choices
           label={props.label}
@@ -277,112 +279,115 @@ export function CurveEditor(props: {
         />
       }
     >
-      <div
-        ref={box}
-        className={cn("relative w-full", disabled && "pointer-events-none opacity-50")}
-        style={{ height: HEIGHT * scale }}
-      >
-        {/* The curve is drawn, so its box is the control and says how its keys work. */}
+      {/* Its padding is room for the glow and the points at the two tips. */}
+      <div className="well in-[.dock]:overflow-clip in-[.dock]:rounded-(--corner) in-[.dock]:px-3.5 in-[.dock]:py-3">
         <div
-          ref={control}
-          tabIndex={disabled ? -1 : 0}
-          role="application"
-          aria-label={`${here.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
-          aria-disabled={disabled}
-          className="group/field absolute top-0 h-full cursor-crosshair touch-none select-none outline-none"
-          // In the middle, on a whole pixel of the screen.
-          style={{
-            left: Math.round(((width - wide * scale) / 2) * ratio) / ratio,
-            width: wide * scale,
-          }}
-          onPointerDown={(e) => {
-            // One point at a time: a second finger waits for the first.
-            if (e.button !== 0 || disabled || drag.current) return;
-            const to = at(e);
-            const by = readAt(cols, to);
-            let i = near(to);
-            let from = ps;
-            let { x, off } = by;
-            if (i < 0) {
-              if (ps.length >= CURVE_POINTS) return;
-              // The engine refuses two points at one x: none closer than the gap a drag keeps.
-              if (ps.some((p) => Math.abs(p[0] - x) < 0.01)) return;
-              const p = pointAt(flat, x, off);
-              from = [...ps, p].sort((a, b) => a[0] - b[0]);
-              i = from.indexOf(p);
-              put(from);
-            } else {
-              const p = ps[i] as Point;
-              on.current = props.g[ch];
-              x = p[0];
-              off = offOf(flat, p);
-            }
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const now = placeOf(cols, flat, from[i] as Point);
-            drag.current = { id: e.pointerId, i, ps: from, x, off, by, now };
-            setSel(i);
-            field.grab(...to);
-            wake();
-          }}
-          onPointerMove={(e) => {
-            if (disabled) return;
-            const d = drag.current;
-            if (d && d.id !== e.pointerId) return;
-            const to = at(e);
-            field.over(...to);
-            wake();
-            if (!d) return;
-            // By as far as the pointer has gone, so nothing jumps when it's pressed off its middle.
-            const { x, off } = readAt(cols, to);
-            const next = movedTo(d.ps, d.i, d.x + x - d.by.x, d.off + off - d.by.off, {
-              flat,
-              wrap,
-            });
-            d.now = placeOf(cols, flat, next[d.i] as Point);
-            put(next);
-          }}
-          onPointerLeave={() => {
-            field.leave();
-            wake();
-          }}
-          // Let go, or taken away: the system cancels a touch without a pointerup (#956).
-          onLostPointerCapture={(e) => {
-            if (drag.current?.id === e.pointerId && letGo()) props.onCommit();
-          }}
-          onDoubleClick={(e) => {
-            if (disabled) return;
-            const i = near(at(e));
-            if (i <= 0 || i >= ps.length - 1) return;
-            remove(i);
-            props.onCommit();
-          }}
-          onKeyDown={key}
-          onKeyUp={(e) => {
-            if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
-            // A drag begun since keeps both when it's let go.
-            if (drag.current) return;
-            keyed.current = false;
-            props.onCommit();
-          }}
+          ref={box}
+          className={cn("relative w-full", disabled && "pointer-events-none opacity-50")}
+          style={{ height: HEIGHT * scale }}
         >
-          <canvas
-            ref={canvas}
-            className="pointer-events-none absolute"
+          {/* The curve is drawn, so its box is the control and says how its keys work. */}
+          <div
+            ref={control}
+            tabIndex={disabled ? -1 : 0}
+            role="application"
+            aria-label={`${here.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
+            aria-disabled={disabled}
+            className="group/field absolute top-0 h-full cursor-crosshair touch-none select-none outline-none"
+            // In the middle, on a whole pixel of the screen.
             style={{
-              left: -PAD * scale,
-              top: -PAD * scale,
-              width: (wide + 2 * PAD) * scale,
-              height: (HEIGHT + 2 * PAD) * scale,
+              left: Math.round(((width - wide * scale) / 2) * ratio) / ratio,
+              width: wide * scale,
             }}
-            aria-hidden
-          />
-          <svg
-            viewBox={`0 0 ${wide} ${HEIGHT}`}
-            className="pointer-events-none absolute inset-0 size-full overflow-visible fill-none stroke-2 stroke-ring opacity-0 group-focus-visible/field:opacity-100"
-            aria-hidden
+            onPointerDown={(e) => {
+              // One point at a time: a second finger waits for the first.
+              if (e.button !== 0 || disabled || drag.current) return;
+              const to = at(e);
+              const by = readAt(cols, to);
+              let i = near(to);
+              let from = ps;
+              let { x, off } = by;
+              if (i < 0) {
+                if (ps.length >= CURVE_POINTS) return;
+                // The engine refuses two points at one x: none closer than the gap a drag keeps.
+                if (ps.some((p) => Math.abs(p[0] - x) < 0.01)) return;
+                const p = pointAt(flat, x, off);
+                from = [...ps, p].sort((a, b) => a[0] - b[0]);
+                i = from.indexOf(p);
+                put(from);
+              } else {
+                const p = ps[i] as Point;
+                on.current = props.g[ch];
+                x = p[0];
+                off = offOf(flat, p);
+              }
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const now = placeOf(cols, flat, from[i] as Point);
+              drag.current = { id: e.pointerId, i, ps: from, x, off, by, now };
+              setSel(i);
+              field.grab(...to);
+              wake();
+            }}
+            onPointerMove={(e) => {
+              if (disabled) return;
+              const d = drag.current;
+              if (d && d.id !== e.pointerId) return;
+              const to = at(e);
+              field.over(...to);
+              wake();
+              if (!d) return;
+              // By as far as the pointer has gone, so nothing jumps when it's pressed off its middle.
+              const { x, off } = readAt(cols, to);
+              const next = movedTo(d.ps, d.i, d.x + x - d.by.x, d.off + off - d.by.off, {
+                flat,
+                wrap,
+              });
+              d.now = placeOf(cols, flat, next[d.i] as Point);
+              put(next);
+            }}
+            onPointerLeave={() => {
+              field.leave();
+              wake();
+            }}
+            // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+            onLostPointerCapture={(e) => {
+              if (drag.current?.id === e.pointerId && letGo()) props.onCommit();
+            }}
+            onDoubleClick={(e) => {
+              if (disabled) return;
+              const i = near(at(e));
+              if (i <= 0 || i >= ps.length - 1) return;
+              remove(i);
+              props.onCommit();
+            }}
+            onKeyDown={key}
+            onKeyUp={(e) => {
+              if (!keyed.current || !/^(Arrow|Delete|Backspace)/.test(e.key)) return;
+              // A drag begun since keeps both when it's let go.
+              if (drag.current) return;
+              keyed.current = false;
+              props.onCommit();
+            }}
           >
-            <polygon points={ring(wide)} vectorEffect="non-scaling-stroke" />
-          </svg>
+            <canvas
+              ref={canvas}
+              className="pointer-events-none absolute"
+              style={{
+                left: -PAD * scale,
+                top: -PAD * scale,
+                width: (wide + 2 * PAD) * scale,
+                height: (HEIGHT + 2 * PAD) * scale,
+              }}
+              aria-hidden
+            />
+            <svg
+              viewBox={`0 0 ${wide} ${HEIGHT}`}
+              className="pointer-events-none absolute inset-0 size-full overflow-visible fill-none stroke-2 stroke-ring opacity-0 group-focus-visible/field:opacity-100"
+              aria-hidden
+            >
+              <polygon points={ring(wide)} vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
         </div>
       </div>
       <CurveText

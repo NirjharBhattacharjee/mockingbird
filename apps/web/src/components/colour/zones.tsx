@@ -47,15 +47,16 @@ export function WheelsPage(props: {
     return (
       // As tall as the hexagons where the tables are one row (`NumberTables`), with the button in the
       // room under them. In two rows they need all of theirs, and it goes after the last.
-      <div className="flex min-w-0 flex-1 flex-col gap-3 @4xl/colour:@min-[660px]:h-[218px] @4xl/colour:@min-[660px]:gap-0">
-        <div className="min-h-0 flex-1">
+      // In the dock it's in the CDL's panel, which ends last and leaves it the room.
+      <div className="flex min-w-0 flex-1 flex-col gap-3 in-[.dock]:relative in-[.dock]:gap-0 @4xl/colour:@min-[660px]:h-[218px] @4xl/colour:@min-[660px]:gap-0 @4xl/colour:@min-[660px]:in-[.dock]:h-auto">
+        <div className="min-h-0 flex-1 in-[.dock]:flex">
           <NumberTables {...props} />
         </div>
         <Button
           ref={swap}
           variant="ghost"
           size="sm"
-          className="self-end text-muted-foreground"
+          className="self-end text-muted-foreground in-[.dock]:absolute in-[.dock]:right-0 in-[.dock]:bottom-1.5 in-[.dock]:rounded-(--corner) in-[.dock]:ring-inset in-[.dock]:ring-offset-0 @6xl/colour:in-[.dock]:right-1"
           onClick={turn}
         >
           <ChevronLeft /> Back to hexagons
@@ -63,8 +64,12 @@ export function WheelsPage(props: {
       </div>
     );
   return (
-    <div className="grid min-w-0 flex-1 content-start gap-3 @4xl/colour:grid-cols-[352px_minmax(0,1fr)] @4xl/colour:gap-6">
-      <Honeycomb {...props} />
+    // In the dock the hexagons' panel is wider than they are by the well's room for their glow and
+    // its own padding, the same as a `Section`'s.
+    <div className="parts grid min-w-0 flex-1 content-start gap-3 in-[.dock]:content-stretch in-[.dock]:gap-px @4xl/colour:grid-cols-[352px_minmax(0,1fr)] @4xl/colour:gap-6 @4xl/colour:in-[.dock]:gap-px @4xl/colour:in-[.dock]:grid-cols-[404px_minmax(0,1fr)] @6xl/colour:in-[.dock]:grid-cols-[412px_minmax(0,1fr)]">
+      <div className="raised min-w-0 in-[.dock]:px-3 in-[.dock]:pt-2.5 in-[.dock]:pb-2 @6xl/colour:in-[.dock]:px-4">
+        <Honeycomb {...props} />
+      </div>
       <Section name="Brightness">
         {WHEELS.map((w) => (
           <Slider
@@ -97,7 +102,7 @@ export function WheelsPage(props: {
             ref={swap}
             variant="ghost"
             size="sm"
-            className="-mr-3 text-muted-foreground"
+            className="-mr-3 text-muted-foreground in-[.dock]:rounded-(--corner) in-[.dock]:ring-offset-(--raised)"
             onClick={turn}
           >
             Show<span className="sr-only"> numbers</span> <ChevronDown />

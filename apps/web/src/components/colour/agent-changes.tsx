@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { AgentMark } from "./agent-mark";
 import { holds } from "./bar";
+import { PLAIN } from "./choice";
 
 /** How far the playhead may be from where it was, in seconds, and still count as not moved. */
 const PUT = 0.1;
@@ -93,7 +94,7 @@ export function useHeld() {
 }
 
 const ARROW =
-  "size-7 text-muted-foreground aria-disabled:opacity-50 max-md:size-7 pointer-coarse:size-8";
+  "size-7 text-muted-foreground aria-disabled:opacity-50 max-md:size-7 pointer-coarse:size-8 in-[.dock]:rounded-(--corner)";
 
 /**
  * The line over a grading page's controls once the agent has changed grades: which clips, a way
@@ -178,7 +179,12 @@ export function AgentChanges(props: {
         <Button
           variant={held ? "secondary" : "outline"}
           size="sm"
-          className="ml-1 h-6 px-2 select-none pointer-coarse:h-7"
+          className={cn(
+            "ml-1 h-6 px-2 select-none pointer-coarse:h-7",
+            PLAIN,
+            // Held, it's pressed in.
+            "in-[.dock]:aria-pressed:bg-(--well) in-[.dock]:aria-pressed:shadow-(--cut)",
+          )}
           aria-pressed={held}
           disabled={off}
           title={

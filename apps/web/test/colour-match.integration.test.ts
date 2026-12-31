@@ -233,10 +233,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await view(page, "Match");
     const tall = () =>
       page.eval<number>(
-        `document.querySelector('#dock-panel section[aria-label="Make this clip look like"]').scrollHeight`,
+        `document.querySelector('#dock-panel section[aria-label="Make this clip look like"]').lastElementChild.scrollHeight`,
       );
     const empty = await tall();
-    expect(empty).toBeLessThanOrEqual(218);
+    expect(empty).toBeLessThanOrEqual(192);
     for (const name of ["a.mov", "b.mov", "c.mov", "d.mov", "e.mov"]) {
       await drop(page, name, "video/quicktime");
       await page.until(
