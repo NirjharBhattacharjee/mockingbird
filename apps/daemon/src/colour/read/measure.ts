@@ -1,9 +1,10 @@
 /** `color_read` with `things`: what each reads in the camera's picture and as the video has it now, and what they say across clips. */
 import { join } from "node:path";
+import { BURNT, NEAR_WHITE } from "@mockingbird/grade/film-read";
 import { unrolled } from "@mockingbird/grade/pixel";
 import { inBatches } from "../../render/batch.ts";
 import type { Progress } from "../grade.ts";
-import { BURNT, cameraOnly, NEAR_WHITE, NO_CAST, type Picture, pictureOf } from "./picture.ts";
+import { cameraOnly, NO_CAST, type Picture, pictureOf } from "./picture.ts";
 import {
   faceWords,
   inFolder,

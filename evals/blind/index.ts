@@ -1,7 +1,7 @@
 /**
  * Which grade would you pick, not knowing whose it is? (evals/README.md)
  *
- * `bun run eval:blind sheets <folder> [--test unseen-4] [--versions "camera apple natural warm old=<commit>"] [--limit n]`
+ * `bun run eval:blind sheets <folder> [--test unseen-4] [--versions "camera apple natural warm old=<commit>"] [--limit n] [--apart n]`
  * grades openly licensed clips each way and draws a sheet a still, its
  * versions shuffled and lettered, with a brief for each judge beside them.
  *
@@ -128,13 +128,9 @@ export function shuffled<T>(list: T[], seed: number): T[] {
   return out;
 }
 
-async function sheets(folder: string, test: string, versions: string, limit: number) {
-  const make = versions.split(" ").filter(Boolean).map(version);
-  if (make.length < 2 || make.length > LETTERS.length)
-    throw new Error(`2 to ${LETTERS.length} versions, please; got ${make.length}.`);
+async function sheets(folder: string, test: string, versions: string, limit: number, by: number) {
   const store = join(CACHE, "blind");
   mkdirSync(store, { recursive: true });
-  mkdirSync(folder, { recursive: true });
   const clips: { id: string; file: string }[] = [];
   for (const v of await videos(test))
     for (const [k, share] of WHERE.entries()) {
@@ -145,6 +141,28 @@ async function sheets(folder: string, test: string, versions: string, limit: num
       else console.error(`${id}: left out, Commons hasn't got it`);
     }
   if (!clips.length) throw new Error(`No clips for "${test}".`);
+  await drawSheets(folder, clips, versions, by);
+}
+
+/** How far apart two pictures are, of 255, on average. */
+export const apart = (a: Uint8Array, b: Uint8Array) =>
+  a.reduce((n, v, i) => n + Math.abs(v - (b[i] as number)), 0) / a.length;
+
+/**
+ * The sheets of `clips`, their key and the judges' briefs. With `by`, only of those the first two
+ * versions draw further apart than that: of two pictures nobody can tell apart, a judge tosses a coin.
+ */
+export async function drawSheets(
+  folder: string,
+  clips: { id: string; file: string }[],
+  versions: string,
+  by = 0,
+) {
+  const make = versions.split(" ").filter(Boolean).map(version);
+  if (make.length < 2 || make.length > LETTERS.length)
+    throw new Error(`2 to ${LETTERS.length} versions, please; got ${make.length}.`);
+  mkdirSync(folder, { recursive: true });
+  let alike = 0;
   const files = clips.map((c) => c.file);
   const drawn: [string, (Uint8Array | undefined)[]][] = [];
   for (const [name, grade] of make) {
@@ -158,6 +176,11 @@ async function sheets(folder: string, test: string, versions: string, limit: num
       console.error(`${id}: left out, ${missing.join(" and ")} didn't grade it`);
       continue;
     }
+    const [a, b] = drawn.map(([, all]) => all[i] as Uint8Array) as [Uint8Array, Uint8Array];
+    if (by && apart(a, b) <= by) {
+      alike++;
+      continue;
+    }
     const n = String(Object.keys(key).length + 1).padStart(3, "0");
     const order = shuffled(drawn, i + 1);
     await sheet(
@@ -166,6 +189,7 @@ async function sheets(folder: string, test: string, versions: string, limit: num
     );
     key[n] = [id, ...order.map(([name]) => name)];
   }
+  if (by) console.log(`${alike} stills left out: the first two versions are within ${by} of 255.`);
   // Not beside the sheets, where a judge would see it.
   mkdirSync(join(folder, "key"), { recursive: true });
   await Bun.write(join(folder, "key", "key.json"), JSON.stringify(key));
@@ -217,13 +241,14 @@ if (import.meta.main) {
     options: {
       ...{ test: { type: "string", default: "unseen-4" }, keep: { type: "string" } },
       ...{ us: { type: "string", default: "natural" }, limit: { type: "string", default: "999" } },
+      apart: { type: "string", default: "0" },
       versions: { type: "string", default: "camera apple natural warm" },
     },
   });
   const [what, where] = positionals;
   const folder = where && resolve(where);
   if (what === "sheets" && folder)
-    await sheets(folder, values.test, values.versions, Number(values.limit));
+    await sheets(folder, values.test, values.versions, Number(values.limit), Number(values.apart));
   else if (what === "score") await score(folder, values.us, values.keep);
   else {
     console.error("bun run eval:blind sheets <folder> | score [<folder>]");

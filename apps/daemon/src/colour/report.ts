@@ -256,7 +256,7 @@ export const APART =
 function cameraRead({ px, read, base: { input } }: Graded): FilmRead {
   if (input === "rec709") return read;
   const rgb = gradeAll(px.rgb, { ...GRADE_DEFAULTS, input });
-  return readFilm(rgb, px, pickFaces(rgb, px));
+  return readFilm(rgb, px, pickFaces(rgb, px), input);
 }
 
 /** What a scene's grade took out of a shot: stops of warmth and of green, and of light. */
@@ -293,8 +293,8 @@ export function apartWords(scenes: Scene[]): Record<string, string> {
           if (then === "alike" && now === "alike") return [];
           return [`${what} ${then}${c.scene === first.scene ? "" : ` > ${now}`}`];
         };
-        const dim = [first, c].find((v) => v.read.light.sure < SURE);
-        const [a, b] = [first.read.light, c.read.light];
+        const dim = [first, c].find((v) => v.read.shown.sure < SURE);
+        const [a, b] = [first.read.shown, c.read.shown];
         const parts = [
           ...(dim
             ? [`warmth and green unknown: nothing bright and plain enough in ${dim.id}`]

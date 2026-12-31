@@ -104,8 +104,9 @@ describe("a face that's found", () => {
     const took = (rgb: V3) => {
       const skin = { rgb, hue: hue(rgb), chroma: chroma(rgb), luma: luma(rgb), face: 0.4 };
       const q = [0.02, 0.05, 0.2, 0.4, 0.6, 0.9, 0.97];
-      const light = { warm: 0, green: 0, sure: 0 };
-      return whiteBalance({ q, peak: 1, chroma: 0.1, light, skin }, "auto", 0);
+      const none = { warm: 0, green: 0, sure: 0 };
+      const read = { q, peak: 1, chroma: 0.1, light: none, shown: none, skin };
+      return whiteBalance(read, "auto", 0);
     };
     const pink = took(PINK);
     expect(pink.warm).toBeLessThan(-0.05);

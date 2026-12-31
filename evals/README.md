@@ -75,7 +75,7 @@ same still graded several ways, shuffled and lettered, and asks for the
 order they'd deliver them in.
 
 ```sh
-bun run eval:blind sheets <folder> [--test unseen-4] [--versions "camera apple natural warm old=<commit>"] [--limit n]
+bun run eval:blind sheets <folder> [--test unseen-4] [--versions "camera apple natural warm old=<commit>"] [--limit n] [--apart n]
 bun run eval:blind score <folder> [--us natural] [--keep <test>]
 bun run eval:blind score
 ```
@@ -93,8 +93,12 @@ counts those again.
 
 A version is `camera` (nothing done), `apple` (Apple's auto-enhance, on a
 Mac), a film of `color_grade` (`natural`, `warm`, `moody`, `crisp`), run on a
-whole project as an agent would, or `name=<commit>`, the grade that commit's
-own code makes.
+whole project as an agent would, `name=<commit>`, the grade that commit's
+own fit makes of a clip with no faces found, or `name=<checkout>`, a path with
+`bun install` done in it, whose whole `color_grade` is run. To see what a
+change to the engine does, compare `natural` with a checkout from before it,
+and add `--apart 1`: it leaves out the stills the first two versions draw
+within 1 of 255 of each other, where a judge can only toss a coin.
 
 | File | What |
 |---|---|

@@ -26,6 +26,7 @@ import {
 } from "./film-aims.ts";
 import {
   burnt,
+  cameraLight,
   type FilmRead,
   lightOf,
   type Pixels,
@@ -33,7 +34,6 @@ import {
   pickSkin,
   pixels,
   readFilm,
-  readLight,
   readSkin,
   readTones,
   type Skin,
@@ -73,8 +73,8 @@ function start(s: Samples | Pixels, base: Grade, strength: number, light: FilmLi
   const from = kept(base);
   const rgb = gradeAll(px.rgb, from);
   const skin = pickFaces(rgb, px);
-  const before = readFilm(rgb, px, skin);
-  if (light === "white") before.light = readLight(rgb, px, true);
+  const before = readFilm(rgb, px, skin, base.input);
+  if (light === "white") before.light = cameraLight(rgb, px, base.input, true);
   if (typeof light === "object" && "white" in light)
     before.light = lightOf(gradeAll(spot(light.white), from));
   // A black and white picture has no light to read, and stays black and white.

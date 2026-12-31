@@ -59,7 +59,9 @@ Three kinds of evidence, each for what it can show:
    rest: `light: "white"`, `light: "keep"`, or `white`, a spot on something
    white. The mark in `fitted` keeps what they said, with the film and the
    strength, so the next grade of that clip holds to it until somebody says
-   something else. A spot is kept as its colour.
+   something else. A spot is kept as its colour. What the reply says the light
+   reads is what `color_read` says of it
+   ([one reading, and where it isn't used](#one-reading-of-the-light)).
 
    `cast` is what the camera put in, in stops: all of it goes, at any
    `strength`, and nothing the engine reads is added to it. It all goes in the clip's
@@ -160,6 +162,37 @@ far off the clip's own warmth a pixel then was, in stops, by its least channel:
 What's near white came out nearer to the clip it came from on 52 of the 76,
 and further on none.
 
+### One reading of the light
+
+`color_read`, `color_grade`'s reply and `light: "white"` read the light of a
+picture the same way (`cameraLight`): off what's bright, back through the
+camera's roll-off, with what's near white left out when a fifth of the picture
+isn't. `white` says the camera was set wrong, so there it takes a light far
+from neutral as likelier. Before, `color_grade` read the picture as shown, near
+white and all, and saw too little of a cast. Three rounds of the casts
+`eval:eyes` plants, the clips graded both ways:
+
+| | As shown | One reading |
+|---|---|---|
+| casts put right by `light: "white"` | 24 of 72 | 34 of 72 |
+| clips in coloured light it didn't move | 4 of 15 | 4 of 15 |
+| other good clips it didn't move | 31 of 45 | 23 of 45 |
+
+On ten rounds of those casts, worked out on the clips' pixels, 83 of 240 read
+right against 61. The last row is the price: `white` on a clip that has no cast
+moves it more often, so it's for one that has.
+
+Two things still go by the picture as it's shown (`shown`):
+
+- **`auto`.** Judges who didn't know which was which ranked it with the one
+  reading under what it was: over it on 30 of 74 answers (41%, 28 to 54; 37
+  stills of 33 videos, those where the two could be told apart, two judges
+  each). Nobody has said there's a cast there, and in most clips what's near
+  white is what's white: without it a beach was read off its sand, and came out
+  blue. So `auto`'s grades are what they were.
+- **Which cuts share a grade** (`sameLight`). Its limits were measured with
+  that reading. It puts 22 of 25 pairs of one place together, and the other 19.
+
 ## 3. The bench
 
 `bun run bench:grade` scores each method on 42 shots of Tears of Steel, with
@@ -212,11 +245,11 @@ fault and without:
 | Fault | as it reads | light "white" |
 |---|---|---|
 | one stop under | 6% | 9% |
-| one stop over | 16% | 0% |
-| too warm | -2% | 30% |
-| too blue | -21% | -16% |
-| green | 4% | 52% |
-| magenta | 9% | 38% |
+| one stop over | 16% | 6% |
+| too warm | -2% | 48% |
+| too blue | -21% | -14% |
+| green | 4% | 64% |
+| magenta | 9% | 52% |
 
 Left on `auto` it takes out little, on purpose: to the numbers a wrong white
 balance is lamplight or dusk, and an underexposed day is night. Whoever sees

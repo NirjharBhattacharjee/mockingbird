@@ -11,10 +11,10 @@ import {
   toLch,
   toLinear,
 } from "@mockingbird/grade/colour";
-import { lightOf } from "@mockingbird/grade/film-read";
+import { BURNT, lightOf } from "@mockingbird/grade/film-read";
 import type { V3 } from "@mockingbird/grade/inputs";
 import { quantiles } from "@mockingbird/grade/stats";
-import { BURNT, castOf, type Picture } from "./picture.ts";
+import { castOf, type Picture } from "./picture.ts";
 import { type Box, boxAt, means } from "./strip.ts";
 
 /** Something in a clip's picture: where, when, and the colour whoever sees it says it is, `white` and `grey` alike. */

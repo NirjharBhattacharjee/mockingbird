@@ -19,7 +19,11 @@ const QS = [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99];
  * `green` is green over both. `sure`, 0 to 1, is how much of the picture says so.
  */
 export type Light = { warm: number; green: number; sure: number };
-export type FilmRead = Tones & { light: Light };
+/**
+ * `light` is `cameraLight`'s. `shown` is the picture's as it is, near white and all: what light
+ * "auto" and `sameLight` go by (docs/COLOUR_FILM.md).
+ */
+export type FilmRead = Tones & { light: Light; shown: Light };
 export type Tones = {
   /** Luma at `QS`, and the brightest channel of the brightest things in it: a lamp, a glint, a red coat. */
   q: number[];
@@ -172,10 +176,24 @@ export function lightOf(rgb: ArrayLike<number>): Light {
   return { warm: mid(0), green: mid(1), sure: 1 };
 }
 
+/** From here up a channel is burnt. */
+export const BURNT = 0.985;
+/**
+ * A camera's curve hides colour near white, and a reading is worked back out of that (`unrolled`).
+ * From here up cameras differ enough for it to be a third off (docs/COLOUR_FILM.md).
+ */
+export const NEAR_WHITE = 0.9;
+/** The least of a picture that can say what its light is, and as much of it as can be sure. */
+const [SOME, PLENTY] = [0.02, 0.2];
 /** The luma percentile the light is read above. */
 const BRIGHT = 0.65;
 /** How far from the light its own pixels fall, in stops of warmth and of green. */
 const ROUND = [0.12, 0.05] as const;
+/** How far off neutral a light usually is, in stops of warmth and of green, and one somebody says is off. */
+const [FAR, FARTHER] = [
+  [0.5, 0.2],
+  [1, 0.35],
+] as const;
 /** The share of the bright pixels that must gather for a light, and of the picture for a sure one. */
 const [FEW, SURE] = [0.01, 0.05];
 /** The warmth, in stops, below which a pixel is blue, and by which the top of a sky is bluer than its foot. */
@@ -219,14 +237,19 @@ function leastWarm(rgb: ArrayLike<number>, open: ArrayLike<number>, wide: boolea
  * something says the camera's off, so a light far from neutral is likelier.
  * Over `top` a pixel is burnt.
  */
-export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false, top = 0.985): Light {
-  const far = wide ? [1, 0.35] : [0.5, 0.2];
+function readLight(
+  rgb: ArrayLike<number>,
+  p: Pick<Pixels, "n" | "open">,
+  wide = false,
+  top = BURNT,
+): Light {
+  const far = wide ? FARTHER : FAR;
   const least = leastWarm(rgb, p.open, wide);
   const all = Array.from({ length: p.n }, (_, i) => at(rgb, i))
     .map((c) => ({ c, y: luma(c), stops: stops(c) }))
     .filter((v) => v.stops[0] >= least);
   const none = { warm: 0, green: 0, sure: 0 };
-  if (all.length < 0.02 * p.n) return none;
+  if (all.length < SOME * p.n) return none;
   const [bright] = quantiles(
     all.map((v) => v.y),
     [BRIGHT],
@@ -250,7 +273,7 @@ export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false, top =
   let [best, from] = [Math.log(FEW), [0, 0] as [number, number]];
   for (let warm = -2; warm <= 2; warm += 0.1)
     for (let green = -0.6; green <= 0.6; green += 0.05) {
-      const off = (warm / (far[0] as number)) ** 2 + (green / (far[1] as number)) ** 2;
+      const off = (warm / far[0]) ** 2 + (green / far[1]) ** 2;
       const e = Math.log(near(warm, green).w + 1e-9) - off / 2;
       if (e > best) [best, from] = [e, [warm, green]];
     }
@@ -258,6 +281,30 @@ export function readLight(rgb: ArrayLike<number>, p: Pixels, wide = false, top =
   for (let k = 0; k < 4; k++) light = near(light.warm, light.green);
   const { w, warm, green } = light;
   return { warm, green, sure: Math.min(1, (w * px.length) / all.length / SURE) };
+}
+
+/**
+ * The light of a picture, `rgb` as it's shown: what `color_read` and `color_grade` say it is, and
+ * what light "white" takes out. It's read behind the curve that hides colour near white, and goes
+ * by what's bright, so what's near white is left out when a fifth of the picture isn't
+ * (docs/COLOUR_FILM.md). `wide` as `readLight` has it.
+ */
+export function cameraLight(
+  rgb: ArrayLike<number>,
+  p: Pixels,
+  input: Grade["input"] = "rec709",
+  wide = false,
+): Light {
+  const under = (most: number) =>
+    Array.from({ length: p.n }, (_, i) => i).filter((i) => Math.max(...at(rgb, i)) < most);
+  const dim = under(NEAR_WHITE);
+  const seen = dim.length < PLENTY * p.n ? under(BURNT) : dim;
+  if (seen.length < SOME * p.n) return { warm: 0, green: 0, sure: 0 };
+  const open = Float64Array.from(seen, (i) => p.open[i] as number);
+  const back = seen.flatMap((i) => at(rgb, i).map(unrolled(input)));
+  const light = readLight(back, { n: seen.length, open }, wide, Infinity);
+  // Of a picture that's nearly all burnt, what's left can't be as sure.
+  return { ...light, sure: light.sure * Math.min(1, seen.length / (PLENTY * p.n)) };
 }
 
 /** The skin's own colour, off `skin`'s pixels of `rgb`. */
@@ -274,10 +321,19 @@ export function readSkin(rgb: ArrayLike<number>, skin: Skin): Tones["skin"] {
   };
 }
 
-/** `rgb`, `p`'s pixels as display RGB, as the film grade reads them; `skin` from `pickFaces` or `pickSkin`. */
-export const readFilm = (rgb: ArrayLike<number>, p: Pixels, skin: Skin): FilmRead => ({
+/**
+ * `rgb`, `p`'s pixels as display RGB, as the film grade reads them; `skin` from `pickFaces` or
+ * `pickSkin`, and `input` what a log clip came through.
+ */
+export const readFilm = (
+  rgb: ArrayLike<number>,
+  p: Pixels,
+  skin: Skin,
+  input: Grade["input"] = "rec709",
+): FilmRead => ({
   ...readTones(rgb, p, skin),
-  light: readLight(rgb, p),
+  light: cameraLight(rgb, p, input),
+  shown: readLight(rgb, p),
 });
 
 /** `readFilm` without the light, which takes the longest. */
@@ -309,8 +365,8 @@ export function sameLight(a: FilmRead, b: FilmRead): boolean {
   const stops = (i: number) =>
     Math.abs(Math.log2(((a.q[i] as number) + 0.02) / ((b.q[i] as number) + 0.02)));
   return (
-    Math.abs(a.light.warm - b.light.warm) < 0.3 &&
-    Math.abs(a.light.green - b.light.green) < 0.12 &&
+    Math.abs(a.shown.warm - b.shown.warm) < 0.3 &&
+    Math.abs(a.shown.green - b.shown.green) < 0.12 &&
     stops(3) < 0.9 &&
     stops(5) < 0.5
   );
