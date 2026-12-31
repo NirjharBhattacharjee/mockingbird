@@ -85,6 +85,17 @@ test("a thread with nothing left of it on disk is deleted, not refused for ever 
   expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(200);
 });
 
+test("a question that comes in with a delete is answered before the thread goes (#1417)", async () => {
+  const { base, call, r, thread, dir } = await setup();
+  const deleting = call(`/api/threads/${thread}/delete`, {});
+  const headers = { authorization: `Bearer ${r.token}` };
+  const asked = fetch(`${base}/api/threads/${thread}/video`, { headers });
+  Bun.sleepSync(200); // the server runs here too: it looks once both have come in
+  expect((await asked).status).toBe(200);
+  expect((await deleting).status).toBe(200);
+  expect(existsSync(dir)).toBe(false);
+});
+
 /** The project's folder and the thread's name, from the workspace's database. */
 function rows(home: string, thread: string) {
   const db = workspaceDb(home);

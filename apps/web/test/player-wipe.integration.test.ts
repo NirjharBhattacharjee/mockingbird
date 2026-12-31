@@ -291,7 +291,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
     );
     await page.until(`${VIDEO}.readyState >= 2`);
     const bar = () =>
-      page.eval<{ out: string[]; seen: string[]; panel: number; h: number }>(`(() => {
+      page.eval<{
+        out: string[];
+        seen: string[];
+        panel: number;
+        h: number;
+        length: number;
+      }>(`(() => {
         const r = document.querySelector("[data-controls]").getBoundingClientRect();
         const all = [...document.querySelectorAll("[data-controls] > div:last-child > *")].filter((e) => e.offsetParent);
         // The first and last buttons go past it so that their icons, not their edges, are in line with it.
@@ -299,10 +305,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
         // What's seen of the time: the length wraps under the line, out of sight, with no room for it.
         const time = document.querySelector("[data-controls] > div:last-child > span").getBoundingClientRect();
         const seen = [...document.querySelectorAll("[data-controls] > div:last-child > span > span")].filter((e) => { const b = e.getBoundingClientRect(); return b.bottom <= time.bottom + 1 && b.right <= time.right + 1; }).map((e) => e.textContent);
-        return { out: out.map((e) => e.ariaLabel ?? e.innerText), seen, panel: Math.round(document.querySelector("#review-panel").getBoundingClientRect().width), h: Math.round(${BUTTON}.getBoundingClientRect().height) };
+        return { out: out.map((e) => e.ariaLabel ?? e.innerText), seen, panel: Math.round(document.querySelector("#review-panel").getBoundingClientRect().width), h: Math.round(${BUTTON}.getBoundingClientRect().height), length: ${VIDEO}.duration };
       })()`);
-    const short = ["0:00.0", "/ 0:02.0"];
-    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 28 });
+    // The fake's clip is recorded as the page loads, for 2 s by the clock, and on a busy computer its
+    // last frame comes early: the bar is to show the length it did get (#1419).
+    const { length } = await bar();
+    expect(length).toBeGreaterThan(1);
+    expect(length).toBeLessThan(3);
+    const short = ["0:00.0", `/ 0:0${(Math.round(length * 10) / 10).toFixed(1)}`];
+    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 28, length });
     await shot(page, "player-wipe-narrow");
     // What a touch screen gets: its rules for a finger, in place of a pointer Chrome can't pretend to be.
     await page.eval(`(() => {
@@ -314,7 +325,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
       };
       for (const s of document.styleSheets) on(s.cssRules);
     })()`);
-    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 40 });
+    expect(await bar()).toEqual({ out: [], seen: short, panel: 360, h: 40, length });
     await shot(page, "player-wipe-finger");
     // An hour long, at its slowest speed to write: the time is there, and the length makes way.
     await page.eval(`(() => {
@@ -325,7 +336,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("before and after on the p
       v.dispatchEvent(new Event("durationchange"));
     })()`);
     await page.until(`document.querySelector('[data-controls] select').value === "1.25"`);
-    expect(await bar()).toEqual({ out: [], seen: ["1:02:05.0"], panel: 360, h: 40 });
+    expect(await bar()).toEqual({
+      out: [],
+      seen: ["1:02:05.0"],
+      panel: 360,
+      h: 40,
+      length: 3725,
+    });
     await shot(page, "player-wipe-hour");
     await page.close();
   }, 30_000);

@@ -1,3 +1,4 @@
+import { alsoMoving, watched } from "@mockingbird/audio/children";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import { type PageFont, type PageScene, pageClock } from "./clock.ts";
@@ -190,6 +191,8 @@ async function render(
         ],
         { stdout: "pipe", stderr: "pipe" },
       );
+      // Both wait on Chrome through their pipes, so the frames drawn count too.
+      alsoMoving(watched(decoder, ["ffmpeg"]), () => drawn);
       pictures = jpegs(decoder.stdout);
     }
     // One graph for all frames, RGB or RGBA: rebuilding it on a switch gave black frames (#492).
@@ -236,6 +239,7 @@ async function render(
       ],
       { stdin: "pipe", stderr: "pipe" },
     );
+    alsoMoving(watched(encoder, ["ffmpeg", out]), () => drawn);
 
     // Frame first + n is captured by tab n % tabs, a few frames ahead, and handed to ffmpeg in order.
     const queues = tabs.map(() => Promise.resolve());
@@ -343,7 +347,7 @@ async function render(
   } catch (error) {
     // ffmpeg acts on SIGTERM only between writes, so a blocked one needs SIGKILL.
     encoder?.kill("SIGKILL");
-    await encoder?.exited;
+    await encoder?.exited.catch(() => {});
     await removeFile(out); // Windows may hold it (#515)
     throw chrome ? chrome.explain(error) : error;
   } finally {

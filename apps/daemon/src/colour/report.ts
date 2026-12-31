@@ -141,6 +141,8 @@ export function sceneWords(scene: Scene, asked: Asked) {
  * 78% do, and 0.7 to 1.5 too light 62%.
  */
 const FAR = { dark: -0.9, light: 0.8 };
+/** For one that reads as log, which is doubted anyway: less far off gets its number, for Rec.709. */
+const LOG_DARK = -0.5;
 /** Past this many there's no number to give: it's a night, a title or a blank wall, or there's too little left in it. */
 const MOST = 3;
 /** How far off most clips a picture is (`stopsOff`), in words. */
@@ -154,6 +156,7 @@ export function stopsWords(off: number): string {
 function brightDoubt(
   { before, after, shots }: Scene,
   { camera, alone }: Asked,
+  dark = FAR.dark,
 ): string | undefined {
   if (camera?.exposure === 0) return;
   const { exposure: own, input } = shots[0]?.base ?? GRADE_DEFAULTS;
@@ -171,9 +174,9 @@ function brightDoubt(
   const how = `${own ? `With \`exposure\` ${Number(own.toFixed(2))} it's` : "It came"} ${stopsWords(off)} clips`;
   if (off > FAR.light)
     return `${how}: a bright sky, fog, snow or a white wall filling the picture, or a camera set too bright.${back}`;
-  if (off >= FAR.dark && !up) return;
+  if (off >= dark && !up) return;
   const first =
-    off < FAR.dark
+    off < dark
       ? `${how}: a night, a light in the picture, something dark filling it, or a camera set too dark.${up ? ` The grade brought it up ${up}.` : ""}${back}`
       : `Nothing in it was bright, so the grade brought it up ${up} stops. A day shot made too dark wants \`exposure\`, in stops, ${where}.`;
   return `${first} A night or a fog that's meant to be like that wants a lower \`strength\`, or film "moody"; look for noise too.`;
@@ -221,9 +224,14 @@ function doubtsOf(scene: Scene, asked: Asked): string[] {
   }
   const odd = shots.find((s) => s.kind.kind !== "display" && s.base.input === "rec709");
   if (odd) out.push(`${odd.id}: ${flatWords(odd.kind)}`);
-  // Read off log, stops aren't stops of light.
-  const bright = odd?.kind.kind === "log" ? undefined : brightDoubt(scene, asked);
-  if (bright) out.push(bright);
+  // Read off log, stops aren't stops of light, but a clip that's only too dark can read as log:
+  // the dark number is still said, for Rec.709. Log reads light for its curve alone.
+  const log = odd?.kind.kind === "log" ? odd : undefined;
+  const bright =
+    log && stopsOff(before, log.base.input) > FAR.light
+      ? undefined
+      : brightDoubt(scene, asked, log ? LOG_DARK : FAR.dark);
+  if (bright) out.push(log ? `If ${log.id} is Rec.709 and not log: ${bright}` : bright);
   const face = after.skin?.face ? after.skin : undefined;
   if (face && came.skin && came.skin.luma > 0.78)
     out.push(

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 import type { SourceTags } from "@mockingbird/wire";
 import { onScreen } from "../inspect/frames.ts";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
@@ -119,7 +120,7 @@ function make(
     mkdirSync(folder, { recursive: true });
     // Written beside and moved in whole, so a reader never gets half a picture.
     const part = file.replace(/(\.\w+)$/, `.${process.pid}.part$1`);
-    const proc = Bun.spawn(
+    const proc = spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y"],
         // A playlist or a list of files would send ffmpeg to whatever it names, on Windows

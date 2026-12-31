@@ -32,6 +32,8 @@ export const DOWN =
 export const EXPIRED =
   "mockingbird has started again, with a new link. Open the workspace from the link it printed.";
 
+const GONE = "That thread isn't there any more.";
+
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
 export type Transport = {
   state(): Promise<State>;
@@ -159,6 +161,8 @@ export function http(): Transport {
   let link: Link = "up";
   /** The state the server last sent: it sends one as the socket opens, which can be before the page listens. */
   let sent: State | undefined;
+  /** The threads this page asked to delete, each with whether it went, known once that's answered. */
+  const deleting = new Map<string, Promise<boolean>>();
   const set = (l: Link) => {
     if (l === link) return;
     link = l;
@@ -170,6 +174,25 @@ export function http(): Transport {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(JSON.stringify(m));
     return true;
+  };
+
+  /** Waits for the answer to `asked`, which deletes `threads`. */
+  const remove = async (threads: string[], asked: Promise<unknown>) => {
+    const went = asked.then(
+      () => true,
+      () => false,
+    );
+    for (const t of threads) deleting.set(t, went);
+    await asked;
+  };
+
+  /**
+   * Asks something about a thread, but not while it's being deleted: the server does that in one
+   * go, so an ask that comes meanwhile finds the thread gone, and the browser logs an error (#1417).
+   */
+  const about = async <T>(t: string, what: string) => {
+    if (await deleting.get(t)) throw Object.assign(new Error(GONE), { status: 404 });
+    return call<T>(`/api/threads/${id(t)}/${what}`);
   };
 
   const connect = () => {
@@ -214,17 +237,20 @@ export function http(): Transport {
     changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
     newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),
     changeThread: async (t, c) => void (await post(`/api/threads/${id(t)}`, c)),
-    deleteThread: async (t, safe) => void (await post(`/api/threads/${id(t)}/delete`, { safe })),
-    size: async (t) => (await call<{ bytes: number }>(`/api/threads/${id(t)}/size`)).bytes,
-    removeProject: async (p) => void (await call(`/api/projects/${id(p)}`, { method: "DELETE" })),
+    deleteThread: (t, safe) => remove([t], post(`/api/threads/${id(t)}/delete`, { safe })),
+    size: async (t) => (await about<{ bytes: number }>(t, "size")).bytes,
+    removeProject: (p) => {
+      const its = sent?.projects.find((x) => x.id === p)?.threads.map((t) => t.id) ?? [];
+      return remove(its, call(`/api/projects/${id(p)}`, { method: "DELETE" }));
+    },
     send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
-    video: (t, n) => call<ThreadVideo>(`/api/threads/${id(t)}/video${n ? `?shown=${n}` : ""}`),
-    captions: (t, v) => call<CaptionWords>(`/api/threads/${id(t)}/captions?video=${id(v)}`),
+    video: (t, n) => about<ThreadVideo>(t, `video${n ? `?shown=${n}` : ""}`),
+    captions: (t, v) => about<CaptionWords>(t, `captions?video=${id(v)}`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t, leave) => void (await post(`/api/threads/${id(t)}/keep`, { leave })),
-    stays: (t, what) => call<Stays>(`/api/threads/${id(t)}/stays?for=${what}`),
+    stays: (t, what) => about<Stays>(t, `stays?for=${what}`),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
     stopRender: async (t) => void (await post(`/api/threads/${id(t)}/stop-render`, {})),

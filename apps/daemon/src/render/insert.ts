@@ -3,6 +3,7 @@ import { RGB } from "../effects/clear.ts";
 import { CLEAR, decoderFor, labelled } from "../inspect/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, to709 } from "../inspect/matrix.ts";
+import { isWebp, moves } from "../inspect/moves.ts";
 import { probe } from "../inspect/probe.ts";
 import { asPng } from "../inspect/stream.ts";
 import type { Insert } from "./types.ts";
@@ -10,7 +11,10 @@ import type { Insert } from "./types.ts";
 /** How an insert's file is read (#252, #887, #1080, #1083). */
 
 /** Files ffmpeg reads as one still picture, which the graph then repeats to last. Any other photo is made one (`asPng`). */
-export const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
+const STILL = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
+
+/** Whether `path` is one still picture: named as one, and not moving by what's in it (#1383). */
+export const isStill = (path: string) => STILL.test(path) && !moves(path);
 
 /** An insert as the graph takes it: `sdr`, its first filters; whether it's one still picture, see-through and RGB; the decoder it needs. */
 export type Read = Insert & {
@@ -31,12 +35,18 @@ export async function read(given: Insert, bt709: boolean): Promise<Read> {
   // A photo ffmpeg can't repeat is read from its PNG (#898).
   // ponytail: not held, so a render over an hour can lose it to a full cache, as it can an overlay.
   const path = await asPng(given.path);
-  const still = STILL.test(path);
+  const still = isStill(path);
   const insert = { ...given, path, ...(still && { still }) };
   const fx = !!insert.effects?.length;
   const blends = !!insert.blend && insert.blend !== "normal";
   if (still && !fx && !blends) return insert;
-  const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
+  const { transfer, pix, matrix, codec, alpha, size } = await probe(path, { grid: false });
+  // An ffmpeg before 9 takes an animated WebP, and reads nothing of it.
+  if (size === "0x0" && isWebp(path)) {
+    throw new Error(
+      `This computer's ffmpeg can't read the moving picture in ${basename(path)}: an animated WebP takes ffmpeg 9 or newer. Save it as a GIF or a video and use that.`,
+    );
+  }
   const decoder = alpha ? decoderFor(codec) : undefined;
   const clear = CLEAR.test(pix) || !!decoder;
   // A blend alone changes nothing about how a still is read.

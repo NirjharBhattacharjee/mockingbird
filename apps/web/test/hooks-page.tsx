@@ -1,4 +1,4 @@
-import type { LibraryItem, ServerMessage } from "@mockingbird/wire";
+import type { LibraryItem, ServerMessage, State } from "@mockingbird/wire";
 import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Inspector } from "../src/components/video/inspector";
@@ -89,6 +89,10 @@ Object.assign(window, {
   asked,
   library: (project: string) => {
     for (const on of heard) on({ type: "library", project });
+  },
+  threads: (...ids: string[]) => {
+    const state = { projects: [{ id: "a", threads: ids.map((id) => ({ id })) }] } as State;
+    for (const on of heard) on({ type: "state", state });
   },
 });
 show("a");

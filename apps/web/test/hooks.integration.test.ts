@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { serveScript } from "./serve.ts";
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
-  "only the open project's library counts: its font files, and when the video is fetched; and the arrows on a size (#463)",
+  "only the open project's library counts: its font files, and when the video is fetched, until its thread is deleted; and the arrows on a size (#463)",
   async () => {
     const built = await Bun.build({
       entrypoints: [join(import.meta.dir, "hooks-page.tsx")],
@@ -43,6 +43,14 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await page.eval<number>("window.asked.videos")).toBe(1);
       await page.eval(`window.library("a")`);
       await page.until("window.asked.videos === 2");
+
+      // Another thread may have been kept (#421). Gone from the list, this one was deleted: nothing more is
+      // fetched, whatever else is heard before the page lets go of it.
+      await page.eval(`window.threads("t1", "t2")`);
+      await page.until("window.asked.videos === 3");
+      await page.eval(`window.threads("t2"); window.library("a")`);
+      await Bun.sleep(1300);
+      expect(await page.eval<number>("window.asked.videos")).toBe(3);
 
       // A change answered at once lets the next one through (#1104).
       await page.eval(`window.ask("first")`);

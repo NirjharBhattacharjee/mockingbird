@@ -79,8 +79,11 @@ export function useVideo(
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Once in a row: a git that hangs each time would hold the server again and again (#1092).
     let again = true;
+    // Deleted, it has no video to ask for, though the page takes a moment to let go of it.
+    let gone = false;
     const load = async () => {
       timer = undefined;
+      if (gone) return;
       last = Date.now();
       // Only the newest fetch's answer is shown: an older one can come back after it.
       const mine = ++asked;
@@ -123,7 +126,10 @@ export function useVideo(
     load();
     const off = t.subscribe((m) => {
       // A project or thread changed: the video may have been kept from another thread (#421).
-      if (m.type === "state") return soon.current();
+      if (m.type === "state") {
+        gone = !m.state.projects.some((p) => p.threads.some((x) => x.id === thread));
+        return soon.current();
+      }
       // A font brought into the library can be picked for a text (#463).
       if (m.type === "library") {
         if (m.project === project) soon.current();

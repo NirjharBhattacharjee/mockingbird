@@ -1,4 +1,4 @@
-import { killOnAbort, ownGroup } from "./children.ts";
+import { killOnAbort, ownGroup, watched } from "./children.ts";
 import { onClock, soundInput, TRACK } from "./track.ts";
 import { type PcmAudio, readWavFile, WavFormatError, wavFormat } from "./wav.ts";
 
@@ -44,6 +44,7 @@ export async function decodeWithFfmpeg(
   }
 
   const killed = killOnAbort(proc, signal);
+  watched(proc, [ffmpeg, "-"]);
   const [pcm, stderr, code] = await Promise.all([
     new Response(proc.stdout).arrayBuffer(),
     new Response(proc.stderr).text(),
