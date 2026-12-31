@@ -481,7 +481,7 @@ function GradingStrip(props: {
     // The shadow of the cut goes over the rows' names, which are painted to hide what scrolls by.
     <div
       ref={root}
-      className="well relative isolate shrink-0 px-3 py-0.5 shadow-none after:pointer-events-none after:absolute after:inset-0 after:z-40 after:shadow-(--cut) @6xl/colour:px-4"
+      className="well relative isolate shrink-0 py-0.5 shadow-none after:pointer-events-none after:absolute after:inset-0 after:z-40 after:shadow-(--cut)"
     >
       <Strip
         key={tl.name}

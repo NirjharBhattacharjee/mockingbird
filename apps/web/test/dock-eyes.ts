@@ -294,7 +294,7 @@ export const gradients = (page: Page) =>
       return /gradient/.test(backgroundImage + borderImageSource + maskImage);
     }).map((part) => {
       const slider = el.closest('[role="slider"]')?.getAttribute("aria-label") ?? "";
-      return /^(Temp$|Tint$|Shifted colour's )/.test(slider) || el.closest(".skeleton") ? "" : eyes.name(el) + (part ?? "");
+      return /^(Temp$|Tint$|Shifted colour's )/.test(slider) || el.closest(".skeleton") || el.matches("[data-over]") ? "" : eyes.name(el) + (part ?? "");
     })).filter(Boolean)`);
 
 export type Control = {

@@ -4,7 +4,9 @@ import { type ReactNode, useId } from "react";
 import { NO_SPLIT, splitAt } from "@/lib/keys";
 import { mostZoom, shareOf, zoomAt } from "@/lib/tracks";
 import { useViewer } from "@/lib/use-grade";
+import { cn } from "@/lib/utils";
 import { timecode } from "@/lib/video";
+import { PLAIN } from "../colour/choice";
 import { Button } from "../ui/button";
 
 /** The bar over the dock's tracks: where the player is, play and Split, then how far in the tracks are zoomed. */
@@ -37,7 +39,7 @@ export function Tools(props: {
   return (
     <div
       data-tools
-      className="flex h-8 shrink-0 items-center gap-1 border-b pr-3 pl-4 text-(length:--text-label) whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:h-11"
+      className="raised relative z-1 flex h-8 shrink-0 items-center gap-1 pr-3 pl-4 shadow-[var(--lit),var(--cast)] text-(length:--text-label) whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:h-11"
     >
       <span data-timecode className="mr-2">
         <span className="text-(length:--text-secondary) font-semibold text-foreground">
@@ -108,7 +110,7 @@ export function Split(props: {
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 px-2 text-(length:--text-label) enabled:text-foreground pointer-coarse:h-9"
+          className={cn(PLAIN, "h-6 px-2.5 text-(length:--text-label) pointer-coarse:h-9")}
           data-hand="Split here"
           aria-describedby={why && hint}
           disabled={!!why || props.saving}

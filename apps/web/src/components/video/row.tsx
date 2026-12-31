@@ -12,10 +12,10 @@ import { Face, fast, type Track } from "./face";
 export const ROW = "grid grid-cols-[var(--track-w)_minmax(0,1fr)] items-stretch";
 /** The name stays in sight when the rows are zoomed and scrolled along under it. */
 export const LABEL =
-  "sticky left-0 z-(--names) flex min-w-0 items-center bg-background text-(length:--text-secondary) text-muted-foreground in-[.dock]:bg-(--raised) in-[.dock_.well]:bg-(--well)!";
+  "sticky left-0 z-(--names) flex min-w-0 items-center bg-background text-(length:--text-secondary) text-muted-foreground in-[.dock]:bg-(--raised) in-[.dock]:pl-4 in-[.dock_.well]:bg-(--well)!";
 /** Where a track's bars go: edge to edge in the dock, a hairline under each, and rounded in the narrow window. */
 export const LANE =
-  "relative isolate cursor-pointer overflow-clip bg-dock box-content lg:border-b max-lg:rounded-sm in-[.dock]:border-(--seam) in-[.dock]:bg-(--well)";
+  "relative isolate cursor-pointer overflow-clip bg-dock box-content lg:border-b max-lg:rounded-sm in-[.dock]:border-(--seam)! in-[.dock]:bg-(--well)";
 /** How tall a track is. In the narrow window, or on a touch screen, tall enough for a finger. */
 const TALL: Record<Track, string> = {
   text: "h-6 max-lg:h-10 pointer-coarse:h-10",
@@ -31,7 +31,7 @@ const SLOP = 5;
 /** A track's name, and in the dock its badge before it. */
 export function Head(props: { badge?: string; children: string }) {
   return (
-    <span className={cn(LABEL, props.badge && "gap-2 border-r border-b")}>
+    <span className={cn(LABEL, props.badge && "gap-2 border-(--seam)! border-r border-b")}>
       {props.badge && (
         <span className="w-4.5 text-(length:--text-label) font-semibold text-foreground">
           {props.badge}

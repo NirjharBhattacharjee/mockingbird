@@ -199,15 +199,15 @@ export function Strip(props: {
         {/* Over the names as they're scrolled up under it; the ruler's own first cell can't be, as
             the playhead goes over the ruler and under the names. */}
         {split && (
-          <span className="sticky top-0 left-0 z-[calc(var(--names)+1)] -mb-5.5 h-5.5 w-(--track-w) shrink-0 border-r border-b bg-sidebar" />
+          <span className="sticky top-0 left-0 z-[calc(var(--names)+1)] -mb-5.5 h-5.5 w-(--track-w) shrink-0 border-(--seam)! border-r border-b bg-(--raised)" />
         )}
-        <div className={cn(ROW, split ? "sticky top-0 z-15 h-5.5 shrink-0 bg-sidebar" : "-mb-2")}>
-          <span className={cn(LABEL, split && "border-r border-b")}>
+        <div className={cn(ROW, split ? "sticky top-0 z-15 h-5.5 shrink-0 bg-(--well)" : "-mb-2")}>
+          <span className={cn(LABEL, split && "border-(--seam)! border-r border-b")}>
             {!split && (
               // The button is under its icon and the time, so its name isn't a new one each tenth.
               <span
                 className={cn(
-                  "relative -ml-1 in-[.dock]:ml-0 flex h-6 items-center gap-0.5 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
+                  "relative -ml-1 flex h-6 items-center gap-0.5 px-1 text-(length:--text-label) tabular-nums max-lg:h-8 pointer-coarse:h-8 [&_svg]:size-3 [&_svg]:fill-current [&>:not(button)]:pointer-events-none [&>:not(button)]:relative",
                   props.onPlay ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -230,7 +230,7 @@ export function Strip(props: {
             data-ruler
             className={cn(
               "relative cursor-pointer touch-pan-y select-none overflow-hidden text-(length:--text-label) text-muted-foreground tabular-nums",
-              split && "border-b",
+              split && "border-(--seam)! border-b",
             )}
             onClick={seekTo}
             // Dragged along, it takes the playhead with it, past its own edges too.
@@ -282,13 +282,15 @@ export function Strip(props: {
   return (
     <>
       <Tools tl={tl} time={time} onPlay={props.onPlay} zoom={zoom} onZoom={zoomTo} split={split} />
-      <div className="relative min-h-0 flex-1">
+      {/* Cut in as far down as it goes, tracks or not. The shadow goes over them and stays put as they
+          scroll; the names are raised. */}
+      <div className="relative isolate min-h-0 flex-1 before:absolute before:inset-y-0 before:right-0 before:left-(--track-w) before:-z-1 before:bg-(--well) after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:left-(--track-w) after:z-40 after:shadow-(--cut)">
         {rows}
         {more !== undefined && (
           <span
             aria-hidden
             data-more
-            className="pointer-events-none absolute inset-x-0 z-40 h-4 bg-linear-to-t from-sidebar to-transparent"
+            className="pointer-events-none absolute inset-x-0 z-40 h-4 shadow-(--under)"
             style={{ bottom: more }}
           />
         )}

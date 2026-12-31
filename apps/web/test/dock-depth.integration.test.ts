@@ -62,13 +62,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
 
   type Size = { width: number; height: number; dark?: boolean; forcedColors?: boolean };
   /** The fake's second thread, in Classic, so the computer's light and dark change no other theme. */
-  const open = async (size: Size, layout: object = {}) => {
+  const open = async (size: Size, layout: object = {}, more = "") => {
     const page = await chrome.open("about:blank");
     await page.view(size);
     await page.first(
       `localStorage.setItem("mockingbird:prefs", ${JSON.stringify(JSON.stringify({ theme: "classic", layout }))})`,
     );
-    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${more}#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     // A narrow window has no dock.
     if (size.width >= 1024)
@@ -106,7 +106,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
 
   test("every word, handle, picked ring and icon can be made out in all six themes, on flat grounds", async () => {
     // Taller than it opens, so the shifted colours are in sight too.
-    const page = await open({ width: 1440, height: 1000 }, { dockHeight: 600 });
+    let page = await open({ width: 1440, height: 1000 }, {}, "&tracks=full");
     const found: Record<string, string[]> = {};
     let words = 0;
     let knobs = 0;
@@ -126,7 +126,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
       }
     };
     const clip = '#dock [aria-current="true"][data-bar]';
+    // More tracks than it has the room for, with a clip selected: everything the timeline can show.
+    await page.eval(`document.querySelectorAll('#dock [data-row="Clips"] [data-bar]')[1].click()`);
+    await page.until(`document.querySelector("#dock [data-line] input")`);
     await each("timeline");
+    page = await open({ width: 1440, height: 1000 }, { dockHeight: 600 });
+    await each("timeline at rest");
     await show(page, "Basic");
     await grade(page, { ...GRADE, warp: WARP });
     await each("basic", [

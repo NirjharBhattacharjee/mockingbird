@@ -360,7 +360,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline's tracks", (
         for (const tab of ["Basic", "Match"]) {
           await dockShows(page, tab);
           await page.until(`${q('[data-row="Clips"]')}?.ariaLabel === "Clips"`);
-          expect(await page.eval<number[][]>(places)).toEqual(was);
+          // It starts at the same place, and ends there too but for the space a grading page keeps after it.
+          const now = await page.eval<number[][]>(places);
+          expect(now.map(([x]) => x)).toEqual(was.map(([x]) => x));
+          for (const [i, [, width = 0]] of now.entries())
+            expect(Math.abs(width + 2 - (was[i]?.[1] ?? 0))).toBeLessThan(0.1);
         }
         await dockShows(page, "Timeline");
         await page.until(q("[data-tools]"));
