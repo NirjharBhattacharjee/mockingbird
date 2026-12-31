@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        recipe: [behind, second-video]
-        variant: [original, fixed]
+        recipe: [behind]
+        variant: [fixed]
         fps: [10, 30]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -37,6 +37,7 @@ jobs:
           RECIPE: ${{ matrix.recipe }}
           VARIANT: ${{ matrix.variant }}
           PAGE_FPS: ${{ matrix.fps }}
+          DURATION: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

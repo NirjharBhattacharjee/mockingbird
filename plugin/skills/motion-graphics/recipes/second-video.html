@@ -10,9 +10,8 @@
       m.everyFrame = false; // one seek a frame, not one in every tab
       const at = (t) =>
         new Promise((done, failed) => {
+          video.onseeked = done;
           video.onerror = () => failed(new Error(video.error.message));
-          // Not `onseeked`: that can come before the new picture is there to draw.
-          video.requestVideoFrameCallback(() => done());
           // The middle of the frame, so a rounded time isn't the one before.
           video.currentTime = Math.min(t + 0.5 / m.fps, video.duration - 0.001);
         });

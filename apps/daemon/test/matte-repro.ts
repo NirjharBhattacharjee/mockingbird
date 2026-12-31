@@ -60,7 +60,7 @@ const worker = async () => {
     const out = join(dir, `${go}.mp4`);
     await motion?.run({
       script: join(dir, "page.html"),
-      ...{ size: `${W}x${H}`, duration: 1, fps: PAGE_FPS, out },
+      ...{ size: `${W}x${H}`, duration: Number(process.env.DURATION ?? 1), fps: PAGE_FPS, out },
     });
     const md5 = ff(["-i", out, "-map", "0:v", "-f", "framemd5", "-"]).toString();
     const frames = md5
