@@ -4,11 +4,15 @@ import { useWorkspace } from "@/lib/context";
 import { unlessFolder } from "@/lib/library";
 import { changed, colour, isGone, noPicture, stills } from "./grade";
 
+/** What a held button shows in place of the graded still: the frame as shot, or as it was before the agent. */
+export type Held = "shot" | "agent";
+
 /**
  * What the colour tab puts in the player: the engine's graded still while
  * the tab is open, the frame as shot while compare is held, and `at`, the
- * timeline's moment they're of. The player shows `before` over `graded`
- * when `compare` is on, and the video when neither is set or it's playing.
+ * timeline's moment they're of. `agent` is the clip as it was before the agent
+ * changed its grade, with its own moment. The player shows `before` or `agent` over
+ * `graded` as `compare` says, and the video when neither is set or it's playing.
  * `plain` when the clip has no grade. `playing` and `rate` (its speed
  * menu) are the player's side: the tab holds its moment while it plays. `grade` is the tab's grade, unsaved
  * moves included, which the live view plays (components/colour/live.ts).
@@ -17,7 +21,8 @@ export type Shown = {
   graded?: string;
   grade?: Grade;
   before?: string;
-  compare?: boolean;
+  agent?: { src: string; at: number };
+  compare?: Held;
   at?: number;
   plain?: boolean;
   playing?: boolean;
@@ -45,6 +50,10 @@ export const viewer = {
 
 /** The player's side of the colour tab. */
 export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get, viewer.get);
+
+/** Whether the video plays: only that, so a grade being moved draws nothing that asks for it. */
+export const usePlaying = () =>
+  useSyncExternalStore(viewer.subscribe, () => !!viewer.get().playing);
 
 /** How long a grade holds still before it's taken as settled, in ms: longer than a held arrow key's repeat. */
 const SETTLE = 250;

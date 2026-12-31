@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { viewsOf, whole } from "@/lib/framing";
+import type { Held } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/video";
 import { useLive } from "../colour/live";
@@ -20,7 +21,7 @@ export const tenths = (s: number) => {
 };
 
 /** A still, and the frame as shot to wipe it with (`before`), when it's asked for. */
-type Still = { src: string; at?: number; compare?: boolean; before?: string };
+type Still = { src: string; at?: number; compare?: Held; before?: string };
 
 /** Before and after in one picture: how far across the line is, in percent, and who had the keyboard. */
 export type Wiping = {
@@ -73,7 +74,7 @@ function useLoaded(want: Still | undefined) {
 /**
  * The colour tab's still over the video while that tab is open and the
  * video is paused: the engine's graded frame, or the frame as shot while
- * compare is held, and the moment it's of. It takes the video's own box,
+ * compare is held, or as it was before the agent, and the moment it's of. It takes the video's own box,
  * so each graded pixel sits on the video's, and over the player's controls
  * (`controls`) its bottom strip is cut away and the pointer goes through,
  * so play and scrub still work. Neither set, there's nothing over the video.
@@ -93,7 +94,8 @@ function useLoaded(want: Still | undefined) {
 export function Graded(props: {
   graded?: string;
   before?: string;
-  compare?: boolean;
+  agent?: { src: string; at: number };
+  compare?: Held;
   at?: number;
   plain?: boolean;
   playing?: boolean;
@@ -119,14 +121,18 @@ export function Graded(props: {
     r,
     props.rate,
   );
-  const src = props.graded && (props.compare ? props.before : props.graded);
+  // Held before that picture has come, the graded one stays.
+  const agent = props.compare === "agent" ? props.agent : undefined;
+  const compare = agent ? "agent" : props.compare === "shot" ? "shot" : undefined;
+  const src =
+    props.graded && (agent ? agent.src : compare === "shot" ? props.before : props.graded);
   const shot = useLoaded(
     src
       ? {
           src,
-          at: props.at,
-          compare: props.compare,
-          before: props.wipe && !props.compare ? props.before : undefined,
+          at: agent ? agent.at : props.at,
+          compare,
+          before: props.wipe && !compare ? props.before : undefined,
         }
       : undefined,
   );
@@ -139,12 +145,18 @@ export function Graded(props: {
   // The whole frame, as most renders show it, stays on the video's own box.
   const views = all && !whole(all) ? all : undefined;
   const wiped = still && !shot.compare && shot.before && shot.under ? props.wipe : undefined;
-  const img = (src: string | undefined, before: boolean, crop?: Area, key?: number) => (
+  const img = (src: string | undefined, what: Held | undefined, crop?: Area, key?: number) => (
     <img
       key={key}
       src={src}
-      alt={before ? "The frame as shot" : "The frame with the grade"}
-      data-graded={before ? "before" : "after"}
+      alt={
+        what === "agent"
+          ? "The frame before the agent's change"
+          : what
+            ? "The frame as shot"
+            : "The frame with the grade"
+      }
+      data-graded={what === "agent" ? "agent" : what ? "before" : "after"}
       className={crop ? "absolute max-w-none" : "relative size-full object-contain"}
       style={
         crop && {
@@ -157,7 +169,7 @@ export function Graded(props: {
     />
   );
   /** A still as the render frames it. */
-  const framedStill = (src: string | undefined, before: boolean) =>
+  const framedStill = (src: string | undefined, what?: Held) =>
     views && r ? (
       <div
         data-graded-frame
@@ -176,12 +188,12 @@ export function Graded(props: {
               height: `${v.box.h * 100}%`,
             }}
           >
-            {img(src, before, v.crop)}
+            {img(src, what, v.crop)}
           </div>
         ))}
       </div>
     ) : (
-      img(src, before)
+      img(src, what)
     );
   const when = !moving && shot?.at !== undefined && (
     <span data-graded-at className={wiped ? "@max-[20rem]:hidden" : undefined}>
@@ -214,13 +226,13 @@ export function Graded(props: {
           {...wiped}
           before={
             <>
-              {framedStill(shot.before, true)}
+              {framedStill(shot.before, "shot")}
               <Badge className="left-2">As shot</Badge>
             </>
           }
           after={
             <>
-              {framedStill(shot.src, false)}
+              {framedStill(shot.src)}
               <Badge className="right-2">
                 {name}
                 {when}
@@ -230,12 +242,18 @@ export function Graded(props: {
         />
       ) : (
         <>
-          {still && framedStill(shot.src, !!shot.compare)}
+          {still && framedStill(shot.src, shot.compare)}
           <Badge
             className="left-2"
             title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
           >
-            {!moving && shot?.compare ? "As shot" : moving && !props.plain ? "Live" : name}
+            {!moving && shot?.compare
+              ? shot.compare === "agent"
+                ? "Before the agent"
+                : "As shot"
+              : moving && !props.plain
+                ? "Live"
+                : name}
             {when}
           </Badge>
         </>

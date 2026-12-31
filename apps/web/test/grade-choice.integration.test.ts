@@ -72,7 +72,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("keep mine or use the agen
     await page.click("Use the agent's", "#dock button");
     await page.until(`!/changed while|Unsaved/.test(${status})`);
     expect(await page.eval<string>(EXPOSURE)).toBe("-0.5");
-    await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, graded"]')`);
+    await page.until(
+      `document.querySelector('[aria-label="Clip 1, Opening line, graded, changed by the agent"]')`,
+    );
     expect(await page.eval<boolean>(saveOff)).toBe(true);
     await Bun.sleep(200);
     expect(await ops(page)).toEqual([]);

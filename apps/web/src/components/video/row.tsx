@@ -5,6 +5,7 @@ import { moveTo, slot } from "@/lib/hand";
 import { onBar } from "@/lib/on-bar";
 import { cn } from "@/lib/utils";
 import { blocks, clock } from "@/lib/video";
+import { AgentMark } from "../colour/agent-mark";
 
 /** A row's name, then its bars. The strip's playhead starts where the bars do (`left-18`). */
 export const ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-stretch";
@@ -30,8 +31,12 @@ export function Row(props: {
   picked?: string;
   /** Selects a bar; missing where nothing can be selected. */
   onPick?: (id: string) => void;
-  /** On a grading page: the clip under the playhead, and which have a grade, saved or not. */
-  grading?: { clip: string; mark: (bar: Bar) => "unsaved" | "saved" | undefined };
+  /** On a grading page: the clip under the playhead, and which have a grade, saved or not, or one the agent changed. */
+  grading?: {
+    clip: string;
+    mark: (bar: Bar) => "unsaved" | "saved" | undefined;
+    agent: Set<string>;
+  };
   /** Moves a dragged bar to a new place in the cut (#407); missing where bars can't be moved. */
   onMove?: (ops: HandOp[]) => void;
   /** Drawn over the bars: the selected bar's ends. */
@@ -82,8 +87,9 @@ export function Row(props: {
         )}
         {placed.map(({ bar, left, width }) => {
           const mark = grading?.mark(bar);
+          const agent = grading?.agent.has(bar.id);
           const name = grading
-            ? `Clip ${props.bars.indexOf(bar) + 1}, ${bar.label}${mark ? (mark === "saved" ? ", graded" : ", unsaved") : ""}`
+            ? `Clip ${props.bars.indexOf(bar) + 1}, ${bar.label}${mark ? (mark === "saved" ? ", graded" : ", unsaved") : ""}${agent ? ", changed by the agent" : ""}`
             : `${bar.label}, ${clock(bar.start)} to ${clock(bar.start + bar.length)}`;
           const on = bar.id === (grading ? grading.clip : props.picked);
           return (
@@ -100,6 +106,7 @@ export function Row(props: {
                 "group absolute inset-y-0 min-w-1 overflow-hidden border-r-2 border-transparent! bg-[length:auto_100%] bg-clip-padding bg-repeat-x text-left outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 !bar.still && (bar.missing ? "bg-destructive/15" : (props.tone ?? "bg-primary/25")),
                 !props.tall && "rounded-sm",
+                agent && "@container",
                 on && "z-10 rounded-sm ring-2 ring-primary ring-inset",
                 // Up and down still scroll the page on a touch screen; along the row is a drag.
                 onMove && "cursor-grab touch-pan-y",
@@ -165,6 +172,8 @@ export function Row(props: {
               >
                 {props.shows ?? bar.label}
               </span>
+              {/* Under the dot on a clip too short for the two side by side. */}
+              {agent && <AgentMark className="absolute top-1 left-1 @max-[2rem]:top-4.5" />}
               {mark && (
                 <span
                   data-dot={mark}

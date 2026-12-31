@@ -149,7 +149,12 @@ export function fake(
     replying.set(thread, id);
     put(thread, { id, at: Date.now(), kind: "text", text: "" });
     const words = text.split(/(?<= )/);
-    const pause = () => new Promise((r) => setTimeout(r, delay));
+    const pause = async () => {
+      await new Promise((r) => setTimeout(r, delay));
+      // A step the agent finishes with its turn still going.
+      if (replying.get(thread) !== id || !agentGrades(video.made(thread), "agentStep")) return;
+      add(thread, { kind: "tool", name: "mcp__mockingbird__edit", state: "done" });
+    };
     for (const [n, word] of words.entries()) {
       await pause();
       // A held reply waits here, before its last word.

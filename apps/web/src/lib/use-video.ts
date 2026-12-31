@@ -17,6 +17,8 @@ export type VideoState = {
    * at, and nothing on it can be changed until the fetch lands (#570). Its order may be old.
    */
   stale?: boolean;
+  /** Which fetch brought `video`, by `fetches`: a higher one began later. */
+  asked?: number;
   /** Why the last draft failed, until another starts. */
   failed?: string;
   /**
@@ -40,6 +42,10 @@ function stillFailed({ failed, lost }: Pick<VideoState, "failed" | "lost">, vide
   const [names, luts] = [its.flatMap(goneOn), its.flatMap((tl) => tl.lutsGone ?? [])];
   return names.length || luts.length ? { failed: unmadeSaid(names, lost.full, luts), lost } : {};
 }
+
+/** How many fetches of a video this page has begun. A count, as a browser's clock can stand still between two. */
+let begun = 0;
+export const fetches = () => begun;
 
 /** How many more versions each `older` lists: the server's own first page. */
 const PAGE = 30;
@@ -89,6 +95,7 @@ export function useVideo(
       const mine = ++asked;
       const current = () => alive && mine === asked;
       const before = heard;
+      const began = ++begun;
       try {
         const video = await t.video(thread, shown.current || undefined);
         if (!current()) return;
@@ -97,6 +104,7 @@ export function useVideo(
         set((now) => ({
           thread,
           video,
+          asked: began,
           rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
           ...(now.thread === thread && stillFailed(now, video)),
         }));

@@ -1,6 +1,7 @@
 import type { Item, Project, Thread } from "@mockingbird/wire";
 import { Clapperboard, Menu, MessageSquare, Plus } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { useOtherTurns } from "@/lib/agent-grades";
 import { useWorkspace } from "@/lib/context";
 import { type Draft, EMPTY, storeDraft, storedDraft, withExample } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
@@ -68,6 +69,7 @@ export function ThreadView(props: {
   }, [drafts]);
   const firstProject = w.state.projects.find((p) => !p.archived);
   const video = useVideo(w.t, thread?.id, thread?.project);
+  useOtherTurns(w.state.projects, thread?.id);
   // On a wide window the side panel sits beside the conversation and can be hidden, or fill the
   // window; on a narrow one the two take turns filling it.
   const shown = layout.panel;

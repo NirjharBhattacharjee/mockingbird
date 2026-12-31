@@ -1,5 +1,6 @@
 import { Bot, PanelLeftClose, Settings2, X } from "lucide-react";
 import { useState } from "react";
+import { dropAgentGrades } from "@/lib/agent-grades";
 import { desktop, useWorkspace } from "@/lib/context";
 import { dropGrades } from "@/lib/grade-draft";
 import { lastUsed } from "@/lib/last";
@@ -264,6 +265,7 @@ export function Sidebar({
           const no = await failed(() => w.t.deleteThread(id));
           if (!no) {
             dropGrades(id);
+            dropAgentGrades(id);
             w.close(id);
           }
           return no;

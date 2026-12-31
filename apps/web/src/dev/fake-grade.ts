@@ -35,16 +35,20 @@ export function gradeClip(clip: Bar, op: Extract<HandOp, { op: "grade" }>): stri
 /**
  * The agent grading in its turn, as its colour tool would: a browser test sets
  * window.agentGrade to `{ clip id: grade }` for the next message's turn to save on the
- * thread's first video.
+ * thread's first video as it ends. `window.agentStep` is the same, saved at once in a turn that's
+ * going, which `window.holdFake` keeps from ending. True when there was one to save.
  */
-export function agentGrades(v: ThreadVideo) {
-  const g = globalThis as { agentGrade?: Record<string, Partial<Grade>> };
-  for (const [id, grade] of Object.entries(g.agentGrade ?? {})) {
+export function agentGrades(v: ThreadVideo, when: "agentGrade" | "agentStep" = "agentGrade") {
+  const g = globalThis as Partial<Record<typeof when, Record<string, Partial<Grade>>>>;
+  const grades = g[when];
+  if (!grades) return false;
+  for (const [id, grade] of Object.entries(grades)) {
     const clip = v.timelines[0]?.clips.find((c) => c.id === id);
     const checked = checkGrade(grade);
     if (clip && checked.ok) clip.grade = checked.grade;
   }
-  delete g.agentGrade;
+  delete g[when];
+  return true;
 }
 
 const LOOKS: Record<string, [number, number, number, number]> = {
