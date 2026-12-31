@@ -251,8 +251,8 @@ export async function still(
 }
 
 /**
- * The still `make` takes of the file `find` gives. A file can go between the two (#1375), so with no
- * picture it's looked for again, which refuses it as it does one that was gone from the start.
+ * The still or the wave `make` makes of the file `find` gives. A file can go between the two (#1375), so with
+ * none it's looked for again, which refuses it as it does one that was gone from the start.
  */
 export async function stillFrom(
   find: () => string,

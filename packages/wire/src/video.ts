@@ -155,6 +155,14 @@ export type Timeline = Captioned & {
   split?: { top: Area; bottom: Area; aspect?: number };
 };
 
+/**
+ * `GET /api/threads/<id>/wave?file=`: how loud a file is all along, a byte (0 to 255, full scale)
+ * for each `1 / WAVE_RATE` of a second from the file's start: the square root of the loudest sample
+ * in it, so quiet speech keeps its shape in a byte. Empty for a file with no sound. Refused as a still is for a file that's gone or can't be read.
+ */
+export type Wave = Uint8Array;
+export const WAVE_RATE = 100;
+
 /** A part of the picture, each side from 0 to 1 of its width or height, from the top left. */
 export type Area = { x: number; y: number; w: number; h: number };
 
@@ -198,6 +206,23 @@ export type Bar = {
   still?: string;
   /** The name of its file when that can't be found (#909). It has no `still` then. */
   missing?: string;
+  /**
+   * The address of its file's sound wave (`Wave`), for a clip and a sound. One that may turn out to
+   * have no sound has one too; absent when the file can't be found or a sound is generated. It's
+   * another address once the file is replaced.
+   */
+  wave?: string;
+  /**
+   * Where a clip is heard when a J or L cut moves that from where it's seen: `start` and `length` in
+   * the finished video, `from` in its source. Absent when it's heard just where it's seen.
+   */
+  heard?: { start: number; length: number; from: number };
+  /** Seconds a clip comes in over the end of the one before it, when it has a transition: both are seen and heard then. */
+  over?: number;
+  /** Seconds of a sound's file skipped at its start, its volume (1 when absent), and whether it loops. */
+  skip?: number;
+  volume?: number;
+  loop?: true;
   from?: number;
   to?: number;
   speed?: number;

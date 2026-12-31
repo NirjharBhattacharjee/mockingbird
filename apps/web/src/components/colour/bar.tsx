@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { AgentMark } from "./agent-mark";
 import { ICON } from "./save";
 
 /** A clip's frame; nothing at all when it has none, rather than a broken-image icon. */
@@ -29,12 +30,14 @@ function Frame(props: { src: string }) {
 
 /**
  * The side panel's Colour tab's clips, as frames in a row: a full dot on each graded one, a hollow one on each with a grade
- * not saved yet. Picking one moves the playhead to it.
+ * not saved yet, and a plus on each the agent changed. Picking one moves the playhead to it.
  */
 export function Clips(props: {
   clips: Bar[];
   picked: string;
   unsaved: Set<string>;
+  /** Those whose grade the agent changed. */
+  agent: Set<string>;
   onPick: (c: Bar) => void;
 }) {
   return (
@@ -42,12 +45,13 @@ export function Clips(props: {
       {props.clips.map((c, n) => {
         const on = c.id === props.picked;
         const unsaved = props.unsaved.has(c.id);
+        const agent = props.agent.has(c.id);
         return (
           <li key={c.id} className="w-24 shrink-0">
             <button
               type="button"
               aria-current={on}
-              aria-label={`Clip ${n + 1}, ${c.label}${unsaved ? ", unsaved" : c.grade ? ", graded" : ""}`}
+              aria-label={`Clip ${n + 1}, ${c.label}${unsaved ? ", unsaved" : c.grade ? ", graded" : ""}${agent ? ", changed by the agent" : ""}`}
               onClick={() => props.onPick(c)}
               className="group grid w-full gap-0.5 text-left outline-none"
             >
@@ -58,6 +62,7 @@ export function Clips(props: {
                 )}
               >
                 {c.still && <Frame src={c.still} />}
+                {agent && <AgentMark className="absolute top-1 left-1" />}
                 {(c.grade || unsaved) && (
                   <span
                     data-dot={unsaved ? "unsaved" : "saved"}
@@ -84,6 +89,29 @@ export function Clips(props: {
     </ol>
   );
 }
+
+/** What makes a button one that's held, by a pointer or by Space or Enter. */
+export const holds = (set: (on: boolean) => void) => {
+  const presses = (e: React.KeyboardEvent) => e.key === " " || e.key === "Enter";
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button === 0) set(true);
+    },
+    onPointerUp: () => set(false),
+    onPointerLeave: () => set(false),
+    // A touch the system takes away, and a key let go of on the next button: no release comes here.
+    onPointerCancel: () => set(false),
+    onBlur: () => set(false),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (!presses(e)) return;
+      e.preventDefault();
+      set(true);
+    },
+    onKeyUp: (e: React.KeyboardEvent) => {
+      if (presses(e)) set(false);
+    },
+  };
+};
 
 /** Hold to see the frame as shot: the button, or the \ key anywhere outside a text field. */
 export function Compare(props: {
@@ -120,18 +148,7 @@ export function Compare(props: {
       aria-label="Hold to compare"
       disabled={props.disabled}
       title="Hold to see it as shot (or hold \)"
-      onPointerDown={() => set(true)}
-      onPointerUp={() => set(false)}
-      onPointerLeave={() => set(false)}
-      onKeyDown={(e) => {
-        if (e.key === " " || e.key === "Enter") {
-          e.preventDefault();
-          set(true);
-        }
-      }}
-      onKeyUp={(e) => {
-        if (e.key === " " || e.key === "Enter") set(false);
-      }}
+      {...holds(set)}
     >
       <SplitSquareHorizontal /> {!props.dock && "Compare"}
     </Button>

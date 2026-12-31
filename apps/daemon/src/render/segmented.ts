@@ -204,6 +204,8 @@ export async function segmented(
             // A LUT edited in place changes the grade, so effects' files are stamped too.
             part.map((c) => ({
               ...c,
+              // The frames are the same whoever decodes them.
+              hardware: undefined,
               path: stamp(c.path ?? path),
               ...(c.effects && { effects: stampFiles(c.effects) }),
             })),

@@ -10,9 +10,10 @@ import { spanOf } from "@/lib/hand";
 import { useTimelineKeys } from "@/lib/keys";
 import { dropped } from "@/lib/library";
 import { onBar } from "@/lib/on-bar";
-import { useColour, usePreview, useReplaced, useViewer, viewer } from "@/lib/use-grade";
+import { useColour, usePlaying, usePreview, useReplaced, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { AWAY } from "@/lib/video";
+import { AgentChanges, useAgentReview, useHeld } from "../colour/agent-changes";
 import { Clips, Compare, More } from "../colour/bar";
 import { Curves } from "../colour/curves";
 import { Easy } from "../colour/easy";
@@ -126,8 +127,13 @@ function Grading(props: {
   const col = useColour(thread, tl.name, clip.id);
   // A move is saved by Save grade, not when it's let go.
   const commit = () => {};
+  const [resets, setResets] = useState(0);
+  const back = (to: Partial<Grade>) => {
+    live(to);
+    setResets((n) => n + 1);
+  };
   const reset = (keys: (keyof Grade)[]) =>
-    live(Object.fromEntries(keys.map((k) => [k, GRADE_DEFAULTS[k]])) as Partial<Grade>);
+    back(Object.fromEntries(keys.map((k) => [k, GRADE_DEFAULTS[k]])) as Partial<Grade>);
   const match = async (strength: number) => {
     const m = await col.run(strength);
     if (!m) return;
@@ -139,7 +145,7 @@ function Grading(props: {
   };
 
   // The frame under the playhead while paused; while it plays, the moment it was paused at.
-  const { playing } = useViewer();
+  const playing = usePlaying();
   const held = useRef(e.time);
   if (!playing) held.current = e.time;
   // The looks' pictures are of the clip it was paused on: one crossed since has names alone (#956).
@@ -158,7 +164,8 @@ function Grading(props: {
     lutGone,
     useReplaced(g.lut, tl.luts),
   );
-  const [compare, setCompare] = useState(false);
+  const review = useAgentReview(e, s, tl, clip, still, held.current);
+  const { held: compare, holdShot, holdAgent } = useHeld();
   const [wiping, setWiping] = useState(false);
   const [notes, setNotes] = useState(false);
   const [against, setAgainst] = useState<"shot" | "reference">("shot");
@@ -169,8 +176,28 @@ function Grading(props: {
   useEffect(() => {
     viewer.set({ graded: src, before: shot, compare, at: shotAt, plain: !graded, grade: g });
   }, [src, shot, shotAt, compare, graded, g]);
+  const { src: agentSrc, at: agentAt } = review.picture ?? {};
+  useEffect(() => {
+    viewer.set({ agent: agentSrc ? { src: agentSrc, at: agentAt ?? 0 } : undefined });
+  }, [agentSrc, agentAt]);
   useEffect(() => () => viewer.clear(), []);
-  const showing = compare ? still : preview.src;
+  const old = compare === "agent" ? agentSrc : undefined;
+  const showing = compare === "shot" ? still : (old ?? preview.src);
+  const agentLine = review.shows && (
+    <AgentChanges
+      r={review}
+      clips={tl.clips}
+      clip={clip}
+      held={compare === "agent"}
+      hold={holdAgent}
+      onHold={() => e.player.current?.pause()}
+      onGo={(c) => {
+        dock?.onClip();
+        e.seek(onBar(c, c.start));
+      }}
+      className={dock && "mx-4 mt-1.5"}
+    />
+  );
 
   // A file dropped anywhere on the tab is a reference to match to.
   const [over, setOver] = useState(false);
@@ -251,6 +278,7 @@ function Grading(props: {
           looks={looks}
           luts={col.luts}
           still={clip.id === pausedOn.current ? clip.still : undefined}
+          resets={resets}
           onLive={live}
           onCommit={commit}
           disabled={off}
@@ -293,7 +321,8 @@ function Grading(props: {
       {notes && <ColourNotesDialog onClose={() => setNotes(false)} />}
       {dock ? (
         <>
-          <GradingStrip e={e} s={s} tl={tl} clip={clip} dock={dock} />
+          <GradingStrip e={e} s={s} tl={tl} clip={clip} dock={dock} agent={review.ids} />
+          {agentLine}
           <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4 pt-3.5 pb-4">
             {said}
             {/* The page on the left and the scope on the right, or one under the other in less room. */}
@@ -305,10 +334,10 @@ function Grading(props: {
           {dock.slot &&
             createPortal(
               <SaveGrade e={e} s={s} dock={{ asks: dock.asks }}>
-                <Compare on={compare} set={setCompare} disabled={!preview.src} dock />
+                <Compare on={compare === "shot"} set={holdShot} disabled={!preview.src} dock />
                 <More
                   onPage={view === "match" ? undefined : () => reset(GROUPS[view])}
-                  onAll={graded ? () => live(GRADE_DEFAULTS) : undefined}
+                  onAll={graded ? () => back(GRADE_DEFAULTS) : undefined}
                   onEvery={tl.clips.length > 1 ? s.everyClip : undefined}
                   onNotes={() => setNotes(true)}
                   disabled={off}
@@ -325,7 +354,7 @@ function Grading(props: {
               <img
                 data-colour-picture
                 src={showing}
-                alt={`${clip.label}, ${compare ? "as shot" : "graded"}`}
+                alt={`${clip.label}, ${old ? "before the agent" : compare === "shot" ? "as shot" : "graded"}`}
                 className="aspect-video w-full rounded-md bg-(--viewer) object-contain ring-1 ring-border"
               />
             ) : (
@@ -356,7 +385,7 @@ function Grading(props: {
                 >
                   <Columns2 /> Wipe
                 </Button>
-                <Compare on={compare} set={setCompare} disabled={!preview.src} />
+                <Compare on={compare === "shot"} set={holdShot} disabled={!preview.src} />
                 {tl.clips.length > 1 && (
                   <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
                     <span aria-hidden>Apply to all</span>
@@ -368,7 +397,7 @@ function Grading(props: {
                   size="sm"
                   className="text-muted-foreground"
                   disabled={off || !graded}
-                  onClick={() => live(GRADE_DEFAULTS)}
+                  onClick={() => back(GRADE_DEFAULTS)}
                 >
                   Reset all
                 </Button>
@@ -388,8 +417,10 @@ function Grading(props: {
             clips={tl.clips}
             picked={clip.id}
             unsaved={s.unsavedIds}
+            agent={review.ids}
             onPick={(c) => e.seek(onBar(c, c.start))}
           />
+          {agentLine}
           {page}
           {wipe || <Scopes src={showing} />}
           {/* On the side panel's bottom edge: stuck at minus the scroller's padding, so nothing
@@ -407,8 +438,8 @@ const NOTHING = () => {};
 
 /**
  * The timeline's clips over a grading page, in the place they have there:
- * the one being graded outlined, a full dot on each graded one and a hollow
- * one on each with a grade not saved yet. They can't be moved or cut here.
+ * the one being graded outlined, a full dot on each graded one, a hollow
+ * one on each with a grade not saved yet and a plus on each the agent changed. They can't be moved or cut here.
  */
 function GradingStrip(props: {
   e: Editor;
@@ -416,6 +447,7 @@ function GradingStrip(props: {
   tl: Timeline;
   clip: Bar;
   dock: InDock;
+  agent: Set<string>;
 }) {
   const { e, s, clip, dock } = props;
   const tl = { ...props.tl, length: spanOf(props.tl) };
@@ -456,6 +488,7 @@ function GradingStrip(props: {
           grading={{
             clip: clip.id,
             mark: (c) => (s.unsavedIds.has(c.id) ? "unsaved" : c.grade ? "saved" : undefined),
+            agent: props.agent,
           }}
         />
       </Strip>

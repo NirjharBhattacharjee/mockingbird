@@ -12,22 +12,23 @@ import { onClips, place } from "../render/place.ts";
 import { isThere, share } from "../runtime.ts";
 import { lutMarks, lutsGoneFrom } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
+import { canSound } from "./waves.ts";
 import { captioned } from "./words.ts";
 
 /**
- * A thread's timeline as the page draws it, the address of a still from its
- * files, and the fonts its texts can be set in (#461).
+ * A thread's timeline as the page draws it, the address of a still or a sound wave
+ * from its files, and the fonts its texts can be set in (#461).
  */
 
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
 
-/** Signs a still's address for a file outside the thread's folder; new each start, like the token. */
+/** Signs a still's or a wave's address for a file outside the thread's folder; new each start, like the token. */
 const KEY = randomBytes(32);
 const sign = (thread: string, file: string) =>
   createHmac("sha256", KEY).update(`${thread}\0${file}`).digest("hex");
 
-/** Whether `k` is this server's own signature for a still of `file` in `thread`. */
+/** Whether `k` is this server's own signature for `file` in `thread`. */
 export function signedStill(thread: string, file: string, k: string): boolean {
   const want = Buffer.from(sign(thread, file));
   const got = Buffer.from(k);
@@ -158,12 +159,23 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
 }
 
 /**
- * A still's address for `path` (from `base`) at `t`. A file in the thread's
- * folder is named from it. One anywhere else, such as a file attached to a
- * message and cut from where it is (#559), is named whole and signed: the
- * still route reads outside the thread's folder only what a project file
+ * How the address of a still or a wave names the file `full`, as `file`, and what signs it. A file
+ * in the thread's folder is named from it. One anywhere else, such as a file attached to a
+ * message and cut from where it is (#559), is named whole and signed: those
+ * routes read outside the thread's folder only what a project file
  * named, never what a page asks for by itself.
  */
+function named(t: WorkspaceThread, full: string) {
+  const rel = relative(t.dir, full);
+  const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  return {
+    thread: encodeURIComponent(t.id),
+    file: encodeURIComponent(outside ? full : rel.split(sep).join("/")),
+    k: outside ? `&k=${sign(t.id, full)}` : "",
+  };
+}
+
+/** A still's address for `path` (from `base`) at `t`. */
 export const stillOf = (
   t: WorkspaceThread,
   base: string,
@@ -173,12 +185,38 @@ export const stillOf = (
 ) => {
   const full = resolve(base, path);
   if (!there(full)) return;
-  const rel = relative(t.dir, full);
-  const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-  const file = encodeURIComponent(outside ? full : rel.split(sep).join("/"));
-  const k = outside ? `&k=${sign(t.id, full)}` : "";
-  return `/api/threads/${encodeURIComponent(t.id)}/still?file=${file}&t=${secs(at)}${k}`;
+  const { thread, file, k } = named(t, full);
+  return `/api/threads/${thread}/still?file=${file}&t=${secs(at)}${k}`;
 };
+
+/**
+ * The address of the sound wave of `path` (from `base`). None for a picture, which has no sound.
+ * `v` makes it another address once the file is replaced, and decides nothing about what's read.
+ */
+const waveOf = (t: WorkspaceThread, base: string, path: string, there: typeof isThere) => {
+  const full = resolve(base, path);
+  if (!canSound(full) || !there(full)) return;
+  const { thread, file, k } = named(t, full);
+  let v = "";
+  try {
+    const { size, mtimeMs } = statSync(full);
+    v = `&v=${size}-${Math.round(mtimeMs)}`;
+  } catch {
+    // Gone just now, or not for us to look at: the route says so.
+  }
+  return `/api/threads/${thread}/wave?file=${file}${k}${v}`;
+};
+
+/**
+ * Where a clip that starts at `start` is heard, when a J or L cut moved its `sound`: by the render's
+ * own arithmetic (`onClips`), in seconds and not frames, as the clips' own starts and lengths are.
+ */
+const heardAt = (c: { from: number; speed?: number }, start: number, sound: Span) => ({
+  start: start + (sound.from - c.from) / (c.speed ?? 1),
+  length: (sound.to - sound.from) / (c.speed ?? 1),
+  from: sound.from,
+});
+type Span = { from: number; to: number };
 
 export function timeline(t: WorkspaceThread, name: string, file: string, p: Project): Timeline {
   const { at, length } = starts(p);
@@ -193,20 +231,36 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   };
   const lost = (path?: string) =>
     path && there(resolve(base, path)) === false ? { missing: basename(path) } : {};
+  const waves = new Map<string, string | undefined>();
+  const wave = (path: string) => {
+    if (!waves.has(path)) waves.set(path, waveOf(t, base, path, there));
+    return waves.get(path);
+  };
   const [gone, luts] = [lutsGoneFrom(p), lutMarks(p)];
+  const heard = compile(p, base).clips.map((c) => c.sound);
   return {
     name,
     length,
     ...(gone.length > 0 && { lutsGone: gone }),
     ...(Object.keys(luts).length > 0 && { luts }),
-    clips: p.clips.map((c) => {
+    clips: p.clips.map((c, i) => {
       const grade = gradeOf(c);
+      const sound = heard[i];
+      const before = p.clips[i - 1];
+      // As `starts` has it: a transition longer than all that's before it starts at 0.
+      const over =
+        before && c.transition
+          ? Math.min(c.transition.duration, (at.get(before.id) ?? 0) + lengthOf(before))
+          : 0;
       return {
         id: c.id,
         start: at.get(c.id) ?? 0,
         length: lengthOf(c),
         label: basename(c.path, extname(c.path)),
         still: stillOf(t, base, c.path, c.from, there),
+        wave: wave(c.path),
+        ...(sound && { heard: heardAt(c, at.get(c.id) ?? 0, sound) }),
+        ...(over > 0 && { over }),
         ...lost(c.path),
         from: c.from,
         to: c.to,
@@ -255,6 +309,10 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         // To the video's end until withRate reads the file's length (#721).
         length: s.generator?.length ?? Math.max(0, length - start),
         label: s.path ? basename(s.path) : "music",
+        ...(s.path && { wave: wave(s.path) }),
+        ...(s.skip && { skip: s.skip }),
+        ...(s.volume !== undefined && s.volume !== 1 && { volume: s.volume }),
+        ...(s.loop && { loop: true as const }),
         ...lost(s.path),
         from: s.at,
         origin: origin(s.clip),

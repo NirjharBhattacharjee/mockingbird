@@ -171,8 +171,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     // Only here, after the token check: a client that hasn't sent one mustn't hold a socket that long.
     // So can making PNGs of the photos in a drop, a library or an edit that has none yet (#898),
     // hearing words that aren't kept yet, which can wait for another video first (#1360),
-    // and looking through a thread, or deleting one or a whole project's, on a slow disk (#1362).
-    const slow = /\/(captions|delete|file|frame|library|size|stays|still|thumb)$/.test(
+    // hearing a long recording for its wave, and looking through a thread, or deleting one or a whole project's, on a slow disk (#1362).
+    const slow = /\/(captions|delete|file|frame|library|size|stays|still|thumb|wave)$/.test(
       url.pathname,
     );
     if (slow || req.method === "DELETE") srv.timeout(req, 255);

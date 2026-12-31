@@ -137,6 +137,41 @@ describe("the clips in a pass (#1356)", () => {
     near("moves", hd.needs(cut(16, "hd", { moves })), 1195, 2);
   });
 
+  test("4K the hardware decodes takes less, and never less than was measured (#1404)", () => {
+    const [hd, uhd, tall] = [on(16), on(16, UHD), on(16, "1080x1920")];
+    const hardware = true;
+    const fade = { transition: { type: "fade", duration: 0.4 } };
+    for (const [r, n, path, more, measured] of [
+      [uhd, 1, "uhd", {}, 1744],
+      [uhd, 6, "uhd", {}, 2425],
+      [uhd, 4, "uhd", { effects: grade }, 3305],
+      [uhd, 1, "hdr", {}, 1955],
+      [uhd, 3, "hdr", {}, 2408],
+      [uhd, 8, "hdr", {}, 3384],
+      [uhd, 10, "hdr", {}, 3688],
+      [uhd, 3, "hdr", { effects: grade }, 3413],
+      [uhd, 4, "hdr", fade, 3946],
+      [tall, 8, "hdr", {}, 2068],
+      [hd, 1, "uhd", {}, 767],
+      [hd, 6, "hdr", {}, 1650],
+      [hd, 12, "hdr", {}, 2547],
+    ] as const) {
+      const planned = r.needs(cut(n, path, { ...more, hardware } as Partial<Clip>)) / 1e6;
+      const what = `${n} ${path} at ${r.look.size}`;
+      expect([what, planned >= measured && planned < measured * 1.6]).toEqual([what, true]);
+      expect(planned).toBeLessThan(r.needs(cut(n, path, more as Partial<Clip>)) / 1e6);
+    }
+    // So more go in one ffmpeg, on 8 GB and on 16.
+    const counts = (more: Partial<Clip>) =>
+      [8, 16].flatMap((gb) => [
+        most("uhd", on(gb, UHD), more),
+        most("hdr", on(gb, UHD), more),
+        most("hdr", on(gb), more),
+      ]);
+    expect(counts({})).toEqual([4, 2, 6, 10, 7, 11]);
+    expect(counts({ hardware })).toEqual([6, 2, 8, 13, 9, 14]);
+  });
+
   test("they follow the size of the pictures, and the memory there is", () => {
     // An ordinary short is one pass, as before.
     expect(most("hd", on(16))).toBeGreaterThan(50);

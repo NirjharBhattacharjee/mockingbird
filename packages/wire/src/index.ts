@@ -24,6 +24,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
  *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo; /captions: captions.ts
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
+ *   GET  /api/threads/:id/wave?file=         a file's sound, how loud it is all along → Wave
  *   GET  /api/threads/:id/source?file=       a clip's whole video file, with Range (COLOUR.md)
  *   GET  /api/threads/:id/tags?file=         its range and YUV matrix tags, and where its frames are → SourceTags (COLOUR.md §11)
  *   GET  /api/lut?grade=                     the .cube a grade bakes to → text; &moving=1, here and on
@@ -58,7 +59,7 @@ export type * from "./colour-notes.ts";
 export type * from "./library.ts";
 export { kindOf } from "./library.ts";
 export { folderName, goneSaid, lutsGoneSaid, unmadeSaid } from "./names.ts";
-export type * from "./video.ts";
+export * from "./video.ts";
 export type { Answer, Effort };
 
 /** An agent the user can pick. `ready` is false when its program isn't installed, with `why`. */

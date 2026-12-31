@@ -325,6 +325,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the thread list (integrat
     await page.until(`document.querySelector('${REST}')`);
   }, 30_000);
 
+  test("the open thread leads: the others step back, but not one in use or one that waits", async () => {
+    prefs = { theme: "classic" };
+    const page = await open({ dark: true });
+    // How a row's title, time and logo are drawn, once nothing is part way through a fade.
+    const drawn = async (row: string) => {
+      await page.until(
+        `document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)`,
+      );
+      return page.eval<string[]>(`(() => {
+        const row = ${row};
+        const [title, time, logo] = ["span > span", "time", "img[data-logo]"].map((s) => getComputedStyle(row.querySelector(s)));
+        return [title.color, time.color, logo.opacity];
+      })()`);
+    };
+    const other = `document.querySelector('${REST} > li:not([data-picked="true"]):has(img[data-logo="claude"])')`;
+    const full = ["oklch(0.95 0.004 260)", "oklch(0.7 0.012 260)", "1"];
+    const back = ["oklch(0.66 0.012 260)", "oklch(0.585 0.012 260)", "0.5"];
+    expect(await drawn(`document.querySelector('#sidebar li[data-picked="true"]')`)).toEqual(full);
+    expect(await drawn(other)).toEqual(back);
+    expect(await drawn(`document.querySelector('${WAITS} li:has(time)')`)).toEqual(full);
+    // The keyboard's focus brings one back, and leaving it lets it go again.
+    await page.eval(`${other}.querySelector("button").focus({ focusVisible: true })`);
+    expect(await drawn(other)).toEqual(full);
+    await page.eval("document.activeElement.blur()");
+    expect(await drawn(other)).toEqual(back);
+    // With none open there is nothing to lead.
+    await page.eval(
+      `document.querySelector('#sidebar li[data-picked="true"]').dataset.picked = "false"`,
+    );
+    expect(await drawn(other)).toEqual(full);
+  }, 30_000);
+
   test("a thread's time is read out when the row is in use, and stays in sight on a phone", async () => {
     const time = (page: Page) =>
       page.eval<string[]>(`(() => {

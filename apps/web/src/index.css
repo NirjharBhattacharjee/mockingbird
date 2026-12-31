@@ -25,6 +25,10 @@
   --secondary-foreground: var(--ctp-text);
   --muted: var(--ctp-crust);
   --muted-foreground: var(--ctp-subtext1);
+  /* A thread's title and small text while another is open (.recede), on the sidebar alone. Both stay over
+     4.5:1, which leaves Latte no step below its muted text and Frappé none below overlay2. */
+  --dim: var(--ctp-subtext1);
+  --dim-muted: var(--ctp-subtext1);
   /* A hovered or picked row, the same as muted: a step darker leaves muted text under 4.5:1 (Latte's
      surface0 4.05:1, Frappé's surface1 3.92:1), so a picked row also gets the primary bar (.row). */
   --accent: var(--ctp-crust);
@@ -52,6 +56,8 @@
   --secondary: var(--ctp-surface0);
   --muted: var(--ctp-surface0);
   --accent: var(--ctp-surface0);
+  --dim: var(--ctp-overlay2);
+  --dim-muted: var(--ctp-overlay2);
   --in-light: none;
   --in-dark: block;
   color-scheme: dark;
@@ -61,6 +67,8 @@
     --secondary: var(--ctp-surface0);
     --muted: var(--ctp-surface0);
     --accent: var(--ctp-surface0);
+    --dim: var(--ctp-overlay2);
+    --dim-muted: var(--ctp-overlay2);
     --in-light: none;
     --in-dark: block;
     color-scheme: dark;

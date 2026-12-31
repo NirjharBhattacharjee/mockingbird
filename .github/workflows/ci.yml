@@ -299,8 +299,8 @@ jobs:
       - run: go test ./...
 
   # The workspace page's Chrome tests (#465, Windows #466), on the pinned
-  # Chrome and a throwaway home. The fonts (#156) and motion-network (#157)
-  # tests ride along, since they need the same ffmpeg and Chrome: one macOS
+  # Chrome and a throwaway home. The fonts (#156), motion-network (#157)
+  # and sound wave tests ride along, since they need the same ffmpeg or Chrome: one macOS
   # job instead of three, as macOS runners are the scarce ones. Bengali and
   # CJK are drawn with the shipped fonts on a Linux runner that has no font
   # for either, and on macOS; the stills are kept as an artifact. Windows runs
@@ -312,7 +312,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]' || '[{"os":"macos-15"},{"os":"ubuntu-latest"},{"os":"windows-latest","part":"1/2"},{"os":"windows-latest","part":"2/2"}]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -364,6 +364,8 @@ jobs:
       # An engine killed mid-call leaves no ffmpeg or Chrome (#827); no whisper-server here, so no transcribe.
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os != 'Windows' }}
         run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/engine-killed.integration.test.ts
+      - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/waves.integration.test.ts
       # On macOS, what `bundle`, `desktop`, `cli` and `cli-other` run on the
       # other systems, so that they don't each need a macOS machine.
       - name: Claude Desktop bundle (macOS)

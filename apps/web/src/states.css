@@ -64,6 +64,25 @@
     transform: translateY(var(--slide)) scaleY(1);
     transition: none;
   }
+  .recede > .row :is(time, button > span:last-child) {
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  .recede > .row [data-logo] {
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  /*
+   * With a thread open, the others in the list step back so it leads. One in use comes back to full,
+   * and those under Needs you never step back: they aren't in a .recede list.
+   */
+  nav:has(.row[data-picked="true"])
+    .recede
+    > .row:not([data-picked="true"], :hover, :has(:focus-visible), :has([data-state="open"])) {
+    --muted-foreground: var(--dim-muted);
+    color: var(--dim);
+    & [data-logo] {
+      opacity: 0.5;
+    }
+  }
   .tile {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);

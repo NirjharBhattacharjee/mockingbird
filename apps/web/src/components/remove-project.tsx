@@ -1,5 +1,6 @@
 import type { Project, Stays } from "@mockingbird/wire";
 import { useEffect, useState } from "react";
+import { dropAgentGrades } from "@/lib/agent-grades";
 import { useWorkspace } from "@/lib/context";
 import { few } from "@/lib/few";
 import { dropGrades } from "@/lib/grade-draft";
@@ -81,6 +82,7 @@ export function RemoveProject({ project, onClose }: { project?: Project; onClose
         if (!no) {
           for (const { id } of threads) {
             dropGrades(id);
+            dropAgentGrades(id);
             w.close(id);
           }
         }

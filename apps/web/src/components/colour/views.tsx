@@ -42,6 +42,7 @@ export const GROUPS: Record<Exclude<View, "match">, (keyof Grade)[]> = {
     "lookMix",
     "lut",
     "lutMix",
+    "warp",
     ...TONE.map(([k]) => k),
   ],
   wheels: [

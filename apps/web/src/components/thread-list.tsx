@@ -158,7 +158,10 @@ export function ThreadList({
           </section>
         )}
         {only && <ProjectBar project={only} onAsk={onAsk} />}
-        <ul className="grid gap-0.5" aria-label={only ? `Threads in ${only.name}` : "All threads"}>
+        <ul
+          className="recede grid gap-0.5"
+          aria-label={only ? `Threads in ${only.name}` : "All threads"}
+        >
           {threads.map(row)}
         </ul>
         {projects.length > 0 && !shown.some(holds) && (

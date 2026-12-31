@@ -115,6 +115,7 @@ In `apps/web/src/lib`, read these first:
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
+| How loud each clip and sound is all along, to draw its sound wave: 360 kB for an hour, no sound that can be played | `~/.mockingbird/cache/waves/`, held to 50 MB the same way |
 
 An agent can cut an attached file where it is, so an upload can be the only
 copy of a video's footage. The start's sweep keeps a folder named by a
