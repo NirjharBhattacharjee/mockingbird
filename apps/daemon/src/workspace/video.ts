@@ -38,11 +38,16 @@ import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./r
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still, stillFrom } from "./stills.ts";
 import { fontsOf, timeline, withRate } from "./timeline-view.ts";
+import { canSound, waveFile } from "./waves.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
  * versions with what each changed, its timelines, and keeping or going back.
  */
+
+/** Nothing is wrong with the file when one of these isn't installed (#950). */
+const has = (...tools: string[]) =>
+  tools.every((tool) => Bun.which(tool, { PATH: process.env.PATH }));
 
 /** How many versions the page is shown, and how many more each "Show older" adds (#568). */
 const SHOWN = 30;
@@ -286,6 +291,20 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         );
         return Response.json({ ...tags, frames });
       }
+      if (what === "wave") {
+        if (!canSound(real)) throw new Refuse(400, "That file isn't a video or a sound.");
+        const wave = await stillFrom(
+          () => footage(ctx.ws, t, url),
+          async (from) => waveFile(ctx.home, from),
+        );
+        if (!wave) {
+          if (!has("ffmpeg", "ffprobe")) throw new Refuse(501, NO_FFMPEG);
+          throw new Refuse(404, "That file's sound can't be read.");
+        }
+        return new Response(Bun.file(wave), {
+          headers: { "content-type": "application/octet-stream" },
+        });
+      }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const at = Number(url.searchParams.get("t") ?? 0);
       const w = Math.round(Number(url.searchParams.get("w") ?? 480));
@@ -297,8 +316,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         (from) => withGrade(url, (grade, key) => still(ctx.home, from, at, w, grade, key)),
       );
       if (!jpg) {
-        // Nothing is wrong with the clip then (#950).
-        if (!Bun.which("ffmpeg", { PATH: process.env.PATH })) throw new Refuse(501, NO_FFMPEG);
+        if (!has("ffmpeg")) throw new Refuse(501, NO_FFMPEG);
         throw new Refuse(404, "There's no picture of that moment.");
       }
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });

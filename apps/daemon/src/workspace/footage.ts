@@ -6,7 +6,7 @@ import { FOLDER_GONE } from "./projects.ts";
 import { Refuse } from "./refuse.ts";
 import { signedStill } from "./timeline-view.ts";
 
-/** The files the still, source and output routes may read for a thread, and what's said when one is gone. */
+/** The files the still, wave, source and output routes may read for a thread, and what's said when one is gone. */
 
 /** `file` from the thread's folder, refused when it could name anything outside it. */
 export function within(dir: string, file: string | null): string {
@@ -23,7 +23,7 @@ export function away(ws: Workspace, t: WorkspaceThread): boolean {
 }
 
 /**
- * The real path of the still and source routes' `file`: one in the thread's folder, or
+ * The real path of the still, wave and source routes' `file`: one in the thread's folder, or
  * outside it when one of its project files names it (#559) and the address is the
  * server's own, signed when the video was listed.
  */

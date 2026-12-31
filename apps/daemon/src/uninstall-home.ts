@@ -45,7 +45,7 @@ const FOLDERS: Record<string, (name: string) => boolean> = {
     /^(bun-|chrome-headless-shell-|whisper-cpp-|whisper-bin-|\.(chrome|whisper)-pull\.lock)/.test(
       n,
     ) || /^mockingbird\.(app|cmd)$/.test(n),
-  cache: names([...Object.keys(CAPS), "frames", "stills", "words"]),
+  cache: names([...Object.keys(CAPS), "frames", "stills", "waves", "words"]),
   fonts: names(["licences", ...FONT_FILES.map((f) => f.file)]),
   logs: (n) => /\.log$/.test(n) || n === "install-progress",
   "luts-pending": (n) => /^match-[0-9a-f]{12}\.cube/.test(n),
