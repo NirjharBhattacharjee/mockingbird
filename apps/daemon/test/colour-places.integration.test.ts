@@ -174,7 +174,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     await grade({ ...c1, cast, strength: 0.5, film: "warm" });
     // The film's own warmth is half as strong.
     expect(warm()).toBeWithin(2, 2.16);
-    // Nor does a word about the light bring back the part of it that temperature can't hold.
+    // Nor does a word about the light bring any of it back.
     for (const light of ["keep", "auto"]) {
       await grade({ ...c1, light });
       expect(warm()).toBeWithin(2, 2.16);
@@ -196,11 +196,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade's places (int
     ]);
     const c3 = { clips: ["c3"], cast };
     await grade({ project: more, places: [{ clips: ["c1"], cast }, { clips: ["c2"] }, c3] });
-    expect(of(more, "c1")).toMatchObject({ temperature: 100 });
+    expect(of(more, "c1")).toMatchObject({ temperature: 200 });
     expect(of(more, "c2")).toMatchObject({ temperature: 40 });
     for (const id of ["c1", "c2"]) expect(of(more, id)).not.toHaveProperty("rolloff");
     // How much of it somebody chose is theirs too, until there's no light left to fade.
-    expect(of(more, "c3")).toMatchObject({ temperature: 100, rolloff: 0.5 });
+    expect(of(more, "c3")).toMatchObject({ temperature: 200, rolloff: 0.5 });
     await grade({ project: more, ...c3, cast: {} });
     expect(of(more, "c3")).not.toHaveProperty("rolloff");
   }, 60_000);

@@ -97,8 +97,8 @@ export async function seeAll(
 
 /**
  * The light a shot is graded for: what the call says, or else what was said
- * before. A cast somebody gave stays whole under `auto` and `keep`: the part
- * of it in the clip's own temperature and tint does, so the rest has to.
+ * before. A cast somebody gave stays whole under `auto` and `keep`: a grade from
+ * when temperature and tint held only a stop of one has the rest in the fit.
  */
 function lightFor(ask?: FilmLight, was?: FilmLight): FilmLight {
   const rest = typeof was === "object" && "cast" in was && (was.cast.warm || was.cast.green);

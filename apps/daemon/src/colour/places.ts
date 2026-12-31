@@ -10,9 +10,8 @@ import type { Order, Place } from "./project.ts";
 
 type Args = Record<string, unknown>;
 
-/** The most of a cast one call takes out, in stops, and the most of that a clip's own temperature and tint hold. */
+/** The most of a cast one call takes out, in stops: all a clip's own temperature and tint hold. */
 const MOST = { orange: 3, blue: 3, green: 1.5, magenta: 1.5 } as const;
-const [WARM, GREEN] = [1, 0.5];
 const PLACES = 40;
 /** What a place takes besides its clips. */
 const TOLD = ["film", "strength", "light", "cast", "exposure", "relight"] as const;
@@ -45,9 +44,9 @@ export function ids(value: unknown, what = "clips"): string[] | undefined {
 }
 
 /**
- * A cast as settings: temperature and tint, which work in scene light and
- * which `strength` and later grades leave alone, as far as they go, and what
- * they can't hold as the light of the fit.
+ * A cast as settings: all of it in temperature and tint, which work in scene
+ * light, fade toward white with `rolloff`, and which `strength` and later
+ * grades leave alone. The light says the fit has nothing of it to take out.
  */
 function castOf(value: unknown, what: string) {
   const takes = Object.keys(MOST) as (keyof typeof MOST)[];
@@ -61,11 +60,9 @@ function castOf(value: unknown, what: string) {
     return p - m;
   };
   const [warm, green] = [off("orange", "blue"), off("green", "magenta")];
-  const held = (v: number, most: number) => Math.min(most, Math.max(-most, v));
-  const [w, g] = [held(warm, WARM), held(green, GREEN)];
   return {
-    camera: { temperature: round(0 - 100 * w), tint: round(200 * g) },
-    light: { cast: { warm: round(warm - w), green: round(green - g) } } satisfies FilmLight,
+    camera: { temperature: round(0 - 100 * warm), tint: round(200 * green) },
+    light: { cast: { warm: 0, green: 0 } } satisfies FilmLight,
   };
 }
 

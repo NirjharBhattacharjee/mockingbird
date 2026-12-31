@@ -21,7 +21,7 @@ their ranges; `packages/grade/src/index.ts` (`GRADE_RANGES`) is the source.
 |---|---|---|
 | `input` | `rec709`, `slog3`, `vlog`, `clog3`, `logc3`, `applelog`; `rec709` | The camera's log curve and gamut. `rec709` does nothing. Nothing guesses it from the file |
 | `exposure` | −5 to 5 stops, 0 | In linear light: +1 doubles it |
-| `temperature`, `tint` | −100 to 100, 0 | Warmer or cooler; magenta or green. Luma is kept |
+| `temperature`, `tint` | −300 to 300, 0 | Warmer or cooler; magenta or green. 100 of `temperature` is a stop, of `tint` half one. Luma is kept |
 | `rolloff` | 0 to 1, 0 | How much the three above fade toward white, as a camera's own curve does (`rolloff.ts`). At 1, what's burnt white stays white under `temperature` and `tint`; a lower `exposure` still greys it, by less. `color_grade` sets it to 1 with a `cast` or an `exposure`, unless the clip has one already. Nothing for a log input, whose display transform has its own |
 | `liftR/G/B/M` | −1 to 1, 0 | Raises the blacks, leaving white: `v + lift × (1 − v)` |
 | `gammaR/G/B/M` | 0.2 to 5, 1 | Above 1 lifts the mids: `v^(1/gamma)` |
