@@ -3,7 +3,7 @@ import { FINISH_AMOUNTS } from "@mockingbird/grade";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
 import { CLEAR } from "../inspect/clear.ts";
 import { type Fits, fewEnough, type Over } from "./batch.ts";
-import { STILL } from "./insert.ts";
+import { isStill } from "./insert.ts";
 import type { Shaped } from "./types.ts";
 
 /**
@@ -100,7 +100,7 @@ export function room(
     const deep = /(1[0-6]|48|64)([lb]e)?$/.test(p.pix);
     const rgb = /rgb|gbr|bgr/.test(p.pix);
     const full = rgb || p.pix.includes("444");
-    if (STILL.test(path as string)) {
+    if (isStill(path as string)) {
       const bytes = (CLEAR.test(p.pix) ? 4 : full ? 3 : 1.5) * (deep ? 2 : 1);
       return pixels(p.size) * COST.still * bytes;
     }
