@@ -106,7 +106,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
         expect(under).toBe(true);
         // With the dock open there's less room: the picture gives way, and nothing scrolls.
         await dockShows(page, "Timeline");
-        await page.until(`document.querySelector("#dock").offsetHeight >= 372`);
+        await page.until(`document.querySelector("#dock").offsetHeight >= 388`);
         const low = await fit(page, root);
         const small = await measure(page, root);
         console.log(`${shape} ${at}, dock open: scrolls ${low.scroll} px, picture ${small.box}`);

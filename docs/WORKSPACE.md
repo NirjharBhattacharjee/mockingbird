@@ -26,10 +26,13 @@ comments beside its code.
 - **The preview.** In Video: the thread's video, where a caption, text or b-roll can be
   selected in the picture and changed there.
 - **The bottom pane.** One row of tabs under the conversation: the timeline,
-  then a page for each part of a grade. Every tab has the clips in the same
-  place, and opening a grading page brings the preview up beside it.
-- **The timeline.** The clips, texts, overlays, sound and captions, each on its
-  row: add from Files, trim, split, reorder, delete.
+  then a page for each part of a grade. A clip is at the same place along on
+  every tab. On the timeline it may sit lower, under the titles and overlays.
+  Opening a grading page brings the preview up beside it.
+- **The timeline.** Titles, overlays, clips, each clip's voice, music and
+  captions, each on its track, with the voice and the music drawn as sound
+  waves. Over them, a bar with play, the time to the frame, Split and the zoom.
+  Add from Files, trim, split, reorder, delete.
 - **Files.** Each project's footage, pictures, music, fonts and finished
   videos, as a tree. The open project's is the Files tab. Any other project's
   opens from the list, over the page.

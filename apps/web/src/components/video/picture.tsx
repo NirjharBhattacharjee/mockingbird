@@ -54,8 +54,10 @@ export function Picture(props: {
     const v = props.player.current;
     if (!v) return;
     // While a new render loads, its size isn't known, and the marks stay where the last one had them.
+    let el = { w: 0, h: 0 };
     const measure = () => {
-      const el = { w: v.clientWidth, h: v.clientHeight };
+      // With its tab away it has no size, and comes back to the one it had, which nothing says again.
+      if (v.clientWidth) el = { w: v.clientWidth, h: v.clientHeight };
       const at = fit(el, { w: v.videoWidth, h: v.videoHeight });
       if (at) setPic(at);
     };

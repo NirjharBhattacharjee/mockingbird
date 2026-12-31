@@ -18,6 +18,7 @@ import type {
   Stays,
   ThreadChange,
   ThreadVideo,
+  Wave,
 } from "@mockingbird/wire";
 
 /**
@@ -60,6 +61,8 @@ export type Transport = {
   video(thread: string, shown?: number): Promise<ThreadVideo>;
   /** A video's caption words, as the engine hears them, with any fixes in (#408). */
   captions(thread: string, video: string): Promise<CaptionWords>;
+  /** A file's sound wave, at the address a bar has for it (`Bar.wave`). */
+  wave(address: string): Promise<Wave>;
   back(thread: string, g: GoBack): Promise<void>;
   keep(thread: string, leave?: string[]): Promise<void>;
   /** The files that keeping the thread, or deleting it, wouldn't bring to the project (#1070). */
@@ -93,20 +96,24 @@ export type Transport = {
   unwatch(thread: string): void;
 };
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** Asks for `path`; a refusal is thrown, in the server's words. */
+async function ask(path: string, init?: RequestInit): Promise<Response> {
   // A fetch that gets no answer fails with the browser's own words, such as "Failed to fetch".
   const res = await fetch(path, { credentials: "same-origin", ...init }).catch(() => {
     throw Object.assign(new Error(DOWN), { status: 0 });
   });
-  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
     const message =
       body?.error ??
       (res.status === 403 ? EXPIRED : `The workspace didn't answer (${res.status}).`);
     throw Object.assign(new Error(message), { status: res.status });
   }
-  return body as T;
+  return res;
 }
+
+const call = async <T>(path: string, init?: RequestInit): Promise<T> =>
+  (await ask(path, init)).json().catch(() => ({}));
 
 const post = <T = unknown>(path: string, body: unknown) =>
   call<T>(path, {
@@ -191,8 +198,11 @@ export function http(): Transport {
    * go, so an ask that comes meanwhile finds the thread gone, and the browser logs an error (#1417).
    */
   const about = async <T>(t: string, what: string) => {
-    if (await deleting.get(t)) throw Object.assign(new Error(GONE), { status: 404 });
+    await there(t);
     return call<T>(`/api/threads/${id(t)}/${what}`);
+  };
+  const there = async (t: string) => {
+    if (await deleting.get(t)) throw Object.assign(new Error(GONE), { status: 404 });
   };
 
   const connect = () => {
@@ -248,6 +258,10 @@ export function http(): Transport {
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
     video: (t, n) => about<ThreadVideo>(t, `video${n ? `?shown=${n}` : ""}`),
     captions: (t, v) => about<CaptionWords>(t, `captions?video=${id(v)}`),
+    wave: async (address) => {
+      await there(decodeURIComponent(address.split("/")[3] ?? ""));
+      return new Uint8Array(await (await ask(address)).arrayBuffer());
+    },
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t, leave) => void (await post(`/api/threads/${id(t)}/keep`, { leave })),
     stays: (t, what) => about<Stays>(t, `stays?for=${what}`),

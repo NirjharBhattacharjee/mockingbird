@@ -115,20 +115,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.eval(`${PANEL}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
     expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
 
-    // The dock: 372 px on every tab, 180 px to 70% of the window, less what the conversation keeps
+    // The dock: 388 px on every tab, 180 px to 70% of the window, less what the conversation keeps
     // above it (240 px and its 56 px header of the 900 px main area). Its edge grows it upwards.
     await page.until(DOCK);
-    await page.until(`document.querySelector("#dock").offsetHeight === 372`);
+    await page.until(`document.querySelector("#dock").offsetHeight === 388`);
     await dockShows(page, "Colour");
-    expect(await height(page, "#dock")).toBe(372);
+    expect(await height(page, "#dock")).toBe(388);
     await drag(page, DOCK, 0, -100);
-    expect(await height(page, "#dock")).toBe(472);
+    expect(await height(page, "#dock")).toBe(488);
     await drag(page, DOCK, 0, -1000);
     expect(await height(page, "#dock")).toBe(604);
     await drag(page, DOCK, 0, 1000);
     expect(await height(page, "#dock")).toBe(180);
     await page.eval(`${DOCK}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
-    expect(await height(page, "#dock")).toBe(372);
+    expect(await height(page, "#dock")).toBe(388);
   }, 30_000);
 
   test("the list folds to a rail, the dock's tabs leave the side panel's alone, and a reload keeps it all", async () => {

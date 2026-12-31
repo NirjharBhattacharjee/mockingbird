@@ -35,17 +35,17 @@ test("a layout saved as one object by an earlier version is still read, a field 
   expect(savedLayout((n) => saved[n])).toEqual({ ...INITIAL, side: 350, rail: true });
 });
 
-test("the dock opens on the timeline at 372 px until it's dragged", () => {
+test("the dock opens on the timeline at 388 px until it's dragged", () => {
   const l = layoutOf({});
   expect([l.dock, l.docked, l.dockHeight, DOCK.initial]).toEqual([
     true,
     "timeline",
     undefined,
-    372,
+    388,
   ]);
   // One a person shut stays shut, and one dragged keeps its height on every tab.
   expect(layoutOf({ dock: false }).dock).toBe(false);
-  expect(layoutOf({ docked: "colour", dockHeight: 372 }).dockHeight).toBe(372);
+  expect(layoutOf({ docked: "colour", dockHeight: 388 }).dockHeight).toBe(388);
 });
 
 test("320 px in the old one-object layout is its default, not a drag; 320 saved since is (#558)", () => {

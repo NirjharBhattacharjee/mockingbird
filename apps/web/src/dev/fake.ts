@@ -10,6 +10,7 @@ import { fakeLibrary } from "./fake-library";
 import { NEEDS } from "./fake-needs";
 import * as room from "./fake-room";
 import { fakeVideo } from "./fake-video";
+import { fakeWave } from "./fake-wave";
 
 /**
  * A server that lives in the page, used when the URL has `?fake`, so the UI
@@ -308,6 +309,7 @@ export function fake(
       return video.video(id);
     },
     captions: (id, name) => captions.words(id, name),
+    wave: fakeWave,
     back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),
     stays: async (id, what) => room.stays(id, what),

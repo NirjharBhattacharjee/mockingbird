@@ -138,6 +138,18 @@ function checkAll(name: string, tokens: Record<string, string>) {
     if (ratio < 4.5)
       throw new Error(`${name}: accent-foreground on a hovered ${on} is ${ratio.toFixed(2)}:1`);
   }
+  // A bar's name on its strip, over a quarter of the kind's colour, and its sound on the rest of it (tracks.css).
+  for (const kind of ["main", "voice", "title", "overlay", "sound", "captions"]) {
+    const [hue, page, words] = [`track-${kind}`, "background", "foreground"].map((t) => {
+      if (!tokens[t]) throw new Error(`${name}: no ${t}`);
+      return tokens[t];
+    }) as [string, string, string];
+    const read = contrast(words, tint(hue, page, 0.26));
+    if (read < 4.5) throw new Error(`${name}: a ${kind}'s name is ${read.toFixed(2)}:1`);
+    if (kind !== "voice" && kind !== "sound") continue;
+    const seen = contrast(tint(hue, words, 0.75), tint(hue, page, 0.18));
+    if (seen < 3) throw new Error(`${name}: a ${kind}'s sound is ${seen.toFixed(2)}:1`);
+  }
   for (const [fg, on] of PAIRS) {
     for (const bg of on) {
       const ratio = contrast(tokens[fg] ?? "", tokens[bg] ?? "");

@@ -38,6 +38,19 @@ export function clock(seconds: number): string {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${mm.padStart(2, "0")}:${ss}` : `${mm}:${ss}`;
 }
 
+/**
+ * Seconds as hours, minutes, seconds and frames: 6.4 at 30 → "00:00:06:12". A second has a whole
+ * number of frames, the nearest to `fps`, or 30 when that isn't known.
+ */
+export function timecode(seconds: number, fps?: number): string {
+  const rate = Math.max(1, Math.round(fps || 30));
+  // A player reads a frame's time back a microsecond early, which isn't the frame before.
+  const frames = Math.floor(Math.max(0, seconds) * rate + 0.001);
+  const s = Math.floor(frames / rate);
+  const parts = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, frames % rate];
+  return parts.map((n) => String(n).padStart(2, "0")).join(":");
+}
+
 export type Block = { bar: Bar; left: number; width: number };
 
 /** Where each bar sits on a strip `length` seconds long, as percentages, cut to fit inside it. */

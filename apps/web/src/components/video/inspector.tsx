@@ -62,6 +62,8 @@ export function Inspector(props: {
    */
   locked: boolean;
   onOps: (ops: HandOp[]) => void;
+  /** With a Split button for a clip: the dock's is in the bar over its tracks. */
+  splits: boolean;
   /** Kept above, so a no that comes while something else is picked is still said. */
   lost: [Lost, Dispatch<SetStateAction<Lost>>];
 }) {
@@ -294,19 +296,20 @@ export function Inspector(props: {
       <div className="flex flex-wrap items-center gap-2 in-[.dock]:ml-auto in-[.dock]:gap-1">
         {kind === "clip" && (
           <>
-            {act("Split here", <Scissors />, cut, {
-              describedBy: cut.length ? undefined : hint,
-              waits: true,
-              why: cut.length ? undefined : NO_CUT,
-            })}
+            {props.splits &&
+              act("Split here", <Scissors />, cut, {
+                describedBy: cut.length ? undefined : hint,
+                waits: true,
+                why: cut.length ? undefined : NO_CUT,
+              })}
             {act("Move earlier", <ArrowLeft />, move(tl.clips, bar.id, -1))}
             {act("Move later", <ArrowRight />, move(tl.clips, bar.id, 1))}
           </>
         )}
         {act("Delete", <Trash2 />, remove(bar.id))}
       </div>
-      {kind === "clip" && cut.length === 0 && (
-        <p id={hint} className="text-xs text-muted-foreground in-[.dock]:sr-only">
+      {props.splits && kind === "clip" && cut.length === 0 && (
+        <p id={hint} className="text-xs text-muted-foreground">
           {NO_CUT}
         </p>
       )}
