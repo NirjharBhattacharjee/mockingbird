@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onClock, soundInput, TRACK } from "@mockingbird/audio";
-import { spawn } from "@mockingbird/motion/children";
+import { alsoMoving, spawn } from "@mockingbird/motion/children";
 import { kindOf, WAVE_RATE, type Wave } from "@mockingbird/wire";
 import { seekable, startsAgain } from "../inspect/stream.ts";
-import { trimSoon } from "../install/cache.ts";
+import { GRACE, hit, trimSoon } from "../install/cache.ts";
 import { turns } from "./in-turn.ts";
 
 /**
@@ -38,10 +38,15 @@ const ONLY = [
 export const canSound = (name: string) =>
   !["pictures", "fonts"].includes(kindOf(name) ?? "") && !/\.(bmp|tif|apng)$/i.test(name);
 
-/** Turns 16-bit mono sound, given in pieces of any size, into a `Wave`. */
+/**
+ * Turns 16-bit sound, given in pieces of any size, into a `Wave`. `rate` counts every channel's
+ * samples: the loudest of them is what's kept, so a voice on one side only, or on two that would
+ * cancel out if they were mixed, is as loud as it's heard.
+ */
 export function peaks(rate = RATE) {
   const each = rate / WAVE_RATE;
-  const wave: number[] = [];
+  let wave = new Uint8Array(4096);
+  let length = 0;
   let [most, count] = [0, 0];
   /** The first byte of a sample cut in two by the end of a piece. */
   let half: number | undefined;
@@ -50,7 +55,12 @@ export function peaks(rate = RATE) {
     if (++count === each) close();
   };
   const close = () => {
-    wave.push(Math.round(Math.sqrt(most / 32768) * 255));
+    if (length === wave.length) {
+      const longer = new Uint8Array(length * 2);
+      longer.set(wave);
+      wave = longer;
+    }
+    wave[length++] = Math.round(Math.sqrt(most / 32768) * 255);
     most = count = 0;
   };
   return {
@@ -65,22 +75,30 @@ export function peaks(rate = RATE) {
     },
     end(): Wave {
       if (count) close();
-      return Uint8Array.from(wave);
+      return wave.subarray(0, length);
     },
   };
 }
 
-/** Whether `file` has sound, or undefined when it can't be read. */
-async function sounds(file: string): Promise<boolean | undefined> {
+/**
+ * `read`, or `proc`'s own error once it's ended for standing still: one stuck on a dead drive can
+ * leave its pipe open for good, and the turn it has would never be given back.
+ */
+export const unstuck = <T>(proc: Pick<Bun.Subprocess, "exited">, read: Promise<T>): Promise<T> =>
+  Promise.race([read, proc.exited.then(() => read)]);
+
+/** How many channels `file`'s sound has, 0 with none, or undefined when it can't be read. */
+async function channels(file: string): Promise<number | undefined> {
   const proc = spawn(
     [
       ...["ffprobe", "-v", "error", ...ONLY, "-select_streams", TRACK],
-      ...["-show_entries", "stream=codec_type", "-of", "csv=p=0", file],
+      ...["-show_entries", "stream=channels", "-of", "csv=p=0", file],
     ],
     { stdin: "ignore", stderr: "ignore" },
   );
-  const out = await new Response(proc.stdout).text();
-  return (await proc.exited) === 0 ? out.trim() !== "" : undefined;
+  const out = await unstuck(proc, new Response(proc.stdout).text());
+  if ((await proc.exited) !== 0) return;
+  return out.trim() ? Math.min(Math.max(Number.parseInt(out, 10) || 1, 1), 8) : 0;
 }
 
 /**
@@ -90,23 +108,31 @@ async function sounds(file: string): Promise<boolean | undefined> {
 async function hear(home: string, real: string): Promise<Wave | undefined> {
   // A stream whose clock starts again is cut by its copy's times (#1170).
   const read = (await startsAgain(real)) ? await seekable(real, home).catch(() => "") : real;
-  // Before `soundInput`, which has no list of readers of its own.
-  const any = read ? await sounds(read) : undefined;
-  if (!any) return any === false ? new Uint8Array() : undefined;
-  const { input, cut, after } = await soundInput(read);
+  const sides = read ? await channels(read) : undefined;
+  if (!sides) return sides === 0 ? new Uint8Array() : undefined;
+  const { input, cut, after } = await soundInput(read, { only: ONLY });
   const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error", ...ONLY, ...input, "-map", `0:${TRACK}`],
       "-af",
-      `${cut}aresample=${RATE},aformat=sample_fmts=s16:channel_layouts=mono,${onClock()}`,
-      ...["-t", String(LONGEST), "-f", "s16le", "-ac", "1", "-ar", String(RATE), "-"],
+      `${cut}aresample=${RATE},aformat=sample_fmts=s16,${onClock()}`,
+      ...["-t", String(LONGEST), "-f", "s16le", "-ac", String(sides), "-ar", String(RATE), "-"],
       ...after,
     ],
     // Its sound goes to a pipe only the engine reads, so without the engine it ends too.
     { stdin: "ignore", stderr: "ignore" },
   );
-  const wave = peaks();
-  for await (const piece of proc.stdout) wave.add(piece);
+  const wave = peaks(RATE * sides);
+  let bytes = 0;
+  // Its output is a pipe, so how much came through it is what shows it's moving.
+  alsoMoving(proc, () => bytes);
+  const listen = async () => {
+    for await (const piece of proc.stdout) {
+      bytes += piece.length;
+      wave.add(piece);
+    }
+  };
+  await unstuck(proc, listen());
   return (await proc.exited) === 0 ? wave.end() : undefined;
 }
 
@@ -123,7 +149,7 @@ export function waveFile(home: string, real: string): Promise<string | undefined
   const key = createHash("sha256").update(JSON.stringify([real, size, mtimeMs, MADE]));
   const folder = join(home, "cache", "waves");
   const file = join(folder, `${key.digest("hex")}.wave`);
-  if (existsSync(file)) return Promise.resolve(file);
+  if (hit(file)) return Promise.resolve(file);
   const known = making.get(file);
   if (known !== undefined) return known;
   const made = turn(async () => {
@@ -137,10 +163,13 @@ export function waveFile(home: string, real: string): Promise<string | undefined
     try {
       writeFileSync(part, wave);
       renameSync(part, file);
+    } catch (error) {
+      // Windows won't replace a file that's open: another engine made the same wave first.
+      if (!existsSync(file)) throw error;
     } finally {
       rmSync(part, { force: true });
     }
-    trimSoon(folder, LIMIT);
+    trimSoon(folder, LIMIT, Date.now(), GRACE);
     return file;
   }).finally(() => making.delete(file));
   making.set(file, made);

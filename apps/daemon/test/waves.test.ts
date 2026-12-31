@@ -7,7 +7,7 @@ import { compile, edit, load, type Project } from "@mockingbird/timeline";
 import { WAVE_RATE } from "@mockingbird/wire";
 import { place } from "../src/render/place.ts";
 import { timeline, withRate } from "../src/workspace/timeline-view.ts";
-import { canSound, peaks, waveFile } from "../src/workspace/waves.ts";
+import { canSound, peaks, unstuck, waveFile } from "../src/workspace/waves.ts";
 import { cleanup, NO_PICTURE, NOT_PLAIN, setup } from "./workspace-setup.ts";
 
 /** How loud a file is all along, and where the page draws it: what needs no ffmpeg. */
@@ -37,6 +37,15 @@ test("each byte is the root of the loudest sample of its hundredth of a second, 
     expect([...cut.end()]).toEqual(want);
   }
   expect(peaks().end()).toEqual(new Uint8Array());
+});
+
+test("one stuck with its pipe open gives up its turn once it's ended", async () => {
+  const never = new Promise<string>(() => {});
+  const stuck = { exited: Promise.reject<number>(new Error("made no progress")) };
+  await expect(unstuck(stuck, never)).rejects.toThrow("made no progress");
+  // One that ended before the last of its output was read still gives all of it.
+  const late = Bun.sleep(20).then(() => "all of it");
+  expect(await unstuck({ exited: Promise.resolve(0) }, late)).toBe("all of it");
 });
 
 test("only what can have a sound of its own is asked for one", () => {

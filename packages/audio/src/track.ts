@@ -109,20 +109,20 @@ export const tracksOf = async (path: string): Promise<number> =>
   counted.get(keyOf(path)) ?? (await startsOf(path)).tracks ?? 0;
 
 /** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
-export function startsOf(path: string): Promise<Starts> {
+export function startsOf(path: string, only: string[] = []): Promise<Starts> {
   const key = keyOf(path);
-  const found = known.get(key) ?? starts(path);
+  const found = known.get(key) ?? starts(path, only);
   known.set(key, found);
   // Asked again next time: the drive may answer by then.
   found.catch(() => known.delete(key));
   return found;
 }
 
-async function starts(path: string): Promise<Starts> {
+async function starts(path: string, only: string[]): Promise<Starts> {
   try {
     const proc = Bun.spawn(
       [
-        ...["ffprobe", "-v", "error", "-show_entries"],
+        ...["ffprobe", "-v", "error", ...only, "-show_entries"],
         "format=format_name,start_time,duration:stream=codec_type,start_time,duration:stream_tags=DURATION:stream_disposition=attached_pic",
         ...["-of", "json", path],
       ],
@@ -217,12 +217,14 @@ async function readHoles(path: string): Promise<boolean> {
  * ffmpeg counts from the first stream it was asked for, so sound that starts
  * after the picture would be early: the other streams are asked for too, and
  * thrown away undecoded.
+ *
+ * `only` is what ffprobe is held to when it reads the file (its whitelists).
  */
 export async function soundInput(
   path: string,
-  { from = 0, to }: { from?: number; to?: number } = {},
+  { from = 0, to, only }: { from?: number; to?: number; only?: string[] } = {},
 ): Promise<{ input: string[]; cut: string; after: string[] }> {
-  const { picture, lost } = await startsOf(path);
+  const { picture, lost } = await startsOf(path, only);
   const seek = from > 0 && picture <= from;
   const start = seek ? 0 : from;
   // -to counts from where sound that starts late does, so its end is cut here.

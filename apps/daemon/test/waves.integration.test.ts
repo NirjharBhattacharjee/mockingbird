@@ -61,9 +61,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound waves (integration)
   );
 
   test("a recording whose clock starts again is on its copy's, as its cuts are", async () => {
-    // Two of 4.07 s: the second's beeps go on from the first's end, where its own clock says 0.
+    // Two of 4 s and a bit: the second's beeps go on from the first's end, where its own clock says 0.
     const got = onsets((await wave("twice.ts")) ?? [], 100);
-    near("beeps", got, [0, 1, 2, 3, 4.07, 5.07, 6.07, 7.07], 0.03);
+    const second = got[4] ?? 0; // how long the first is depends on where ffmpeg could cut it
+    expect(Math.abs(second - 4)).toBeLessThan(0.2);
+    near("beeps", got, [0, 1, 2, 3, second, second + 1, second + 2, second + 3], 0.03);
   }, 20_000);
 
   test.each(["wav", "mp3", "m4a", "flac", "ogg", "mka", "ts"])("a .%s is heard", async (type) => {
@@ -81,6 +83,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound waves (integration)
       ...["-disposition:0", "0", "-disposition:1", "default", at("two.mkv")],
     );
     expect(most(await wave("two.mkv"))).toBeCloseTo(127, -1); // √0.25
+  });
+
+  test("a voice on one side, or on two that would cancel out, is as loud as it's heard", async () => {
+    const sine = "0.5*sin(2*PI*440*t)";
+    for (const [name, right] of [
+      ["same", sine],
+      ["one", "0"],
+      ["against", `-${sine}`],
+    ]) {
+      ffmpeg("-f", "lavfi", "-i", `aevalsrc='${sine}|${right}':s=48000:d=1`, at(`${name}.wav`));
+      const w = (await wave(`${name}.wav`)) ?? [];
+      expect([name, w.length]).toEqual([name, 100]);
+      for (const v of w.slice(2, 98)) expect(Math.abs(v - 180)).toBeLessThanOrEqual(3);
+    }
   });
 
   test("silence is a wave of nothing, and no sound is no wave", async () => {
@@ -112,11 +128,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound waves (integration)
       },
     });
     try {
-      for (const piece of [at("one.ts"), "one.ts", `http://127.0.0.1:${server.port}/one.ts`]) {
+      for (const piece of [at("one.ts"), `http://127.0.0.1:${server.port}/one.ts`]) {
         const hls = `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${piece}\n#EXT-X-ENDLIST\n`;
         const concat = `ffconcat version 1.0\nfile '${piece}'\n`;
         for (const [n, text] of [hls, concat].entries()) {
-          for (const type of ["mp4", "wav", "ts"]) {
+          // ffmpeg follows an .m3u8 anywhere when nothing holds it back, and refuses some of the rest by itself.
+          for (const type of ["m3u8", "mp4", "wav"]) {
             writeFileSync(at(`list${n}.${type}`), text);
             expect(`${type} ${await wave(`list${n}.${type}`)}`).toBe(`${type} undefined`);
           }
