@@ -267,11 +267,11 @@ export function Strip(props: {
           <div className="relative h-full">
             <span
               data-playhead
-              className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-destructive in-[.dock]:bg-(--error-from)"
+              className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-destructive"
               style={{ left: `${Math.min(100, Math.max(0, (time / tl.length) * 100))}%` }}
             >
               {/* Its head stays on the ruler. */}
-              <span className="sticky top-0 -ml-1 block h-2 w-2.5 rounded-t-xs rounded-b-full bg-destructive in-[.dock]:bg-(--error-from)" />
+              <span className="sticky top-0 -ml-1 block h-2 w-2.5 rounded-t-xs rounded-b-full bg-destructive" />
             </span>
           </div>
         </div>

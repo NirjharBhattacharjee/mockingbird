@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { dockShows, type launch, type Page, sideShows } from "./browser.ts";
 import {
   type Control,
+  coloured,
   drawn,
   faint,
   fits,
@@ -13,6 +14,7 @@ import {
   laid,
   look,
   open as openEyes,
+  painted,
   rings,
   type Seen,
   seams,
@@ -204,6 +206,86 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's look", () => {
     const { bad } = await seams(page);
     if (bad.length) found.Numbers = bad;
     expect(found).toEqual({});
+  }, 60_000);
+
+  // What's read off the dock, and which of the page's own grounds each is, outside it.
+  test("the dock's surfaces are colours the rest of the page paints, with no tint, in all six themes", async () => {
+    // Taller than it opens, so the shifted colours' button is in sight.
+    const page = await open({ width: 1440, height: 1000, dark: true }, { dockHeight: 600 });
+    const dock: Record<string, Record<string, string>> = {};
+    const each = async (read: (theme: string) => Promise<void>) => {
+      for (const [theme, id, dark] of THEMES) {
+        await page.view({ width: 1440, height: 1000, dark });
+        await wear(page, id);
+        await read(theme);
+      }
+    };
+    await each(async (theme) => {
+      await look(page);
+      dock[theme] = { "a track": await painted(page, '#dock [data-row="Text"]', true) };
+    });
+    await show(page, "Basic");
+    await grade(page, { ...GRADE, warp: WARP });
+    await nudge(page, "Exposure");
+    await each(async (theme) => {
+      await look(page);
+      const { tools, tabs, scope } = await coloured(page, {
+        tools: '#dock-panel section[aria-label="Light"]',
+        tabs: "#dock-panel > header",
+        scope: '#dock-panel section[aria-label="Scope"]',
+      });
+      Object.assign(dock[theme] as object, {
+        "the tools": tools,
+        "the tabs' ground": tabs,
+        "the scope": scope,
+        "Save grade": await painted(page, '#dock button[title^="Save grade"]'),
+        "a plain button": await painted(page, '#dock button[title^="Remove this shift"]'),
+      });
+    });
+    const outside: Record<string, Record<string, string>> = {};
+    await each(async (theme) => {
+      outside[theme] = await coloured(page, {
+        conversation: "div:has(> form #message)",
+        box: "form:has(#message)",
+        list: "#sidebar",
+        primary: "#sidebar [data-new-thread]",
+      });
+    });
+    // The first thread's agent is at work, so it has a plain button, Stop; and a folded list is a rail.
+    await page.eval(`location.hash = "t1"`);
+    const stop = 'form:has(#message) button[type="button"].bg-secondary';
+    await page.until(`document.querySelector('${stop}')?.textContent.includes("Stop")`);
+    await page.click("", 'button[aria-label="Fold the list"]');
+    await page.until(`document.querySelector('nav[aria-label="List"]')`);
+    await each(async (theme) => {
+      Object.assign(
+        outside[theme] as object,
+        await coloured(page, { rail: 'nav[aria-label="List"]', secondary: stop }),
+      );
+    });
+    const found: string[] = [];
+    for (const [theme] of THEMES) {
+      // Classic's cards are over its page, and by day both are all but white.
+      const [tools, tabs, cuts] =
+        theme === "Classic by day"
+          ? ["box", "list", "secondary"]
+          : theme === "Classic at night"
+            ? ["box", "conversation", "rail"]
+            : ["conversation", "box", "rail"];
+      const same = {
+        "the tools": tools,
+        "the tabs' ground": tabs,
+        "the scope": cuts,
+        "a track": cuts,
+        "Save grade": "primary",
+        "a plain button": "secondary",
+      };
+      for (const [part, from = ""] of Object.entries(same)) {
+        const [is, should] = [dock[theme]?.[part], outside[theme]?.[from]];
+        if (!is || is !== should) found.push(`${theme}: ${part} is ${is}, the ${from} ${should}`);
+      }
+    }
+    expect(found).toEqual([]);
   }, 60_000);
 
   // Linux's own font is wider than a Mac's: Verdana stands in for it.
