@@ -27,6 +27,7 @@ import { inside, opened, stretch, timeline } from "./camera.ts";
 import { checkCut } from "./check-cut.ts";
 import { colours } from "./colours.ts";
 import { copyable } from "./copy.ts";
+import { markHardware } from "./decoding.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import { read, solidNote } from "./insert.ts";
 import type { Target } from "./loudness.ts";
@@ -195,6 +196,7 @@ async function renderCut(
     }
   }
   if (soundOnly) for (const c of shaped) c.effects = unmaskSubjects(c.effects);
+  else await markHardware(shaped, of);
   const rate = fps ?? source.fps;
   for (const [i, c] of shaped.entries()) {
     // To the millisecond a project's times are rounded to: 0.033 s is a frame at 30 a second.

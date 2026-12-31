@@ -30,6 +30,8 @@ export type Clip = {
   held?: number;
   /** Set by render, never given: the stretch its picture's frames are in, on a source's grid (#1152). See `stretch`. */
   shown?: { from: number; to: number };
+  /** Set by render, never given: the hardware decodes its picture, so its input has two threads, not one for each core. See `inHardware`. */
+  hardware?: boolean;
 };
 
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */

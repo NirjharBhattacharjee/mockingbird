@@ -43,7 +43,7 @@ takes, from the width times height of each picture:
 |---|---|
 | Any pass | 200 MB, and 90 bytes a pixel of the finished picture, and 12 more for each core up to 16 |
 | HDR in it | 64 bytes a pixel of the biggest HDR source |
-| Each clip and insert | 28 bytes a pixel of its source, 44 in RGB, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; twice that for a clip that comes in with a transition, and 8 more for one that `moves`. A photo is read once: 3.3 bytes for each it decodes to, as its file is held too, so 5 a pixel for most JPEGs, 10 in RGB, 13 see-through, and twice that in 16-bit |
+| Each clip and insert | 28 bytes a pixel of its source, 44 in RGB, 32 in 10-bit, 90 when that has all its colour or is see-through, as a graphic is; 22 and 26 for a clip in 8-bit and 10-bit that the hardware decodes with two threads; twice that for a clip that comes in with a transition, and 8 more for one that `moves`. A photo is read once: 3.3 bytes for each it decodes to, as its file is held too, so 5 a pixel for most JPEGs, 10 in RGB, 13 see-through, and twice that in 16-bit |
 | A clip's effects, an insert, an adjustment layer | 48 bytes a pixel of what it's drawn on (an insert's box), and 28 for each mask; nothing for `vignette`, `sharpen`, `crop`, `freeze`, `stabilize`, `blur` without one |
 | A `grade` | 12 bytes a pixel, and for its finishing `sharpen` 24, `vignette` 36, `halation` 52, `diffusion` 64, `bloom` 84, `grain` 88 |
 | `reverse` | 1.6 bytes a pixel for each frame it plays; twice that with a mask or on a layer |
@@ -51,8 +51,9 @@ takes, from the width times height of each picture:
 
 Every filter keeps pictures of its own until the pass ends, so a grade's finishing adds up clip by
 clip. On 16 GB a 1080p pass takes 63 clips, 23 graded by `color_grade`, which lets the edges down
-with a vignette, and 8 with grain and halation too; a 4K HDR one takes 7, 3 and 1. The sum is on
-the high side of what was measured on an M3 with 8 cores, by up to 1.5 times:
+with a vignette, and 8 with grain and halation too; a 4K HDR one takes 7, 3 and 1,
+or 9, 3 and 1 where the hardware decodes it. The sum is on the high side of what was measured on an
+M3 with 8 cores, by up to 1.5 times:
 
 | 1080p | MB | 4K | MB |
 |---|---|---|---|
@@ -75,6 +76,22 @@ takes 710 MB and 1.8 s now, and four in a row passed 3,600 MB where they take 97
 frames (#1376). A photo to measure with needs a camera's grain: one drawn flat takes far less.
 Decoded in software, as where there's no hardware decoder, 4 clips of 4K HEVC took 2,559 MB and
 3 of HDR 2,675.
+
+**Two threads where the hardware decodes (#1404).** ffmpeg opens a decoder thread for each core even
+where the hardware does the decoding, and each holds frames of its own. So H.264 and HEVC over 1080p
+are opened with `-threads 2` there. In software two would be slower (4 clips of 4K HEVC took 3.7 s
+against 3.0), so all the threads stay. Only ffmpeg knows which it will be, so it's asked for
+a first frame, once for each kind of picture (`render/decoding.ts`): one in `nv12` or `p010` came from
+the hardware. That takes 0.2 s for a phone's HEVC and 1 s for a big H.264. At 1080p two would save
+40 MB, and with ProRes nothing, so those are left as they were. In one ffmpeg, in MB:
+
+| Clips, in and out | A thread a core | Two |
+|---|---|---|
+| 1 of 4K HEVC, to 1080p | 1,015 | 767 |
+| 6 of 4K HDR, to 1080p | 1,950 | 1,650 |
+| 1 of 4K HDR, in 4K | 2,332 | 1,955 |
+| 6 of 4K HEVC, in 4K | 2,705 | 2,425 |
+| 10 of 4K HDR, in 4K | 3,963 | 3,688 |
 
 A clip with `reverse` or `interpolate` can't be drawn in parts, so it may take a third of the
 computer's memory, past 4 GB too. One that takes more is refused before anything is drawn, with

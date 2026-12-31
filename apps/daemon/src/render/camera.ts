@@ -207,5 +207,6 @@ export const seekClips = (path: string, clips: Clip[]) =>
     // To the microsecond, as ffmpeg reads them: a start of 3e-16 from a proxy's held frame is 0.
     // From 0 there's nothing to seek past: see `opened`.
     const seek = num(from) === "0" ? [] : ["-ss", num(from)];
-    return ["-hwaccel", "auto", ...seek, "-t", num(to - from), "-i", c.path ?? path];
+    const threads = c.hardware ? ["-threads", "2"] : [];
+    return ["-hwaccel", "auto", ...threads, ...seek, "-t", num(to - from), "-i", c.path ?? path];
   });
