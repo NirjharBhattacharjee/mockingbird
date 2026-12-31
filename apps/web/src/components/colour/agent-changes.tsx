@@ -164,12 +164,9 @@ export function AgentChanges(props: {
     >
       <div className="flex h-full items-center gap-1">
         <AgentMark className="mr-1" />
-        <span className="min-w-0 truncate text-foreground">
-          {/* In the side panel there's room for no more than how many: the plus says whose. */}
-          <span className="@max-[24rem]/agent:sr-only">The agent changed </span>
-          <span className="inline-block @max-[24rem]/agent:first-letter:uppercase">
-            {changes.length === 1 ? `clip ${first.n}` : `${changes.length} clips`}
-          </span>
+        {/* A narrow panel has no room for it in every font: the plus says whose, and "1 of 2" how many. */}
+        <span className="min-w-0 truncate text-foreground @max-[32rem]/agent:sr-only">
+          The agent changed {changes.length === 1 ? `clip ${first.n}` : `${changes.length} clips`}
         </span>
         <span className="ml-1 flex shrink-0 items-center">
           {arrow("Previous", ChevronLeft, back)}

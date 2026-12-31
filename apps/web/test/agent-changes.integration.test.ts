@@ -314,6 +314,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agent's changes to th
         `${HOLD}.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: " " }))`,
       );
       await phone.until(`${PICTURE}.endsWith("before the agent")`);
+      await phone.eval(
+        `${HOLD}.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: " " }))`,
+      );
+
+      // At each width, in a font about as wide as the one Linux gives the page, and for a finger.
+      const fits = async (as: string) => {
+        for (const width of [360, 430, 543, 544, 700]) {
+          await phone.view({ width, height: 900, dark });
+          await phone.until(`innerWidth === ${width}`);
+          await Bun.sleep(100);
+          expect({ as, width, ...(await phone.eval<object>(FITS)) }).toEqual({ as, width, ...FIT });
+        }
+      };
+      await fits("its own font");
+      await phone.eval(
+        `document.documentElement.style.setProperty("--font-ui", 'Verdana, "DejaVu Sans", sans-serif')`,
+      );
+      await fits("a wide font");
+      // What a touch screen gets: its rules for a finger, which Chrome can't pretend to be.
+      await phone.eval(`(() => {
+        const on = (rules) => {
+          for (const r of rules) {
+            if (r.media?.mediaText.includes("pointer: coarse")) r.media.mediaText = "all";
+            if (r.cssRules) on(r.cssRules);
+          }
+        };
+        for (const s of document.styleSheets) on(s.cssRules);
+      })()`);
+      await fits("a wide font, for a finger");
     }, 60_000);
   }
 });
