@@ -1,5 +1,5 @@
 import type { Item, Project, Thread } from "@mockingbird/wire";
-import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
+import { Clapperboard, Menu, MessageSquare, Plus } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { type Draft, EMPTY, storeDraft, storedDraft, withExample } from "@/lib/drafts";
@@ -16,6 +16,7 @@ import {
 import { narrowAsks } from "@/lib/use-chats";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
+import { Bird } from "./brand";
 import { Composer } from "./composer";
 import { Conversation, Empty } from "./conversation";
 import { Dock } from "./dock/dock";
@@ -182,7 +183,7 @@ export function ThreadView(props: {
             >
               {props.items.length === 0 && (
                 <Empty
-                  icon={<Film />}
+                  icon={<Bird className="h-8" />}
                   title="What should we do with your video?"
                   text="Describe the edit in your own words. Attach footage with the paperclip, or drop files on the box below."
                 >
