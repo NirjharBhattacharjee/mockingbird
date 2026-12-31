@@ -108,6 +108,9 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
         busy(t.id); // a message sent before the delete began may have started the agent
         // A finished video may still be being copied out of this folder, which Windows won't remove then.
         await copiesDone();
+        // From here on nothing is answered until the thread is gone. What was asked just before is
+        // answered first, or it would find no thread (#1417): a busy server gets to it in a few turns.
+        for (let n = 0; n < 3; n++) await Bun.sleep(1);
         // A hand edit that began before the delete may have started a draft meanwhile.
         await drafts.stop(t.id);
         last?.();

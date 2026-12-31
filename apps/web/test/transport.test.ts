@@ -221,33 +221,33 @@ test("nothing is asked about a thread this page is deleting until that's answere
     const t = http();
     await new Promise<void>((heard) => t.subscribe(() => heard()));
 
-    /** What became of a delete answered with `said`, of `thread`'s video asked for meanwhile, and of how many asks. */
-    const meanwhile = async (going: Promise<void>, thread: string, said: Response) => {
-      const ends = [going, t.video(thread)].map((p) =>
-        p.then(
-          () => "done",
-          (e: Error) => e.message,
-        ),
+    const end = (p: Promise<unknown>) =>
+      p.then(
+        () => "done",
+        (e: Error & { status: number }) => `${e.status}: ${e.message}`,
       );
-      await t.video("c"); // asked after it, and answered
+    /** How a delete ends that's answered with `said`, how all that's asked of `x` meanwhile does, and how many asks went out. */
+    const meanwhile = async (deleting: Promise<void>, x: string, said: Response) => {
+      const done = end(deleting);
+      const asks = [t.video(x), t.captions(x, "v"), t.stays(x, "delete"), t.size(x)].map(end);
+      await t.video("c"); // asked after them, and answered
       await until(() => asked.length >= 2);
-      expect(asked).not.toContain(`/api/threads/${thread}/video`);
+      expect(asked.filter((p) => p.includes(`/${x}/`) && !p.endsWith("/delete"))).toEqual([]);
       answer(said);
-      return [...(await Promise.all(ends)), asked.splice(0).length];
+      return [await done, new Set(await Promise.all(asks)), asked.splice(0).length];
     };
 
     // Refused, what was asked meanwhile goes out after all.
-    const no = "Stop the agent before deleting this thread.";
-    const refused = Response.json({ error: no }, { status: 409 });
-    expect(await meanwhile(t.deleteThread("a"), "a", refused)).toEqual([no, "done", 3]);
-    // Gone, it never does. A project's threads go with it.
-    const gone = "That thread isn't there any more.";
-    expect(await meanwhile(t.deleteThread("a"), "a", Response.json({}))).toEqual(["done", gone, 2]);
-    expect(await meanwhile(t.removeProject("p"), "b", Response.json({}))).toEqual([
-      "done",
-      gone,
-      2,
+    const no = Response.json({ error: "Stop the agent first." }, { status: 409 });
+    expect(await meanwhile(t.deleteThread("a"), "a", no)).toEqual([
+      "409: Stop the agent first.",
+      new Set(["done"]),
+      6,
     ]);
+    // Gone, it never does. A project's threads go with it.
+    const gone = ["done", new Set(["404: That thread isn't there any more."]), 2];
+    expect(await meanwhile(t.deleteThread("a"), "a", Response.json({}))).toEqual(gone);
+    expect(await meanwhile(t.removeProject("p"), "b", Response.json({}))).toEqual(gone);
 
     // Refused, as by a newer start, the page stops trying, so nothing retries after the test.
     const seen: Link[] = [];
