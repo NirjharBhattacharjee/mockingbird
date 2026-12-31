@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { dockShows, type launch, type Page } from "./browser.ts";
+import { lightOn } from "./scope-light.ts";
 import { servePage } from "./serve.ts";
 
 /**
@@ -20,15 +21,9 @@ const centre = (page: Page, selector: string) =>
     const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
     return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   })()`);
-/** How many of a scope's pixels aren't black, from its canvas. */
+/** Waits for the picture's light on a scope. */
 const lit = (page: Page, kind: string) =>
-  page.eval<number>(`(() => {
-    const c = document.querySelector('canvas[data-scope="${kind}"]');
-    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
-    return n;
-  })()`);
+  page.until(`${lightOn(`document.querySelector('canvas[data-scope="${kind}"]')`)} > 50`);
 /** Presses Save grade, when there is one: the base before #661 saved on each release. */
 const save = (page: Page) =>
   page.eval(
@@ -75,16 +70,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     const page = await open("t2");
     // The player shows the engine's still, and the scopes are drawn from it.
     await page.until(`document.querySelector('img[data-graded="after"]')`);
-    await page.until(`document.querySelector('canvas[data-scope="waveform"]')`);
-    await Bun.sleep(300);
-    const flat = await lit(page, "waveform");
-    expect(flat).toBeGreaterThan(100);
+    await lit(page, "waveform");
     const scope = (name: string) =>
       page.click(name, "#dock-panel [role=toolbar][aria-label*=scope] button");
     await scope("Vector");
-    await page.until(`document.querySelector('canvas[data-scope="vectorscope"]')`);
-    await Bun.sleep(300);
-    expect(await lit(page, "vectorscope")).toBeGreaterThan(10);
+    await lit(page, "vectorscope");
     await scope("Wave");
 
     // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.
