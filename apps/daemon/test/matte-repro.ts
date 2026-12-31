@@ -1,5 +1,5 @@
 // TEMPORARY (#1388): draws behind.html many times and says which frames differ.
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PLUGIN } from "../src/guide.ts";
@@ -18,13 +18,18 @@ const ff = (args: string[]) => {
   return p.stdout;
 };
 
-copyFileSync(
-  join(PLUGIN, "skills", "motion-graphics", "recipes", "behind.html"),
-  join(dir, "behind.html"),
-);
-const person = `color=black:s=${W}x${H}:r=${FPS}:d=1,drawbox=x=iw/3:w=iw/3:h=ih:c=white:t=fill:enable='lt(n,5)'`;
+const RECIPE = process.env.RECIPE ?? "behind";
+const PAGE_FPS = Number(process.env.PAGE_FPS ?? FPS);
+const html =
+  process.env.VARIANT === "original"
+    ? Bun.spawnSync(["git", "show", `origin/staging:plugin/skills/motion-graphics/recipes/${RECIPE}.html`]).stdout
+    : readFileSync(join(PLUGIN, "skills", "motion-graphics", "recipes", `${RECIPE}.html`));
+writeFileSync(join(dir, "page.html"), html);
+// White from the left, wider by a twelfth each frame: no two frames are alike.
+const wider = `color=black:s=${W}x${H}:r=${FPS}:d=1,format=gray,geq=lum='if(lt(X,W*(N+1)/12),255,0)'`;
 const tv = "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p";
-ff(["-f", "lavfi", "-i", person, "-vf", tv, "-g", "1", join(dir, "talk-matte.mp4")]);
+for (const name of ["talk-matte.mp4", "clip.mp4"])
+  ff(["-f", "lavfi", "-i", wider, "-vf", tv, "-g", "1", join(dir, name)]);
 
 const motion = mcpTools(
   async () => ({}),
@@ -54,8 +59,8 @@ const worker = async () => {
     const go = next++;
     const out = join(dir, `${go}.mp4`);
     await motion?.run({
-      script: join(dir, "behind.html"),
-      ...{ size: `${W}x${H}`, duration: 1, fps: FPS, out },
+      script: join(dir, "page.html"),
+      ...{ size: `${W}x${H}`, duration: 1, fps: PAGE_FPS, out },
     });
     const md5 = ff(["-i", out, "-map", "0:v", "-f", "framemd5", "-"]).toString();
     const frames = md5
@@ -77,6 +82,7 @@ await Promise.all(Array.from({ length: AT_ONCE }, worker));
 
 const all = [...seen.values()].sort((a, b) => b.runs.length - a.runs.length);
 console.log(`${RUNS} draws, ${AT_ONCE} at once: ${all.length} different video(s)`);
+console.log(`commonest ${Bun.hash([...seen.keys()].find((k) => seen.get(k) === all[0]) ?? "")}`);
 for (const v of all) {
   const differ = v.frames.flatMap((f, i) => (f === all[0]?.frames[i] ? [] : [i]));
   console.log(`${v.runs.length}x, frames differing from the commonest: [${differ}]`);
