@@ -52,6 +52,7 @@ test("the notes are listed, said yes to as they were shown, and forgotten", asyn
   // A grade that's changed since the page showed it isn't said yes to unseen.
   const stale = { ...grade, liked: { ...liked, grade: "film cool at strength 1" } };
   expect((await call("/yes", stale)).status).toBe(409);
+  expect((await call("/forget", stale)).status).toBe(409);
   expect((await call("")).json.notes[1]?.confirmed).toBe(false);
 
   const yes = (await call("/yes", grade)).json.notes;

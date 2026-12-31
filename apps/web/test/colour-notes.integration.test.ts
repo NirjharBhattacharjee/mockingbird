@@ -46,4 +46,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour notes", () => {
       await page.close();
     }, 60_000);
   }
+
+  test("a long unbroken word wraps in the question, and Escape gives the keyboard back", async () => {
+    const path = "/Users/me/Movies/Interviews/LUTs/SLog3_SGamut3Cine_to_Rec709_warm_v2.cube";
+    for (const { width, height, screens } of SIZES) {
+      const screen = screens.find((s) => s.name === "colour notes") as (typeof screens)[number];
+      const page = await chrome.open("about:blank");
+      await page.view({ width, height, dark: true });
+      await page.goto(`http://127.0.0.1:${server.port}/?fake${screen.at}`);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      await page.eval(`window.colourNote = "${path}"`);
+      await screen.go?.(page);
+      if (width < 1024) {
+        // A press gives its button the keyboard, which a scripted click doesn't.
+        await page.key("Escape");
+        await page.until(`!${DIALOG}`);
+        await page.eval(`(() => {
+          const b = [...document.querySelectorAll("#review-panel button")].find((b) => b.textContent === "Colour notes");
+          b.focus();
+          b.click();
+        })()`);
+        await page.until(`${DIALOG}?.querySelector("li")`);
+      }
+      await page.eval(`document.querySelector('[aria-label="Forget: ${path}"]').click()`);
+      const asked = `document.querySelector('[role="dialog"]:not([data-colour-notes])')`;
+      await page.until(asked);
+      expect(await page.eval<number>(`${asked}.scrollWidth - ${asked}.clientWidth`)).toBe(0);
+      await page.key("Escape");
+      await page.until(`!${asked}`);
+      await page.key("Escape");
+      await page.until(`!${DIALOG}`);
+      await Bun.sleep(300);
+      expect(
+        await page.eval<string>(
+          "document.activeElement.ariaLabel ?? document.activeElement.textContent",
+        ),
+      ).toBe(width < 1024 ? "Colour notes" : "More");
+      await page.close();
+    }
+  }, 60_000);
 });

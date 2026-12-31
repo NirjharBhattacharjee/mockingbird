@@ -136,16 +136,16 @@ export function removeNote(value: unknown, home = mockingbirdHome()): string {
   return `Forgotten: ${noteLine(gone)}`;
 }
 
-/**
- * The user's yes, from the workspace's list, to a note an agent wrote down. `seen` is the note as
- * the list showed it: one that's gone, or says something else by now, is left as it is.
- */
-export function yesTo(seen: Pick<ColourNote, "id" | "said" | "liked">, home = mockingbirdHome()) {
-  const note = readNotes(home).find((n) => n.id === seen.id);
-  if (!note || note.said !== seen.said || note.liked?.grade !== seen.liked?.grade) return false;
+/** A note as the workspace's list showed it, which the user's yes or no is to. */
+export type Seen = Pick<ColourNote, "id" | "said" | "liked">;
+
+/** Whether a note still says what the list showed. */
+export const asSeen = (note: ColourNote, seen: Seen) =>
+  note.said === seen.said && note.liked?.grade === seen.liked?.grade;
+
+/** The user's yes to a note an agent wrote down. */
+export const yesTo = (note: ColourNote, home = mockingbirdHome()) =>
   save(home, { said: note.said, liked: note.liked, confirmed: true });
-  return true;
-}
 
 /** Keeps a fact the user typed in a terminal: their own word. */
 export const addNote = (value: string, home = mockingbirdHome()) =>

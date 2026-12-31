@@ -16,7 +16,13 @@ export function fakeColourNotes(now: number): Pick<Transport, "colourNotes" | "c
       confirmed: true,
     },
   ];
-  const listed = async () => ({ notes: structuredClone(notes) });
+  const listed = async () => {
+    // A browser test sets window.colourNote to have one more, in its own words.
+    const g = globalThis as { colourNote?: string };
+    if (g.colourNote) notes.push({ id: 4, at: now, said: g.colourNote, confirmed: false });
+    delete g.colourNote;
+    return { notes: structuredClone(notes) };
+  };
   return {
     colourNotes: listed,
     changeColourNote: (what, { id }) => {

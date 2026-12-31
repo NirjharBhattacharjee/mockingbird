@@ -1,5 +1,5 @@
 import type { ColourNote, ColourNotes } from "@mockingbird/wire";
-import { readNotes, removeNote, yesTo } from "../colour/notes/notes.ts";
+import { asSeen, readNotes, removeNote, yesTo } from "../colour/notes/notes.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -22,13 +22,17 @@ export async function colourNotes(
   if (typeof seen?.id !== "number" || typeof seen.said !== "string") {
     throw new Refuse(400, "That request couldn't be read. Reload the page and try again.");
   }
+  const note = readNotes(home).find((n) => n.id === seen.id);
+  // One that says something else by now is neither said yes to nor forgotten unread.
+  if (note && !asSeen(note, { id: seen.id, said: seen.said, liked: seen.liked })) {
+    throw new Refuse(409, CHANGED);
+  }
   if (what === "yes") {
-    if (!yesTo({ id: seen.id, said: seen.said, liked: seen.liked }, home)) {
-      throw new Refuse(409, CHANGED);
-    }
-  } else if (readNotes(home).some((n) => n.id === seen.id)) {
+    if (!note) throw new Refuse(409, CHANGED);
+    yesTo(note, home);
+  } else if (note) {
     // One that's already gone is what was asked for.
-    removeNote(seen.id, home);
+    removeNote(note.id, home);
   }
   return listed();
 }

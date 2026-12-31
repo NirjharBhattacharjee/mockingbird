@@ -66,7 +66,7 @@ export function Confirm({
       >
         <div className="grid gap-1.5 pr-6">
           <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-          <DialogDescription>{children}</DialogDescription>
+          <DialogDescription className="wrap-anywhere">{children}</DialogDescription>
         </div>
         {more}
         {why && (

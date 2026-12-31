@@ -13,14 +13,18 @@ const day = (at: number) =>
 export function ColourNotesDialog({ onClose }: { onClose: () => void }) {
   const w = useWorkspace();
   const [notes, setNotes] = useState<ColourNote[]>();
+  // Why the list couldn't be read, which the next read that works takes away, and why a yes
+  // wasn't kept, which stays over the list as it is now.
+  const [unread, setUnread] = useState<string>();
   const [why, setWhy] = useState<string>();
   const [forgetting, setForgetting] = useState<ColourNote>();
 
   const load = useCallback(async () => {
     try {
       setNotes((await w.t.colourNotes()).notes);
+      setUnread(undefined);
     } catch (e) {
-      setWhy(e instanceof Error ? e.message : String(e));
+      setUnread(e instanceof Error ? e.message : String(e));
     }
   }, [w.t]);
 
@@ -42,20 +46,30 @@ export function ColourNotesDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-colour-notes className="flex max-h-[85vh] flex-col sm:max-w-lg">
+      <DialogContent
+        data-colour-notes
+        className="flex max-h-[85vh] flex-col sm:max-w-lg"
+        onCloseAutoFocus={(e) => {
+          // At a desk it's opened from a menu, whose item is gone: the menu's button takes the keyboard.
+          const more = document.querySelector<HTMLElement>('#dock-actions [aria-label="More"]');
+          if (!more) return;
+          e.preventDefault();
+          more.focus();
+        }}
+      >
         <div className="grid shrink-0 gap-1.5 pr-6">
           <DialogTitle>Colour notes</DialogTitle>
           <DialogDescription>
             Your agents read these when they grade any video. Forget one that's no longer true.
           </DialogDescription>
         </div>
-        {why && (
-          <p role="alert" className="text-sm text-destructive">
-            {why}
+        {(unread ?? why) && (
+          <p role="alert" className="text-sm text-destructive wrap-anywhere">
+            {unread ?? why}
           </p>
         )}
         {!notes ? (
-          !why && (
+          !unread && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle className="size-4 animate-spin" aria-hidden /> Reading your notes
             </p>
