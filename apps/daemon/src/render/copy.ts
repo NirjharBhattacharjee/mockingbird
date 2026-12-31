@@ -125,7 +125,7 @@ export async function copyRender(
   // The encoded pieces, as many to an ffmpeg as fit, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));
   const runs = batches(
-    encoded.map(({ q }) => q.clip),
+    encoded.map(({ q }) => ({ ...q.clip, hardware: undefined })),
     fits,
   );
   for (const [n, end] of runs) {
@@ -145,6 +145,8 @@ export async function copyRender(
           ...{ held: undefined, shown: undefined },
         }),
         ...{ at, frames, heard: { from: at, to: at + frames } },
+        // Decoded in software, below, with all its threads.
+        hardware: undefined,
       };
     });
     await ffmpeg(

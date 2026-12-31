@@ -29,6 +29,17 @@ test("each clip is its own input, opened 0.1 s before its start for its sound (#
   ]);
 });
 
+test("a clip the hardware decodes is opened with two decoder threads (#1404)", () => {
+  const clips = [
+    { from: 0, to: 2, hardware: true },
+    { from: 0, to: 2 },
+  ];
+  expect(seekClips("/v.mp4", clips)).toEqual([
+    ...["-hwaccel", "auto", "-threads", "2", "-t", "2", "-i", "/v.mp4"],
+    ...["-hwaccel", "auto", "-t", "2", "-i", "/v.mp4"],
+  ]);
+});
+
 test("speed and transitions set where each clip starts and how long the cut is", () => {
   expect(
     timeline([

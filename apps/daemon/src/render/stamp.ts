@@ -128,6 +128,7 @@ export const ENGINE_CODE = [
   "colours.ts",
   "copy.ts",
   "cut.ts",
+  "decoding.ts",
   "duck.ts",
   "graph.ts",
   "insert.ts",

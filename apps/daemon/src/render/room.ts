@@ -28,6 +28,9 @@ const COST = {
   rgb: 44,
   deep: 32,
   full: 90,
+  /** As `source` and `deep`, for a clip the hardware decodes, whose input has two threads (#1404): see `inHardware`. */
+  hardware: 22,
+  hardwareDeep: 26,
   /** A photo, which is read once (#1376), for each byte it decodes to: its file and the decoder's own copy are held too. */
   still: 3.3,
   /** A clip whose framing moves, for each pixel of its source. */
@@ -94,7 +97,7 @@ export function room(
 ): Room {
   const [W, H] = sides(look.size);
   const framed = sides(look.framed ?? look.size);
-  const source = (path?: string) => {
+  const source = (path?: string, hardware = false) => {
     const p = of(path);
     if (!p) return 0;
     const deep = /(1[0-6]|48|64)([lb]e)?$/.test(p.pix);
@@ -104,6 +107,7 @@ export function room(
       const bytes = (CLEAR.test(p.pix) ? 4 : full ? 3 : 1.5) * (deep ? 2 : 1);
       return pixels(p.size) * COST.still * bytes;
     }
+    if (hardware && !full) return pixels(p.size) * (deep ? COST.hardwareDeep : COST.hardware);
     if (deep) return pixels(p.size) * (full ? COST.full : COST.deep);
     return pixels(p.size) * (rgb ? COST.rgb : COST.source);
   };
@@ -128,7 +132,7 @@ export function room(
     const hdr = pictures.map((p) => (p?.transfer ? pixels(p.size) : 0));
     sum += Math.max(0, ...hdr) * COST.hdr;
     for (const c of clips) {
-      sum += source(c.path) * (c.transition ? 2 : 1);
+      sum += source(c.path, c.hardware) * (c.transition ? 2 : 1);
       if (c.moves?.length) sum += pixels(of(c.path)?.size ?? "0x0") * COST.moved;
       sum += framed[0] * framed[1] * drawn(c.effects);
       sum += held(c.effects, plays(c, look.fps), framed, look.fps);
