@@ -22,9 +22,10 @@ import {
 } from "./browser.ts";
 
 /**
- * What the Keep and Delete dialogs say of files that stay in the thread (#1070, #1095), and what
- * Review says of a video the project has another edit of (#1048), on the real server in the pinned headless
- * Chrome. With MOCKINGBIRD_SHOTS set to a folder, it saves a picture of each there.
+ * What the Keep and Delete dialogs say of files that stay in the thread (#1070, #1095), what Review
+ * says of a video the project has another edit of (#1048), and what the page does with a thread that's
+ * deleted while it's open, on the real server in the pinned headless Chrome. With MOCKINGBIRD_SHOTS set
+ * to a folder, it saves a picture of each dialog there.
  */
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "web-staying-")));
@@ -42,6 +43,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     let s: Running;
     let made: { id: string; dir: string }[];
     let folder: string;
+    let project = "";
     let call: (path: string, body: unknown) => Promise<Record<string, string>>;
     beforeAll(async () => {
       const { startServer } = await import("../../daemon/src/workspace/server.ts");
@@ -64,7 +66,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       };
       folder = join(home, "Shop films");
       for (const name of ["Intro", "Teaser"]) await says(folder, name, "Start");
-      const { project } = await call("/api/projects", { folder });
+      ({ project = "" } = await call("/api/projects", { folder }));
       const db = workspaceDb(home);
       made = [];
       for (const title of ["Warm opening", "Quick cut"]) {
@@ -192,5 +194,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.click("Delete", '[role="dialog"] button');
       await page.until(`!${DIALOG}`);
     }, 90_000);
+
+    test("a thread deleted in another window closes here, and nothing more is asked of it", async () => {
+      const { thread: id = "" } = await call(`/api/projects/${project}/threads`, {});
+      const page = await opened(id);
+      await page.eval(`(() => {
+      const real = window.fetch;
+      window.asked = [];
+      window.last = performance.now();
+      window.fetch = (...a) => {
+        window.asked.push(String(a[0]));
+        window.last = performance.now();
+        return real(...a);
+      };
+    })()`);
+      // Its video is asked for once a second at most: past that, nothing holds the next ask back.
+      await page.until("performance.now() - window.last > 1100");
+      const before = await page.eval<number>("window.asked.length");
+      await call(`/api/threads/${id}/delete`, {});
+      await page.until(`!document.querySelector("#review-panel")`);
+      const after = `new Promise((done) => setTimeout(() => done(window.asked.slice(${before})), 100))`;
+      expect((await page.eval<string[]>(after)).filter((to) => to.includes(id))).toEqual([]);
+    }, 30_000);
   },
 );

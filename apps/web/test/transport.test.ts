@@ -184,3 +184,78 @@ test("a thread two views watch stays watched until both let go (#558)", async ()
     server.stop(true);
   }
 }, 30_000);
+
+test("nothing is asked about a thread this page is deleting until that's answered (#1417)", async () => {
+  const asked: string[] = [];
+  const sockets: { close(): void }[] = [];
+  let answer = (_: Response) => {};
+  let refusing = false;
+  const threads = [{ id: "a" }, { id: "b" }];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/api/ws") return srv.upgrade(req) ? undefined : new Response(null);
+      if (refusing) return new Response("no", { status: 403 });
+      asked.push(pathname);
+      if (req.method === "GET") return Response.json({});
+      return new Promise<Response>((r) => {
+        answer = r;
+      });
+    },
+    websocket: {
+      open(ws) {
+        sockets.push(ws);
+        const state = { projects: [{ id: "p", threads }], agents: [] };
+        ws.send(JSON.stringify({ type: "state", state }));
+      },
+      message() {},
+    },
+  });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    Object.assign(globalThis, { location: new URL(base) });
+    globalThis.fetch = ((path: string, init?: RequestInit) =>
+      realFetch(new URL(path, base), init)) as typeof fetch;
+    const t = http();
+    await new Promise<void>((heard) => t.subscribe(() => heard()));
+
+    const end = (p: Promise<unknown>) =>
+      p.then(
+        () => "done",
+        (e: Error & { status: number }) => `${e.status}: ${e.message}`,
+      );
+    /** How a delete ends that's answered with `said`, how all that's asked of `x` meanwhile does, and how many asks went out. */
+    const meanwhile = async (deleting: Promise<void>, x: string, said: Response) => {
+      const done = end(deleting);
+      const asks = [t.video(x), t.captions(x, "v"), t.stays(x, "delete"), t.size(x)].map(end);
+      await t.video("c"); // asked after them, and answered
+      await until(() => asked.length >= 2);
+      expect(asked.filter((p) => p.includes(`/${x}/`) && !p.endsWith("/delete"))).toEqual([]);
+      answer(said);
+      return [await done, new Set(await Promise.all(asks)), asked.splice(0).length];
+    };
+
+    // Refused, what was asked meanwhile goes out after all.
+    const no = Response.json({ error: "Stop the agent first." }, { status: 409 });
+    expect(await meanwhile(t.deleteThread("a"), "a", no)).toEqual([
+      "409: Stop the agent first.",
+      new Set(["done"]),
+      6,
+    ]);
+    // Gone, it never does. A project's threads go with it.
+    const gone = ["done", new Set(["404: That thread isn't there any more."]), 2];
+    expect(await meanwhile(t.deleteThread("a"), "a", Response.json({}))).toEqual(gone);
+    expect(await meanwhile(t.removeProject("p"), "b", Response.json({}))).toEqual(gone);
+
+    // Refused, as by a newer start, the page stops trying, so nothing retries after the test.
+    const seen: Link[] = [];
+    t.link((l) => seen.push(l));
+    refusing = true;
+    sockets[0]?.close();
+    await until(() => seen.includes("expired"));
+  } finally {
+    server.stop(true);
+  }
+}, 30_000);
