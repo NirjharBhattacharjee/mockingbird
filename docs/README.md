@@ -1,73 +1,47 @@
 # mockingbird docs
 
-The [user guide](#user-guide) comes first: installing, connecting an agent,
-every command, troubleshooting and privacy. After it, the
-[design docs](#design-docs).
+The [user guide](#user-guide) comes first: updating, removing, every command,
+settings and troubleshooting. After it, the [design docs](#design-docs).
+
+To install mockingbird and connect your agent, start with the
+[README](../README.md). For how to make things with it, see
+[mockingbirdvoice.org/docs](https://mockingbirdvoice.org/docs).
 
 # User guide
 
-## Quick start
+This page describes the newest code. Version 1.0.0 doesn't have the
+`workspace`, `projects` and `color-notes` commands, and its `uninstall`
+[works differently](#uninstalling).
 
-You need a Mac, Linux (x64 or ARM) or Windows (x64), about 3 GB of free
-space, and an AI agent that speaks MCP (Claude Code, Codex, Cursor, Gemini
-CLI, Claude Desktop, …). On a Mac the installer uses
-[Homebrew](https://brew.sh), and offers to install it if it's missing, which
-needs an administrator account.
+## Installing
 
-**1. Install**
+### What the installer does
 
-On a Mac or Linux:
+[Read the script](../scripts/install.sh) first if you like. It skips anything
+you already have, so it's safe to run again.
 
-```sh
-curl -fsSL https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/download/install.sh | bash
-```
+- **On a Mac,** it installs Bun, whisper-cpp and ffmpeg with Homebrew. If
+  Homebrew is missing, it offers to install that too, which needs an
+  administrator account.
+- **On Linux,** git, curl, unzip and ffmpeg come from your package manager. It
+  tells you the command if one is missing. Bun and whisper-server are pinned
+  downloads.
+- **On Windows,** winget gets Git and ffmpeg.
 
-On Windows, in PowerShell:
+Then it clones mockingbird into `~/mockingbird` at the latest release. It
+downloads the speech models (about 1.1 GB on an Apple Silicon Mac, 0.2 GB
+elsewhere) and the headless Chrome that draws captions and motion graphics,
+and checks each against its sha256.
 
-```powershell
-irm https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/download/install.ps1 | iex
-```
+`mockingbird setup` also offers tesseract, which only `screen_privacy` needs.
 
-On a Mac this installs Bun, whisper-cpp and ffmpeg with Homebrew (`mockingbird
-setup` offers tesseract too, for `screen_privacy`). On Linux,
-git and ffmpeg come from your package manager (it tells you the command if
-one is missing), and Bun and whisper-server are pinned downloads. On
-Windows, winget gets Git and ffmpeg. Then it clones mockingbird into
-`~/mockingbird` at the latest release, and downloads the speech models
-(about 1.1 GB on an Apple Silicon Mac, 0.2 GB elsewhere) and the headless
-Chrome that captions and motion graphics draw in, each checked against its
-sha256. Chrome has no Linux ARM build: there, set `MOCKINGBIRD_CHROME` to a
-Chrome you have, or captions are plain subtitles and motion and music can't
-run. An agent started from the desktop doesn't see a variable set only in a
-terminal, so put it in the `env` of the agent's mockingbird server entry, or
-in `~/.profile` and log in again. It skips anything you already have, so it's safe to run again.
-[Read the script](../scripts/install.sh) first if you like.
+### Linux on ARM
 
-Or with Homebrew on an Apple Silicon Mac:
-
-```sh
-brew install nirjharbhattacharjee/mockingbird/mockingbird
-mockingbird models pull
-mockingbird models pull chrome
-```
-
-**2. Give it to your agents**
-
-```sh
-mockingbird setup
-```
-
-It finds Claude Code, Cursor, Codex, Gemini CLI and VS Code, and adds
-mockingbird to each after asking, editing their config files rather than
-replacing them. It also offers to install anything still missing. To add it
-by hand instead, see [MCP.md](./MCP.md#register-it). Then ask your agent for
-an edit: "cut a 60-second vertical short with captions from
-~/Movies/talk.mp4".
-
-`mockingbird doctor` checks every part and says how to fix what's broken.
-
-Claude Desktop can also install it from a `.mcpb` file, once a release
-carries one; see [MCP.md](./MCP.md#claude-desktop).
+Chrome has no build for it. Set `MOCKINGBIRD_CHROME` to a Chrome you have, or
+captions are plain subtitles and motion and music can't run. An agent started
+from the desktop doesn't see a variable set only in a terminal, so put it in
+the `env` of the agent's mockingbird server entry, or in `~/.profile` and log
+in again.
 
 ### Updating
 
@@ -75,11 +49,6 @@ mockingbird never checks for updates itself: that would be a network call it
 doesn't make. To update, run the install command again. It moves
 `~/mockingbird` to the latest release and refuses if you've edited files
 there. With Homebrew, `brew upgrade mockingbird`.
-
-Updating from v0.3.2 or earlier removes dictation: the installer removes its
-background agent and gives the Fn key back to macOS (after you log out). On
-a Homebrew install the same happens by itself, the next time the old agent
-starts. Your dictionary words are kept.
 
 To test what's coming before it's released, install the beta:
 
@@ -94,11 +63,26 @@ reaches `main` (rebuilt on every push to it):
 curl -fsSL https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/download/install.sh | MOCKINGBIRD_CHANNEL=staging bash
 ```
 
+### Coming from dictation
+
+Up to v0.3.2, mockingbird was a voice dictation app.
+[#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134) explains
+why that ended. Updating from v0.3.2 or earlier removes it: the installer takes
+out its background agent and gives the Fn key back to macOS (after you log out).
+On a Homebrew install the same happens by itself, the next time the old agent
+starts. Your dictionary words are kept.
+
 ### Uninstalling
 
 ```sh
 mockingbird uninstall
 ```
+
+> [!WARNING]
+> Version 1.0.0 deletes the whole `~/.mockingbird` folder, with any speech
+> models you added. It offers to keep a copy of your dictionary and of old
+> dictation recordings. Copy out anything else you want first. The rest of this
+> section is about the newest code.
 
 It lists what it will remove, with sizes, and asks first. From
 `~/.mockingbird` it removes only what mockingbird can download or make again:
@@ -157,13 +141,13 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird transcribe <file>` | Prints a file's speech as `[mm:ss]` lines. `--words` gives each word's start and end, `--from`/`--to` (seconds) one stretch, `--model`/`--language` the model and language for this file. |
 | `mockingbird dictionary` | Lists the words it spells a particular way. `add "Nirjhar Bhattacharjee"`, `add "cat puck => Catppuccin"` (what it hears => what to write), `remove <term>`. |
 | `mockingbird color-notes` | Lists what you've told agents about colour, and grades you liked. `add "My phone goes blue indoors"`, `remove <number>`. |
-| `mockingbird setup` | Installs what's missing (ffmpeg, whisper-cpp, the models, and tesseract for `screen_privacy` if you say yes), then adds mockingbird to your coding agents. Asks before each step; `--yes` doesn't. |
+| `mockingbird setup` | Installs what's missing (ffmpeg, whisper-cpp, the models, Chrome, tesseract for `screen_privacy`, and on a Mac Apple's command line tools for the editor's versions), then adds mockingbird to your coding agents. Asks before each step; `--yes` doesn't. |
 | `mockingbird doctor` | Checks every part, names what's broken and how to fix it, and lists which agents have mockingbird. `--json` for agents. |
 | `mockingbird models` | Lists the Whisper models you have. `models use <file>` picks one, `--language <code>` for one language only, `--default` goes back. |
-| `mockingbird models pull` | Downloads the speech models. `models pull <name or URL>` downloads any Whisper model, checked against its sha256 (a name like `large-v3-turbo`, a Hugging Face link, or any https link with `--sha256`). With `setup`, the only commands that use the network. |
+| `mockingbird models pull` | Downloads the speech models. `models pull <name or URL>` downloads any Whisper model, checked against its sha256 (a name like `large-v3-turbo`, a Hugging Face link, or any https link with `--sha256`). `models pull chrome` gets the Chrome that draws captions, graphics and music, and `models pull modnet` the model that finds a person in the picture (26 MB). With `setup`, the only commands that use the network. |
 | `mockingbird status` | Whether the models, ffmpeg and whisper-server are installed. |
 | `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and files. |
-| `mockingbird workspace` | Serves the workspace on this computer and prints its link: projects, threads and a conversation with your agent. `--port <n>` picks the port. Ctrl+C stops it. |
+| `mockingbird workspace` | Opens the editor: serves it on this computer and prints its link. `--port <n>` picks the port. Ctrl+C stops it. |
 | `mockingbird uninstall` | Removes mockingbird, after asking. Your own work stays unless you say otherwise. |
 
 Settings, as environment variables:
@@ -173,9 +157,13 @@ Settings, as environment variables:
 | `MOCKINGBIRD_HOME` | `~/.mockingbird` | where models and `data.db` live |
 | `MOCKINGBIRD_PROJECTS` | `~/Movies/mockingbird` (`~/Videos` off a Mac) | where a new project's folder is made |
 | `MOCKINGBIRD_ASR_MODEL` | the one `models use` picked | a Whisper file in `models/`, or a path |
+| `MOCKINGBIRD_CHROME` | the one `models pull chrome` got | the Chrome that draws captions, graphics and music |
 | `MOCKINGBIRD_LANGUAGE` | `en` | what's spoken: a code like `de` or `hi`, or `auto` |
 
 ## Troubleshooting
+
+Run `mockingbird doctor` first. It checks every part and says how to fix what's
+broken.
 
 | Problem | Fix |
 |---|---|
@@ -225,9 +213,11 @@ Unblock-File mockingbird-windows-x64.exe
 
 ## Privacy
 
-- Your footage is read where it is and never uploaded by mockingbird. The
-  only downloads are `mockingbird models pull` and `mockingbird setup`, which
-  asks first, except with `--yes`.
+- Your footage is read where it is and never uploaded by mockingbird. After
+  installing, the only downloads are `mockingbird models pull` and
+  `mockingbird setup`, which asks first, except with `--yes`.
+- Up to version 1.0.0, two parts made by others report on your computer: see
+  [the network policy](./SECURITY_PRIVACY.md#3-network-policy).
 - **The agent decides where results go.** A transcript returned to a cloud
   model goes to that model's provider. See [MCP.md](./MCP.md#where-your-text-goes).
 - Stills from `frames` go to a temp folder; renders go beside the source and
@@ -248,9 +238,10 @@ More: [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
 | `bun run bench:grade` | Score the film grade, and bad grades, against a real film's colourist ([COLOUR_FILM.md](./COLOUR_FILM.md)) |
 | `bun apps/daemon/src/cli.ts <cmd>` | The `mockingbird` command, from a clone |
 
-Code lives in `apps/daemon` (the engine: commands and the MCP server) and
-`packages/` (audio, speech detection, speech-to-text, captions, motion
-graphics, storage); see [AGENTS.md](../AGENTS.md).
+Code lives in `apps/daemon` (the engine: commands and the MCP server),
+`apps/web` (the editor's page), `apps/desktop` (its window), `apps/cli` (the
+`mockingbird` command) and `packages/` (audio, speech detection, speech-to-text,
+captions, motion graphics, storage); see [AGENTS.md](../AGENTS.md).
 
 # Design docs
 
@@ -268,7 +259,7 @@ graphics, storage); see [AGENTS.md](../AGENTS.md).
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary, settings and colour notes.
-- **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
+- **[WORKSPACE.md](./WORKSPACE.md)** — the design of the editor's window
   (projects, threads, versions), its rules and its traps.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
