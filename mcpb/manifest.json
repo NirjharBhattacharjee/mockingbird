@@ -3,16 +3,18 @@
   "name": "mockingbird",
   "display_name": "mockingbird",
   "version": "0.0.0",
-  "description": "Edit video on this computer: transcribe, cut, caption, frame and render.",
+  "description": "The video editor you talk to: cut, caption, grade and render your footage on this computer.",
   "author": { "name": "Nirjhar Bhattacharjee", "url": "https://github.com/NirjharBhattacharjee" },
   "repository": {
     "type": "git",
     "url": "https://github.com/NirjharBhattacharjee/mockingbird.git"
   },
+  "homepage": "https://mockingbirdvoice.org",
   "documentation": "https://github.com/NirjharBhattacharjee/mockingbird/blob/main/docs/MCP.md",
   "support": "https://github.com/NirjharBhattacharjee/mockingbird/issues",
   "icon": "icon.png",
   "license": "MIT",
+  "keywords": ["video", "video-editor", "captions", "transcription", "color-grading", "ffmpeg"],
   "server": {
     "type": "binary",
     "entry_point": "launch",

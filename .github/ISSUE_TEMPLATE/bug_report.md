@@ -27,6 +27,7 @@ private reporting instead.
 - Operating system and version (macOS, Linux or Windows):
 - Chip (arm64 / x64):
 - Agent you were using (Claude Code, Codex, Cursor...), or none:
+- Where you asked: the agent's own window, or mockingbird's editor:
 
 Output of `mockingbird status`. Check it for your user name first: it shows your
 home folder as `~`, but an older version or a path elsewhere can still name you.

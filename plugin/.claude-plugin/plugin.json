@@ -1,7 +1,7 @@
 {
   "name": "mockingbird",
   "version": "0.2.0",
-  "description": "Edit product demos from screen recordings, shorts for Shorts, Reels and TikTok, and long-form videos for YouTube. Plan the story, cut, frame, caption and mix sound locally with mockingbird.",
+  "description": "The video editor you talk to: shorts for Shorts, Reels and TikTok, long-form videos for YouTube, and product demos from screen recordings. Cut, caption, grade, animate and mix your own footage on your computer with mockingbird.",
   "author": {
     "name": "Nirjhar Bhattacharjee",
     "url": "https://github.com/NirjharBhattacharjee"
@@ -11,13 +11,19 @@
   "license": "MIT",
   "keywords": [
     "video",
+    "video-editor",
+    "video-editing",
+    "mcp",
     "shorts",
     "reels",
     "tiktok",
     "youtube",
     "long-form",
     "captions",
-    "editing",
+    "subtitles",
+    "transcription",
+    "color-grading",
+    "motion-graphics",
     "mockingbird"
   ]
 }

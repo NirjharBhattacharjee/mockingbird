@@ -51,8 +51,8 @@ export const COMMANDS: { name: string; summary: string }[] = [
 
 const USAGE = `Usage: mockingbird <command> [options]
 
-A video editing engine for AI agents. Your agent transcribes, cuts,
-captions, animates and renders real footage with it, on this computer.
+The video editor you talk to. Your AI agent transcribes, cuts, captions,
+grades, animates and renders real footage with it, on this computer.
 
 Commands:
 ${[...COMMANDS, { name: "-h, --help", summary: "show this help" }]

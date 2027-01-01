@@ -1,6 +1,6 @@
 # Security Policy
 
-mockingbird is a local-first, privacy-first video editing engine for AI agents — see
+mockingbird is a local-first, privacy-first video editor you talk to — see
 [docs/SECURITY_PRIVACY.md](./docs/SECURITY_PRIVACY.md) for the full threat
 model, data inventory, and known open risks. This file is the short,
 canonical entry point GitHub and contributors look for.
