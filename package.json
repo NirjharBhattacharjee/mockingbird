@@ -1,5 +1,22 @@
 {
   "name": "mockingbird",
+  "description": "The video editor you talk to: your AI agent cuts, captions, grades and renders real footage on your own computer",
+  "keywords": [
+    "video-editor",
+    "video-editing",
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "claude-code",
+    "captions",
+    "transcription",
+    "color-grading",
+    "motion-graphics",
+    "ffmpeg",
+    "local-first"
+  ],
+  "homepage": "https://mockingbirdvoice.org",
+  "repository": "github:NirjharBhattacharjee/mockingbird",
   "license": "MIT",
   "private": true,
   "type": "module",
