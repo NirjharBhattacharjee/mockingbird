@@ -44,11 +44,14 @@ df -h "$HOME" | awk 'NR==2 {print "free:", $4}'
 ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 ```
 
-- `uname -sm` must print one of `Darwin arm64`, `Darwin x86_64`,
-  `Linux x86_64` or `Linux aarch64`. Anything else isn't supported, so tell
-  the person and stop. Every tool works on all four, except on
-  `Linux aarch64`: Chrome has no build for it, so `motion` and `music` run
-  only with `MOCKINGBIRD_CHROME` set to a Chrome that runs. Without one they
+- `uname -sm` must print one of `Darwin arm64`, `Linux x86_64` or
+  `Linux aarch64`. Anything else isn't supported, so tell the person and
+  stop. That includes `Darwin x86_64`, a Mac with an Intel chip: mockingbird
+  stops there as soon as it starts
+  ([#1476](https://github.com/NirjharBhattacharjee/mockingbird/issues/1476)).
+  Every tool works on all three, except on `Linux aarch64`: mockingbird
+  doesn't download a Chrome for it yet, so `motion` and `music` run only
+  with `MOCKINGBIRD_CHROME` set to a Chrome that runs. Without one they
   don't, and ffmpeg draws captions in plain type instead (or, if ffmpeg has
   no `subtitles` filter, writes them as a separate subtitle track). Set the
   variable in the shell you install from and in the `env` of your own
@@ -281,7 +284,7 @@ finish step 2 first; see [MCP.md](./MCP.md#claude-desktop). Don't add both
 the bundle and a config entry.
 
 For Claude Code, the plugin is another way in: `/plugin marketplace add
-NirjharBhattacharjee/mockingbird`, then `/plugin install mockingbird@mockingbird`.
+NirjharBhattacharjee/mockingbird#main`, then `/plugin install mockingbird@mockingbird`.
 It brings the skills too, and works on Windows as well. Use one or the
 other, not both, or every tool shows up twice.
 

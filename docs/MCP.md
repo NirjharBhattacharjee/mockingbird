@@ -48,7 +48,7 @@ double-click it and choose Install. Nothing needs configuring. It arrives
 attached to the next release, one file for macOS, Linux and Windows, and
 hasn't yet been tried in Claude Desktop itself.
 
-- **It needs mockingbird installed** ([README](../README.md#-install)), with
+- **It needs mockingbird installed** ([README](../README.md#install)), with
   ffmpeg and the speech model the installer fetches. The bundle is a 43 KB
   launcher, not an engine, and makes no network call. With no mockingbird on
   the computer its one tool, `install_mockingbird`, gives the command to run
