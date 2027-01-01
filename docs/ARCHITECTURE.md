@@ -1,7 +1,7 @@
 # mockingbird — architecture
 
-> **Status:** mockingbird is a video editing engine for AI agents, served over
-> MCP, on macOS, Linux and Windows. Every step of the plan in
+> **Status:** mockingbird is a video editor you talk to, on macOS, Linux and
+> Windows: an engine that gives AI agents its tools over MCP, and a window. Every step of the plan in
 > [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134) is built
 > except the self-hosted cloud.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
