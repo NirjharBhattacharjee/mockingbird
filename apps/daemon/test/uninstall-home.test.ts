@@ -395,7 +395,8 @@ describe("on Windows (#878)", () => {
     expect(hand).toEndWith(`and ${m.root}`);
     expect(hand).not.toContain("my-tool");
     expect(hand).not.toContain(`${join(m.mb, "bin")},`);
-    expect(m.said()).not.toMatch(/brew|Mac\b|System Settings/);
+    // Not in its words: the temp folder's random name can end in "Mac".
+    expect(m.said().replaceAll(m.home, "~")).not.toMatch(/brew|Mac\b|System Settings/);
   });
 
   test("names bin itself when all in it is mockingbird's, and only its own in a home of the user's", async () => {
