@@ -1,6 +1,6 @@
 {
   "name": "mockingbird",
-  "description": "mockingbird's plugin: skills, a reviewer agent and a motion design kit for editing video with mockingbird's local engine.",
+  "description": "mockingbird, the free, open source video editor you talk to, as a Claude Code plugin.",
   "owner": {
     "name": "Nirjhar Bhattacharjee",
     "url": "https://github.com/NirjharBhattacharjee"
@@ -9,7 +9,7 @@
     {
       "name": "mockingbird",
       "source": "./plugin",
-      "description": "Edit your videos into shorts and long-form YouTube videos, rendered on your computer by mockingbird."
+      "description": "Edit video by asking: cut, caption, grade, animate and render shorts, YouTube videos and product demos from your own footage, on your computer."
     }
   ]
 }

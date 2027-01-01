@@ -1,6 +1,6 @@
 # mockingbird
 
-> A video editing engine for AI agents, on macOS, Linux and Windows. An agent such as Claude Code, Codex, Cursor or Gemini CLI connects over MCP (`mockingbird mcp`) and gets tools to transcribe footage with word times, take stills, make word-by-word captions, cut and frame clips, draw motion graphics as code, and render, all on the user's computer. Free, open source (MIT), no account; the only network use is the user-run model download.
+> A free, open source video editor you talk to, on macOS, Linux and Windows. An agent such as Claude Code, Codex, Cursor or Gemini CLI connects over MCP (`mockingbird mcp`) and gets tools to transcribe footage with word times, take stills, make word-by-word captions, cut and frame clips, grade colour, draw motion graphics as code, and render, all on the user's computer. MIT licensed, no account; the only network use is the user-run model download.
 
 To install it or set it up for someone, follow the agent setup guide. It lists the steps, how to check each one, and how to register the MCP server.
 
@@ -11,6 +11,8 @@ To install it or set it up for someone, follow the agent setup guide. It lists t
 - [Claude Desktop](https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/MCP.md#claude-desktop): the `.mcpb` bundle, which needs mockingbird installed first and arrives with the next release
 - [User guide](https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/README.md): commands, troubleshooting, privacy
 - [README](https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/README.md): what it is, install
+
+- [Website docs](https://mockingbirdvoice.org/docs): for people, with examples of what to ask for
 
 ## Optional
 

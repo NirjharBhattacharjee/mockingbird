@@ -2,7 +2,7 @@
   "name": "@mockingbird/desktop",
   "productName": "mockingbird",
   "version": "0.0.0",
-  "description": "mockingbird's workspace in a window",
+  "description": "The video editor you talk to",
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
