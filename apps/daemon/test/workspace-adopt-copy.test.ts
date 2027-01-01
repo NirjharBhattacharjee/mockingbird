@@ -58,10 +58,10 @@ const state = (dir: string) => ({
 });
 
 /**
- * A project added to the list, with a thread, then copied with its `.git` and given a new
- * file: Open a folder of the copy makes it a project of its own.
+ * A project added to the list, with a thread. `copy` copies it with its `.git` and gives the
+ * copy a new file: Open a folder of the copy makes it a project of its own.
  */
-function copied() {
+function original() {
   const ws = workspaceDb(temp());
   open.push(ws);
   const parent = temp();
@@ -70,10 +70,18 @@ function copied() {
   edit(join(a, "short.json"), [{ op: "add", type: "clip", path: "/clips/a.mp4", from: 0, to: 2 }]);
   adoptProject(ws, a);
   git(a, "worktree", "add", "-q", join(parent, "thread"));
-  const b = join(parent, "B");
-  cpSync(a, b, { recursive: true });
-  writeFileSync(join(b, "new.json"), '{"x":1}\n');
-  return { ws, a, b };
+  const copy = (name = "B") => {
+    const b = join(parent, name);
+    cpSync(a, b, { recursive: true });
+    writeFileSync(join(b, "new.json"), '{"x":1}\n');
+    return b;
+  };
+  return { ws, a, copy };
+}
+
+function copied() {
+  const { ws, a, copy } = original();
+  return { ws, a, b: copy() };
 }
 
 /** The two ways a git run fails: it can't be started (too many processes or files), or it says no. */
@@ -95,10 +103,14 @@ for (const [how, broken] of failures) {
   ] as const) {
     test(`from ${path}, a copy's open whose git run ${how} at any step after its new id leaves its .git as it was`, async () => {
       let failed = 0;
+      // One original for every step: making it anew each time was most of the test's time, and on
+      // a slow Windows runner took it past its limit.
+      const { ws, copy } = original();
       // The nth git run in the copy from the one that writes its new id, until there's none.
       for (let n = 0; ; n++) {
-        const { ws, a, b } = copied();
+        const b = copy(`B${n}`);
         const before = state(b);
+        const listed = ws.projects().map((p) => p.dir);
         let runs = -1;
         const { spawn, spawnSync } = Bun;
         const wrap = (real: unknown) =>
@@ -127,7 +139,7 @@ for (const [how, broken] of failures) {
         if (error === undefined) continue;
         failed++;
         expect(state(b)).toEqual(before);
-        expect(ws.projects().map((p) => p.dir)).toEqual([a]);
+        expect(ws.projects().map((p) => p.dir)).toEqual(listed);
       }
       expect(failed).toBeGreaterThan(0);
     });

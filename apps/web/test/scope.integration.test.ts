@@ -50,6 +50,12 @@ const CALM = `const ask = matchMedia.bind(window);
     ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} }
     : ask(q);`;
 
+/** Holds a theme's fade back, as a busy computer does: the timer it's timed by keeps going. */
+const LATE = `new MutationObserver(() => {
+    if (document.documentElement && "theming" in document.documentElement.dataset)
+      for (const fade of document.getAnimations()) fade.playbackRate = 0.01;
+  }).observe(document, { subtree: true, attributeFilter: ["data-theming"] });`;
+
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let close: (() => Promise<void>) | undefined;
@@ -81,9 +87,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
     await page.until(`document.querySelector('img[data-graded="after"]')`);
     await page.until(`${canvas} && ${canvas}.width > 0 && ${LIGHT} > 50`);
   };
+  /** Picks a scope, and waits for its picture: `data-scope` says the new kind before it's drawn. */
   const pick = async (page: Page, name: string, kind: string) => {
+    const was = await page.eval<string>(
+      `${canvas}.dataset.scope === "${kind}" ? "" : ${canvas}.toDataURL()`,
+    );
     await page.click(name, "[role=toolbar][aria-label*=scope] button");
-    await page.until(`${canvas}.dataset.scope === "${kind}"`);
+    await page.until(
+      `${canvas}.dataset.scope === "${kind}" && ${canvas}.toDataURL() !== ${JSON.stringify(was)}`,
+    );
   };
   const picture = (page: Page) => page.eval<string>(`${canvas}.toDataURL()`);
 
@@ -93,12 +105,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
   ] as const) {
     test(`each scope draws light on no ground of its own in ${theme}`, async () => {
       const page = await open(dark);
-      let was = "";
       for (const [name, kind] of NAMES) {
         await pick(page, name, kind);
-        if (was) await page.until(`${canvas}.toDataURL() !== ${JSON.stringify(was)}`);
         await page.until(`${LIGHT} > 50 && !${canvas}.getAnimations().length`);
-        was = await picture(page);
         expect({ kind, corners: await page.eval(CORNERS) }).toEqual({
           kind,
           corners: [0, 0, 0, 0],
@@ -108,18 +117,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the scope", () => {
     }, 60_000);
   }
 
-  test("a new theme's fade ends with the scope as that theme draws it", async () => {
-    const [light, page] = [await open(false), await open(true)];
-    for (const [name, kind] of NAMES) {
-      await pick(light, name, kind);
-      await light.until(`${LIGHT} > 50 && !("theming" in document.documentElement.dataset)`);
-    }
-    await pick(page, "Levels", "levels");
-    await page.until(`${LIGHT} > 50`);
-    await page.view({ width: 1440, height: 900, dark: false });
-    await page.until(`document.documentElement.dataset.theme === "latte"`);
-    await page.until(`${canvas}.toDataURL() === ${JSON.stringify(await picture(light))}`);
-  }, 60_000);
+  for (const [when, first] of [
+    ["", undefined],
+    [", though the fade runs late", LATE],
+  ] as const) {
+    test(`a new theme's fade ends with the scope as that theme draws it${when}`, async () => {
+      const [light, page] = [await open(false), await open(true, first)];
+      for (const [name, kind] of NAMES) {
+        await pick(light, name, kind);
+        await light.until(`!("theming" in document.documentElement.dataset)`);
+      }
+      await pick(page, "Levels", "levels");
+      await page.view({ width: 1440, height: 900, dark: false });
+      await page.until(`document.documentElement.dataset.theme === "latte"`);
+      await page.until(`${canvas}.toDataURL() === ${JSON.stringify(await picture(light))}`);
+    }, 60_000);
+  }
 
   // Classic is one theme by day and at night: only the computer says which.
   test("in Classic, nightfall draws the scope as it is at night", async () => {
