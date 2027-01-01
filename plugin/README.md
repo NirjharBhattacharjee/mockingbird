@@ -45,7 +45,7 @@ Mac can use Homebrew instead.
 Then in Claude Code:
 
 ```
-/plugin marketplace add NirjharBhattacharjee/mockingbird
+/plugin marketplace add NirjharBhattacharjee/mockingbird#main
 /plugin install mockingbird@mockingbird
 ```
 
@@ -115,8 +115,8 @@ the plugin. The plugin depends on neither Remotion nor HyperFrames.
 
 ## Limits
 
-- The Homebrew formula is for Apple silicon only; on Linux, Windows and an
-  Intel Mac, use the installers.
+- It doesn't run on Intel Macs yet
+  ([#1476](https://github.com/NirjharBhattacharjee/mockingbird/issues/1476)).
 - Off Apple silicon, Whisper runs on the CPU, so the default model is the
   smaller `small` and transcription is slower.
 - It edits what you recorded. It can move your best line to the front; it

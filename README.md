@@ -59,14 +59,14 @@ Talk to your agent the way you'd brief an editor:
 > Transcribe ~/Desktop/interview.m4a.
 
 You get a new video file. mockingbird never changes your footage and never
-writes over a file you have. If you don't like something, say so, and your
-agent changes it.
+saves a video over a file you have. If you don't like something, say so, and
+your agent changes it.
 
 ## Install
 
 You need about 3 GB of free space and an AI agent, on one of these:
 
-- a Mac with [Homebrew](https://brew.sh)
+- a Mac with an Apple chip (M1 or newer) and [Homebrew](https://brew.sh). Intel Macs [don't work yet](https://github.com/NirjharBhattacharjee/mockingbird/issues/1476)
 - Linux, with git, curl, unzip and [ffmpeg](https://ffmpeg.org/download.html) 8.0 or newer
 - Windows on an x64 processor
 
@@ -87,7 +87,7 @@ Chrome without a window that draws captions and graphics (about 150 MB). You
 can run it again safely.
 
 <details>
-<summary>With Homebrew, on a Mac with Apple silicon</summary>
+<summary>With Homebrew instead, on a Mac</summary>
 
 ```sh
 brew install nirjharbhattacharjee/mockingbird/mockingbird
@@ -110,7 +110,7 @@ https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/AGE
 
 </details>
 
-- **Linux on ARM:** there's no Chrome to download for it. Set
+- **Linux on ARM:** mockingbird doesn't download a Chrome for it yet. Set
   `MOCKINGBIRD_CHROME` to one you have, or captions are plain subtitles and
   graphics and music can't be made.
 - **Your computer blocks it?** The programs aren't signed by Apple or Microsoft
@@ -125,8 +125,8 @@ https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/AGE
 mockingbird setup
 ```
 
-It finds Claude Code, Codex, Cursor, Gemini CLI and VS Code, and asks before it
-adds itself to each. Any other agent that speaks MCP works too:
+It finds Claude Code, Codex, Cursor, Gemini CLI and, on a Mac, VS Code, and
+asks before it adds itself. Any other agent that speaks MCP works too:
 [add it by hand](docs/MCP.md#register-it). Restart your agent, then ask it for
 a video. `mockingbird doctor` checks every part.
 
@@ -134,12 +134,12 @@ a video. `mockingbird doctor` checks every part.
 brings the same tools, and a guide for each kind of video:
 
 ```text
-/plugin marketplace add NirjharBhattacharjee/mockingbird
+/plugin marketplace add NirjharBhattacharjee/mockingbird#main
 /plugin install mockingbird@mockingbird
 ```
 
-**Gemini CLI** needs a paid API key, or Gemini Code Assist Standard or
-Enterprise. Google [stopped serving it to personal accounts](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)
+**Gemini CLI** needs a paid API key, unless you already have Gemini Code Assist
+Standard or Enterprise. Google [stopped serving it to personal accounts](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)
 on 18 June 2026.
 
 **Claude Desktop** gets [a file you double-click](docs/MCP.md#claude-desktop)
@@ -158,7 +158,7 @@ ones marked *next* aren't in version 1.0.0.
 | **Watch and listen** | |
 | [`transcribe`](https://mockingbirdvoice.org/docs/tools/transcribe) | Turns speech into text, with a time for every word |
 | [`frames`](https://mockingbirdvoice.org/docs/tools/frames) | Takes stills from a video, to see what's on screen |
-| [`scenes`](https://mockingbirdvoice.org/docs/tools/scenes) | Finds every change of shot |
+| [`scenes`](https://mockingbirdvoice.org/docs/tools/scenes) | Finds the cuts in a video |
 | [`measure`](https://mockingbirdvoice.org/docs/tools/measure) | Reads a finished video's size, length and loudness |
 | **Cut** | |
 | [`edit`](https://mockingbirdvoice.org/docs/tools/edit) | Builds the cut and changes it one step at a time |
@@ -188,7 +188,7 @@ ones marked *next* aren't in version 1.0.0.
 | **Screen recordings** | |
 | [`screen_frames`](https://mockingbirdvoice.org/docs/tools/screen_frames) | Saves exact full-size frames of a recording |
 | [`screen_changes`](https://mockingbirdvoice.org/docs/tools/screen_changes) | Finds when the screen changed, and by how much |
-| [`screen_watch`](https://mockingbirdvoice.org/docs/tools/screen_watch) | Puts timed stills and loudness on one sheet |
+| [`screen_watch`](https://mockingbirdvoice.org/docs/tools/screen_watch) | Puts timed stills on one sheet, and measures loudness |
 | [`screen_privacy`](https://mockingbirdvoice.org/docs/tools/screen_privacy) | Looks for email addresses, file paths and names on screen |
 | [`screen_normalize`](https://mockingbirdvoice.org/docs/tools/screen_normalize) | Gives an uneven recording a steady frame rate |
 | [`screen_render`](https://mockingbirdvoice.org/docs/tools/screen_render) | Zooms, blurs and points at things in a screen recording |
@@ -209,12 +209,15 @@ account, no paid version and no limit ([why](docs/PHILOSOPHY.md)).
 - **What it downloads** is what you ask for: the installer, `mockingbird setup`
   and `mockingbird models pull`.
 - **Two parts made by others report on your computer, up to version 1.0.0.** On
-  a Mac or Linux, one tells Microsoft its model and system and how the speech
-  detector ran ([#1027](https://github.com/NirjharBhattacharjee/mockingbird/issues/1027)).
-  The other sends its makers a report if it crashes
-  ([#1028](https://github.com/NirjharBhattacharjee/mockingbird/issues/1028)).
-  We found no footage or words in either. To turn them off, set
-  `ORT_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` where your agent starts.
+  a Mac or Linux, one gives Microsoft an id for it, its model and system, and how
+  the speech detector ran ([#1027](https://github.com/NirjharBhattacharjee/mockingbird/issues/1027)).
+  The other sends its makers a report if mockingbird crashes
+  ([#1028](https://github.com/NirjharBhattacharjee/mockingbird/issues/1028)). The
+  next release turns both off, except crash reports on Windows. We found no
+  footage or words in either. To turn them off now, set
+  `ORT_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` where your agent starts. Codex
+  doesn't pass those on, so put them in its `~/.codex/config.toml`, under
+  `[mcp_servers.mockingbird.env]`.
 
 [Security and privacy](docs/SECURITY_PRIVACY.md) has the whole list.
 
