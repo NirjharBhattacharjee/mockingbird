@@ -10,9 +10,9 @@ Set up mockingbird on this computer by following
 https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/AGENT_INSTALL.md
 ```
 
-mockingbird is a video editing engine for AI agents. It gives you tools to
-transcribe, cut, caption, animate and render the person's footage, on their
-computer. The installer and the model download (by `models pull`, or by
+mockingbird is a free, open source video editor the person talks to. It gives
+you tools to transcribe, cut, caption, grade, animate and render their footage,
+on their computer. The installer and the model download (by `models pull`, or by
 `setup` after asking) are its only network use.
 
 ## Rules for the agent
